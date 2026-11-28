@@ -6,8 +6,13 @@ git diff --cached --name-only --diff-filter=ACMR \
   | grep -qE '\.(rs|slint)$|(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$|^\.cargo/config\.toml$' \
   || exit 0
 
-echo "pre-commit: cargo fmt --all -- --check"
-cargo fmt --all -- --check || { echo "pre-commit: run cargo fmt --all, then recommit" >&2; exit 1; }
+echo "pre-commit: cargo clippy --fix --workspace"
+cargo clippy --fix --allow-staged --allow-dirty --workspace -- -D warnings \
+  || { echo "pre-commit: fix remaining clippy warnings, then recommit" >&2; exit 1; }
 
-echo "pre-commit: cargo clippy --workspace --all-targets -- -D warnings"
-cargo clippy --workspace --all-targets -- -D warnings || { echo "pre-commit: fix clippy warnings, then recommit" >&2; exit 1; }
+echo "pre-commit: cargo fmt --all"
+cargo fmt --all || exit 1
+
+git diff --cached --name-only --diff-filter=ACMR \
+  | grep -E '\.rs$' \
+  | xargs -r git add

@@ -1,15 +1,21 @@
-//! Tests against the 2 s fixture clip (160x90, 10 fps, AAC stereo). They need no audio device.
+//! Tests against the 2 s fixture clip (160x90, 10 fps, AAC stereo) and the shared samples in
+//! `packages/media/samples/`. They need no audio device.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::{Player, PlayerOptions, VideoFrame, poster, probe};
+use crate::engine::{export, player as engine_player};
 
 fn clip() -> &'static Path {
     Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/clip.mp4"
     ))
+}
+
+fn sample(name: &str) -> std::path::PathBuf {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples")).join(name)
 }
 
 fn silent_player(max: u32) -> Player {
@@ -124,4 +130,122 @@ fn playing_to_the_end_sets_ended() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(!player.is_playing());
+}
+
+// ── Trim ───────────────────────────────────────────────────────────────────────
+
+#[test]
+fn trim_produces_a_readable_clip() {
+    let input = sample("sample.mkv");
+    let output = std::env::temp_dir().join("rimelight_media_test_trim.mkv");
+    let _ = std::fs::remove_file(&output);
+    export::trim(&input, &output, 1_000, 3_000).expect("trim");
+    let info = engine_player::probe(&output).expect("trimmed file is readable");
+    // A 2 s slice from a 1 s start should land between 1.5 s and 2.5 s.
+    assert!(
+        (1_500..=2_500).contains(&info.duration_ms),
+        "trimmed duration {} ms is out of range",
+        info.duration_ms
+    );
+}
+
+// ── Codec coverage ─────────────────────────────────────────────────────────────
+
+/// Video formats: probe succeeds and `frame_at` returns a non-trivial picture.
+#[test]
+fn video_codecs_open_and_yield_a_frame() {
+    const VIDEO_EXTS: &[&str] = &[
+        "mkv", "mp4", "mov", "avi", "mpg", "ogv", "wmv", "webm", "flv", "3gp",
+    ];
+    let samples_dir = sample("");
+    let mut files: Vec<_> = std::fs::read_dir(&samples_dir)
+        .expect("samples dir")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|x| x.to_str())
+                .is_some_and(|x| VIDEO_EXTS.contains(&x.to_ascii_lowercase().as_str()))
+        })
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "no video sample files found");
+    let mut failures = Vec::new();
+    for f in &files {
+        let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        match engine_player::frame_at(f, 500) {
+            Ok(frame) => assert!(
+                frame.width > 0 && frame.height > 0,
+                "{name}: frame has zero size"
+            ),
+            Err(e) => failures.push(format!("{name}: {e}")),
+        }
+    }
+    assert!(failures.is_empty(), "video codec failures:\n{}", failures.join("\n"));
+}
+
+/// Audio formats: probe succeeds and at least one audio sample can be decoded.
+#[test]
+fn audio_codecs_open_and_decode_samples() {
+    use ffmpeg_next as ff;
+    const AUDIO_EXTS: &[&str] = &[
+        "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "wma", "ac3",
+    ];
+    let samples_dir = sample("");
+    let mut files: Vec<_> = std::fs::read_dir(&samples_dir)
+        .expect("samples dir")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|x| x.to_str())
+                .is_some_and(|x| AUDIO_EXTS.contains(&x.to_ascii_lowercase().as_str()))
+        })
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "no audio sample files found");
+    let mut failures = Vec::new();
+    for f in &files {
+        let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        match decode_some_audio(f) {
+            Ok(n) => assert!(n > 0, "{name}: decoded 0 samples"),
+            Err(e) => failures.push(format!("{name}: {e}")),
+        }
+    }
+    assert!(failures.is_empty(), "audio codec failures:\n{}", failures.join("\n"));
+
+    fn decode_some_audio(path: &std::path::Path) -> Result<usize, String> {
+        let mut ictx = engine_player::open_input(path)?;
+        let (idx, ctx) = {
+            let st = ictx
+                .streams()
+                .best(ff::media::Type::Audio)
+                .ok_or("no audio track")?;
+            (
+                st.index(),
+                ff::codec::context::Context::from_parameters(st.parameters())
+                    .map_err(|e| e.to_string())?,
+            )
+        };
+        let mut dec = ctx.decoder().audio().map_err(|e| e.to_string())?;
+        let mut frame = ff::frame::Audio::empty();
+        let mut total = 0usize;
+        for (st, pkt) in ictx.packets() {
+            if st.index() != idx {
+                continue;
+            }
+            dec.send_packet(&pkt).map_err(|e| e.to_string())?;
+            while dec.receive_frame(&mut frame).is_ok() {
+                total += frame.samples();
+            }
+            if total > 48_000 {
+                break;
+            }
+        }
+        if total == 0 {
+            Err("no samples decoded".into())
+        } else {
+            Ok(total)
+        }
+    }
 }

@@ -7,6 +7,7 @@
 //! - `--write-icon <file.ico>`: write the app icon and exit (used by `cargo xtask media pack`).
 //! - `--screenshot <file.png>`: open the window without focus, behind other windows, draw about 120 frames, save the
 //!   window's picture and exit (used by automated checks).
+//! - `--selftest <dir>`: smoke-test the desktop-only capture and OCR paths against files in `dir`; exits 0/1.
 
 // Release builds are GUI apps: no console window (as rimelight-space's desktop app).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -90,6 +91,7 @@ fn releases_page() -> Option<String> {
 struct Args {
     file: Option<PathBuf>,
     screenshot: Option<PathBuf>,
+    selftest: Option<PathBuf>,
     background: bool,
     snip: Option<String>,
     write_icon: Option<PathBuf>,
@@ -105,6 +107,7 @@ fn parse() -> Result<Args, String> {
     let mut args = Args {
         file: None,
         screenshot: None,
+        selftest: None,
         background: false,
         snip: None,
         write_icon: None,
@@ -117,6 +120,9 @@ fn parse() -> Result<Args, String> {
         match a.to_str() {
             Some("--screenshot") => {
                 args.screenshot = Some(it.next().ok_or("--screenshot needs a file")?.into())
+            }
+            Some("--selftest") => {
+                args.selftest = Some(it.next().ok_or("--selftest needs a directory")?.into())
             }
             Some("--background") => args.background = true,
             Some("--takeover") => args.takeover = true,
@@ -148,96 +154,12 @@ fn parse() -> Result<Args, String> {
     Ok(args)
 }
 
-/// Developer check of the engine without the window (set RIMELIGHT_MEDIA_SELFTEST to the samples folder, which holds sample.mkv and the codec clips): trims the
-/// sample, grabs the screen and records the screen with the computer's sound for two seconds.
+/// Smoke-tests the desktop-only capture and OCR paths. The codec/format checks live in
+/// `cargo test -p rimelight_media` and `cargo test -p rimelight_picture` instead.
+///
+/// Run with: `rimelight-media --selftest <path/to/packages/media/samples>`
 fn selftest(dir: &std::path::Path) -> ExitCode {
     let mut ok = true;
-    let trimmed = dir.join("selftest-trim.mkv");
-    let _ = std::fs::remove_file(&trimmed);
-    match rimelight_media::engine::export::trim(&dir.join("sample.mkv"), &trimmed, 1000, 3000) {
-        Ok(()) => match rimelight_media::engine::player::probe(&trimmed) {
-            Ok(i) => println!(
-                "trim: ok, {} ms, {} audio, {} subtitle tracks",
-                i.duration_ms,
-                i.audio.len(),
-                i.subtitles.len()
-            ),
-            Err(e) => {
-                ok = false;
-                println!("trim: written but unreadable: {e}")
-            }
-        },
-        Err(e) => {
-            ok = false;
-            println!("trim: failed: {e}")
-        }
-    }
-    match rimelight_media::engine::player::probe(&dir.join("sample.mkv")).and_then(|info| {
-        let p = rimelight_media::engine::player::Player::open(
-            &dir.join("sample.mkv"),
-            &info,
-            None,
-            0,
-            (640, 360),
-        )?;
-        p.set_speed(2.0);
-        p.play();
-        let t = std::time::Instant::now();
-        while t.elapsed() < Duration::from_millis(1500) {
-            let _ = p.take_frame();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        Ok(p.position_ms())
-    }) {
-        // 1.5 s at 2x is about 3 s of video (minus the start-up).
-        Ok(ms) if (2_400..=3_200).contains(&ms) => {
-            println!("speed: ok, 1.5 s at 2x reached {ms} ms")
-        }
-        Ok(ms) => {
-            ok = false;
-            println!("speed: wrong, 1.5 s at 2x reached {ms} ms")
-        }
-        Err(e) => {
-            ok = false;
-            println!("speed: failed: {e}")
-        }
-    }
-    // Every media file in the folder: video gives a frame, sound gives decoded samples.
-    const MEDIA_EXTENSIONS: &[&str] = &[
-        "mkv", "mp4", "mov", "avi", "mpg", "ogv", "wmv", "webm", "ac3", "flac", "m4a", "ogg",
-        "opus", "wav", "wma", "mp3",
-    ];
-    let mut codec_files: Vec<_> = std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.extension().and_then(|x| x.to_str()).is_some_and(|x| {
-                        MEDIA_EXTENSIONS.contains(&x.to_ascii_lowercase().as_str())
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    codec_files.sort();
-    for f in codec_files {
-        let name = files::file_name(&f);
-        let result = rimelight_media::engine::player::probe(&f).and_then(|info| {
-            if info.video.is_some() {
-                rimelight_media::engine::player::frame_at(&f, 1000)
-                    .map(|p| format!("video {}x{}", p.width, p.height))
-            } else {
-                decode_some_audio(&f).map(|n| format!("audio, {n} samples decoded"))
-            }
-        });
-        match result {
-            Ok(what) => println!("codec {name}: ok, {what}"),
-            Err(e) => {
-                ok = false;
-                println!("codec {name}: FAILED: {e}")
-            }
-        }
-    }
     // Text extractor: write text into a white picture, read it back with Windows' text recognition.
     let blank = rimelight_picture::Picture {
         w: 640,
@@ -264,17 +186,6 @@ fn selftest(dir: &std::path::Path) -> ExitCode {
         Err(e) => {
             ok = false;
             println!("text extractor: failed: {e}")
-        }
-    }
-    match rimelight_picture::load_animation(&dir.join("sample.gif")) {
-        Some(a) => println!(
-            "gif: ok, {} frames, first {} ms",
-            a.frames.len(),
-            a.frames[0].1
-        ),
-        None => {
-            ok = false;
-            println!("gif: no frames")
         }
     }
     match capture::grab::screenshot() {
@@ -335,43 +246,6 @@ fn selftest(dir: &std::path::Path) -> ExitCode {
     }
 }
 
-/// Decodes the start of a file's sound track (self-test).
-fn decode_some_audio(path: &std::path::Path) -> Result<usize, String> {
-    use ffmpeg_next as ff;
-    let mut ictx = rimelight_media::engine::player::open_input(path)?;
-    let (idx, ctx) = {
-        let st = ictx
-            .streams()
-            .best(ff::media::Type::Audio)
-            .ok_or("no sound track")?;
-        (
-            st.index(),
-            ff::codec::context::Context::from_parameters(st.parameters())
-                .map_err(|e| e.to_string())?,
-        )
-    };
-    let mut dec = ctx.decoder().audio().map_err(|e| e.to_string())?;
-    let mut frame = ff::frame::Audio::empty();
-    let mut samples = 0;
-    for (st, pkt) in ictx.packets() {
-        if st.index() != idx {
-            continue;
-        }
-        dec.send_packet(&pkt).map_err(|e| e.to_string())?;
-        while dec.receive_frame(&mut frame).is_ok() {
-            samples += frame.samples();
-        }
-        if samples > 48_000 {
-            break;
-        }
-    }
-    if samples == 0 {
-        Err("no samples".into())
-    } else {
-        Ok(samples)
-    }
-}
-
 fn main() -> ExitCode {
     // First: during install, update and uninstall Velopack runs its hooks here and exits.
     rimelight_update::init(|app| {
@@ -397,8 +271,8 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         };
     }
-    if let Some(dir) = std::env::var_os("RIMELIGHT_MEDIA_SELFTEST") {
-        return selftest(&PathBuf::from(dir));
+    if let Some(dir) = &args.selftest {
+        return selftest(dir);
     }
 
     let checking = args.screenshot.is_some();

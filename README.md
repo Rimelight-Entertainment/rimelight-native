@@ -24,6 +24,7 @@ packages/
   ui_check/             ← Slint compile-check harness
 vendor/
   ffmpeg-sys-next/      ← FFmpeg bindings (checked in; no clang/headers needed)
+xtask/
 ```
 
 ## Local Development

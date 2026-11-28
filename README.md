@@ -1,8 +1,12 @@
-﻿# rimelight-native
+﻿# Rimelight Native
 
-The monorepository for native rust-based apps and packages by Rimelight Entertainment
+## Overview
 
-## Structure
+**Rimelight Native** is the monorepository for native rust-based apps and packages by Rimelight Entertainment
+
+## Local Development
+
+### Repository Structure
 
 ```
 apps/
@@ -27,7 +31,9 @@ vendor/
 xtask/
 ```
 
-## Local Development
+### Prerequisites
+
+- **Rust:** `v1.100.1`
 
 Turn on the repo's pre-commit hook once per clone. It runs `cargo fmt --check` and clippy (`-D warnings`) on staged Rust and Slint changes:
 

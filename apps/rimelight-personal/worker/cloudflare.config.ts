@@ -9,6 +9,9 @@ export default defineConfig({
     compatibilityDate: "2026-10-01",
     entrypoint: "./src/fetch.ts",
     observability: { enabled: true },
+    // 03:00 daily trims the trash. Every 15 minutes the notification producers run (bills, budgets, todos, habits,
+    // fasting); they dedupe, so a repeated tick adds nothing.
+    triggers: { crons: ["0 3 * * *", "*/15 * * * *"] },
     exports: {
       MailboxDO: exports.durableObject({ storage: "sqlite" }),
     },

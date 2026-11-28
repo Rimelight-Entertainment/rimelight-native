@@ -69,7 +69,6 @@ component NoteCardItem inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
-        padding: Tokens.space-3;
         spacing: Tokens.space-2;
         alignment: start;
 
@@ -78,14 +77,14 @@ component NoteCardItem inherits Rectangle {
 
             Checkbox {
                 text: "";
-                accessible-name: "Select " + root.note.title;
+                accessible-name: @tr("Select {}", root.note.title);
                 check-state: root.note.selected ? CheckState.checked : CheckState.unchecked;
                 changed(checked) => { root.select-requested(); }
             }
             Button {
                 horizontal-stretch: 1;
-                text: root.note.title != "" ? root.note.title : "Untitled";
-                accessible-name: "Open " + root.note.title;
+                text: root.note.title != "" ? root.note.title : @tr("Untitled");
+                accessible-name: @tr("Open {}", root.note.title);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.md;
                 clicked => { root.open-requested(); }
@@ -93,7 +92,7 @@ component NoteCardItem inherits Rectangle {
         }
 
         Text {
-            text: root.note.empty ? "Empty note" : root.note.preview;
+            text: root.note.empty ? @tr("Empty note") : root.note.preview;
             color: root.note.empty ? Tokens.text-faint : Tokens.text-primary;
             wrap: word-wrap;
             font-family: Type.body.family;
@@ -123,29 +122,29 @@ component NoteCardItem inherits Rectangle {
             alignment: end;
 
             if !root.note.trashed : Button {
-                text: "Trash";
-                accessible-name: "Trash " + root.note.title;
+                text: @tr("Trash");
+                accessible-name: @tr("Trash {}", root.note.title);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.trash-requested(); }
             }
             if !root.note.trashed : Button {
-                text: root.note.archived ? "Unarchive" : "Archive";
-                accessible-name: (root.note.archived ? "Unarchive " : "Archive ") + root.note.title;
+                text: root.note.archived ? @tr("Unarchive") : @tr("Archive");
+                accessible-name: (root.note.archived ? @tr("Unarchive ") : @tr("Archive ")) + root.note.title;
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.archive-requested(!root.note.archived); }
             }
             if root.note.trashed : Button {
-                text: "Delete";
-                accessible-name: "Delete " + root.note.title;
+                text: @tr("Delete");
+                accessible-name: @tr("Delete {}", root.note.title);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.delete-requested(); }
             }
             Button {
-                text: root.note.pinned ? "Unpin" : "Pin";
-                accessible-name: (root.note.pinned ? "Unpin " : "Pin ") + root.note.title;
+                text: root.note.pinned ? @tr("Unpin") : @tr("Pin");
+                accessible-name: (root.note.pinned ? @tr("Unpin ") : @tr("Pin ")) + root.note.title;
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.pin-requested(!root.note.pinned); }
@@ -174,6 +173,18 @@ export component NotesPage inherits VerticalLayout {
     in property <[NoteCard]> others;
     // Colours offered by the colour picker, in the egui order.
     property <[string]> color-options: ["neutral", "info", "success", "warning", "error", "commentary", "ideation", "source"];
+    // The label for a note colour key (the key itself is what Rust stores).
+    pure function color-label(key: string) -> string {
+        key == "neutral" ? @tr("Neutral")
+        : key == "info" ? @tr("Info")
+        : key == "success" ? @tr("Success")
+        : key == "warning" ? @tr("Warning")
+        : key == "error" ? @tr("Error")
+        : key == "commentary" ? @tr("Commentary")
+        : key == "ideation" ? @tr("Ideation")
+        : key == "source" ? @tr("Source")
+        : key
+    }
 
     // The editor dialog. It is shown while `editor-visible` is true.
     in property <bool> editor-visible;
@@ -265,7 +276,7 @@ export component NotesPage inherits VerticalLayout {
     if root.error != "" : Banner {
         tone: BannerTone.danger;
         title: root.error;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.dismiss-error-requested(); }
     }
 
@@ -282,13 +293,13 @@ export component NotesPage inherits VerticalLayout {
         Input {
             horizontal-stretch: 1;
             size: InputSize.md;
-            placeholder: "Search notes or tags";
-            accessible-name: "Search notes or tags";
+            placeholder: @tr("Search notes or tags");
+            accessible-name: @tr("Search notes or tags");
             text <=> root.search;
             changed(value) => { root.search-edited(value); }
         }
         Button {
-            text: "New Note";
+            text: @tr("New Note");
             variant: ButtonVariant.primary;
             size: ButtonSize.md;
             clicked => { root.new-note-requested(); }
@@ -300,7 +311,7 @@ export component NotesPage inherits VerticalLayout {
         alignment: start;
 
         Text {
-            text: "Tags";
+            text: @tr("Tags");
             vertical-alignment: center;
             color: Tokens.text-muted;
             font-family: Type.body.family;
@@ -308,14 +319,14 @@ export component NotesPage inherits VerticalLayout {
             font-weight: Type.body.weight;
         }
         Button {
-            text: "All Tags";
+            text: @tr("All Tags");
             variant: root.tag-filter == "" ? ButtonVariant.primary : ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.tag-requested(""); }
         }
         for tag in root.tags : Button {
             text: "#" + tag;
-            accessible-name: "Filter by " + tag;
+            accessible-name: @tr("Filter by {}", tag);
             variant: tag == root.tag-filter ? ButtonVariant.primary : ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.tag-requested(tag); }
@@ -327,7 +338,7 @@ export component NotesPage inherits VerticalLayout {
         alignment: start;
 
         Text {
-            text: "\{root.selected-count} notes selected";
+            text: @tr("{} notes selected", root.selected-count);
             vertical-alignment: center;
             color: Tokens.text-primary;
             font-family: Type.body-strong.family;
@@ -335,43 +346,43 @@ export component NotesPage inherits VerticalLayout {
             font-weight: Type.body-strong.weight;
         }
         if root.tab == 0 : Button {
-            text: "Archive Selected";
+            text: @tr("Archive Selected");
             variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.archive-selected-requested(); }
         }
         if root.tab == 0 : Button {
-            text: "Move to Trash";
+            text: @tr("Move to Trash");
             variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.trash-selected-requested(); }
         }
         if root.tab == 1 : Button {
-            text: "Unarchive Selected";
+            text: @tr("Unarchive Selected");
             variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.restore-selected-requested(); }
         }
         if root.tab == 1 : Button {
-            text: "Move to Trash";
+            text: @tr("Move to Trash");
             variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.trash-selected-requested(); }
         }
         if root.tab == 2 : Button {
-            text: "Restore Selected";
+            text: @tr("Restore Selected");
             variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.restore-selected-requested(); }
         }
         if root.tab == 2 : Button {
-            text: "Delete Permanently";
+            text: @tr("Delete Permanently");
             variant: ButtonVariant.danger;
             size: ButtonSize.sm;
             clicked => { root.ask-batch-delete-requested(); }
         }
         Button {
-            text: "Clear";
+            text: @tr("Clear");
             variant: ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.clear-selection-requested(); }
@@ -379,7 +390,7 @@ export component NotesPage inherits VerticalLayout {
     }
 
     if root.loading && root.no-notes : Text {
-        text: "Loading notes…";
+        text: @tr("Loading notes…");
         color: Tokens.text-muted;
         font-family: Type.body.family;
         font-size: Type.body.size;
@@ -399,7 +410,7 @@ export component NotesPage inherits VerticalLayout {
             alignment: start;
 
             if root.pinned.length > 0 : Text {
-                text: "PINNED NOTES";
+                text: @tr("PINNED NOTES");
                 color: Tokens.text-muted;
                 font-family: Type.subheading.family;
                 font-size: Type.subheading.size;
@@ -415,7 +426,7 @@ export component NotesPage inherits VerticalLayout {
                 delete-requested => { root.delete-requested(card.id); }
             }
             if root.pinned.length > 0 && root.others.length > 0 : Text {
-                text: "Other Notes";
+                text: @tr("Other Notes");
                 color: Tokens.text-muted;
                 font-family: Type.subheading.family;
                 font-size: Type.subheading.size;
@@ -431,8 +442,8 @@ export component NotesPage inherits VerticalLayout {
                 delete-requested => { root.delete-requested(card.id); }
             }
             if root.pinned.length == 0 && root.others.length == 0 : EmptyState {
-                title: "No notes found";
-                description: "Create a new note or adjust your search filter.";
+                title: @tr("No notes found");
+                description: @tr("Create a new note or adjust your search filter.");
             }
         }
     }
@@ -444,9 +455,9 @@ export component NotesPage inherits VerticalLayout {
 
     // The editor. Closing it (Escape, the close control or a scrim click) reports `editor-dismissed`.
     editor-dialog := Dialog {
-        title: "Note";
+        title: @tr("Note");
         size: DialogSize.lg;
-        close-label: "Close note";
+        close-label: @tr("Close note");
         closed => { root.editor-dismissed(); }
 
         Rectangle {
@@ -467,8 +478,8 @@ export component NotesPage inherits VerticalLayout {
 
                 Input {
                     size: InputSize.md;
-                    placeholder: "Title";
-                    accessible-name: "Note title";
+                    placeholder: @tr("Title");
+                    accessible-name: @tr("Note title");
                     text <=> root.editor-title;
                     changed(value) => { root.editor-title-edited(value); }
                 }
@@ -480,21 +491,21 @@ export component NotesPage inherits VerticalLayout {
                     for tag[index] in root.editor-tags : Tag {
                         label: "#" + tag;
                         removable: true;
-                        remove-label: "Remove tag " + tag;
+                        remove-label: @tr("Remove tag {}", tag);
                         removed => { root.editor-tag-removed(index); }
                     }
                     Input {
                         horizontal-stretch: 1;
                         size: InputSize.sm;
-                        placeholder: "Add tag (Enter)";
-                        accessible-name: "New tag";
+                        placeholder: @tr("Add tag (Enter)");
+                        accessible-name: @tr("New tag");
                         text <=> root.editor-tag-input;
                         changed(value) => { root.editor-tag-input-edited(value); }
                         submitted(value) => { root.editor-tag-added(); }
                     }
                     Button {
                         text: "+";
-                        accessible-name: "Add tag";
+                        accessible-name: @tr("Add tag");
                         variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         clicked => { root.editor-tag-added(); }
@@ -504,8 +515,8 @@ export component NotesPage inherits VerticalLayout {
                 Textarea {
                     rows: 10;
                     max-rows: 12;
-                    placeholder: "Write your note here";
-                    accessible-name: "Note content";
+                    placeholder: @tr("Write your note here");
+                    accessible-name: @tr("Note content");
                     text <=> root.editor-content;
                     changed(value) => { root.editor-content-edited(value); }
                 }
@@ -515,8 +526,8 @@ export component NotesPage inherits VerticalLayout {
                     alignment: start;
 
                     for name in root.color-options : Button {
-                        text: name;
-                        accessible-name: "Colour " + name;
+                        text: root.color-label(name);
+                        accessible-name: @tr("Colour {}", root.color-label(name));
                         variant: name == root.editor-color ? ButtonVariant.primary : ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         clicked => { root.editor-color-picked(name); }
@@ -528,8 +539,8 @@ export component NotesPage inherits VerticalLayout {
                     alignment: start;
 
                     Button {
-                        text: "Color: " + root.editor-color;
-                        accessible-name: "Change colour";
+                        text: @tr("Color: {}", root.color-label(root.editor-color));
+                        accessible-name: @tr("Change colour");
                         variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         clicked => { root.editor-color-toggled(); }
@@ -543,36 +554,36 @@ export component NotesPage inherits VerticalLayout {
                         font-weight: Type.body.weight;
                     }
                     Button {
-                        text: "Pin";
-                        accessible-name: root.editor-pinned ? "Unpin note" : "Pin note";
+                        text: @tr("Pin");
+                        accessible-name: root.editor-pinned ? @tr("Unpin note") : @tr("Pin note");
                         variant: root.editor-pinned ? ButtonVariant.primary : ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         clicked => { root.editor-pin-toggled(); }
                     }
                     Button {
-                        text: "Archive";
-                        accessible-name: root.editor-archived ? "Unarchive note" : "Archive note";
+                        text: @tr("Archive");
+                        accessible-name: root.editor-archived ? @tr("Unarchive note") : @tr("Archive note");
                         variant: root.editor-archived ? ButtonVariant.primary : ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         clicked => { root.editor-archive-toggled(); }
                     }
                     if root.editor-existing && !root.editor-trashed : Button {
-                        text: "Trash";
-                        accessible-name: "Move note to trash";
+                        text: @tr("Trash");
+                        accessible-name: @tr("Move note to trash");
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         clicked => { root.editor-trash-requested(); }
                     }
                     if root.editor-existing && root.editor-trashed : Button {
-                        text: "Restore";
-                        accessible-name: "Restore note";
+                        text: @tr("Restore");
+                        accessible-name: @tr("Restore note");
                         variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         clicked => { root.editor-restore-requested(); }
                     }
                     if root.editor-existing && root.editor-trashed : Button {
-                        text: "Delete";
-                        accessible-name: "Delete note permanently";
+                        text: @tr("Delete");
+                        accessible-name: @tr("Delete note permanently");
                         variant: ButtonVariant.danger;
                         size: ButtonSize.sm;
                         clicked => { root.editor-delete-requested(); }
@@ -584,9 +595,9 @@ export component NotesPage inherits VerticalLayout {
 
     // The quick-create form.
     quick-dialog := Dialog {
-        title: "Create Note";
+        title: @tr("Create Note");
         size: DialogSize.md;
-        close-label: "Close";
+        close-label: @tr("Close");
         closed => { root.quick-cancel-requested(); }
 
         VerticalLayout {
@@ -594,7 +605,7 @@ export component NotesPage inherits VerticalLayout {
             alignment: start;
 
             Text {
-                text: "Quickly capture a new note";
+                text: @tr("Quickly capture a new note");
                 color: Tokens.text-muted;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
@@ -602,21 +613,21 @@ export component NotesPage inherits VerticalLayout {
             }
             Input {
                 size: InputSize.md;
-                placeholder: "e.g. Meeting notes, Idea, Grocery list";
-                accessible-name: "Quick note title";
+                placeholder: @tr("e.g. Meeting notes, Idea, Grocery list");
+                accessible-name: @tr("Quick note title");
                 text <=> root.quick-title;
                 submitted(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
             }
             Textarea {
                 rows: 5;
-                placeholder: "Write your note...";
-                accessible-name: "Quick note content";
+                placeholder: @tr("Write your note...");
+                accessible-name: @tr("Quick note content");
                 text <=> root.quick-content;
             }
             Input {
                 size: InputSize.md;
-                placeholder: "Work, Ideas, Personal";
-                accessible-name: "Quick note tags";
+                placeholder: @tr("Work, Ideas, Personal");
+                accessible-name: @tr("Quick note tags");
                 text <=> root.quick-tags;
                 submitted(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
             }
@@ -625,13 +636,13 @@ export component NotesPage inherits VerticalLayout {
                 alignment: end;
 
                 Button {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.md;
                     clicked => { root.quick-cancel-requested(); }
                 }
                 Button {
-                    text: root.quick-creating ? "Creating..." : "Create Note";
+                    text: root.quick-creating ? @tr("Creating...") : @tr("Create Note");
                     variant: ButtonVariant.primary;
                     size: ButtonSize.md;
                     enabled: !root.quick-creating;
@@ -646,7 +657,7 @@ export component NotesPage inherits VerticalLayout {
         title: root.confirm-title;
         message: root.confirm-message;
         confirm-label: root.confirm-action;
-        cancel-label: "Cancel";
+        cancel-label: @tr("Cancel");
         confirmed => { root.confirm-accepted(); }
         cancelled => { root.confirm-cancelled(); }
     }

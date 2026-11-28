@@ -1,0 +1,1386 @@
+// App shell top bar (SF.4): the search input (opens the command palette), the notifications button and the avatar. The avatar
+// opens the profile menu (presence picker, Profile, About, Report Issue, Settings, Sign out). The host places and sizes it; the
+// presence is held by the host. Every control is centred vertically in the bar.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Breadcrumbs } from "@rimelight_ui/components/breadcrumbs.slint";
+import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
+import { SidebarSize } from "@rimelight_shell/components/sidebar.slint";
+import { AccountMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { Rail, RailItem, RailBadge } from "@rimelight_shell/components/rail.slint";
+import { Sidebar, SidebarItem, ProjectChoice } from "@rimelight_shell/components/sidebar.slint";
+import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
+import { StatusBar, JobItem } from "@rimelight_shell/components/status-bar.slint";
+import { TabBar } from "@rimelight_shell/components/tab-bar.slint";
+import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
+import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
+import { QuickAction, QuickCategory } from "@rimelight_shell/components/quick-action.slint";
+import { ScrollView } from "std-widgets.slint";
+
+// One notification row of the bell's panel. `unread` draws the dot; `route` is the page a click opens ("" for none); `time` is the
+// relative time the host wrote. Space passes no rows.
+export struct NotificationRow {
+    id: string,
+    title: string,
+    body: string,
+    time: string,
+    route: string,
+    unread: bool,
+}
+
+// One row of the notifications panel: an unread dot, the title, the body, the relative time and a dismiss button. A click on the row
+// opens its route (`opened`); the button dismisses it (`dismissed`).
+component NotificationItem inherits Rectangle {
+    in property <NotificationRow> entry;
+    callback opened(string, string);
+    callback dismissed(string);
+
+    height: row-layout.preferred-height;
+    border-radius: Tokens.radius-r4;
+    background: row-touch.has-hover ? Tokens.surface-raised : transparent;
+
+    // Drawn first, so the dismiss button above it takes its own press.
+    row-touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        accessible-role: button;
+        accessible-label: root.entry.title;
+        clicked => { root.opened(root.entry.id, root.entry.route); }
+    }
+
+    row-layout := HorizontalLayout {
+        width: parent.width;
+        padding: Tokens.space-2;
+        spacing: Tokens.space-2;
+
+        VerticalLayout {
+            padding-top: Tokens.space-2;
+
+            Rectangle {
+                width: Tokens.space-2;
+                height: Tokens.space-2;
+                border-radius: self.width / 2;
+                background: root.entry.unread ? Tokens.accent-default : transparent;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Tokens.space-1;
+
+            Text {
+                text: root.entry.title;
+                color: Tokens.text-primary;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: root.entry.unread ? Type.heading.weight : Type.body.weight;
+                wrap: word-wrap;
+            }
+
+            if root.entry.body != "" : Text {
+                text: root.entry.body;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: root.entry.time;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+        }
+
+        IconButton {
+            icon: Icons.x;
+            label: @tr("Dismiss notification");
+            tooltip: @tr("Dismiss");
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.sm;
+            clicked => { root.dismissed(root.entry.id); }
+        }
+    }
+}
+
+// The notifications panel, the content of the Popover under the bell (ShellTopBar). The header has "Mark all read"; each row is a
+// NotificationItem. Shared by every app: an app with no notifications passes no rows.
+export component ShellNotifications inherits VerticalLayout {
+    in property <[NotificationRow]> rows;
+    in property <int> unread;
+    callback opened(string, string);
+    callback dismissed(string);
+    callback read-all();
+
+    spacing: Tokens.space-2;
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Notifications");
+            color: Tokens.text-primary;
+            font-family: Type.heading.family;
+            font-size: Type.heading.size;
+            font-weight: Type.heading.weight;
+            vertical-alignment: center;
+        }
+
+        Button {
+            text: @tr("Mark all read");
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.sm;
+            enabled: root.unread > 0;
+            clicked => { root.read-all(); }
+        }
+    }
+
+    if root.rows.length == 0 : Text {
+        text: @tr("No notifications");
+        color: Tokens.text-muted;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+        font-weight: Type.body.weight;
+        horizontal-alignment: center;
+    }
+
+    if root.rows.length > 0 : ScrollView {
+        height: min(420px, list.preferred-height);
+
+        list := VerticalLayout {
+            spacing: Tokens.space-1;
+
+            for item in root.rows : NotificationItem {
+                entry: item;
+                opened(id, route) => { root.opened(id, route); }
+                dismissed(id) => { root.dismissed(id); }
+            }
+        }
+    }
+}
+
+export component ShellTopBar inherits Rectangle {
+    in property <bool> show-switcher;
+    in property <bool> phone;
+    in property <[TabItem]> workspace-tabs;
+    in property <string> user-name;
+    in property <string> user-initials;
+    in property <string> user-email;
+    in-out property <UserPresence> presence;
+    in property <length> profile-width;
+    // The notifications the bell lists, and how many of them are unread (the bell's badge).
+    in property <[NotificationRow]> notifications;
+    in property <int> notification-count;
+    out property <bool> profile-open: profile.is-open;
+    out property <bool> notifications-open: notif.is-open;
+    out property <string> avatar-initials: top-avatar.initials;
+    out property <bool> has-notifications: notify-btn.visible;
+    out property <bool> has-avatar: avatar-btn.visible;
+
+    callback open-workspace-sheet();
+    callback palette-requested();
+    callback notifications-clicked();
+    callback notification-opened(string, string);
+    callback notification-dismissed(string);
+    callback notifications-read-all();
+    callback profile-clicked();
+    callback about-clicked();
+    callback submit-feedback-clicked();
+    callback report-issue-clicked();
+    callback settings-clicked();
+    callback sign-out-clicked();
+
+    public function close-profile() {
+        profile.close();
+    }
+
+    public function close-notifications() {
+        notif.close();
+    }
+
+    public function trigger-profile() {
+        profile.trigger-clicked();
+    }
+
+    background: Tokens.surface-raised;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: Tokens.space-2;
+        padding-right: Tokens.space-3;
+        padding-top: Tokens.space-2;
+        padding-bottom: Tokens.space-2;
+        spacing: Tokens.space-2;
+        alignment: stretch;
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        // Workspace switcher (phone, and the web when the strip is hidden and two or more are open): a button
+        // that opens the workspace sheet. The count is drawn over the icon's corner.
+        if root.show-switcher : Rectangle {
+            width: Tokens.size-control-md;
+            height: Tokens.size-control-md;
+
+            IconButton {
+                width: parent.width;
+                height: parent.height;
+                icon: Icons.layers;
+                label: "Workspaces";
+                tooltip: "Workspaces";
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.md;
+                clicked => { root.open-workspace-sheet(); }
+            }
+
+            Text {
+                x: parent.width - self.width - Tokens.space-1;
+                y: Tokens.space-1;
+                text: root.workspace-tabs.length;
+                color: Tokens.text-primary;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+        }
+
+        // Phone: a search button that opens the command palette, the same as Ctrl+K.
+        if root.phone : IconButton {
+            icon: Icons.search;
+            label: "Search";
+            tooltip: "Search";
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.md;
+            clicked => { root.palette-requested(); }
+        }
+
+        // Desktop: the search input, with the Ctrl K hint inside it. Enter opens the command palette.
+        if !root.phone : SearchField {
+            width: 240px;
+            placeholder: "Search";
+            accessible-name: "Search";
+            shortcut-hint: "Ctrl K";
+            submitted(value) => { root.palette-requested(); }
+        }
+
+        // The bell opens the notifications panel under it. The badge over its corner is the unread count.
+        Rectangle {
+            width: Tokens.size-control-md;
+            height: Tokens.size-control-md;
+
+            notify-btn := IconButton {
+                width: parent.width;
+                height: parent.height;
+                icon: Icons.bell;
+                label: "Notifications";
+                tooltip: "Notifications";
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.md;
+                pointer-pressed => { notif.trigger-pressed(); }
+                clicked => {
+                    notify-btn.focus-me();
+                    notif.trigger-clicked();
+                    root.notifications-clicked();
+                }
+            }
+
+            if root.notification-count > 0 : Rectangle {
+                x: parent.width - self.width;
+                y: 0px;
+                width: Tokens.space-4;
+                height: Tokens.space-4;
+                border-radius: Tokens.radius-pill;
+                background: Tokens.button-danger-bg;
+
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.notification-count > 99 ? "99+" : "\{root.notification-count}";
+                    color: Tokens.button-danger-text;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        avatar-slot := Rectangle {
+            width: Tokens.size-control-md;
+            height: Tokens.size-control-md;
+
+            avatar-btn := Button {
+                width: 100%;
+                height: 100%;
+                text: "";
+                square: true;
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.md;
+                accessible-name: "Account: \{root.user-name}";
+                pointer-pressed => { profile.trigger-pressed(); }
+                clicked => {
+                    avatar-btn.focus-me();
+                    profile.trigger-clicked();
+                }
+            }
+
+            top-avatar := Avatar {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                name: root.user-name;
+                initials: root.user-initials;
+                size: AvatarSize.md;
+            }
+
+            PresenceMark {
+                x: parent.width - self.width - 2px;
+                y: parent.height - self.height - 2px;
+                presence: root.presence;
+            }
+        }
+    }
+
+    // The notifications panel, under the bell. Its right edge is the bell's right edge (the bell sits left of the avatar slot).
+    notif := Popover {
+        x: root.width - Tokens.space-3 - Tokens.space-2 - Tokens.size-control-md * 2;
+        y: 0px;
+        accessible-name: @tr("Notifications");
+        anchor-height: root.height;
+        anchor-width: Tokens.size-control-md;
+        align-end: true;
+        bounds-width: root.width;
+        panel-width: 360px;
+
+        ShellNotifications {
+            rows: root.notifications;
+            unread: root.notification-count;
+            opened(id, route) => {
+                notif.close();
+                root.notification-opened(id, route);
+            }
+            dismissed(id) => { root.notification-dismissed(id); }
+            read-all => { root.notifications-read-all(); }
+        }
+    }
+
+    // The profile menu, opened by the avatar. Right-aligned under it; the panel opens below the top bar.
+    profile := Popover {
+        x: root.width - Tokens.space-3 - Tokens.size-control-md - root.profile-width;
+        y: 0px;
+        accessible-name: "Profile";
+        anchor-height: root.height;
+        panel-width: root.profile-width;
+        profile-menu := AccountMenu {
+            width: 100%;
+            user-name: root.user-name;
+            user-email: root.user-email;
+            user-initials: root.user-initials;
+            presence <=> root.presence;
+            profile-clicked => { root.profile-clicked(); }
+            about-clicked => { root.about-clicked(); }
+            submit-feedback-clicked => { root.submit-feedback-clicked(); }
+            report-issue-clicked => { root.report-issue-clicked(); }
+            settings-clicked => { root.settings-clicked(); }
+            sign-out-clicked => { root.sign-out-clicked(); }
+        }
+    }
+}
+
+// The desktop tab row: the sidebar collapse button, Back and Forward, the workspace strip and its "+" button. The host (app.slint)
+// fills the models, answers the callbacks, and forwards the strip's tip and focus to its own tooltip and refocus state. The row
+// reports its strip and "+" geometry through `out` properties, for the test hooks.
+export component ShellTabRow inherits Rectangle {
+    in property <length> workspace-height;
+    in property <bool> phone;
+    in-out property <bool> sidebar-collapsed;
+    in property <bool> can-back;
+    in property <bool> can-forward;
+    in property <bool> mac-keys;
+    in property <bool> show-workspace-strip;
+    in property <bool> workspace-can-add;
+    in property <[TabItem]> workspace-tabs;
+    in property <int> workspace-active;
+    in property <int> workspace-pinned-count;
+    in property <int> workspace-drop-mark;
+    in property <bool> strip-refocus;
+    in property <int> refocus-tick;
+    in property <int> test-hover-tick;
+
+    out property <length> strip-x;
+    out property <length> strip-y;
+    out property <length> strip-h;
+    out property <length> plus-x: ws-plus.absolute-position.x;
+    out property <length> plus-w: ws-plus.width;
+    out property <bool> collapse-shown: collapse-btn.visible;
+
+    callback back-requested();
+    callback forward-requested();
+    callback new-workspace-requested();
+    callback workspace-activated(int);
+    callback workspace-closed(int);
+    callback workspace-drag-moved(int, float, float);
+    callback workspace-drag-dropped(int, float, float);
+    callback workspace-context-requested(int, float, float);
+    callback workspace-leave-requested();
+    callback workspace-focus-changed(bool, int);
+    callback workspace-tip-changed(bool, string, float, float, float, float);
+
+    background: transparent;
+
+                    HorizontalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: workspace-height;
+                        visible: !phone;
+
+                        // Sidebar collapse, Back and Forward, at the left end of the tab row. The block takes the top bar's
+                        // surface, so the ghost buttons sit on a background as they did in the top bar. The button stays in
+                        // place when the sidebar opens or closes; only its label and icon state follow the sidebar.
+                        Rectangle {
+                            width: workspace-height * 3;
+                            height: workspace-height;
+                            background: Tokens.surface-raised;
+
+                            HorizontalLayout {
+                                width: 100%;
+                                height: 100%;
+                                alignment: start;
+
+                                collapse-btn := IconButton {
+                                    width: workspace-height;
+                                    height: workspace-height;
+                                    icon: Icons.panel-left;
+                                    label: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
+                                    tooltip: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.md;
+                                    square-corners: true;
+                                    clicked => { sidebar-collapsed = !sidebar-collapsed; }
+                                }
+
+                                // Back and forward through the active page tab's history.
+                                IconButton {
+                                    width: workspace-height;
+                                    height: workspace-height;
+                                    icon: Icons.arrow-left;
+                                    label: "Back";
+                                    tooltip: "Back";
+                                    tooltip-shortcut: mac-keys ? ["Cmd", "["] : ["Alt", "Left"];
+                                    enabled: can-back;
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.md;
+                                    square-corners: true;
+                                    clicked => { back-requested(); }
+                                }
+
+                                IconButton {
+                                    width: workspace-height;
+                                    height: workspace-height;
+                                    icon: Icons.arrow-right;
+                                    label: "Forward";
+                                    tooltip: "Forward";
+                                    tooltip-shortcut: mac-keys ? ["Cmd", "]"] : ["Alt", "Right"];
+                                    enabled: can-forward;
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.md;
+                                    square-corners: true;
+                                    clicked => { forward-requested(); }
+                                }
+                            }
+                        }
+
+                        ws-strip := TabStrip {
+                            visible: show-workspace-strip;
+                            changed absolute-position => {
+                                strip-x = self.absolute-position.x;
+                                strip-y = self.absolute-position.y;
+                            }
+                            changed height => { strip-h = self.height; }
+                            test-hover-tick: test-hover-tick;
+                            // As wide as its tabs, so the "+" button sits right after the last tab; it shrinks when they overflow.
+                            horizontal-stretch: 0;
+                            min-width: 0px;
+                            preferred-width: self.content-width;
+                            // The selected-tab treatment of the page-tab strip (raised tab, accent foot line), on the base
+                            // surface, so the strip reads apart from the page-tab strip below it.
+                            strip-background: Tokens.surface-base;
+                            accent-underline: true;
+                            // The sidebar context-header height, so the workspace row lines up with the sidebar header.
+                            strip-height: SidebarSize.header-height;
+                            tabs: workspace-tabs;
+                            pinned-count: workspace-pinned-count;
+                            active: workspace-active;
+                            drop-mark: workspace-drop-mark;
+                            accessible-name: "Workspaces";
+                            refocus: strip-refocus;
+                            refocus-tick: refocus-tick;
+                            leave-requested => { workspace-leave-requested(); }
+                            focus-changed(focused, index) => { workspace-focus-changed(focused, index); }
+                            tip-changed(shown, text, x, y, w, h) => { workspace-tip-changed(shown, text, x, y, w, h); }
+                            activated(index) => { workspace-activated(index); }
+                            closed(index) => { workspace-closed(index); }
+                            drag-moved(index, x, y) => { workspace-drag-moved(index, x, y); }
+                            drag-dropped(index, x, y) => { workspace-drag-dropped(index, x, y); }
+                            context-requested(index, x, y) => {
+                                // Rust fills the menu for this workspace first, then the menu opens at the pointer.
+                                workspace-context-requested(index, x, y);
+                            }
+                        }
+
+                        ws-plus := IconButton {
+                            visible: show-workspace-strip;
+                            width: workspace-height;
+                            height: workspace-height;
+                            icon: Icons.plus;
+                            label: "New workspace";
+                            tooltip: "New workspace";
+                            tooltip-shortcut: mac-keys ? ["Cmd", "Option", "T"] : ["Ctrl", "Alt", "T"];
+                            enabled: workspace-can-add;
+                            variant: ButtonVariant.ghost;
+                            size: ButtonSize.md;
+                            square-corners: true;
+                            clicked => { new-workspace-requested(); }
+                        }
+
+                        // Takes the rest of the row, so the strip and the "+" button stay at the left.
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+}
+
+// A tile group (planned feature B, tiles; `PROJECT.md section 6.6` "Tile groups"): its rectangle in the page area, its own
+// page tab strip (`tabs`, `active`, `pinned-count`) and the icon of its active page. Rust fills the list with
+// `TileLayout::layout_rects` (src/slint_ui/tiles.rs). `focused` is true for the focused group.
+export struct TileGroup {
+    id: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    focused: bool,
+    icon: image,
+    tabs: [TabItem],
+    active: int,
+    pinned-count: int,
+    // The group's own page header (its active page): the title, the crumbs, and the header's controls.
+    title: string,
+    route: string,
+    crumbs: [string],
+    can-share: bool,
+    inspector-available: bool,
+}
+
+// One tile group's chrome (T2a): the page header (crumbs, Share, More, Back, icon, title, primary action), the group's page tab
+// strip, the focus accent line, the drop preview, and the page slot. The host (app.slint) puts the group's page body in the
+// children, which fill the slot under the header. Every action is a callback; the host answers it for this group.
+export component ShellTileFrame inherits Rectangle {
+    in property <TileGroup> group;
+    in property <bool> phone;
+    in property <bool> can-back;
+    in property <string> primary-action-label;
+    in property <bool> strip-refocus;
+    in property <int> refocus-tick;
+    in property <int> drop-mark: -1;
+    in property <int> drop-zone: 0;
+    in property <bool> drop-refused;
+    // The inset of the page body (the children) inside the page slot. Space's pages pad themselves, so it stays 0.
+    in property <length> body-padding: 0px;
+    // The size of the page body: the frame less its strip, its header and the inset. A page in the children must size itself
+    // with `parent.body-width` and `parent.body-height`. In the host's markup `parent` is this whole frame, not the slot the
+    // children land in, so `parent.height` is too tall and the page is centred up over the header.
+    // They do not read the slot, so a page's own size never feeds back into them.
+    out property <length> body-width: max(0px, root.width - 2 * root.body-padding);
+    out property <length> body-height: max(0px, root.height - Tokens.size-control-md - group-header.height - 2 * root.body-padding);
+
+    callback group-focused();
+    callback back-requested();
+    callback primary-action-requested();
+    callback crumb-picked(int);
+    callback share-requested(length, length);
+    callback page-menu-requested(length, length);
+    callback strip-left();
+    callback strip-focus-changed(bool, int);
+    callback strip-tip-changed(bool, string, float, float, float, float);
+    callback tab-activated(int);
+    callback tab-closed(int);
+    callback tab-drag-moved(int, float, float);
+    callback tab-drag-dropped(int, float, float);
+    callback tab-context-requested(int, float, float);
+
+    x: group.x * 1px;
+    y: group.y * 1px;
+    width: group.w * 1px;
+    height: group.h * 1px;
+    clip: true;
+
+                                    // Focus: a click on the group's page focuses it. Declared first, so the strip and the
+                                    // page draw over it and their own clicks do not reach it.
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        clicked => { root.group-focused(); }
+                                    }
+
+                                    group-strip := TabStrip {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width;
+                                        tabs: group.tabs;
+                                        pinned-count: group.pinned-count;
+                                        active: group.active;
+                                        drop-mark: root.drop-mark;
+                                        accessible-name: "Page tabs";
+                                        refocus: root.strip-refocus;
+                                        refocus-tick: root.refocus-tick;
+                                        leave-requested => { root.strip-left(); }
+                                        focus-changed(focused, index) => { root.strip-focus-changed(focused, index); }
+                                        tip-changed(shown, text, x, y, w, h) => { root.strip-tip-changed(shown, text, x, y, w, h); }
+                                        activated(index) => { root.tab-activated(index); }
+                                        closed(index) => { root.tab-closed(index); }
+                                        // The strip reports in its own px; the group's offset makes them page area px.
+                                        drag-moved(index, x, y) => { root.tab-drag-moved(index, x, y); }
+                                        drag-dropped(index, x, y) => { root.tab-drag-dropped(index, x, y); }
+                                        context-requested(index, x, y) => {
+                                            // Rust focuses this group and fills the menu for the tab first, then the menu opens.
+                                            root.tab-context-requested(index, x, y);
+                                        }
+                                    }
+
+                                    // The focused group's strip has a thin accent line along its foot.
+                                    Rectangle {
+                                        x: 0px;
+                                        y: Tokens.size-control-md - 2px;
+                                        width: parent.width;
+                                        height: 2px;
+                                        background: group.focused ? Tokens.accent-default : transparent;
+                                    }
+
+                                    // The group's header and body, under its strip: the header (its own page's breadcrumbs, title, page
+                                    // actions) then the page body. Each header control first focuses this group, then
+                                    // runs the global action, which acts on the focused group. Placed by hand, not by a layout: a
+                                    // page body that asks for more height must not move or squeeze the header.
+                                    Rectangle {
+                                        x: 0px;
+                                        y: Tokens.size-control-md;
+                                        width: parent.width;
+                                        height: parent.height - Tokens.size-control-md;
+
+                                        // Page header (IA section 6): breadcrumbs, then the title and the page actions.
+                                        group-header := VerticalLayout {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: parent.width;
+                                            height: self.preferred-height;
+                                            padding: Tokens.space-6;
+                                            padding-bottom: Tokens.space-2;
+                                            spacing: Tokens.space-2;
+                                            alignment: start;
+
+                                            // Breadcrumb row: the crumbs on the left, the page actions on the right.
+                                            HorizontalLayout {
+                                                spacing: Tokens.space-2;
+                                                alignment: stretch;
+
+                                                group-crumbs := Breadcrumbs {
+                                                    horizontal-stretch: 1;
+                                                    items: group.crumbs;
+                                                    activated(index) => {
+                                                        root.crumb-picked(index);
+                                                    }
+                                                }
+
+                                                // Share (OQ20): its menu opens at the button's bottom left (`share-menu`).
+                                                share-btn := IconButton {
+                                                    icon: Icons.share-2;
+                                                    label: "Share";
+                                                    tooltip: "Share";
+                                                    variant: ButtonVariant.ghost;
+                                                    size: ButtonSize.sm;
+                                                    enabled: group.can-share;
+                                                    clicked => {
+                                                        root.share-requested(share-btn.absolute-position.x, share-btn.absolute-position.y + share-btn.height);
+                                                    }
+                                                }
+
+                                                // The Inspector toggle is hidden until a real inspector exists: no panel reads
+                                                // inspector-open yet. The property (inspector-open, inspector-available) stays.
+                                                // Overflow menu (IA section 6): the page's other actions, opened at the button's bottom left.
+                                                more-btn := IconButton {
+                                                    icon: Icons.ellipsis;
+                                                    label: "More page actions";
+                                                    tooltip: "More page actions";
+                                                    variant: ButtonVariant.ghost;
+                                                    size: ButtonSize.sm;
+                                                    clicked => {
+                                                        root.page-menu-requested(more-btn.absolute-position.x, more-btn.absolute-position.y + more-btn.height);
+                                                    }
+                                                }
+                                            }
+
+                                            // Title row: the back arrow, the page icon, the title, and the primary action.
+                                            HorizontalLayout {
+                                                spacing: Tokens.space-2;
+                                                alignment: stretch;
+                                                // One row height for the icon and the title, so both centre on the same line.
+                                                height: max(Icons.medium-size, group-title.preferred-height);
+
+                                                // Phone back arrow (IA section 8): one step back in the focused tab's history.
+                                                if root.phone && root.can-back : IconButton {
+                                                    icon: Icons.arrow-left;
+                                                    label: "Back";
+                                                    tooltip: "Back";
+                                                    variant: ButtonVariant.ghost;
+                                                    size: ButtonSize.sm;
+                                                    clicked => {
+                                                        root.back-requested();
+                                                    }
+                                                }
+
+                                                // The page's icon, left of the title.
+                                                Rectangle {
+                                                    width: Icons.medium-size;
+                                                    height: parent.height;
+                                                    Image {
+                                                        width: Icons.medium-size;
+                                                        height: Icons.medium-size;
+                                                        y: (parent.height - self.height) / 2 + 1px;
+                                                        source: group.icon;
+                                                        colorize: Tokens.text-primary;
+                                                    }
+                                                }
+
+                                                group-title := Text {
+                                                    horizontal-stretch: 1;
+                                                    height: parent.height;
+                                                    text: group.title;
+                                                    color: Tokens.text-primary;
+                                                    font-family: Type.heading.family;
+                                                    font-size: Type.heading.size;
+                                                    font-weight: Type.heading.weight;
+                                                    vertical-alignment: center;
+                                                    wrap: word-wrap;
+                                                }
+
+                                                // Primary action (IA section 6, OQ21): the page's create action, drawn only when the page has one.
+                                                if root.primary-action-label != "" : Button {
+                                                    text: root.primary-action-label;
+                                                    variant: ButtonVariant.primary;
+                                                    size: ButtonSize.sm;
+                                                    accessible-name: root.primary-action-label;
+                                                    clicked => {
+                                                        root.primary-action-requested();
+                                                    }
+                                                }
+
+                                            }
+                                        }
+
+                                        // The page body of the group: the active page's icon with the placeholder text.
+                                        // The slot starts at the header's foot, inset by `body-padding`. Space's page templates pad
+                                        // themselves, so Space keeps 0.
+                                        page-slot := Rectangle {
+                                            x: 0px;
+                                            y: group-header.height;
+                                            width: parent.width;
+                                            height: max(0px, parent.height - group-header.height);
+                                            clip: true;
+                                            Rectangle {
+                                                x: root.body-padding;
+                                                y: root.body-padding;
+                                                width: root.body-width;
+                                                height: root.body-height;
+                                                @children
+                                            }
+                                        }
+                                    }
+
+                                    // The drop overlay (T2b; JetBrains style): while a tab is dragged over this group's body, the
+                                    // edge zone it would split (the outer 25% on each side) or the centre (the tab joins the strip)
+                                    // is filled. A refused drop fills in the danger colour. Drawn over the page body, takes no pointer.
+                                    if root.drop-zone > 0 : Rectangle {
+                                        x: 0px;
+                                        y: Tokens.size-control-md;
+                                        width: parent.width;
+                                        height: parent.height - Tokens.size-control-md;
+
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: parent.width * 0.25;
+                                            height: parent.height;
+                                            visible: root.drop-zone == 1;
+                                            background: root.drop-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
+                                        }
+                                        Rectangle {
+                                            x: parent.width * 0.75;
+                                            y: 0px;
+                                            width: parent.width * 0.25;
+                                            height: parent.height;
+                                            visible: root.drop-zone == 2;
+                                            background: root.drop-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
+                                        }
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: parent.width;
+                                            height: parent.height * 0.25;
+                                            visible: root.drop-zone == 3;
+                                            background: root.drop-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
+                                        }
+                                        Rectangle {
+                                            x: 0px;
+                                            y: parent.height * 0.75;
+                                            width: parent.width;
+                                            height: parent.height * 0.25;
+                                            visible: root.drop-zone == 4;
+                                            background: root.drop-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
+                                        }
+                                        Rectangle {
+                                            x: parent.width * 0.25;
+                                            y: parent.height * 0.25;
+                                            width: parent.width * 0.5;
+                                            height: parent.height * 0.5;
+                                            visible: root.drop-zone == 5;
+                                            background: root.drop-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
+                                        }
+                                    }
+}
+
+// The shell frame of the desktop and phone windows (S9.4, SF.4): the rail and sidebar, the tab row, the top bar, the page column,
+// the quick action, the status bar, the phone tab bar and drawers, the command palette and the toasts. The host (AppWindow in
+// apps/rimelight-space/crates/space_ui/ui/app.slint) binds the properties below, answers the callbacks, and passes its page
+// content in as the children, which fill the page column. The names are the host names, so the host forwards each one as
+// `name: root.name` and `name(args) => { root.name(args); }`.
+export component AppShell inherits Rectangle {
+    width: 100%;
+    height: 100%;
+
+    // The window phone state and the system bar insets (the phone layouts pad with them).
+    in property <bool> phone;
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    in property <length> inset-left;
+    in property <length> inset-right;
+    // Layout sizes the host computes: the tab row, the top bar, the page area top and the profile menu width.
+    in property <length> workspace-height;
+    in property <length> topbar-height;
+    in property <length> profile-width;
+    in property <length> page-top;
+    // Rail and sidebar.
+    in property <[RailItem]> rail-items;
+    in property <[RailBadge]> rail-badges;
+    in-out property <int> shell-area;
+    in property <[SidebarItem]> sidebar-rows;
+    in property <string> sidebar-title;
+    in property <image> sidebar-icon;
+    in property <bool> sidebar-switcher;
+    in property <[ProjectChoice]> project-choices;
+    in property <string> project-key;
+    in property <image> project-image;
+    in property <bool> project-has-image;
+    in property <string> project-initials;
+    in-out property <int> sidebar-selected;
+    in-out property <bool> sidebar-collapsed;
+    in property <bool> no-workspace;
+    // Phone tab bar and drawers.
+    in property <[RailItem]> tab-items;
+    in property <int> tab-selected;
+    in-out property <bool> drawer-open;
+    in-out property <bool> more-view;
+    in property <[RailItem]> more-areas;
+    // Tab row.
+    in property <bool> can-back;
+    in property <bool> can-forward;
+    in property <bool> mac-keys;
+    in property <bool> show-workspace-strip;
+    in property <bool> workspace-can-add;
+    in property <[TabItem]> workspace-tabs;
+    in property <int> workspace-active;
+    in property <int> workspace-pinned-count;
+    in property <int> workspace-drop-mark;
+    in property <int> strip-to-refocus;
+    in property <int> refocus-tick;
+    in property <int> test-hover-tick;
+    // Top bar.
+    in property <bool> show-switcher;
+    in property <string> user-name;
+    in property <string> user-initials;
+    in property <string> user-email;
+    in-out property <UserPresence> presence;
+    // Quick action.
+    in property <bool> input-focused;
+    in property <[QuickCategory]> quick-categories;
+    in property <int> quick-item-count;
+    in property <int> quick-menu-request;
+    // Status bar.
+    in property <bool> timer-running;
+    in property <string> timer-text;
+    in property <[JobItem]> jobs;
+    in property <image> theme-icon;
+    in property <string> theme-label;
+    in property <int> language-index;
+    in-out property <float> zoom-percent;
+    in property <string> clock-text;
+    // Command palette and toasts.
+    in property <bool> palette-open;
+    in property <[PaletteRow]> palette-rows;
+    in property <int> palette-highlight;
+    // The height of one palette row (a host with two-line rows sets it taller). Defaults to the control height.
+    in property <length> palette-row-height: Tokens.size-control-md;
+    in-out property <string> palette-query;
+    in property <[ToastEntry]> toasts;
+    // The bell's notifications and their unread count. An app with no notifications passes none (Space).
+    in property <[NotificationRow]> notifications;
+    in property <int> notification-count;
+    callback notification-opened(string, string);
+    callback notification-dismissed(string);
+    callback notifications-read-all();
+
+    callback rail-activated(int);
+    callback sidebar-activated(int);
+    callback sidebar-toggled(int);
+    callback sidebar-opened-in-new-tab(int);
+    callback project-filter-changed(string);
+    callback project-picked(string);
+    callback project-create-requested();
+    callback tab-activated(int);
+    callback more-area-activated(int);
+    callback back-requested();
+    callback forward-requested();
+    callback new-workspace-requested();
+    callback workspace-activated(int);
+    callback workspace-closed(int);
+    callback workspace-drag-moved(int, float, float);
+    callback workspace-drag-dropped(int, float, float);
+    callback workspace-context-requested(int, float, float);
+    callback workspace-leave-requested();
+    callback workspace-focus-changed(bool, int);
+    callback workspace-tip-changed(bool, string, float, float, float, float);
+    callback open-workspace-sheet();
+    callback palette-requested();
+    callback notifications-clicked();
+    callback profile-clicked();
+    callback about-clicked();
+    callback submit-feedback-clicked();
+    callback report-issue-clicked();
+    callback settings-clicked();
+    callback sign-out-clicked();
+    callback jobs-clicked();
+    callback zoom-changed(float);
+    callback record-clicked();
+    callback shortcuts-clicked();
+    callback fullscreen-clicked();
+    callback language-picked(int);
+    callback theme-clicked();
+    callback quick-item-picked(string);
+    callback palette-query-changed(string);
+    callback palette-move(int);
+    callback palette-picked(int);
+    callback palette-closed();
+    callback toast-action(int);
+    callback toast-close(int);
+    callback toast-exit(int);
+    callback toast-paused(int, bool);
+
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            // Keep the content clear of the system bars (Android status bar and gesture bar). The backend reports the
+            // insets in `Window.safe-area-insets`; they are 0 on desktop.
+            padding-top: root.inset-top;
+            padding-bottom: root.inset-bottom;
+            padding-left: root.inset-left;
+            padding-right: root.inset-right;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                if !root.phone : Rail {
+                    items: root.rail-items;
+                    badges: root.rail-badges;
+                    selected <=> root.shell-area;
+                    activated(index) => { root.rail-activated(index); }
+                }
+
+                // The desktop sidebar's slot: zero width when the sidebar is hidden (phone, collapsed, no workspace). The Sidebar is
+                // always present, so the shell can close its project switcher (Back, gaps D7); Slint cannot address an element
+                // declared under an `if`.
+                Rectangle {
+                    width: (!root.phone && !root.sidebar-collapsed && !root.no-workspace) ? Tokens.size-sidebar-width : 0px;
+                desk-sidebar := Sidebar {
+                    visible: !root.phone && !root.sidebar-collapsed && !root.no-workspace;
+                    // The collapse button is in the tab row now, not in the sidebar header.
+                    show-collapse: false;
+                    width: 100%;
+                    height: 100%;
+                    switcher: root.sidebar-switcher;
+                    projects: root.project-choices;
+                    project-key: root.project-key;
+                    project-image: root.project-image;
+                    project-has-image: root.project-has-image;
+                    project-initials: root.project-initials;
+                    project-filter-changed(text) => { root.project-filter-changed(text); }
+                    project-picked(key) => { root.project-picked(key); }
+                    project-create-requested => { root.project-create-requested(); }
+                    title: root.sidebar-title;
+                    icon: root.sidebar-icon;
+                    items: root.sidebar-rows;
+                    selected <=> root.sidebar-selected;
+                    activated(index) => { root.sidebar-activated(index); }
+                    opened-in-new-tab(index) => { root.sidebar-opened-in-new-tab(index); }
+                    toggled(index) => { root.sidebar-toggled(index); }
+                }
+                }
+
+                // The column: the page area, a divider, then the top bar. The top bar is last, so it draws over the page area
+                // and its tooltips and popovers are not covered by the tab strip or the page.
+                Rectangle {
+                    horizontal-stretch: 1;
+
+                    // Workspace strip row (planned feature B2, desktop only): its own row above the top bar (owner answer P3). The
+                    // row holds the sidebar collapse, Back and Forward, the workspace strip and the "+" button (ShellTabRow). It
+                    // forwards the strip's focus, tooltip and context-menu events here, where the root state lives.
+                    tab-row := ShellTabRow {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: root.workspace-height;
+                        workspace-height: root.workspace-height;
+                        phone: root.phone;
+                        sidebar-collapsed <=> root.sidebar-collapsed;
+                        can-back: root.can-back;
+                        can-forward: root.can-forward;
+                        mac-keys: root.mac-keys;
+                        show-workspace-strip: root.show-workspace-strip;
+                        workspace-can-add: root.workspace-can-add;
+                        workspace-tabs: root.workspace-tabs;
+                        workspace-active: root.workspace-active;
+                        workspace-pinned-count: root.workspace-pinned-count;
+                        workspace-drop-mark: root.workspace-drop-mark;
+                        strip-refocus: root.strip-to-refocus == -1;
+                        refocus-tick: root.refocus-tick;
+                        test-hover-tick: root.test-hover-tick;
+                        back-requested => { root.back-requested(); }
+                        forward-requested => { root.forward-requested(); }
+                        new-workspace-requested => { root.new-workspace-requested(); }
+                        workspace-activated(index) => { root.workspace-activated(index); }
+                        workspace-closed(index) => { root.workspace-closed(index); }
+                        workspace-drag-moved(index, x, y) => { root.workspace-drag-moved(index, x, y); }
+                        workspace-drag-dropped(index, x, y) => { root.workspace-drag-dropped(index, x, y); }
+                        workspace-context-requested(index, x, y) => {
+                            // Rust fills the menu for this workspace first; the host then opens the menu at the pointer.
+                            root.workspace-context-requested(index, x, y);
+                        }
+                        workspace-leave-requested => { root.workspace-leave-requested(); }
+                        workspace-focus-changed(focused, index) => { root.workspace-focus-changed(focused, index); }
+                        workspace-tip-changed(shown, text, x, y, w, h) => { root.workspace-tip-changed(shown, text, x, y, w, h); }
+                    }
+
+                    // Page area. The toast stack sits over its bottom right corner.
+                    content := Rectangle {
+                        x: 0px;
+                        y: root.page-top;
+                        width: parent.width;
+                        height: parent.height - root.page-top;
+                        background: Tokens.surface-base;
+                        @children
+                    }
+
+                    Rectangle {
+                        x: 0px;
+                        y: root.workspace-height + root.topbar-height;
+                        width: parent.width;
+                        height: 1px;
+                        background: Tokens.border-subtle;
+                    }
+
+                    // Top bar: the search input, notifications, and the avatar. Each control
+                    // is the same height as the bar's content (the control height), so all of them centre vertically.
+                    topbar := ShellTopBar {
+                        x: 0px;
+                        y: root.workspace-height;
+                        width: parent.width;
+                        height: root.topbar-height;
+                        show-switcher: root.show-switcher;
+                        phone: root.phone;
+                        workspace-tabs: root.workspace-tabs;
+                        user-name: root.user-name;
+                        user-initials: root.user-initials;
+                        user-email: root.user-email;
+                        presence <=> root.presence;
+                        profile-width: root.profile-width;
+                        open-workspace-sheet => { root.open-workspace-sheet(); }
+                        palette-requested => { root.palette-requested(); }
+                        notifications-clicked => { root.notifications-clicked(); }
+                        notifications: root.notifications;
+                        notification-count: root.notification-count;
+                        notification-opened(id, route) => { root.notification-opened(id, route); }
+                        notification-dismissed(id) => { root.notification-dismissed(id); }
+                        notifications-read-all => { root.notifications-read-all(); }
+                        profile-clicked => { root.profile-clicked(); }
+                        about-clicked => { root.about-clicked(); }
+                        submit-feedback-clicked => { root.submit-feedback-clicked(); }
+                        report-issue-clicked => { root.report-issue-clicked(); }
+                        settings-clicked => { root.settings-clicked(); }
+                        sign-out-clicked => { root.sign-out-clicked(); }
+                    }
+
+                    // Quick action (SF.4 mock): bottom right of the content column, above the status bar. On a phone the
+                    // column ends above the tab bar, so the button sits above the tabs too. The drawer scrim covers it.
+                    // OQ25: on a phone the button is removed while a field has focus (it is shown on every other page). On the desktop
+                    // empty state (no workspace open) there is nothing to act on, so it is hidden there too.
+                    quick-button := QuickAction {
+                        visible: !(root.phone && root.input-focused) && !(!root.phone && root.no-workspace);
+                        x: parent.width - self.width - Tokens.space-4;
+                        y: parent.height - self.height - Tokens.space-4;
+                        categories: root.quick-categories;
+                        item-count: root.quick-item-count;
+                        open-request: root.quick-menu-request;
+                        item-picked(id) => { root.quick-item-picked(id); }
+                    }
+                }
+            }
+
+            // The status bar is left out on a phone to keep the page height. (PLAN 6.2 does not name a compact form.)
+            Rectangle {
+                width: 100%;
+                height: root.phone ? 0px : Tokens.size-control-sm + Tokens.space-2 * 2;
+                status-bar := StatusBar {
+                visible: !root.phone;
+                height: 100%;
+                width: 100%;
+                timer-running: root.timer-running;
+                timer-text: root.timer-text;
+                jobs: root.jobs;
+                jobs-clicked => { root.jobs-clicked(); }
+                theme-icon: root.theme-icon;
+                theme-label: root.theme-label;
+                language-index: root.language-index;
+                zoom-percent <=> root.zoom-percent;
+                clock-text: root.clock-text;
+                zoom-changed(v) => { root.zoom-changed(v); }
+                record-clicked => { root.record-clicked(); }
+                shortcuts-clicked => { root.shortcuts-clicked(); }
+                fullscreen-clicked => { root.fullscreen-clicked(); }
+                language-picked(index) => { root.language-picked(index); }
+                theme-clicked => { root.theme-clicked(); }
+            }
+            }
+
+            if root.phone : TabBar {
+                width: 100%;
+                items: root.tab-items;
+                selected: root.tab-selected;
+                activated(index) => { root.tab-activated(index); }
+            }
+        }
+
+        // Phone drawer (PLAN 6.2): a scrim over the window, and the active area's sidebar rows sliding in from the left.
+        // The panel is parked off the left edge while closed. A scrim click or a row pick closes it.
+        if root.phone : Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Tokens.scrim;
+            visible: root.drawer-open;
+
+            drawer-scrim := TouchArea {
+                width: 100%;
+                height: 100%;
+                clicked => { root.drawer-open = false; }
+            }
+        }
+
+        phone-sidebar := Sidebar {
+            visible: root.phone;
+            switcher: root.sidebar-switcher;
+            projects: root.project-choices;
+            project-key: root.project-key;
+            project-image: root.project-image;
+            project-has-image: root.project-has-image;
+            project-initials: root.project-initials;
+            project-filter-changed(text) => { root.project-filter-changed(text); }
+            project-picked(key) => { root.project-picked(key); }
+            project-create-requested => { root.project-create-requested(); }
+            x: (root.drawer-open && !root.more-view) ? 0px : -self.width;
+            y: root.inset-top;
+            height: parent.height - root.inset-top - root.inset-bottom;
+            animate x { duration: Tokens.motion-base; easing: ease-out; }
+            title: root.sidebar-title;
+            icon: root.sidebar-icon;
+            items: root.sidebar-rows;
+            selected <=> root.sidebar-selected;
+            activated(index) => {
+                root.sidebar-activated(index);
+                root.drawer-open = false;
+            }
+            // The phone has no page tabs, so a new-tab request is a plain pick (it replaces the page).
+            opened-in-new-tab(index) => {
+                root.sidebar-activated(index);
+                root.drawer-open = false;
+            }
+            toggled(index) => { root.sidebar-toggled(index); }
+            // On a phone the collapse button closes the drawer instead of hiding the sidebar.
+            collapse-clicked => { root.drawer-open = false; }
+            // The way back from an area's tree to the More list (tail C2). The drawer stays open on the More panel.
+            back-row: true;
+            back-clicked => { root.more-view = true; }
+        }
+
+        // Phone More panel (OQ24, OQ29): the timer, the phone status tools, the areas without a tab, and the footer. It
+        // slides in where the sidebar does. A footer pick closes it, so the shell screen shows over the page.
+        if root.phone : MoreDrawer {
+            x: (root.drawer-open && root.more-view) ? 0px : -self.width;
+            y: root.inset-top;
+            height: parent.height - root.inset-top - root.inset-bottom;
+            animate x { duration: Tokens.motion-base; easing: ease-out; }
+            timer-running: root.timer-running;
+            timer-text: root.timer-text;
+            jobs: root.jobs;
+            theme-icon: root.theme-icon;
+            theme-label: root.theme-label;
+            language-index: root.language-index;
+            areas: root.more-areas;
+            record-clicked => { root.record-clicked(); }
+            theme-clicked => { root.theme-clicked(); }
+            language-picked(index) => { root.language-picked(index); }
+            area-activated(index) => { root.more-area-activated(index); }
+            about-clicked => {
+                root.drawer-open = false;
+                root.about-clicked();
+            }
+            report-issue-clicked => {
+                root.drawer-open = false;
+                root.report-issue-clicked();
+            }
+            settings-clicked => {
+                root.drawer-open = false;
+                root.settings-clicked();
+            }
+        }
+
+        palette := CommandPalette {
+            visible: root.palette-open;
+            row-height: root.palette-row-height;
+            width: 100%;
+            height: 100%;
+            rows: root.palette-rows;
+            highlight: root.palette-highlight;
+            query <=> root.palette-query;
+            query-changed(value) => { root.palette-query-changed(value); }
+            move(delta) => { root.palette-move(delta); }
+            picked(index) => { root.palette-picked(index); }
+            closed => { root.palette-closed(); }
+        }
+    // Toasts sit bottom-right of the whole window, over every area.
+    ToastStack {
+        x: root.width - self.width - Tokens.space-4;
+        y: root.height - self.height - Tokens.space-4;
+                                host-width: root.width;
+                                toasts: root.toasts;
+                                action-clicked(id) => { root.toast-action(id); }
+                                close-requested(id) => { root.toast-close(id); }
+                                exit-done(id) => { root.toast-exit(id); }
+                                paused-changed(id, paused) => { root.toast-paused(id, paused); }
+    }
+
+    // Test geometry and state for the host test hooks: the host forwards each one under its own test name.
+    out property <bool> collapse-shown: tab-row.collapse-shown;
+    out property <length> strip-x: tab-row.strip-x;
+    out property <length> strip-y: tab-row.strip-y;
+    out property <length> strip-h: tab-row.strip-h;
+    out property <length> plus-x: tab-row.plus-x;
+    out property <length> plus-w: tab-row.plus-w;
+    out property <bool> has-notifications: topbar.has-notifications;
+    out property <bool> has-avatar: topbar.has-avatar;
+    out property <bool> profile-open: topbar.profile-open;
+    out property <string> avatar-initials: topbar.avatar-initials;
+    out property <length> topbar-abs-x: topbar.absolute-position.x;
+    out property <length> topbar-abs-y: topbar.absolute-position.y;
+    out property <length> topbar-w: topbar.width;
+    out property <length> topbar-h: topbar.height;
+    out property <bool> quick-visible: quick-button.visible;
+    out property <bool> quick-menu-open: quick-button.menu-open;
+    out property <bool> quick-tooltip-shown: quick-button.tooltip-shown;
+    out property <length> quick-x: quick-button.test-x;
+    out property <length> quick-y: quick-button.test-y;
+    out property <length> quick-w: quick-button.test-w;
+    out property <length> quick-h: quick-button.test-h;
+    out property <bool> status-has-record: status-bar.visible && status-bar.test-has-record;
+    out property <bool> status-has-fullscreen: status-bar.visible && status-bar.test-has-fullscreen;
+    out property <bool> status-has-shortcuts: status-bar.visible && status-bar.test-has-shortcuts;
+    out property <bool> status-jobs-open: status-bar.jobs-open;
+    out property <bool> status-language-open: status-bar.language-open;
+    out property <bool> desk-switcher-open: desk-sidebar.switcher-open;
+    // The page column origin in window px (the tile groups are placed from it).
+    out property <length> content-x: content.absolute-position.x;
+    out property <length> content-y: content.absolute-position.y;
+
+    // Closes the topmost open overlay this shell owns (profile menu, quick action menu, project switchers, status bar
+    // popovers), through its own close path. Returns false when none is open.
+    public function close-topmost-shell-overlay() -> bool {
+        if (topbar.profile-open) {
+            topbar.close-profile();
+            return true;
+        }
+        if (topbar.notifications-open) {
+            topbar.close-notifications();
+            return true;
+        }
+        if (quick-button.close-menu()) {
+            return true;
+        }
+        if (desk-sidebar.close-switcher()) {
+            return true;
+        }
+        if (phone-sidebar.close-switcher()) {
+            return true;
+        }
+        if (status-bar.close-popovers()) {
+            return true;
+        }
+        return false;
+    }
+
+    public function trigger-profile() {
+        topbar.trigger-profile();
+    }
+
+    public function focus-palette() {
+        palette.focus-me();
+    }
+
+    public function test-open-switcher() {
+        desk-sidebar.test-open-switcher();
+    }
+
+    public function click-jobs() {
+        status-bar.click-jobs();
+    }
+
+    public function test-click-language() {
+        status-bar.test-click-language();
+    }
+
+    public function test-pick-quick-item(id: string) {
+        quick-button.test-pick-item(id);
+    }
+
+    public function test-tap-quick-action() {
+        quick-button.test-tap();
+    }
+}

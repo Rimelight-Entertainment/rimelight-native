@@ -60,7 +60,7 @@ export struct FinanceField {
     weekday-labels: [string],
 }
 
-// Tab keys, in order: overview, accounts, transactions, incomes, bills, budgets, debts, wishlist.
+// The sub-view is `tab`, set by the shell's route (overview, accounts, transactions, incomes, bills, budgets, debts, wishlist).
 export component FinancesPage inherits VerticalLayout {
     in property <string> tab: "overview";
     in property <bool> loading;
@@ -76,7 +76,6 @@ export component FinancesPage inherits VerticalLayout {
     in property <string> form-error;
     in property <[FinanceField]> form-fields;
 
-    callback tab-requested(string);
     callback refresh-requested();
     callback search-changed(string);
     callback chip-requested(string, string);
@@ -99,15 +98,8 @@ export component FinancesPage inherits VerticalLayout {
         spacing: Tokens.space-2;
         alignment: start;
 
-        for tab-key in ["overview", "accounts", "transactions", "incomes", "bills", "budgets", "debts", "wishlist"] : Button {
-            text: tab-key;
-            variant: root.tab == tab-key ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            accessible-name: tab-key;
-            clicked => { root.tab-requested(tab-key); }
-        }
         Button {
-            text: "Refresh";
+            text: @tr("Refresh");
             variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.refresh-requested(); }
@@ -121,7 +113,7 @@ export component FinancesPage inherits VerticalLayout {
             size: SpinnerSize.sm;
         }
         Text {
-            text: "Loading…";
+            text: @tr("Loading…");
             color: Tokens.text-muted;
             font-family: Type.body.family;
             font-size: Type.body.size;
@@ -131,15 +123,15 @@ export component FinancesPage inherits VerticalLayout {
 
     if root.rates-missing : Banner {
         tone: BannerTone.warning;
-        title: "Exchange rates unavailable";
-        description: "Foreign currency totals may default to BRL equivalence.";
+        title: @tr("Exchange rates unavailable");
+        description: @tr("Foreign currency totals may default to BRL equivalence.");
     }
 
     if root.error != "" : Banner {
         tone: BannerTone.danger;
-        title: "Something went wrong";
+        title: @tr("Something went wrong");
         description: root.error;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.dismiss-error-requested(); }
     }
 
@@ -186,8 +178,8 @@ export component FinancesPage inherits VerticalLayout {
 
             if root.tab == "transactions" : Input {
                 size: InputSize.md;
-                placeholder: "Search description or category";
-                accessible-name: "Search transactions";
+                placeholder: @tr("Search description or category");
+                accessible-name: @tr("Search transactions");
                 text: root.search;
                 changed(value) => { root.search-changed(value); }
             }
@@ -251,24 +243,24 @@ export component FinancesPage inherits VerticalLayout {
                         clicked => { root.row-secondary-requested(row.id); }
                     }
                     if row.copy-text != "" : Button {
-                        text: "Copy PIX";
+                        text: @tr("Copy PIX");
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
-                        accessible-name: "Copy PIX key of " + row.title;
+                        accessible-name: @tr("Copy PIX key of {}", row.title);
                         clicked => { root.copy-requested(row.copy-text); }
                     }
                     if row.can-edit : Button {
-                        text: "Edit";
+                        text: @tr("Edit");
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
-                        accessible-name: "Edit " + row.title;
+                        accessible-name: @tr("Edit {}", row.title);
                         clicked => { root.row-edit-requested(row.id); }
                     }
                     if row.can-delete : Button {
-                        text: "Delete";
+                        text: @tr("Delete");
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
-                        accessible-name: "Delete " + row.title;
+                        accessible-name: @tr("Delete {}", row.title);
                         clicked => { root.row-delete-requested(row.id); }
                     }
                 }
@@ -281,7 +273,7 @@ export component FinancesPage inherits VerticalLayout {
         size: DialogSize.md;
         actions: [
             { text: root.form-submit, variant: ButtonVariant.primary },
-            { text: "Cancel", variant: ButtonVariant.ghost },
+            { text: @tr("Cancel"), variant: ButtonVariant.ghost },
         ];
         action-clicked(index) => {
             if (index == 0) { root.submit-requested(); } else { root.cancel-requested(); }
@@ -313,7 +305,7 @@ export component FinancesPage inherits VerticalLayout {
                 }
                 if field.kind == "date" : DatePicker {
                     text: field.value;
-                    placeholder: "Pick a date";
+                    placeholder: @tr("Pick a date");
                     accessible-name: field.label;
                     days: field.calendar;
                     weekday-labels: field.weekday-labels;

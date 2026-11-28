@@ -7,6 +7,9 @@ import housingRoutes from "./routes/housing";
 import musicRoutes from "./routes/music";
 import notesRoutes from "./routes/notes";
 import notebooksRoutes from "./routes/notebooks";
+import notificationsRoutes from "./routes/notifications";
+import settingsRoutes from "./routes/settings";
+import meRoutes from "./routes/me";
 import projectsRoutes from "./routes/projects";
 import storageRoutes from "./routes/storage";
 import todosRoutes from "./routes/todos";
@@ -30,6 +33,9 @@ const api = new Hono()
   .route("/music", musicRoutes)
   .route("/notes", notesRoutes)
   .route("/notebooks", notebooksRoutes)
+  .route("/notifications", notificationsRoutes)
+  .route("/settings", settingsRoutes)
+  .route("/me", meRoutes)
   .route("/projects", projectsRoutes)
   .route("/storage", storageRoutes)
   .route("/todos", todosRoutes)

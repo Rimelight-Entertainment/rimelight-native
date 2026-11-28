@@ -32,6 +32,7 @@ import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { SearchField } from "@rimelight_ui/components/search-field.slint";
 import { AccountMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup } from "@rimelight_shell/app-shell.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipPlacement, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { QuickAction, QuickCategory } from "@rimelight_shell/components/quick-action.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
@@ -76,28 +77,7 @@ import { ContentMediaPage } from "@space_area_content/media.slint";
 import { ContentReviewsPage } from "@space_area_content/reviews.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
 
-// A tile group (planned feature B, tiles; `PROJECT.md section 6.6` "Tile groups"): its rectangle in the page area, its own
-// page tab strip (`tabs`, `active`, `pinned-count`) and the icon of its active page. Rust fills the list with
-// `TileLayout::layout_rects` (src/slint_ui/tiles.rs). `focused` is true for the focused group.
-export struct TileGroup {
-    id: int,
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    focused: bool,
-    icon: image,
-    tabs: [TabItem],
-    active: int,
-    pinned-count: int,
-    // The group's own page header (its active page): the title, the crumbs, and the header's controls.
-    title: string,
-    route: string,
-    crumbs: [string],
-    can-share: bool,
-    inspector-available: bool,
-}
-
+export { TileGroup } from "@rimelight_shell/app-shell.slint";
 // A bar between the two children of a split. `vertical-bar` is true for a side-by-side split (the bar runs down).
 export struct TileHandle {
     x: float,
@@ -642,7 +622,7 @@ export component AppWindow inherits Window {
     in property <[MenuItem]> open-tab-menu;
     out property <bool> tab-menu-open: tab-menu.menu-open;
     // True while the quick action button shows its tooltip (read by tests).
-    out property <bool> quick-tooltip-shown: quick-button.tooltip-shown;
+    out property <bool> quick-tooltip-shown: shell.quick-tooltip-shown;
     out property <bool> workspace-menu-open: workspace-menu.menu-open;
     property <int> tab-menu-target: -1;
 
@@ -862,20 +842,7 @@ export component AppWindow inherits Window {
             workspace-menu.close();
             return true;
         }
-        if (profile.is-open) {
-            profile.close();
-            return true;
-        }
-        if (quick-button.close-menu()) {
-            return true;
-        }
-        if (desk-sidebar.close-switcher()) {
-            return true;
-        }
-        if (phone-sidebar.close-switcher()) {
-            return true;
-        }
-        if (status-bar.close-popovers()) {
+        if (shell.close-topmost-shell-overlay()) {
             return true;
         }
         if (rename-dialog.is-open) {
@@ -921,10 +888,10 @@ export component AppWindow inherits Window {
     out property <bool> back-arrow-shown: root.phone && root.can-back;
     out property <bool> share-menu-open: share-menu.menu-open;
     out property <bool> page-menu-open: page-menu.menu-open;
-    out property <bool> profile-open: profile.is-open;
+    out property <bool> profile-open: shell.profile-open;
     // The profile menu's shown name, for the tests (it is read from the injected user name).
     // The initials the top bar's avatar draws (the user's, from the injected user).
-    out property <string> avatar-initials: top-avatar.initials;
+    out property <string> avatar-initials: shell.avatar-initials;
     // SA.9: the connection-lost overlay is shown (signed in and offline). Read by the tests.
     out property <bool> connection-lost-shown: root.session-phase == SessionPhase.signed-in && root.connection == ConnectionState.offline;
     // The collapse button's label reads "Show sidebar": the sidebar is collapsed on desktop.
@@ -932,47 +899,47 @@ export component AppWindow inherits Window {
     // The workspace strip's "+" button is drawn (the strip is on desktop only).
     out property <bool> workspace-add-shown: !root.phone && root.show-workspace-strip;
     // The quick action button is drawn, and its menu is open (its items are in the tree then).
-    out property <bool> quick-button-shown: quick-button.visible;
+    out property <bool> quick-button-shown: shell.quick-visible;
     // Presence hooks (real drawn state, forwarded from the owning element or the element that holds it).
     // Decision 0034 (c): state the connection and departments tests read instead of an element lookup.
     out property <bool> test-lost-overlay-drawn: lost-overlay.visible && lost-overlay.width > 0;
     in-out property <length> test-dept-body-height;
-    out property <bool> test-has-notifications: notify-btn.visible;
-    out property <bool> test-has-avatar: avatar-btn.visible;
-    out property <bool> test-has-collapse: collapse-btn.visible;
+    out property <bool> test-has-notifications: shell.has-notifications;
+    out property <bool> test-has-avatar: shell.has-avatar;
+    out property <bool> test-has-collapse: shell.collapse-shown;
     // The More drawer exists only on a phone (`if root.phone`), and its Record row is always drawn; the status bar is
     // drawn on the desktop only.
-    out property <bool> test-has-record: root.phone || (status-bar.visible && status-bar.test-has-record);
-    out property <bool> test-has-fullscreen: status-bar.visible && status-bar.test-has-fullscreen;
-    out property <bool> test-has-shortcuts: status-bar.visible && status-bar.test-has-shortcuts;
-    out property <bool> quick-menu-open: quick-button.menu-open;
+    out property <bool> test-has-record: root.phone || (shell.status-has-record);
+    out property <bool> test-has-fullscreen: shell.status-has-fullscreen;
+    out property <bool> test-has-shortcuts: shell.status-has-shortcuts;
+    out property <bool> quick-menu-open: shell.quick-menu-open;
     // Test geometry (window px): the quick action button, the "New workspace" button, and the tile area that holds the page
     // tab strips (a group's strip sits at the tile area origin plus the group's x and y).
-    out property <length> test-quick-x: quick-button.test-x;
-    out property <length> test-quick-y: quick-button.test-y;
-    out property <length> test-quick-w: quick-button.test-w;
-    out property <length> test-quick-h: quick-button.test-h;
-    // Geometry copied out of the conditional elements below (tile-area, ws-strip) by their `changed` handlers: an id
+    out property <length> test-quick-x: shell.quick-x;
+    out property <length> test-quick-y: shell.quick-y;
+    out property <length> test-quick-w: shell.quick-w;
+    out property <length> test-quick-h: shell.quick-h;
+    // Geometry copied out of the conditional elements below (tile-area) by its `changed` handler: an id
     // inside an `if` cannot be read from the root. The "+" row is not inside an `if` (it is hidden with `visible`), so its
     // hooks read the button live.
-    // The "+" button's live geometry (window px), read by the tests.
-    out property <length> test-plus-x: ws-plus.absolute-position.x;
-    out property <length> test-plus-w: ws-plus.width;
-    in-out property <length> test-tile-x;
-    in-out property <length> test-tile-y;
-    in-out property <length> test-strip-x;
-    in-out property <length> test-strip-y;
-    in-out property <length> test-strip-h;
+    // The "+" button and the workspace strip live in ShellTabRow; its geometry is forwarded here for the tests.
+    out property <length> test-plus-x: shell.plus-x;
+    out property <length> test-plus-w: shell.plus-w;
+    out property <length> test-tile-x: shell.content-x;
+    out property <length> test-tile-y: shell.content-y;
+    out property <length> test-strip-x: shell.strip-x;
+    out property <length> test-strip-y: shell.strip-y;
+    out property <length> test-strip-h: shell.strip-h;
     // The top bar's live geometry (window px). The bar is not inside an `if`, so it is read directly.
-    out property <length> test-topbar-x: topbar.absolute-position.x;
-    out property <length> test-topbar-y: topbar.absolute-position.y;
-    out property <length> test-topbar-width: topbar.width;
-    out property <length> test-topbar-height: topbar.height;
+    out property <length> test-topbar-x: shell.topbar-abs-x;
+    out property <length> test-topbar-y: shell.topbar-abs-y;
+    out property <length> test-topbar-width: shell.topbar-w;
+    out property <length> test-topbar-height: shell.topbar-h;
     // The desktop project switcher's list is open.
-    out property <bool> project-switcher-open: desk-sidebar.switcher-open;
+    out property <bool> project-switcher-open: shell.desk-switcher-open;
     // The status bar's jobs popover and Language popover are open.
-    out property <bool> status-jobs-open: status-bar.jobs-open;
-    out property <bool> status-language-open: status-bar.language-open;
+    out property <bool> status-jobs-open: shell.status-jobs-open;
+    out property <bool> status-language-open: shell.status-language-open;
 
     // Test hooks (the UI tests call them as `invoke_test_*`). Each one does what the element it stands for does on a click.
     public function test-open-share-menu() {
@@ -984,7 +951,7 @@ export component AppWindow inherits Window {
     }
 
     public function test-open-profile() {
-        profile.trigger-clicked();
+        shell.trigger-profile();
     }
 
     public function test-open-workspace-sheet() {
@@ -1075,7 +1042,7 @@ export component AppWindow inherits Window {
 
     // The quick action button's tap, and the pick of menu item `id` (as the button's and the items' handlers do).
     public function test-tap-quick-action() {
-        quick-button.test-tap();
+        shell.test-tap-quick-action();
     }
 
     // Test geometry for page tabs. `row` is the index in `tile-groups`, `index` the tab in that group. Each returns window px.
@@ -1124,26 +1091,26 @@ export component AppWindow inherits Window {
     }
 
     public function test-pick-quick-item(id: string) {
-        quick-button.test-pick-item(id);
+        shell.test-pick-quick-item(id);
     }
 
     // The desktop project switcher's name click (opens its project list).
     public function test-open-project-switcher() {
-        desk-sidebar.test-open-switcher();
+        shell.test-open-switcher();
     }
 
     // The status bar's jobs indicator click, and its Language button click (as the bar's handlers do).
     public function test-click-jobs() {
-        status-bar.click-jobs();
+        shell.click-jobs();
     }
 
     public function test-click-language() {
-        status-bar.test-click-language();
+        shell.test-click-language();
     }
 
     changed palette-open => {
         if (root.palette-open) {
-            palette.focus-me();
+            shell.focus-palette();
         } else {
             keys.focus();
         }
@@ -1385,200 +1352,124 @@ export component AppWindow inherits Window {
             }
         }
 
-        VerticalLayout {
-            width: 100%;
-            height: 100%;
-            // Keep the content clear of the system bars (Android status bar and gesture bar). The backend reports the
-            // insets in `Window.safe-area-insets`; they are 0 on desktop.
-            padding-top: root.safe-area-insets.top;
-            padding-bottom: root.safe-area-insets.bottom;
-            padding-left: root.safe-area-insets.left;
-            padding-right: root.safe-area-insets.right;
+            // The shell frame (AppShell in app-shell.slint): the rail, sidebars, tab row, top bar, status bar, phone tab bar and
+            // drawers, command palette and toasts. Its page column takes the page content below as its children.
+            shell := AppShell {
+                phone: root.phone;
+                inset-top: root.safe-area-insets.top;
+                inset-bottom: root.safe-area-insets.bottom;
+                inset-left: root.safe-area-insets.left;
+                inset-right: root.safe-area-insets.right;
+                workspace-height: root.workspace-height;
+                topbar-height: root.topbar-height;
+                profile-width: root.profile-width;
+                page-top: root.page-top;
+                rail-items: root.rail-items;
+                rail-badges: root.rail-badges;
+                shell-area <=> root.shell-area;
+                sidebar-rows: root.sidebar-rows;
+                sidebar-title: root.sidebar-title;
+                sidebar-icon: root.sidebar-icon;
+                sidebar-switcher: root.sidebar-switcher;
+                project-choices: root.project-choices;
+                project-key: root.project-key;
+                project-image: root.project-image;
+                project-has-image: root.project-has-image;
+                project-initials: root.project-initials;
+                sidebar-selected <=> root.sidebar-selected;
+                sidebar-collapsed <=> root.sidebar-collapsed;
+                no-workspace: root.no-workspace;
+                tab-items: root.tab-items;
+                tab-selected: root.tab-selected;
+                drawer-open <=> root.drawer-open;
+                more-view <=> root.more-view;
+                more-areas: root.more-areas;
+                can-back: root.can-back;
+                can-forward: root.can-forward;
+                mac-keys: root.mac-keys;
+                show-workspace-strip: root.show-workspace-strip;
+                workspace-can-add: root.workspace-can-add;
+                workspace-tabs: root.workspace-tabs;
+                workspace-active: root.workspace-active;
+                workspace-pinned-count: root.workspace-pinned-count;
+                workspace-drop-mark: root.workspace-drop-mark;
+                strip-to-refocus: root.strip-to-refocus;
+                refocus-tick: root.refocus-tick;
+                test-hover-tick: root.test-hover-tick;
+                show-switcher: root.show-switcher;
+                user-name: root.user-name;
+                user-initials: root.user-initials;
+                user-email: root.user-email;
+                presence <=> root.presence;
+                input-focused: root.input-focused;
+                quick-categories: root.quick-categories;
+                quick-item-count: root.quick-item-count;
+                quick-menu-request: root.quick-menu-request;
+                timer-running: root.timer-running;
+                timer-text: root.timer-text;
+                jobs: root.jobs;
+                theme-icon: root.theme-icon;
+                theme-label: root.theme-label;
+                language-index: root.language-index;
+                zoom-percent <=> root.zoom-percent;
+                clock-text: root.clock-text;
+                palette-open: root.palette-open;
+                palette-rows: root.palette-rows;
+                palette-highlight: root.palette-highlight;
+                palette-query <=> root.palette-query;
+                toasts: root.toasts;
 
-            HorizontalLayout {
-                vertical-stretch: 1;
-
-                if !root.phone : Rail {
-                    items: root.rail-items;
-                    badges: root.rail-badges;
-                    selected <=> root.shell-area;
-                    activated(index) => { root.rail-activated(index); }
+                rail-activated(index) => { root.rail-activated(index); }
+                sidebar-activated(index) => { root.sidebar-activated(index); }
+                sidebar-toggled(index) => { root.sidebar-toggled(index); }
+                sidebar-opened-in-new-tab(index) => { root.sidebar-opened-in-new-tab(index); }
+                project-filter-changed(text) => { root.project-filter-changed(text); }
+                project-picked(key) => { root.project-picked(key); }
+                project-create-requested => { root.project-create-requested(); }
+                tab-activated(index) => { root.tab-activated(index); }
+                more-area-activated(index) => { root.more-area-activated(index); }
+                back-requested => { root.back-requested(); }
+                forward-requested => { root.forward-requested(); }
+                new-workspace-requested => { root.new-workspace-requested(); }
+                workspace-activated(index) => { root.workspace-activated(index); }
+                workspace-closed(index) => { root.workspace-closed(index); }
+                workspace-drag-moved(index, x, y) => { root.workspace-drag-moved(index, x, y); }
+                workspace-drag-dropped(index, x, y) => { root.workspace-drag-dropped(index, x, y); }
+                workspace-context-requested(index, x, y) => {
+                    // Rust fills the menu for this workspace first, then the menu opens at the pointer.
+                    root.workspace-context-requested(index, x, y);
+                    root.strip-to-refocus = -1;
+                    root.workspace-menu-target = index;
+                    workspace-menu.open-at(x * 1px, y * 1px);
                 }
-
-                // The desktop sidebar's slot: zero width when the sidebar is hidden (phone, collapsed, no workspace). The Sidebar is
-                // always present, so the shell can close its project switcher (Back, gaps D7); Slint cannot address an element
-                // declared under an `if`.
-                Rectangle {
-                    width: (!root.phone && !root.sidebar-collapsed && !root.no-workspace) ? Tokens.size-sidebar-width : 0px;
-                desk-sidebar := Sidebar {
-                    visible: !root.phone && !root.sidebar-collapsed && !root.no-workspace;
-                    // The collapse button is in the tab row now, not in the sidebar header.
-                    show-collapse: false;
-                    width: 100%;
-                    height: 100%;
-                    switcher: root.sidebar-switcher;
-                    projects: root.project-choices;
-                    project-key: root.project-key;
-                    project-image: root.project-image;
-                    project-has-image: root.project-has-image;
-                    project-initials: root.project-initials;
-                    project-filter-changed(text) => { root.project-filter-changed(text); }
-                    project-picked(key) => { root.project-picked(key); }
-                    project-create-requested => { root.project-create-requested(); }
-                    title: root.sidebar-title;
-                    icon: root.sidebar-icon;
-                    items: root.sidebar-rows;
-                    selected <=> root.sidebar-selected;
-                    activated(index) => { root.sidebar-activated(index); }
-                    opened-in-new-tab(index) => { root.sidebar-opened-in-new-tab(index); }
-                    toggled(index) => { root.sidebar-toggled(index); }
-                }
-                }
-
-                // The column: the page area, a divider, then the top bar. The top bar is last, so it draws over the page area
-                // and its tooltips and popovers are not covered by the tab strip or the page.
-                Rectangle {
-                    horizontal-stretch: 1;
-
-                    // Workspace strip (planned feature B2, desktop only): its own row above the top bar (owner answer P3). The
-                    // page-tab strip's component, one tab per workspace, and the "+" button, disabled at the cap of 10.
-                    HorizontalLayout {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width;
-                        height: root.workspace-height;
-                        visible: !root.phone;
-
-                        // Sidebar collapse, Back and Forward, at the left end of the tab row. The block takes the top bar's
-                        // surface, so the ghost buttons sit on a background as they did in the top bar. The button stays in
-                        // place when the sidebar opens or closes; only its label and icon state follow the sidebar.
-                        Rectangle {
-                            width: root.workspace-height * 3;
-                            height: root.workspace-height;
-                            background: Tokens.surface-raised;
-
-                            HorizontalLayout {
-                                width: 100%;
-                                height: 100%;
-                                alignment: start;
-
-                                collapse-btn := IconButton {
-                                    width: root.workspace-height;
-                                    height: root.workspace-height;
-                                    icon: Icons.panel-left;
-                                    label: root.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
-                                    tooltip: root.sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
-                                    square-corners: true;
-                                    clicked => { root.sidebar-collapsed = !root.sidebar-collapsed; }
-                                }
-
-                                // Back and forward through the active page tab's history.
-                                IconButton {
-                                    width: root.workspace-height;
-                                    height: root.workspace-height;
-                                    icon: Icons.arrow-left;
-                                    label: "Back";
-                                    tooltip: "Back";
-                                    tooltip-shortcut: root.mac-keys ? ["Cmd", "["] : ["Alt", "Left"];
-                                    enabled: root.can-back;
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
-                                    square-corners: true;
-                                    clicked => { root.back-requested(); }
-                                }
-
-                                IconButton {
-                                    width: root.workspace-height;
-                                    height: root.workspace-height;
-                                    icon: Icons.arrow-right;
-                                    label: "Forward";
-                                    tooltip: "Forward";
-                                    tooltip-shortcut: root.mac-keys ? ["Cmd", "]"] : ["Alt", "Right"];
-                                    enabled: root.can-forward;
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
-                                    square-corners: true;
-                                    clicked => { root.forward-requested(); }
-                                }
-                            }
-                        }
-
-                        ws-strip := TabStrip {
-                            visible: root.show-workspace-strip;
-                            changed absolute-position => {
-                                root.test-strip-x = self.absolute-position.x;
-                                root.test-strip-y = self.absolute-position.y;
-                            }
-                            changed height => { root.test-strip-h = self.height; }
-                            test-hover-tick: root.test-hover-tick;
-                            // As wide as its tabs, so the "+" button sits right after the last tab; it shrinks when they overflow.
-                            horizontal-stretch: 0;
-                            min-width: 0px;
-                            preferred-width: self.content-width;
-                            // The selected-tab treatment of the page-tab strip (raised tab, accent foot line), on the base
-                            // surface, so the strip reads apart from the page-tab strip below it.
-                            strip-background: Tokens.surface-base;
-                            accent-underline: true;
-                            // The sidebar context-header height, so the workspace row lines up with the sidebar header.
-                            strip-height: SidebarSize.header-height;
-                            tabs: root.workspace-tabs;
-                            pinned-count: root.workspace-pinned-count;
-                            active: root.workspace-active;
-                            drop-mark: root.workspace-drop-mark;
-                            accessible-name: "Workspaces";
-                            refocus: root.strip-to-refocus == -1;
-                            refocus-tick: root.refocus-tick;
-                            leave-requested => { keys.focus(); }
-                            focus-changed(focused, index) => { root.strip-focus-changed(-1, focused, index); }
-                            tip-changed(shown, text, x, y, w, h) => { root.set-tip(-1, shown, text, x, y, w, h); }
-                            activated(index) => { root.workspace-activated(index); }
-                            closed(index) => { root.workspace-closed(index); }
-                            drag-moved(index, x, y) => { root.workspace-drag-moved(index, x, y); }
-                            drag-dropped(index, x, y) => { root.workspace-drag-dropped(index, x, y); }
-                            context-requested(index, x, y) => {
-                                // Rust fills the menu for this workspace first, then the menu opens at the pointer.
-                                root.workspace-context-requested(index, x, y);
-                                root.strip-to-refocus = -1;
-                                root.workspace-menu-target = index;
-                                workspace-menu.open-at(x * 1px, y * 1px);
-                            }
-                        }
-
-                        ws-plus := IconButton {
-                            visible: root.show-workspace-strip;
-                            width: root.workspace-height;
-                            height: root.workspace-height;
-                            icon: Icons.plus;
-                            label: "New workspace";
-                            tooltip: "New workspace";
-                            tooltip-shortcut: root.mac-keys ? ["Cmd", "Option", "T"] : ["Ctrl", "Alt", "T"];
-                            enabled: root.workspace-can-add;
-                            variant: ButtonVariant.ghost;
-                            size: ButtonSize.md;
-                            square-corners: true;
-                            clicked => { root.new-workspace-requested(); }
-                        }
-
-                        // Takes the rest of the row, so the strip and the "+" button stay at the left.
-                        Rectangle {
-                            horizontal-stretch: 1;
-                        }
-                    }
-
-                    // Page area. The toast stack sits over its bottom right corner.
-                    content := Rectangle {
-                        x: 0px;
-                        y: root.page-top;
-                        width: parent.width;
-                        height: parent.height - root.page-top;
-                        background: Tokens.surface-base;
-                        // Unconditional, so it always copies: the tile area sits at this origin (no empty state is shown then).
-                        changed absolute-position => {
-                            root.test-tile-x = self.absolute-position.x;
-                            root.test-tile-y = self.absolute-position.y;
-                        }
+                workspace-leave-requested => { keys.focus(); }
+                workspace-focus-changed(focused, index) => { root.strip-focus-changed(-1, focused, index); }
+                workspace-tip-changed(shown, text, x, y, w, h) => { root.set-tip(-1, shown, text, x, y, w, h); }
+                open-workspace-sheet => { workspace-sheet.open(); }
+                palette-requested => { root.palette-requested(); }
+                notifications-clicked => { root.notifications-clicked(); }
+                profile-clicked => { root.profile-clicked(); }
+                about-clicked => { root.about-clicked(); }
+                submit-feedback-clicked => { root.submit-feedback-clicked(); }
+                report-issue-clicked => { root.report-issue-clicked(); }
+                settings-clicked => { root.settings-clicked(); }
+                sign-out-clicked => { root.sign-out-clicked(); }
+                jobs-clicked => { root.jobs-clicked(); }
+                zoom-changed(value) => { root.zoom-changed(value); }
+                record-clicked => { root.record-clicked(); }
+                shortcuts-clicked => { root.open-shortcuts(); }
+                fullscreen-clicked => { root.fullscreen-clicked(); }
+                language-picked(index) => { root.language-picked(index); }
+                theme-clicked => { root.theme-clicked(); }
+                quick-item-picked(id) => { root.quick-item-picked(id); }
+                palette-query-changed(value) => { root.palette-query-changed(value); }
+                palette-move(delta) => { root.palette-move(delta); }
+                palette-picked(index) => { root.palette-picked(index); }
+                palette-closed => { root.palette-closed(); }
+                toast-action(id) => { root.toast-action(id); }
+                toast-close(id) => { root.toast-close(id); }
+                toast-exit(id) => { root.toast-exit(id); }
+                toast-paused(id, paused) => { root.toast-paused(id, paused); }
 
                         VerticalLayout {
                             // No workspace open (B2): the empty state offers one. Nothing else is shown in the page area.
@@ -1605,10 +1496,6 @@ export component AppWindow inherits Window {
                             // page area's size: each group is a page tab strip over its active page, and the bars between
                             // groups resize them. The page area's size goes back to Rust on init and on every resize.
                             if !root.overlay-open && root.open-tabs.length > 0 : tile-area := Rectangle {
-                                changed absolute-position => {
-                                    root.test-tile-x = self.absolute-position.x;
-                                    root.test-tile-y = self.absolute-position.y;
-                                }
                                 vertical-stretch: 1;
                                 horizontal-stretch: 1;
                                 clip: true;
@@ -1616,209 +1503,77 @@ export component AppWindow inherits Window {
                                 changed width => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
                                 changed height => { root.tile-area-resized(self.width / 1px, self.height / 1px); }
 
-                                for group[group-index] in root.tile-groups : group-box := Rectangle {
-                                    x: group.x * 1px;
-                                    y: group.y * 1px;
-                                    width: group.w * 1px;
-                                    height: group.h * 1px;
-                                    clip: true;
-
-                                    // Focus: a click on the group's page focuses it. Declared first, so the strip and the
-                                    // page draw over it and their own clicks do not reach it.
-                                    TouchArea {
-                                        width: parent.width;
-                                        height: parent.height;
-                                        clicked => { root.tile-group-focused(group.id); }
+                                for tile[group-index] in root.tile-groups : ShellTileFrame {
+                                    group: tile;
+                                    phone: root.phone;
+                                    can-back: root.can-back;
+                                    primary-action-label: root.primary-action-label;
+                                    strip-refocus: root.strip-to-refocus == tile.id;
+                                    refocus-tick: root.refocus-tick;
+                                    drop-mark: root.drag-group == tile.id ? root.drag-mark : -1;
+                                    drop-zone: root.drag-group == tile.id ? root.drag-zone : 0;
+                                    drop-refused: root.drag-refused;
+                                    group-focused => { root.tile-group-focused(tile.id); }
+                                    back-requested => {
+                                        root.tile-group-focused(tile.id);
+                                        root.back-requested();
+                                    }
+                                    primary-action-requested => {
+                                        root.tile-group-focused(tile.id);
+                                        root.primary-action-requested();
+                                    }
+                                    crumb-picked(index) => {
+                                        root.tile-group-focused(tile.id);
+                                        root.crumb-activated(index);
+                                    }
+                                    share-requested(x, y) => {
+                                        root.tile-group-focused(tile.id);
+                                        share-menu.open-at(x, y);
+                                    }
+                                    page-menu-requested(x, y) => {
+                                        root.tile-group-focused(tile.id);
+                                        page-menu.open-at(x, y);
+                                    }
+                                    strip-left => { keys.focus(); }
+                                    strip-focus-changed(focused, index) => { root.strip-focus-changed(tile.id, focused, index); }
+                                    strip-tip-changed(shown, text, x, y, w, h) => { root.set-tip(tile.id, shown, text, x, y, w, h); }
+                                    tab-activated(index) => { root.tile-tab-activated(tile.id, index); }
+                                    tab-closed(index) => { root.tile-tab-closed(tile.id, index); }
+                                    // The strip reports in its own px; the group's offset makes them page area px.
+                                    tab-drag-moved(index, x, y) => { root.tile-drag-moved(tile.id, index, tile.x + x, tile.y + y); }
+                                    tab-drag-dropped(index, x, y) => { root.tile-drag-dropped(tile.id, index, tile.x + x, tile.y + y); }
+                                    tab-context-requested(index, x, y) => {
+                                        // Rust focuses this group and fills the menu for the tab first, then the menu opens.
+                                        root.tile-tab-context-requested(tile.id, index, x, y);
+                                        root.strip-to-refocus = tile.id;
+                                        root.tab-menu-target = index;
+                                        tab-menu.open-at(x * 1px, y * 1px);
                                     }
 
-                                    group-strip := TabStrip {
-                                        x: 0px;
-                                        y: 0px;
-                                        width: parent.width;
-                                        tabs: group.tabs;
-                                        pinned-count: group.pinned-count;
-                                        active: group.active;
-                                        drop-mark: root.drag-group == group.id ? root.drag-mark : -1;
-                                        accessible-name: "Page tabs";
-                                        refocus: root.strip-to-refocus == group.id;
-                                        refocus-tick: root.refocus-tick;
-                                        leave-requested => { keys.focus(); }
-                                        focus-changed(focused, index) => { root.strip-focus-changed(group.id, focused, index); }
-                                        tip-changed(shown, text, x, y, w, h) => { root.set-tip(group.id, shown, text, x, y, w, h); }
-                                        activated(index) => { root.tile-tab-activated(group.id, index); }
-                                        closed(index) => { root.tile-tab-closed(group.id, index); }
-                                        // The strip reports in its own px; the group's offset makes them page area px.
-                                        drag-moved(index, x, y) => { root.tile-drag-moved(group.id, index, group.x + x, group.y + y); }
-                                        drag-dropped(index, x, y) => { root.tile-drag-dropped(group.id, index, group.x + x, group.y + y); }
-                                        context-requested(index, x, y) => {
-                                            // Rust focuses this group and fills the menu for the tab first, then the menu opens.
-                                            root.tile-tab-context-requested(group.id, index, x, y);
-                                            root.strip-to-refocus = group.id;
-                                            root.tab-menu-target = index;
-                                            tab-menu.open-at(x * 1px, y * 1px);
-                                        }
-                                    }
-
-                                    // The focused group's strip has a thin accent line along its foot.
-                                    Rectangle {
-                                        x: 0px;
-                                        y: Tokens.size-control-md - 2px;
-                                        width: parent.width;
-                                        height: 2px;
-                                        background: group.focused ? Tokens.accent-default : transparent;
-                                    }
-
-                                    // The group's header and body, under its strip: the header (its own page's breadcrumbs, title, page
-                                    // actions) then the page body. Each header control first focuses this group, then
-                                    // runs the global action, which acts on the focused group.
-                                    VerticalLayout {
-                                        x: 0px;
-                                        y: Tokens.size-control-md;
-                                        width: parent.width;
-                                        height: parent.height - Tokens.size-control-md;
-
-                                        // Page header (IA section 6): breadcrumbs, then the title and the page actions.
-                                        group-header := VerticalLayout {
-                                            width: parent.width;
-                                            padding: Tokens.space-6;
-                                            padding-bottom: Tokens.space-2;
-                                            spacing: Tokens.space-2;
-                                            alignment: start;
-
-                                            // Breadcrumb row: the crumbs on the left, the page actions on the right.
-                                            HorizontalLayout {
-                                                spacing: Tokens.space-2;
-                                                alignment: stretch;
-
-                                                group-crumbs := Breadcrumbs {
-                                                    horizontal-stretch: 1;
-                                                    items: group.crumbs;
-                                                    activated(index) => {
-                                                        root.tile-group-focused(group.id);
-                                                        root.crumb-activated(index);
-                                                    }
-                                                }
-
-                                                // Share (OQ20): its menu opens at the button's bottom left (`share-menu`).
-                                                share-btn := IconButton {
-                                                    icon: Icons.share-2;
-                                                    label: "Share";
-                                                    tooltip: "Share";
-                                                    variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    enabled: group.can-share;
-                                                    clicked => {
-                                                        root.tile-group-focused(group.id);
-                                                        share-menu.open-at(share-btn.absolute-position.x, share-btn.absolute-position.y + share-btn.height);
-                                                    }
-                                                }
-
-                                                // The Inspector toggle is hidden until a real inspector exists: no panel reads
-                                                // inspector-open yet. The property (inspector-open, inspector-available) stays.
-                                                // Overflow menu (IA section 6): the page's other actions, opened at the button's bottom left.
-                                                more-btn := IconButton {
-                                                    icon: Icons.ellipsis;
-                                                    label: "More page actions";
-                                                    tooltip: "More page actions";
-                                                    variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    clicked => {
-                                                        root.tile-group-focused(group.id);
-                                                        page-menu.open-at(more-btn.absolute-position.x, more-btn.absolute-position.y + more-btn.height);
-                                                    }
-                                                }
-                                            }
-
-                                            // Title row: the back arrow, the page icon, the title, and the primary action.
-                                            HorizontalLayout {
-                                                spacing: Tokens.space-2;
-                                                alignment: stretch;
-                                                // One row height for the icon and the title, so both centre on the same line.
-                                                height: max(Icons.medium-size, group-title.preferred-height);
-
-                                                // Phone back arrow (IA section 8): one step back in the focused tab's history.
-                                                if root.phone && root.can-back : IconButton {
-                                                    icon: Icons.arrow-left;
-                                                    label: "Back";
-                                                    tooltip: "Back";
-                                                    variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    clicked => {
-                                                        root.tile-group-focused(group.id);
-                                                        root.back-requested();
-                                                    }
-                                                }
-
-                                                // The page's icon, left of the title.
-                                                Rectangle {
-                                                    width: Icons.medium-size;
-                                                    height: parent.height;
-                                                    Image {
-                                                        width: Icons.medium-size;
-                                                        height: Icons.medium-size;
-                                                        y: (parent.height - self.height) / 2 + 1px;
-                                                        source: group.icon;
-                                                        colorize: Tokens.text-primary;
-                                                    }
-                                                }
-
-                                                group-title := Text {
-                                                    horizontal-stretch: 1;
-                                                    height: parent.height;
-                                                    text: group.title;
-                                                    color: Tokens.text-primary;
-                                                    font-family: Type.heading.family;
-                                                    font-size: Type.heading.size;
-                                                    font-weight: Type.heading.weight;
-                                                    vertical-alignment: center;
-                                                    wrap: word-wrap;
-                                                }
-
-                                                // Primary action (IA section 6, OQ21): the page's create action, drawn only when the page has one.
-                                                if root.primary-action-label != "" : Button {
-                                                    text: root.primary-action-label;
-                                                    variant: ButtonVariant.primary;
-                                                    size: ButtonSize.sm;
-                                                    accessible-name: root.primary-action-label;
-                                                    clicked => {
-                                                        root.tile-group-focused(group.id);
-                                                        root.primary-action-requested();
-                                                    }
-                                                }
-
-                                            }
-                                        }
-
-                                        // The page body of the group: the active page's icon with the placeholder text.
-                                        // The slot takes the layout height less the header (its height is the header height, read from group-header). The page
-                                        // inside it fills the slot.
-                                        page-slot := Rectangle {
+                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" : EmptyState {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                        if !root.is-canvas-route(group.route) && !root.is-canvas-list-route(group.route) && group.route != "/home" && group.route != "/company/employees" && !root.is-overview-route(group.route) && !root.is-issues-route(group.route) && !root.is-issue-route(group.route) && !root.is-profile-route(group.route) && group.route != "/company/teams" && !root.is-team-route(group.route) && group.route != "/company/departments" && group.route != "/company/locations" && group.route != "/admin/users" && group.route != "/admin/organisation" && group.route != "/admin/roles" && group.route != "/admin/types-tags" && !(group.route.starts-with("/p/") && (group.route.ends-with("/settings") || group.route.ends-with("/members"))) && root.content-kind(group.route) == "" : EmptyState {
-                                            height: parent.height;
-                                            vertical-stretch: 1;
-                                            width: parent.width;
-                                            icon: group.icon;
+                                            width: parent.body-width;
+                                            icon: tile.icon;
                                             title: root.empty-title;
                                             description: root.empty-description;
                                             // A short group keeps the icon and the title only, so the card never overruns the group.
                                             // The header takes about 180px above the body, so a group under about 380px keeps the short card.
-                                            compact: (group-box.height - Tokens.size-control-md) < 380px;
+                                            compact: (tile.h * 1px - Tokens.size-control-md) < 380px;
                                         }
 
                                         // Home > Dashboard (S2): the cards that have a backend today. It loads when it appears.
-                                        if group.route == "/home" : HomePage {
-                                            height: parent.height;
+                                        if tile.route == "/home" : HomePage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                         }
 
                                         // Company > Employees (SP.3b): the people list on the real API. It loads when it appears.
-                                        if group.route == "/company/employees" : EmployeesPage {
-                                            height: parent.height;
+                                        if tile.route == "/company/employees" : EmployeesPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                             state: root.employees-state;
                                             error: root.employees-error;
                                             has-more: root.employees-has-more;
@@ -1841,11 +1596,11 @@ export component AppWindow inherits Window {
                                         }
 
                                         // Projects > Overview: /p/:key. The summary loads when its route is shown (opened).
-                                        if root.is-overview-route(group.route) : OverviewPage {
-                                            height: parent.height;
+                                        if root.is-overview-route(tile.route) : OverviewPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             state: root.overview-state;
                                             error: root.overview-error;
                                             project-name: root.overview-project-name;
@@ -1878,11 +1633,11 @@ export component AppWindow inherits Window {
                                         }
 
                                         // Projects > Issues (S1.3): /p/:key/issues. The list loads when its route is shown (opened).
-                                        if root.is-issues-route(group.route) : IssuesPage {
-                                            height: parent.height;
+                                        if root.is-issues-route(tile.route) : IssuesPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             state: root.issues-state;
                                             error: root.issues-error;
                                             rows: root.issues-rows;
@@ -1942,11 +1697,11 @@ export component AppWindow inherits Window {
                                         }
 
                                         // Projects > Issue (S1.3, part 3): /p/:key/issues/:id. It loads when its route is shown (opened).
-                                        if root.is-issue-route(group.route) : IssueDetailPage {
-                                            height: parent.height;
+                                        if root.is-issue-route(tile.route) : IssueDetailPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             state: root.issue-state;
                                             error: root.issue-error;
                                             view: root.issue-view;
@@ -2044,11 +1799,11 @@ export component AppWindow inherits Window {
                                         }
 
                                         // Profile (SP.3c): /company/employees/{id}. It loads when its route is shown (opened).
-                                        if root.is-profile-route(group.route) : ProfilePage {
-                                            height: parent.height;
+                                        if root.is-profile-route(tile.route) : ProfilePage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             state: root.profile-state;
                                             error: root.profile-error;
                                             view: root.profile-view;
@@ -2083,10 +1838,10 @@ export component AppWindow inherits Window {
                                         }
 
                                         // Company > Teams (SP.3d): the team list and the org chart. It loads when it appears.
-                                        if group.route == "/company/teams" : TeamsPage {
-                                            height: parent.height;
+                                        if tile.route == "/company/teams" : TeamsPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                             state: root.teams-state;
                                             error: root.teams-error;
                                             org-rows: root.teams-org-rows;
@@ -2112,11 +1867,11 @@ export component AppWindow inherits Window {
                                         }
 
                                         // Company > Teams > one team (SP.3d): /company/teams/{id}. It loads when its route is shown.
-                                        if root.is-team-route(group.route) : TeamPage {
-                                            height: parent.height;
+                                        if root.is-team-route(tile.route) : TeamPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             state: root.team-state;
                                             error: root.team-error;
                                             view: root.team-view;
@@ -2131,119 +1886,119 @@ export component AppWindow inherits Window {
                                                 root.team-open-person(id);
                                             }
                                             open-content => {
-                                                root.navigate-requested(group.route + "/docs");
+                                                root.navigate-requested(tile.route + "/docs");
                                             }
                                         }
 
                                         // Admin (SP.3e): users, organisation and roles. Each loads when it appears (its `init`).
-                                        if group.route == "/admin/users" : AdminUsersPage {
-                                            host-width: root.width;
-                                            host-height: root.height;
-                                            height: parent.height;
+                                        if tile.route == "/admin/users" : AdminUsersPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                        }
-                                        if group.route == "/admin/organisation" : AdminOrganisationPage {
-                                            height: parent.height;
-                                            vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                             host-width: root.width;
                                             host-height: root.height;
                                         }
-                                        if group.route.starts-with("/p/") && group.route.ends-with("/members") : ProjectMembersPage {
+                                        if tile.route == "/admin/organisation" : AdminOrganisationPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
                                             host-width: root.width;
                                             host-height: root.height;
-                                            height: parent.height;
-                                            vertical-stretch: 1;
-                                            width: parent.width;
                                         }
-                                        if group.route.starts-with("/p/") && group.route.ends-with("/settings") : ProjectSettingsPage {
-                                            height: parent.height;
+                                        if tile.route.starts-with("/p/") && tile.route.ends-with("/members") : ProjectMembersPage {
+                                            host-width: root.width;
+                                            host-height: root.height;
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                         }
-                                        if group.route == "/admin/types-tags" : AdminTypesTagsPage {
-                                            height: parent.height;
+                                        if tile.route.starts-with("/p/") && tile.route.ends-with("/settings") : ProjectSettingsPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                         }
-                                        if group.route == "/admin/roles" : AdminRolesPage {
-                                            height: parent.height;
+                                        if tile.route == "/admin/types-tags" : AdminTypesTagsPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
+                                        }
+                                        if tile.route == "/admin/roles" : AdminRolesPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
                                         }
 
                                         // Canvases (CV.6): the list and one canvas. Each reports its route from its init.
-                                        if root.is-canvas-list-route(group.route) : CanvasListPage {
-                                            height: parent.height;
+                                        if root.is-canvas-list-route(tile.route) : CanvasListPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             host-width: root.width;
                                             host-height: root.height;
                                         }
-                                        if root.is-canvas-route(group.route) : CanvasPage {
-                                            height: parent.height;
+                                        if root.is-canvas-route(tile.route) : CanvasPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                         }
 
-                                        if root.content-kind(group.route) == "home" : ContentHomePage {
-                                            height: parent.height;
+                                        if root.content-kind(tile.route) == "home" : ContentHomePage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             opened(r) => { root.content-opened(r); }
                                         }
-                                        if root.content-kind(group.route) == "page" : ContentPageView {
-                                            height: parent.height;
+                                        if root.content-kind(tile.route) == "page" : ContentPageView {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             opened(r) => { root.content-opened(r); }
                                             // The shared block editor (rimelight_editor). Its state is the window's EditorBridge, so it takes no bindings.
                                             // Sized by the page's editor slot (a layout).
                                             BlockEditor { }
                                         }
-                                        if root.content-kind(group.route) == "collections" : ContentCollectionsPage {
-                                            height: parent.height;
+                                        if root.content-kind(tile.route) == "collections" : ContentCollectionsPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             opened(r) => { root.content-opened(r); }
                                         }
-                                        if root.content-kind(group.route) == "media" : ContentMediaPage {
-                                            height: parent.height;
+                                        if root.content-kind(tile.route) == "media" : ContentMediaPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             opened(r) => { root.content-opened(r); }
                                         }
-                                        if root.content-kind(group.route) == "reviews" : ContentReviewsPage {
-                                            height: parent.height;
+                                        if root.content-kind(tile.route) == "reviews" : ContentReviewsPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
-                                            route: group.route;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                             opened(r) => { root.content-opened(r); }
                                         }
 
                                         // Company > Locations: the offices, sites and remote hubs table. It loads when it appears.
-                                        if group.route == "/company/locations" : LocationsPage {
-                                            height: parent.height;
+                                        if tile.route == "/company/locations" : LocationsPage {
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                             host-width: root.width;
                                             host-height: root.height;
                                         }
 
                                         // Company > Departments (SP.3d): the department tree. It loads when it appears.
-                                        if group.route == "/company/departments" : DepartmentsPage {
+                                        if tile.route == "/company/departments" : DepartmentsPage {
                                             init => { root.test-dept-body-height = self.height; }
                                             changed height => { root.test-dept-body-height = self.height; }
-                                            height: parent.height;
+                                            height: parent.body-height;
                                             vertical-stretch: 1;
-                                            width: parent.width;
+                                            width: parent.body-width;
                                             state: root.dept-state;
                                             error: root.dept-error;
                                             view: root.dept-view;
@@ -2269,59 +2024,6 @@ export component AppWindow inherits Window {
                                                 root.dept-open-person(id);
                                             }
                                         }
-                                        }
-                                    }
-
-                                    // The drop overlay (T2b; JetBrains style): while a tab is dragged over this group's body, the
-                                    // edge zone it would split (the outer 25% on each side) or the centre (the tab joins the strip)
-                                    // is filled. A refused drop fills in the danger colour. Drawn over the page body, takes no pointer.
-                                    if root.drag-group == group.id && root.drag-zone > 0 : Rectangle {
-                                        x: 0px;
-                                        y: Tokens.size-control-md;
-                                        width: parent.width;
-                                        height: parent.height - Tokens.size-control-md;
-
-                                        Rectangle {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: parent.width * 0.25;
-                                            height: parent.height;
-                                            visible: root.drag-zone == 1;
-                                            background: root.drag-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
-                                        }
-                                        Rectangle {
-                                            x: parent.width * 0.75;
-                                            y: 0px;
-                                            width: parent.width * 0.25;
-                                            height: parent.height;
-                                            visible: root.drag-zone == 2;
-                                            background: root.drag-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
-                                        }
-                                        Rectangle {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: parent.width;
-                                            height: parent.height * 0.25;
-                                            visible: root.drag-zone == 3;
-                                            background: root.drag-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
-                                        }
-                                        Rectangle {
-                                            x: 0px;
-                                            y: parent.height * 0.75;
-                                            width: parent.width;
-                                            height: parent.height * 0.25;
-                                            visible: root.drag-zone == 4;
-                                            background: root.drag-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
-                                        }
-                                        Rectangle {
-                                            x: parent.width * 0.25;
-                                            y: parent.height * 0.25;
-                                            width: parent.width * 0.5;
-                                            height: parent.height * 0.5;
-                                            visible: root.drag-zone == 5;
-                                            background: root.drag-refused ? Tokens.status-danger.transparentize(0.8) : Tokens.accent-default.transparentize(0.75);
-                                        }
-                                    }
                                 }
 
                                 // The bars between groups. A drag reports the pointer in page area coordinates.
@@ -2407,299 +2109,7 @@ export component AppWindow inherits Window {
                                 description: "Settings are not built yet. This screen is a placeholder.";
                             }
                         }
-
-                    }
-
-                    Rectangle {
-                        x: 0px;
-                        y: root.workspace-height + root.topbar-height;
-                        width: parent.width;
-                        height: 1px;
-                        background: Tokens.border-subtle;
-                    }
-
-                    // Top bar: the search input, notifications, and the avatar. Each control
-                    // is the same height as the bar's content (the control height), so all of them centre vertically.
-                    topbar := Rectangle {
-                        x: 0px;
-                        y: root.workspace-height;
-                        width: parent.width;
-                        height: root.topbar-height;
-                        background: Tokens.surface-raised;
-
-                        HorizontalLayout {
-                            width: 100%;
-                            height: 100%;
-                            padding-left: Tokens.space-2;
-                            padding-right: Tokens.space-3;
-                            padding-top: Tokens.space-2;
-                            padding-bottom: Tokens.space-2;
-                            spacing: Tokens.space-2;
-                            alignment: stretch;
-
-                            Rectangle {
-                                horizontal-stretch: 1;
-                            }
-
-                            // Workspace switcher (phone, and the web when the strip is hidden and two or more are open): a button
-                            // that opens the workspace sheet. The count is drawn over the icon's corner.
-                            if root.show-switcher : Rectangle {
-                                width: Tokens.size-control-md;
-                                height: Tokens.size-control-md;
-
-                                IconButton {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    icon: Icons.layers;
-                                    label: "Workspaces";
-                                    tooltip: "Workspaces";
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
-                                    clicked => { workspace-sheet.open(); }
-                                }
-
-                                Text {
-                                    x: parent.width - self.width - Tokens.space-1;
-                                    y: Tokens.space-1;
-                                    text: root.workspace-tabs.length;
-                                    color: Tokens.text-primary;
-                                    font-family: Type.caption.family;
-                                    font-size: Type.caption.size;
-                                    font-weight: Type.caption.weight;
-                                }
-                            }
-
-                            // Phone: a search button that opens the command palette, the same as Ctrl+K.
-                            if root.phone : IconButton {
-                                icon: Icons.search;
-                                label: "Search";
-                                tooltip: "Search";
-                                variant: ButtonVariant.ghost;
-                                size: ButtonSize.md;
-                                clicked => { root.palette-requested(); }
-                            }
-
-                            // Desktop: the search input, with the Ctrl K hint inside it. Enter opens the command palette.
-                            if !root.phone : SearchField {
-                                width: 240px;
-                                placeholder: "Search";
-                                accessible-name: "Search";
-                                shortcut-hint: "Ctrl K";
-                                submitted(value) => { root.palette-requested(); }
-                            }
-
-                            notify-btn := IconButton {
-                                icon: Icons.bell;
-                                label: "Notifications";
-                                tooltip: "Notifications";
-                                variant: ButtonVariant.ghost;
-                                size: ButtonSize.md;
-                                clicked => { root.notifications-clicked(); }
-                            }
-
-                            avatar-slot := Rectangle {
-                                width: Tokens.size-control-md;
-                                height: Tokens.size-control-md;
-
-                                avatar-btn := Button {
-                                    width: 100%;
-                                    height: 100%;
-                                    text: "";
-                                    square: true;
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
-                                    accessible-name: "Account: \{root.user-name}";
-                                    pointer-pressed => { profile.trigger-pressed(); }
-                                    clicked => {
-                                        avatar-btn.focus-me();
-                                        profile.trigger-clicked();
-                                    }
-                                }
-
-                                top-avatar := Avatar {
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    name: root.user-name;
-                                    initials: root.user-initials;
-                                    size: AvatarSize.md;
-                                }
-
-                                PresenceMark {
-                                    x: parent.width - self.width - 2px;
-                                    y: parent.height - self.height - 2px;
-                                    presence: root.presence;
-                                }
-                            }
-                        }
-
-                        // The profile menu, opened by the avatar. Right-aligned under it; the panel opens below the top bar.
-                        profile := Popover {
-                            x: topbar.width - Tokens.space-3 - Tokens.size-control-md - root.profile-width;
-                            y: 0px;
-                            accessible-name: "Profile";
-                            anchor-height: root.topbar-height;
-                            panel-width: root.profile-width;
-                            profile-menu := AccountMenu {
-                                width: 100%;
-                                user-name: root.user-name;
-                                user-email: root.user-email;
-                                user-initials: root.user-initials;
-                                presence <=> root.presence;
-                                profile-clicked => { root.profile-clicked(); }
-                                about-clicked => { root.about-clicked(); }
-                                submit-feedback-clicked => { root.submit-feedback-clicked(); }
-                                report-issue-clicked => { root.report-issue-clicked(); }
-                                settings-clicked => { root.settings-clicked(); }
-                                sign-out-clicked => { root.sign-out-clicked(); }
-                            }
-                        }
-                    }
-
-                    // Quick action (SF.4 mock): bottom right of the content column, above the status bar. On a phone the
-                    // column ends above the tab bar, so the button sits above the tabs too. The drawer scrim covers it.
-                    // OQ25: on a phone the button is removed while a field has focus (it is shown on every other page). On the desktop
-                    // empty state (no workspace open) there is nothing to act on, so it is hidden there too.
-                    quick-button := QuickAction {
-                        visible: !(root.phone && root.input-focused) && !(!root.phone && root.no-workspace);
-                        x: parent.width - self.width - Tokens.space-4;
-                        y: parent.height - self.height - Tokens.space-4;
-                        categories: root.quick-categories;
-                        item-count: root.quick-item-count;
-                        open-request: root.quick-menu-request;
-                        item-picked(id) => { root.quick-item-picked(id); }
-                    }
-                }
             }
-
-            // The status bar is left out on a phone to keep the page height. (PLAN 6.2 does not name a compact form.)
-            Rectangle {
-                width: 100%;
-                height: root.phone ? 0px : Tokens.size-control-sm + Tokens.space-2 * 2;
-                status-bar := StatusBar {
-                visible: !root.phone;
-                height: 100%;
-                width: 100%;
-                timer-running: root.timer-running;
-                timer-text: root.timer-text;
-                jobs: root.jobs;
-                jobs-clicked => { root.jobs-clicked(); }
-                theme-icon: root.theme-icon;
-                theme-label: root.theme-label;
-                language-index: root.language-index;
-                zoom-percent <=> root.zoom-percent;
-                clock-text: root.clock-text;
-                zoom-changed(v) => { root.zoom-changed(v); }
-                record-clicked => { root.record-clicked(); }
-                shortcuts-clicked => { root.open-shortcuts(); }
-                fullscreen-clicked => { root.fullscreen-clicked(); }
-                language-picked(index) => { root.language-picked(index); }
-                theme-clicked => { root.theme-clicked(); }
-            }
-            }
-
-            if root.phone : TabBar {
-                width: 100%;
-                items: root.tab-items;
-                selected: root.tab-selected;
-                activated(index) => { root.tab-activated(index); }
-            }
-        }
-
-        // Phone drawer (PLAN 6.2): a scrim over the window, and the active area's sidebar rows sliding in from the left.
-        // The panel is parked off the left edge while closed. A scrim click or a row pick closes it.
-        if root.phone : Rectangle {
-            width: 100%;
-            height: 100%;
-            background: Tokens.scrim;
-            visible: root.drawer-open;
-
-            drawer-scrim := TouchArea {
-                width: 100%;
-                height: 100%;
-                clicked => { root.drawer-open = false; }
-            }
-        }
-
-        phone-sidebar := Sidebar {
-            visible: root.phone;
-            switcher: root.sidebar-switcher;
-            projects: root.project-choices;
-            project-key: root.project-key;
-            project-image: root.project-image;
-            project-has-image: root.project-has-image;
-            project-initials: root.project-initials;
-            project-filter-changed(text) => { root.project-filter-changed(text); }
-            project-picked(key) => { root.project-picked(key); }
-            project-create-requested => { root.project-create-requested(); }
-            x: (root.drawer-open && !root.more-view) ? 0px : -self.width;
-            y: root.safe-area-insets.top;
-            height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
-            animate x { duration: Tokens.motion-base; easing: ease-out; }
-            title: root.sidebar-title;
-            icon: root.sidebar-icon;
-            items: root.sidebar-rows;
-            selected <=> root.sidebar-selected;
-            activated(index) => {
-                root.sidebar-activated(index);
-                root.drawer-open = false;
-            }
-            // The phone has no page tabs, so a new-tab request is a plain pick (it replaces the page).
-            opened-in-new-tab(index) => {
-                root.sidebar-activated(index);
-                root.drawer-open = false;
-            }
-            toggled(index) => { root.sidebar-toggled(index); }
-            // On a phone the collapse button closes the drawer instead of hiding the sidebar.
-            collapse-clicked => { root.drawer-open = false; }
-            // The way back from an area's tree to the More list (tail C2). The drawer stays open on the More panel.
-            back-row: true;
-            back-clicked => { root.more-view = true; }
-        }
-
-        // Phone More panel (OQ24, OQ29): the timer, the phone status tools, the areas without a tab, and the footer. It
-        // slides in where the sidebar does. A footer pick closes it, so the shell screen shows over the page.
-        if root.phone : MoreDrawer {
-            x: (root.drawer-open && root.more-view) ? 0px : -self.width;
-            y: root.safe-area-insets.top;
-            height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
-            animate x { duration: Tokens.motion-base; easing: ease-out; }
-            timer-running: root.timer-running;
-            timer-text: root.timer-text;
-            jobs: root.jobs;
-            theme-icon: root.theme-icon;
-            theme-label: root.theme-label;
-            language-index: root.language-index;
-            areas: root.more-areas;
-            record-clicked => { root.record-clicked(); }
-            theme-clicked => { root.theme-clicked(); }
-            language-picked(index) => { root.language-picked(index); }
-            area-activated(index) => { root.more-area-activated(index); }
-            about-clicked => {
-                root.drawer-open = false;
-                root.about-clicked();
-            }
-            report-issue-clicked => {
-                root.drawer-open = false;
-                root.report-issue-clicked();
-            }
-            settings-clicked => {
-                root.drawer-open = false;
-                root.settings-clicked();
-            }
-        }
-
-        palette := CommandPalette {
-            visible: root.palette-open;
-            width: 100%;
-            height: 100%;
-            rows: root.palette-rows;
-            highlight: root.palette-highlight;
-            query <=> root.palette-query;
-            query-changed(value) => { root.palette-query-changed(value); }
-            move(delta) => { root.palette-move(delta); }
-            picked(index) => { root.palette-picked(index); }
-            closed => { root.palette-closed(); }
-        }
 
         // The pinned-tab tooltip (gaps D4). Drawn here, at window level and last, so the strip's clip does not cut it. The
         // strips report the tab (window px) through `set-tip`. The zero-sized wrapper sits at the tab's top left, so the
@@ -2731,17 +2141,6 @@ export component AppWindow inherits Window {
     }
 
     // New issue (S1.5c). Zero-sized in the layout; its popup covers the window. The form is answered by Rust.
-    // Toasts sit bottom-right of the whole window, over every area.
-    ToastStack {
-        x: root.width - self.width - Tokens.space-4;
-        y: root.height - self.height - Tokens.space-4;
-                                host-width: root.width;
-                                toasts: root.toasts;
-                                action-clicked(id) => { root.toast-action(id); }
-                                close-requested(id) => { root.toast-close(id); }
-                                exit-done(id) => { root.toast-exit(id); }
-                                paused-changed(id, paused) => { root.toast-paused(id, paused); }
-    }
 
     create-project := CreateProjectDialog {
         host-width: root.width;

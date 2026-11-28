@@ -5,7 +5,8 @@ import { verifyAccessJwt } from "./access-jwt";
 
 /**
  * Worker-side check for /api/*. The edge Access application already gates the path; this verifies the Access JWT again
- * (defence in depth). Fails closed: see `decideAccess`.
+ * (defence in depth). Fails closed: see `decideAccess`. On success the verified email is kept on the request as
+ * `accessEmail`, so routes such as /api/me can read it without verifying again.
  */
 export const requireAccess = createMiddleware(async (c, next) => {
   const e = env as any;
@@ -22,5 +23,6 @@ export const requireAccess = createMiddleware(async (c, next) => {
   if (!decision.ok) {
     return c.json({ error: decision.error, message: decision.message }, decision.status);
   }
+  c.set("accessEmail", decision.email);
   return next();
 });

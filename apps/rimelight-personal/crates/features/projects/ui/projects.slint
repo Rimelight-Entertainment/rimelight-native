@@ -57,7 +57,7 @@ export component ProjectsPage inherits VerticalLayout {
 
     // Board selector and the new-board form.
     Card {
-        title: "Boards";
+        title: @tr("Boards");
 
         HorizontalLayout {
             spacing: Tokens.space-2;
@@ -74,7 +74,7 @@ export component ProjectsPage inherits VerticalLayout {
 
                     for board in root.boards : Button {
                         text: board.title;
-                        accessible-name: "Board " + board.title;
+                        accessible-name: @tr("Board {}", board.title);
                         variant: board.active ? ButtonVariant.primary : ButtonVariant.secondary;
                         size: ButtonSize.md;
                         clicked => { root.select-board-requested(board.id); }
@@ -83,14 +83,14 @@ export component ProjectsPage inherits VerticalLayout {
             }
 
             Input {
-                placeholder: "New board name";
-                accessible-name: "New board name";
+                placeholder: @tr("New board name");
+                accessible-name: @tr("New board name");
                 size: InputSize.md;
                 text <=> root.new-board-title;
                 submitted(value) => { root.create-board-requested(); }
             }
             Button {
-                text: "+ Board";
+                text: @tr("+ Board");
                 variant: ButtonVariant.primary;
                 size: ButtonSize.md;
                 clicked => { root.create-board-requested(); }
@@ -100,9 +100,9 @@ export component ProjectsPage inherits VerticalLayout {
 
     if root.error != "" : Banner {
         tone: BannerTone.danger;
-        title: "Something went wrong";
+        title: @tr("Something went wrong");
         description: root.error;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.dismiss-error-requested(); }
     }
 
@@ -114,7 +114,7 @@ export component ProjectsPage inherits VerticalLayout {
             size: SpinnerSize.sm;
         }
         Text {
-            text: "Loading…";
+            text: @tr("Loading…");
             color: Tokens.text-muted;
             font-family: Type.body.family;
             font-size: Type.body.size;
@@ -123,8 +123,8 @@ export component ProjectsPage inherits VerticalLayout {
     }
 
     if !root.has-active-board && !root.loading : EmptyState {
-        title: "No board yet";
-        description: "Create a board to start adding columns and tasks.";
+        title: @tr("No board yet");
+        description: @tr("Create a board to start adding columns and tasks.");
     }
 
     // The picked card's actions.
@@ -133,8 +133,8 @@ export component ProjectsPage inherits VerticalLayout {
         alignment: start;
 
         Button {
-            text: "Delete card";
-            accessible-name: "Delete selected card";
+            text: @tr("Delete card");
+            accessible-name: @tr("Delete selected card");
             variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => {
@@ -143,7 +143,7 @@ export component ProjectsPage inherits VerticalLayout {
             }
         }
         Button {
-            text: "Clear selection";
+            text: @tr("Clear selection");
             variant: ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.picked-key = ""; }
@@ -152,14 +152,14 @@ export component ProjectsPage inherits VerticalLayout {
 
     // The "Task card title" input for the lane whose "+ Add Task" was pressed.
     if root.adding-lane >= 0 : Card {
-        title: "New task";
+        title: @tr("New task");
 
         VerticalLayout {
             spacing: Tokens.space-2;
 
             Input {
-                placeholder: "Task card title";
-                accessible-name: "Task card title";
+                placeholder: @tr("Task card title");
+                accessible-name: @tr("Task card title");
                 size: InputSize.md;
                 text <=> root.card-title;
                 submitted(value) => { root.submit-card-requested(); }
@@ -169,13 +169,13 @@ export component ProjectsPage inherits VerticalLayout {
                 alignment: start;
 
                 Button {
-                    text: "Add";
+                    text: @tr("Add");
                     variant: ButtonVariant.primary;
                     size: ButtonSize.sm;
                     clicked => { root.submit-card-requested(); }
                 }
                 Button {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     variant: ButtonVariant.ghost;
                     size: ButtonSize.sm;
                     clicked => { root.cancel-card-requested(); }
@@ -187,13 +187,13 @@ export component ProjectsPage inherits VerticalLayout {
     // The shared board: lanes side by side, drag and keyboard moves, and "+ Add Task" at each lane's foot.
     BoardPage {
         vertical-stretch: 1;
-        title: "Projects";
+        title: @tr("Projects");
         state: root.lanes.length > 0 ? PageLoadState.loaded : (root.loading ? PageLoadState.loading : PageLoadState.empty);
         error: root.error;
-        empty-title: "No tasks yet";
-        empty-description: "Add a column and a task to start the board.";
+        empty-title: @tr("No tasks yet");
+        empty-description: @tr("Add a column and a task to start the board.");
         board: root.lanes;
-        add-label: "+ Add Task";
+        add-label: @tr("+ Add Task");
 
         moved(key, lane) => { root.move-card-requested(key, lane); }
         add-card(lane) => { root.start-card-requested(lane); }
@@ -204,21 +204,21 @@ export component ProjectsPage inherits VerticalLayout {
 
     // The "Add Column" panel.
     if root.has-active-board : Card {
-        title: "Add another column";
+        title: @tr("Add another column");
         horizontal-stretch: 0;
 
         VerticalLayout {
             spacing: Tokens.space-2;
 
             Input {
-                placeholder: "e.g. Blocked, Testing";
-                accessible-name: "New column name";
+                placeholder: @tr("e.g. Blocked, Testing");
+                accessible-name: @tr("New column name");
                 size: InputSize.md;
                 text <=> root.new-list-title;
                 submitted(value) => { root.create-list-requested(); }
             }
             Button {
-                text: "+ Add Column";
+                text: @tr("+ Add Column");
                 variant: ButtonVariant.secondary;
                 size: ButtonSize.md;
                 full-width: true;

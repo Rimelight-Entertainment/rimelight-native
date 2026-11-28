@@ -1,17 +1,13 @@
-//! Navigation for the Rimelight Personal app: the sidebar tree, as data.
+//! Navigation for the Rimelight Personal app: the left rail's domains and each domain's sidebar rows, as data.
 //!
-//! The tree is the egui shell's `NAV` table (`crates/app/src/shell.rs`), which mirrors the web app's
-//! `config/navigation.ts`. A section groups items; an item is a link, and may carry sub-links that the sidebar shows as
-//! indented rows when the item is expanded, and as a tab strip above the page. Each link names its Lucide icon.
-//!
-//! The functions here decide what the shell shows: which item is active for a route, the navbar title, and the sub-tabs.
-//! No UI dependency, so the desktop shell and these tests read the same data.
+//! The rail lists [`Domain::ALL`] in order. The sidebar lists [`Domain::rows`] for the active domain, and each row names
+//! the route it opens and its Lucide icon. The functions here decide what the shell shows: which rail domain a route
+//! belongs to, the page title, and the breadcrumbs (Area > Page). No UI dependency, so the desktop shell and these tests
+//! read the same data.
 
 mod tree;
 
-pub use tree::{ASSETS, NAV};
-
-/// One sidebar link: a label, the route it opens, and its Lucide icon name (kebab case, as in `lucide-static`).
+/// One sidebar row: a label, the route it opens, and its Lucide icon name (kebab case, as in `lucide-static`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Link {
     pub label: &'static str,
@@ -19,77 +15,127 @@ pub struct Link {
     pub icon: &'static str,
 }
 
-/// A sidebar item. `subs` is empty for a plain link.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Item {
-    pub link: Link,
-    pub subs: &'static [Link],
+/// A left-rail domain. Its rows are the sidebar while it is active.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Domain {
+    Home,
+    Finances,
+    Projects,
+    Housing,
+    Health,
+    Music,
+    Watchlist,
+    Assets,
 }
 
-/// A group of items. A section with no title is drawn without a heading.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Section {
-    pub title: Option<&'static str>,
-    pub items: &'static [Item],
-}
+impl Domain {
+    /// The domains in rail order.
+    pub const ALL: [Domain; 8] = [
+        Domain::Home,
+        Domain::Finances,
+        Domain::Projects,
+        Domain::Housing,
+        Domain::Health,
+        Domain::Music,
+        Domain::Watchlist,
+        Domain::Assets,
+    ];
 
-/// Every sidebar section, in sidebar order.
-pub fn sections() -> &'static [Section] {
-    NAV
-}
-
-/// The item whose link, or one of whose sub-links, is `route`.
-pub fn active_item(route: &str) -> Option<&'static Item> {
-    NAV.iter()
-        .flat_map(|section| section.items.iter())
-        .find(|item| item.link.route == route || item.subs.iter().any(|sub| sub.route == route))
-}
-
-/// The navbar title for `route`: the matching sub-link's label, else the item's, else "Not ported yet".
-/// `/storage` and `/inbox` keep their own titles, as the egui navbar showed them.
-pub fn title_for(route: &str) -> &'static str {
-    if route == ASSETS.route {
-        return "Assets & Storage";
-    }
-    if route == "/inbox" {
-        return "Inbox";
-    }
-    for section in NAV {
-        for item in section.items {
-            if let Some(sub) = item.subs.iter().find(|sub| sub.route == route) {
-                return sub.label;
-            }
-            if item.link.route == route {
-                return item.link.label;
-            }
+    /// The name shown in the rail tooltip and the sidebar header.
+    pub fn title(self) -> &'static str {
+        match self {
+            Domain::Home => "Home",
+            Domain::Finances => "Finances",
+            Domain::Projects => "Projects",
+            Domain::Housing => "Housing",
+            Domain::Health => "Health & Fitness",
+            Domain::Music => "Music",
+            Domain::Watchlist => "Watchlist",
+            Domain::Assets => "Assets",
         }
     }
-    "Not ported yet"
-}
 
-/// The sub-tab strip for `route`: the active item's sub-links, or none when the item has none. Watchlist's sections are
-/// in the sidebar only, so its strip is never shown.
-pub fn subtabs(route: &str) -> &'static [Link] {
-    match active_item(route) {
-        Some(item) if item.link.route != "/watchlist" => item.subs,
-        _ => &[],
+    /// The Lucide icon name for the rail button and the sidebar header.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Domain::Home => "house",
+            Domain::Finances => "wallet",
+            Domain::Projects => "folder-kanban",
+            Domain::Housing => "warehouse",
+            Domain::Health => "activity",
+            Domain::Music => "music",
+            Domain::Watchlist => "film",
+            Domain::Assets => "folder-open",
+        }
+    }
+
+    /// The sidebar rows of the domain, in order.
+    pub fn rows(self) -> &'static [Link] {
+        match self {
+            Domain::Home => tree::HOME,
+            Domain::Finances => tree::FINANCES,
+            Domain::Projects => tree::PROJECTS,
+            Domain::Housing => tree::HOUSING,
+            Domain::Health => tree::HEALTH,
+            Domain::Music => tree::MUSIC,
+            Domain::Watchlist => tree::WATCHLIST,
+            Domain::Assets => tree::ASSETS,
+        }
     }
 }
 
-/// The route for `path` when the app has a nav entry for it, with a trailing slash dropped (except on `/`). `None` for
-/// any other path.
+/// The row whose route is `route`, with its domain. `route` must already be canonical (see [`parse`]).
+fn row_for(route: &str) -> Option<(Domain, &'static Link)> {
+    Domain::ALL.iter().find_map(|&domain| {
+        domain
+            .rows()
+            .iter()
+            .find(|row| row.route == route)
+            .map(|row| (domain, row))
+    })
+}
+
+/// The rail index (into [`Domain::ALL`]) of the domain that owns `route`. `None` for any route with no row.
+pub fn domain_for_route(route: &str) -> Option<usize> {
+    let route = parse(route)?;
+    let (domain, _) = row_for(route)?;
+    Domain::ALL.iter().position(|&d| d == domain)
+}
+
+/// The page title for `route`: its row's label. `/storage` keeps its own title, as the egui navbar showed it. Returns
+/// "Not ported yet" for a route with no row.
+pub fn title_for(route: &str) -> &'static str {
+    let Some(route) = parse(route) else {
+        return "Not ported yet";
+    };
+    if route == "/storage" {
+        return "Assets & Storage";
+    }
+    row_for(route).map_or("Not ported yet", |(_, row)| row.label)
+}
+
+/// The breadcrumbs for `route`: its domain's title, then the page title (Area > Page). A route with no row has only
+/// the "Not ported yet" crumb.
+pub fn crumbs(route: &str) -> Vec<&'static str> {
+    match parse(route).and_then(row_for) {
+        Some((domain, _)) => vec![domain.title(), title_for(route)],
+        None => vec![title_for(route)],
+    }
+}
+
+/// The route for `path` when the app has a row for it, with a trailing slash dropped (except on `/`). `None` for any
+/// other path.
 pub fn parse(path: &str) -> Option<&'static str> {
     let path = if path.len() == 1 {
         path
     } else {
         path.trim_end_matches('/')
     };
-    NAV.iter()
-        .flat_map(|section| section.items.iter())
-        .flat_map(|item| std::iter::once(&item.link).chain(item.subs.iter()))
-        .chain(std::iter::once(&ASSETS))
-        .find(|link| link.route == path)
-        .map(|link| link.route)
+    Domain::ALL
+        .iter()
+        .flat_map(|domain| domain.rows().iter())
+        .find(|row| row.route == path)
+        .map(|row| row.route)
 }
 
 #[cfg(test)]
@@ -98,57 +144,50 @@ mod tests {
 
     use super::*;
 
-    /// Every link and sub-link, footer included.
-    fn all_links() -> Vec<&'static Link> {
-        let mut links = vec![&ASSETS];
-        for section in sections() {
-            for item in section.items {
-                links.push(&item.link);
-                links.extend(item.subs.iter());
-            }
-        }
-        links
+    #[test]
+    fn domains_are_in_rail_order() {
+        let titles: Vec<_> = Domain::ALL.iter().map(|d| d.title()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Home",
+                "Finances",
+                "Projects",
+                "Housing",
+                "Health & Fitness",
+                "Music",
+                "Watchlist",
+                "Assets"
+            ]
+        );
     }
 
     #[test]
     fn routes_are_unique() {
-        // A group's first sub-link ("Overview") shares its item's route on purpose, as in the egui tree. Every other
-        // link must have a route of its own.
         let mut seen = HashSet::new();
-        for section in sections() {
-            for item in section.items {
-                assert!(
-                    seen.insert(item.link.route),
-                    "{} appears twice",
-                    item.link.route
-                );
-                for sub in item.subs.iter().filter(|sub| sub.route != item.link.route) {
-                    assert!(seen.insert(sub.route), "{} appears twice", sub.route);
-                }
+        for domain in Domain::ALL {
+            for row in domain.rows() {
+                assert!(seen.insert(row.route), "{} appears twice", row.route);
             }
         }
-        assert!(seen.insert(ASSETS.route));
     }
 
     #[test]
-    fn every_link_names_an_icon() {
-        for link in all_links() {
-            assert!(!link.icon.is_empty(), "{} has no icon", link.route);
+    fn every_domain_and_row_names_an_icon() {
+        for domain in Domain::ALL {
+            assert!(!domain.icon().is_empty(), "{} has no icon", domain.title());
+            assert!(!domain.rows().is_empty(), "{} has no rows", domain.title());
+            for row in domain.rows() {
+                assert!(!row.icon.is_empty(), "{} has no icon", row.route);
+            }
         }
     }
 
     #[test]
-    fn tree_matches_the_egui_shell() {
-        let titles: Vec<_> = sections().iter().map(|s| s.title).collect();
+    fn finances_rows_match_the_spec() {
+        let labels: Vec<_> = Domain::Finances.rows().iter().map(|r| r.label).collect();
         assert_eq!(
-            titles,
-            [None, Some("Tracking"), Some("Management"), Some("Leisure")]
-        );
-        let finances = active_item("/finances").expect("finances");
-        assert_eq!(finances.link.label, "Finances");
-        let subs: Vec<_> = finances.subs.iter().map(|s| s.label).collect();
-        assert_eq!(
-            subs,
+            labels,
             [
                 "Overview",
                 "Transactions",
@@ -160,29 +199,30 @@ mod tests {
                 "Wishlist"
             ]
         );
-        assert_eq!(finances.subs[1].icon, "receipt");
-        assert_eq!(finances.subs[1].route, "/finances/transactions");
-        let annotations = active_item("/notes").expect("annotations");
-        assert_eq!(annotations.link.label, "Annotations");
-        assert_eq!(annotations.subs.len(), 2);
+        assert_eq!(Domain::Finances.rows()[1].route, "/finances/transactions");
+        assert_eq!(Domain::Home.rows()[0].route, "/");
+        assert_eq!(Domain::Assets.rows()[0].route, "/storage");
     }
 
     #[test]
-    fn active_item_matches_a_sub_link_route() {
-        assert_eq!(
-            active_item("/finances/bills").map(|i| i.link.label),
-            Some("Finances")
-        );
-        assert_eq!(
-            active_item("/health/fasting").map(|i| i.link.label),
-            Some("Health & Fitness")
-        );
-        assert!(active_item("/nope").is_none());
+    fn domain_for_route_is_the_rail_index() {
+        assert_eq!(domain_for_route("/"), Some(0));
+        assert_eq!(domain_for_route("/finances/bills"), Some(1));
+        assert_eq!(domain_for_route("/projects"), Some(2));
+        assert_eq!(domain_for_route("/housing/pets"), Some(3));
+        assert_eq!(domain_for_route("/health/fasting"), Some(4));
+        assert_eq!(domain_for_route("/music/dj"), Some(5));
+        assert_eq!(domain_for_route("/watchlist/books"), Some(6));
+        assert_eq!(domain_for_route("/storage"), Some(7));
+        assert_eq!(domain_for_route("/todos/"), Some(0));
+        assert_eq!(domain_for_route("/finances/nope"), None);
+        assert_eq!(domain_for_route("/nope"), None);
     }
 
     #[test]
-    fn title_follows_the_sub_link_then_the_item() {
+    fn title_follows_the_row() {
         assert_eq!(title_for("/finances/transactions"), "Transactions");
+        assert_eq!(title_for("/finances"), "Overview");
         assert_eq!(title_for("/todos"), "Todos");
         assert_eq!(title_for("/notebooks"), "Notebooks");
         assert_eq!(title_for("/inbox"), "Inbox");
@@ -192,12 +232,10 @@ mod tests {
     }
 
     #[test]
-    fn subtabs_show_for_items_with_sub_links_except_watchlist() {
-        let labels: Vec<_> = subtabs("/housing/pets").iter().map(|l| l.label).collect();
-        assert_eq!(labels, ["Overview", "Pets", "Groceries", "Wishlist"]);
-        assert!(subtabs("/todos").is_empty());
-        assert!(subtabs("/watchlist/movies").is_empty());
-        assert!(subtabs("/storage").is_empty());
+    fn crumbs_are_area_then_page() {
+        assert_eq!(crumbs("/finances/bills"), ["Finances", "Bills"]);
+        assert_eq!(crumbs("/"), ["Home", "Overview"]);
+        assert_eq!(crumbs("/nope"), ["Not ported yet"]);
     }
 
     #[test]
@@ -212,7 +250,7 @@ mod tests {
 
     #[test]
     fn every_route_of_the_egui_client_is_in_the_tree() {
-        // The routes dispatched in crates/app/src/lib.rs and tests/routes.rs.
+        // The routes dispatched in crates/app/src/lib.rs and tests/routes.rs, plus the Focus page.
         for route in [
             "/",
             "/todos",
@@ -220,6 +258,7 @@ mod tests {
             "/notes",
             "/inbox",
             "/notebooks",
+            "/focus",
             "/watchlist",
             "/watchlist/movies",
             "/watchlist/series",
@@ -244,6 +283,7 @@ mod tests {
             "/finances/budgets",
             "/finances/debts",
             "/finances/wishlist",
+            "/projects",
             "/storage",
         ] {
             assert_eq!(parse(route), Some(route), "missing {route}");

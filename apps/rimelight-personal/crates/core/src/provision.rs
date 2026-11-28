@@ -79,9 +79,23 @@ pub struct Plan {
     pub owner_email: String,
     /// The compiled Worker (the `fetch.js` module).
     pub bundle: Vec<u8>,
-    /// The schema, as drizzle wrote it (statements separated by `--> statement-breakpoint`).
-    pub schema_sql: String,
 }
+
+/// Every D1 migration, in the order it runs. A new `worker/drizzle/*.sql` file is added to the end of this list, and
+/// nothing else. Each name is recorded in `personal_migrations` once applied, so a re-run skips it.
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0000_personal_backend",
+        include_str!("../../../worker/drizzle/0000_personal_backend.sql"),
+    ),
+    (
+        "0001_notifications",
+        include_str!("../../../worker/drizzle/0001_notifications.sql"),
+    ),
+];
+
+/// The ledger that records applied migrations.
+const LEDGER: &str = "personal_migrations";
 
 /// The result: where the backend answers, and the values the app stores with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +151,96 @@ pub fn split_statements(sql: &str) -> Vec<String> {
         .collect()
 }
 
+fn run_sql(
+    cf: &dyn Cloudflare,
+    plan: &Plan,
+    database_id: &str,
+    sql: &str,
+    step: &'static str,
+) -> Result<Value, ProvisionError> {
+    cf.call(
+        CfMethod::Post,
+        &account(plan, &format!("/d1/database/{database_id}/query")),
+        Body::Json(json!({ "sql": sql })),
+    )
+    .map_err(|error| ProvisionError::Api { step, error })
+}
+
+fn ledger_names(answer: &Value) -> Vec<String> {
+    answer
+        .get("result")
+        .and_then(Value::as_array)
+        .and_then(|sets| sets.first())
+        .and_then(|set| set.get("results"))
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row.get("name").and_then(Value::as_str).map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Brings the database up to the newest migration. An empty database gets every migration. A database that has tables
+/// but no ledger predates the ledger, so it already has the first migration: that one is recorded, not re-run. Every
+/// other unrecorded migration runs once, in list order, and is recorded after it succeeds.
+fn apply_migrations(
+    cf: &dyn Cloudflare,
+    plan: &Plan,
+    database_id: &str,
+) -> Result<(), ProvisionError> {
+    run_sql(
+        cf,
+        plan,
+        database_id,
+        &format!("CREATE TABLE IF NOT EXISTS {LEDGER} (name TEXT PRIMARY KEY NOT NULL)"),
+        "preparing the schema",
+    )?;
+    let tables = run_sql(
+        cf,
+        plan,
+        database_id,
+        &format!(
+            "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name <> '{LEDGER}'"
+        ),
+        "checking the schema",
+    )?;
+    let mut applied = ledger_names(&run_sql(
+        cf,
+        plan,
+        database_id,
+        &format!("SELECT name FROM {LEDGER}"),
+        "checking the schema",
+    )?);
+    if row_count(&tables) > 0 && applied.is_empty() {
+        let (first, _) = MIGRATIONS[0];
+        run_sql(
+            cf,
+            plan,
+            database_id,
+            &format!("INSERT INTO {LEDGER} (name) VALUES ('{first}')"),
+            "recording the schema",
+        )?;
+        applied.push(first.to_owned());
+    }
+    for (name, sql) in MIGRATIONS {
+        if applied.iter().any(|done| done.as_str() == *name) {
+            continue;
+        }
+        for statement in split_statements(sql) {
+            run_sql(cf, plan, database_id, &statement, "applying the schema")?;
+        }
+        run_sql(
+            cf,
+            plan,
+            database_id,
+            &format!("INSERT INTO {LEDGER} (name) VALUES ('{name}')"),
+            "recording the schema",
+        )?;
+    }
+    Ok(())
+}
+
 /// The bindings the Worker needs. `policy_aud` is empty until the Access application exists, and a Worker with an
 /// empty audience refuses every request, by design.
 pub fn bindings(plan: &Plan, database_id: &str, policy_aud: &str, team_domain: &str) -> Value {
@@ -188,26 +292,8 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
         }
     };
 
-    // 2. Schema: applied only to an empty database.
-    let tables = cf
-        .call(
-            CfMethod::Post,
-            &account(plan, &format!("/d1/database/{database_id}/query")),
-            Body::Json(
-                json!({ "sql": "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table'" }),
-            ),
-        )
-        .map_err(api("checking the schema"))?;
-    if row_count(&tables) == 0 {
-        for statement in split_statements(&plan.schema_sql) {
-            cf.call(
-                CfMethod::Post,
-                &account(plan, &format!("/d1/database/{database_id}/query")),
-                Body::Json(json!({ "sql": statement })),
-            )
-            .map_err(api("applying the schema"))?;
-        }
-    }
+    // 2. Schema: every migration not yet recorded in the ledger, in list order.
+    apply_migrations(cf, plan, &database_id)?;
 
     // 3. R2 bucket: reuse by name, otherwise create.
     let buckets = cf
@@ -451,6 +537,10 @@ mod tests {
         db_exists: bool,
         /// The audience of an Access application already on the host, if any.
         existing_app_aud: Option<&'static str>,
+        /// Migrations already recorded in the ledger.
+        applied_names: Vec<&'static str>,
+        /// Every statement that is not a read, in order.
+        statements: RefCell<Vec<String>>,
     }
 
     impl Fake {
@@ -464,6 +554,8 @@ mod tests {
                 worker_exists: false,
                 db_exists: false,
                 existing_app_aud: None,
+                applied_names: Vec::new(),
+                statements: RefCell::new(Vec::new()),
             }
         }
     }
@@ -486,8 +578,24 @@ mod tests {
                     json!({ "result": { "uuid": "db-1" } })
                 }
                 (CfMethod::Post, p) if p.ends_with("/query") => {
-                    let n = if self.schema_empty { 0 } else { 5 };
-                    json!({ "result": [{ "results": [{ "n": n }] }] })
+                    let sql = match &body {
+                        Body::Json(v) => v["sql"].as_str().unwrap_or("").to_owned(),
+                        _ => String::new(),
+                    };
+                    if sql.starts_with("SELECT count") {
+                        let n = if self.schema_empty { 0 } else { 5 };
+                        json!({ "result": [{ "results": [{ "n": n }] }] })
+                    } else if sql.starts_with("SELECT name") {
+                        let rows: Vec<Value> = self
+                            .applied_names
+                            .iter()
+                            .map(|name| json!({ "name": name }))
+                            .collect();
+                        json!({ "result": [{ "results": rows }] })
+                    } else {
+                        self.statements.borrow_mut().push(sql);
+                        json!({ "result": [{ "results": [] }] })
+                    }
                 }
                 (CfMethod::Post, p) if p.ends_with("/r2/buckets") => json!({ "result": {} }),
                 (CfMethod::Get, p) if p.ends_with("/workers/subdomain") => {
@@ -547,9 +655,6 @@ mod tests {
             account_id: "acct".to_owned(),
             owner_email: "owner@example.com".to_owned(),
             bundle: b"export default {};".to_vec(),
-            schema_sql:
-                "CREATE TABLE a (id int);\n--> statement-breakpoint\nCREATE TABLE b (id int);"
-                    .to_owned(),
         }
     }
 
@@ -575,19 +680,59 @@ mod tests {
     }
 
     #[test]
-    fn an_existing_schema_is_not_applied_again() {
+    fn a_database_with_every_migration_recorded_runs_no_schema_statements() {
+        let fake = Fake {
+            schema_empty: false,
+            applied_names: MIGRATIONS.iter().map(|(name, _)| *name).collect(),
+            ..Fake::new()
+        };
+        provision(&fake, &plan()).expect("provisioned");
+        assert!(fake.statements.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_legacy_database_records_the_first_migration_and_runs_only_the_rest() {
+        // Tables from before the ledger existed, but no ledger rows.
         let fake = Fake {
             schema_empty: false,
             ..Fake::new()
         };
         provision(&fake, &plan()).expect("provisioned");
-        let applied = fake
-            .calls
-            .borrow()
+        let statements = fake.statements.borrow();
+        assert!(
+            statements
+                .iter()
+                .any(|s| s.contains("VALUES ('0000_personal_backend')")),
+            "the first migration is recorded"
+        );
+        assert!(
+            !statements
+                .iter()
+                .any(|s| s.contains("CREATE TABLE `habits`")),
+            "the first migration is not run again"
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|s| s.contains("CREATE TABLE `notifications`")),
+            "the notifications migration runs"
+        );
+    }
+
+    #[test]
+    fn a_fresh_database_runs_every_migration_in_order() {
+        let fake = Fake::new();
+        provision(&fake, &plan()).expect("provisioned");
+        let statements = fake.statements.borrow();
+        let habits = statements
             .iter()
-            .filter(|(_, p)| p.ends_with("/query"))
-            .count();
-        assert_eq!(applied, 1, "only the schema check runs");
+            .position(|s| s.contains("CREATE TABLE `habits`"))
+            .expect("the first migration runs");
+        let notifications = statements
+            .iter()
+            .position(|s| s.contains("CREATE TABLE `notifications`"))
+            .expect("the second migration runs");
+        assert!(habits < notifications);
     }
 
     #[test]

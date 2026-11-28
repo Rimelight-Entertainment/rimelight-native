@@ -51,8 +51,11 @@ fn main() {
     }
 
     // Debug info lets the headless tests find elements by accessible label (i-slint-backend-testing).
+    // The translations (translations/<lang>/LC_MESSAGES/<crate>.po) are compiled in; `select_bundled_translation` picks one at run
+    // time (src/shell.rs, `apply_language`).
     let config = slint_build::CompilerConfiguration::new()
         .with_library_paths(libraries)
+        .with_bundled_translations("translations")
         .with_debug_info(true);
     slint_build::compile_with_config("ui/app.slint", config)
         .expect("slint: ui/app.slint failed to compile");

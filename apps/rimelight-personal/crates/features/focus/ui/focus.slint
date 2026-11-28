@@ -29,7 +29,7 @@ component FocusCard inherits Card {
     width: Tokens.size-sheet-sm;
 
     Text {
-        text: "Focus Timer";
+        text: @tr("Focus Timer");
         color: Tokens.text-primary;
         font-family: Type.subheading.family;
         font-size: Type.subheading.size;
@@ -41,7 +41,7 @@ component FocusCard inherits Card {
 
         Button {
             horizontal-stretch: 1;
-            text: "Work";
+            text: @tr("Work");
             leading-icon: Icons.timer;
             variant: root.mode == FocusMode.work ? ButtonVariant.primary : ButtonVariant.secondary;
             size: ButtonSize.md;
@@ -49,7 +49,7 @@ component FocusCard inherits Card {
         }
         Button {
             horizontal-stretch: 1;
-            text: "Short";
+            text: @tr("Short");
             leading-icon: Icons.timer;
             variant: root.mode == FocusMode.short ? ButtonVariant.primary : ButtonVariant.secondary;
             size: ButtonSize.md;
@@ -57,7 +57,7 @@ component FocusCard inherits Card {
         }
         Button {
             horizontal-stretch: 1;
-            text: "Long";
+            text: @tr("Long");
             leading-icon: Icons.timer;
             variant: root.mode == FocusMode.long ? ButtonVariant.primary : ButtonVariant.secondary;
             size: ButtonSize.md;
@@ -76,10 +76,10 @@ component FocusCard inherits Card {
             font-size: Type.display.size;
             font-weight: Type.display.weight;
             accessible-role: text;
-            accessible-label: "Time left " + root.time-text;
+            accessible-label: @tr("Time left {}", root.time-text);
         }
         Text {
-            text: "Completed sessions: \{root.sessions}";
+            text: @tr("Completed sessions: {}", root.sessions);
             color: Tokens.text-muted;
             horizontal-alignment: center;
             font-family: Type.caption.family;
@@ -93,7 +93,7 @@ component FocusCard inherits Card {
 
         Button {
             horizontal-stretch: 1;
-            text: root.running ? "Pause Timer" : "Start Focus";
+            text: root.running ? @tr("Pause Timer") : @tr("Start Focus");
             leading-icon: Icons.timer;
             variant: ButtonVariant.primary;
             size: ButtonSize.md;
@@ -101,7 +101,7 @@ component FocusCard inherits Card {
         }
         Button {
             horizontal-stretch: 1;
-            text: "Reset";
+            text: @tr("Reset");
             leading-icon: Icons.timer;
             variant: ButtonVariant.secondary;
             size: ButtonSize.md;
@@ -126,7 +126,7 @@ component MetronomeCard inherits Card {
     width: Tokens.size-sheet-sm;
 
     Text {
-        text: "Metronome";
+        text: @tr("Metronome");
         color: Tokens.text-primary;
         font-family: Type.subheading.family;
         font-size: Type.subheading.size;
@@ -137,14 +137,14 @@ component MetronomeCard inherits Card {
         spacing: Tokens.space-1;
 
         Text {
-            text: "\{root.bpm} BPM";
+            text: @tr("{} BPM", root.bpm);
             color: Tokens.text-primary;
             horizontal-alignment: center;
             font-family: Type.display.family;
             font-size: Type.display.size;
             font-weight: Type.display.weight;
             accessible-role: text;
-            accessible-label: "Tempo " + root.bpm + " beats per minute";
+            accessible-label: @tr("Tempo {} beats per minute", root.bpm);
         }
         HorizontalLayout {
             alignment: center;
@@ -164,12 +164,12 @@ component MetronomeCard inherits Card {
         maximum: root.bpm-max;
         step: 1;
         value: root.bpm;
-        accessible-name: "Tempo";
+        accessible-name: @tr("Tempo");
         changed(v) => { root.bpm-changed(round(v)); }
     }
 
     Button {
-        text: root.running ? "Stop Metronome" : "Start Metronome";
+        text: root.running ? @tr("Stop Metronome") : @tr("Start Metronome");
         leading-icon: Icons.timer;
         variant: ButtonVariant.primary;
         size: ButtonSize.md;
@@ -200,7 +200,7 @@ component StretchCard inherits Card {
 
         Text {
             horizontal-stretch: 1;
-            text: (root.category == "" ? "Stretching Routine" : root.category) + " (\{root.index + 1}/\{root.total})";
+            text: @tr("{} ({}/{})", root.category == "" ? @tr("Stretching Routine") : root.category, root.index + 1, root.total);
             color: Tokens.text-primary;
             vertical-alignment: center;
             overflow: elide;
@@ -210,7 +210,7 @@ component StretchCard inherits Card {
         }
         IconButton {
             icon: Icons.x;
-            label: "Stop stretching routine";
+            label: @tr("Stop stretching routine");
             variant: ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.stop-requested(); }
@@ -218,7 +218,7 @@ component StretchCard inherits Card {
     }
 
     Text {
-        text: root.name == "" ? "Stretch" : root.name;
+        text: root.name == "" ? @tr("Stretch") : root.name;
         color: Tokens.text-primary;
         horizontal-alignment: center;
         overflow: elide;
@@ -227,19 +227,19 @@ component StretchCard inherits Card {
         font-weight: Type.body.weight;
     }
     Text {
-        text: "\{root.seconds-left}s";
+        text: @tr("{}s", root.seconds-left);
         color: Tokens.text-primary;
         horizontal-alignment: center;
         font-family: Type.display.family;
         font-size: Type.display.size;
         font-weight: Type.display.weight;
         accessible-role: text;
-        accessible-label: "Seconds left " + root.seconds-left;
+        accessible-label: @tr("Seconds left {}", root.seconds-left);
     }
 
     Progress {
         value: root.progress;
-        accessible-name: "Step time left";
+        accessible-name: @tr("Step time left");
     }
 
     HorizontalLayout {
@@ -247,7 +247,7 @@ component StretchCard inherits Card {
 
         Button {
             horizontal-stretch: 1;
-            text: root.paused ? "Resume" : "Pause";
+            text: root.paused ? @tr("Resume") : @tr("Pause");
             variant: ButtonVariant.primary;
             size: ButtonSize.md;
             clicked => {
@@ -256,7 +256,7 @@ component StretchCard inherits Card {
         }
         Button {
             horizontal-stretch: 1;
-            text: "Stop";
+            text: @tr("Stop");
             variant: ButtonVariant.danger;
             size: ButtonSize.md;
             clicked => { root.stop-requested(); }

@@ -32,8 +32,15 @@ impl Housing {
         Self { controller }
     }
 
-    /// The shell calls this when the Housing route is shown.
-    pub fn activate(&self) {
+    /// The shell calls this when a Housing route is shown: the tab is the route's segment after `/housing` (pets for
+    /// `/housing` itself), then the data is fetched.
+    pub fn activate(&self, route: &str) {
+        let key = route
+            .strip_prefix("/housing")
+            .unwrap_or_default()
+            .trim_start_matches('/');
+        self.controller
+            .set_tab(HousingTab::from_key(key).unwrap_or_default());
         self.controller.refresh();
     }
 }
@@ -152,13 +159,6 @@ fn form_fields(form: &FormView) -> Vec<HousingField> {
 
 fn wire(ui: &AppWindow, controller: &HousingController) {
     let state = ui.global::<HousingState>();
-
-    let c = controller.clone();
-    state.on_tab_requested(move |key| {
-        if let Some(tab) = HousingTab::from_key(&key) {
-            c.set_tab(tab);
-        }
-    });
 
     let c = controller.clone();
     state.on_refresh_requested(move || c.refresh());

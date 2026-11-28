@@ -191,13 +191,13 @@ export component HealthPage inherits VerticalLayout {
     if root.error != "" : Banner {
         tone: BannerTone.danger;
         title: root.error;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.dismiss-requested(); }
     }
     if root.notice != "" : Banner {
         tone: BannerTone.info;
         title: root.notice;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.dismiss-requested(); }
     }
 
@@ -219,16 +219,16 @@ export component HealthPage inherits VerticalLayout {
             }
             if root.protocol == 5 : Input {
                 size: InputSize.md;
-                placeholder: "e.g. 14, 22, 48";
-                accessible-name: "Custom fast hours";
+                placeholder: @tr("e.g. 14, 22, 48");
+                accessible-name: @tr("Custom fast hours");
                 text <=> root.custom-hours;
                 changed(value) => { root.custom-hours-changed(value); }
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 Switch {
-                    text: "Set custom start time (retroactive fast)";
-                    accessible-name: "Set custom start time";
+                    text: @tr("Set custom start time (retroactive fast)");
+                    accessible-name: @tr("Set custom start time");
                     checked <=> root.custom-start-on;
                     changed(on) => { root.custom-start-toggled(on); }
                 }
@@ -237,8 +237,8 @@ export component HealthPage inherits VerticalLayout {
                 spacing: Tokens.space-2;
                 DatePicker {
                     text: root.start-label;
-                    placeholder: "Pick a start day";
-                    accessible-name: "Custom start day";
+                    placeholder: @tr("Pick a start day");
+                    accessible-name: @tr("Custom start day");
                     days: root.start-days;
                     weekday-labels: root.weekday-labels;
                     title: root.start-title;
@@ -246,7 +246,7 @@ export component HealthPage inherits VerticalLayout {
                     month-step(delta) => { root.step-start-month-requested(delta); }
                 }
                 TimePicker {
-                    accessible-name: "Custom start time (UTC)";
+                    accessible-name: @tr("Custom start time (UTC)");
                     hour: root.start-hour;
                     minute: root.start-minute;
                     time-changed(h, m) => { root.start-time-requested(round(h), round(m)); }
@@ -254,8 +254,8 @@ export component HealthPage inherits VerticalLayout {
             }
 
             if !root.has-active : Button {
-                text: "Start Fast";
-                accessible-name: "Start Fast";
+                text: @tr("Start Fast");
+                accessible-name: @tr("Start Fast");
                 variant: ButtonVariant.primary;
                 clicked => { root.start-fast-requested(); }
             }
@@ -276,7 +276,7 @@ export component HealthPage inherits VerticalLayout {
                     font-weight: Type.display.weight;
                 }
                 Text {
-                    text: "Started " + root.active-started;
+                    text: @tr("Started {}", root.active-started);
                     color: Tokens.text-muted;
                     font-family: Type.caption.family;
                     font-size: Type.caption.size;
@@ -284,7 +284,7 @@ export component HealthPage inherits VerticalLayout {
                 ProgressRing {
                     value: root.active-progress;
                     centre-text: root.active-elapsed;
-                    accessible-name: "Fast progress";
+                    accessible-name: @tr("Fast progress");
                 }
                 Text {
                     text: root.active-stage;
@@ -301,8 +301,8 @@ export component HealthPage inherits VerticalLayout {
                     wrap: word-wrap;
                 }
                 Button {
-                    text: "End Fast Now";
-                    accessible-name: "End Fast Now";
+                    text: @tr("End Fast Now");
+                    accessible-name: @tr("End Fast Now");
                     variant: ButtonVariant.danger;
                     clicked => { root.end-fast-requested(root.active-id); }
                 }
@@ -331,14 +331,14 @@ export component HealthPage inherits VerticalLayout {
 
             // History of past fasts.
             Text {
-                text: "Fasting history";
+                text: @tr("Fasting history");
                 color: Tokens.text-primary;
                 font-family: Type.subheading.family;
                 font-size: Type.subheading.size;
                 font-weight: Type.subheading.weight;
             }
             if root.history.length == 0 : Text {
-                text: "Complete your first fast to see trends!";
+                text: @tr("Complete your first fast to see trends!");
                 color: Tokens.text-muted;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
@@ -369,7 +369,7 @@ export component HealthPage inherits VerticalLayout {
                     }
                 }
                 Text {
-                    text: round(bar.hours) + " h";
+                    text: @tr("{} h", round(bar.hours));
                     color: Tokens.text-primary;
                     font-family: Type.caption.family;
                     font-size: Type.caption.size;
@@ -387,15 +387,15 @@ export component HealthPage inherits VerticalLayout {
             HorizontalLayout {
                 spacing: Tokens.space-1;
                 Button {
-                    text: "Exercises & Workouts";
-                    accessible-name: "Exercises and workouts";
+                    text: @tr("Exercises & Workouts");
+                    accessible-name: @tr("Exercises and workouts");
                     variant: root.workout-tab == 0 ? ButtonVariant.primary : ButtonVariant.ghost;
                     size: ButtonSize.sm;
                     clicked => { root.workout-tab-requested(0); }
                 }
                 Button {
-                    text: "Stretching Routines";
-                    accessible-name: "Stretching routines";
+                    text: @tr("Stretching Routines");
+                    accessible-name: @tr("Stretching routines");
                     variant: root.workout-tab == 1 ? ButtonVariant.primary : ButtonVariant.ghost;
                     size: ButtonSize.sm;
                     clicked => { root.workout-tab-requested(1); }
@@ -404,7 +404,7 @@ export component HealthPage inherits VerticalLayout {
 
             // Rest countdown after a completed set.
             if root.rest-remaining != "" : Text {
-                text: "Rest: " + root.rest-remaining + " s";
+                text: @tr("Rest: {} s", root.rest-remaining);
                 color: Tokens.accent-text;
                 font-family: Type.body-strong.family;
                 font-size: Type.body.size;
@@ -418,21 +418,21 @@ export component HealthPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Input {
                         size: InputSize.md;
-                        placeholder: "Workout day name, e.g. Chest & triceps";
-                        accessible-name: "Workout day name";
+                        placeholder: @tr("Workout day name, e.g. Chest & triceps");
+                        accessible-name: @tr("Workout day name");
                         text <=> root.new-day-name;
                     }
                     Button {
-                        text: "Add Category";
-                        accessible-name: "Add category";
+                        text: @tr("Add Category");
+                        accessible-name: @tr("Add category");
                         size: ButtonSize.sm;
                         clicked => { root.add-day-requested(root.new-day-name); root.new-day-name = ""; }
                     }
                 }
                 Input {
                     size: InputSize.md;
-                    placeholder: "Exercise name";
-                    accessible-name: "Exercise name";
+                    placeholder: @tr("Exercise name");
+                    accessible-name: @tr("Exercise name");
                     text <=> root.new-exercise-name;
                 }
 
@@ -450,14 +450,14 @@ export component HealthPage inherits VerticalLayout {
                         }
                         Rectangle { horizontal-stretch: 1; }
                         Button {
-                            text: "Add Exercise";
-                            accessible-name: "Add exercise to " + day.name;
+                            text: @tr("Add Exercise");
+                            accessible-name: @tr("Add exercise to {}", day.name);
                             size: ButtonSize.sm;
                             clicked => { root.add-exercise-requested(day.id, root.new-exercise-name); root.new-exercise-name = ""; }
                         }
                         Button {
-                            text: "Delete Day";
-                            accessible-name: "Delete day " + day.name;
+                            text: @tr("Delete Day");
+                            accessible-name: @tr("Delete day {}", day.name);
                             variant: ButtonVariant.danger;
                             size: ButtonSize.sm;
                             clicked => { root.delete-day-requested(day.id); }
@@ -479,8 +479,8 @@ export component HealthPage inherits VerticalLayout {
                             }
                             Rectangle { horizontal-stretch: 1; }
                             Button {
-                                text: "Delete";
-                                accessible-name: "Delete exercise " + ex.name;
+                                text: @tr("Delete");
+                                accessible-name: @tr("Delete exercise {}", ex.name);
                                 variant: ButtonVariant.danger;
                                 size: ButtonSize.sm;
                                 clicked => { root.delete-exercise-requested(day.id, ex.id); }
@@ -488,8 +488,8 @@ export component HealthPage inherits VerticalLayout {
                         }
                         Input {
                             size: InputSize.sm;
-                            placeholder: "Notes or cues";
-                            accessible-name: "Notes for " + ex.name;
+                            placeholder: @tr("Notes or cues");
+                            accessible-name: @tr("Notes for {}", ex.name);
                             text: ex.notes;
                             submitted(value) => { root.exercise-notes-changed(day.id, ex.id, value); }
                         }
@@ -497,44 +497,44 @@ export component HealthPage inherits VerticalLayout {
                         for set[si] in ex.sets : HorizontalLayout {
                             spacing: Tokens.space-1;
                             Button {
-                                text: set.done ? "Done" : "Set " + (si + 1);
-                                accessible-name: "Complete set " + (si + 1) + " of " + ex.name;
+                                text: set.done ? @tr("Done") : @tr("Set {}", si + 1);
+                                accessible-name: @tr("Complete set {} of {}", si + 1, ex.name);
                                 variant: set.done ? ButtonVariant.primary : ButtonVariant.secondary;
                                 size: ButtonSize.sm;
                                 clicked => { root.toggle-set-requested(day.id, ex.id, set.id); }
                             }
                             Input {
                                 size: InputSize.sm;
-                                placeholder: "kg";
-                                accessible-name: "Weight, set " + (si + 1);
+                                placeholder: @tr("kg");
+                                accessible-name: @tr("Weight, set {}", si + 1);
                                 text: set.kg;
                                 submitted(value) => { root.set-field-changed(day.id, ex.id, set.id, 0, value); }
                             }
                             Input {
                                 size: InputSize.sm;
-                                placeholder: "reps";
-                                accessible-name: "Reps, set " + (si + 1);
+                                placeholder: @tr("reps");
+                                accessible-name: @tr("Reps, set {}", si + 1);
                                 text: set.reps;
                                 submitted(value) => { root.set-field-changed(day.id, ex.id, set.id, 1, value); }
                             }
                             Input {
                                 size: InputSize.sm;
-                                placeholder: "rest s";
-                                accessible-name: "Rest seconds, set " + (si + 1);
+                                placeholder: @tr("rest s");
+                                accessible-name: @tr("Rest seconds, set {}", si + 1);
                                 text: set.rest;
                                 submitted(value) => { root.set-field-changed(day.id, ex.id, set.id, 2, value); }
                             }
                             Button {
-                                text: "Remove";
-                                accessible-name: "Remove set " + (si + 1);
+                                text: @tr("Remove");
+                                accessible-name: @tr("Remove set {}", si + 1);
                                 variant: ButtonVariant.ghost;
                                 size: ButtonSize.sm;
                                 clicked => { root.delete-set-requested(day.id, ex.id, set.id); }
                             }
                         }
                         Button {
-                            text: "Add Set";
-                            accessible-name: "Add set to " + ex.name;
+                            text: @tr("Add Set");
+                            accessible-name: @tr("Add set to {}", ex.name);
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.add-set-requested(day.id, ex.id); }
@@ -555,14 +555,14 @@ export component HealthPage inherits VerticalLayout {
                         font-size: Type.caption.size;
                     }
                     Text {
-                        text: root.runner-finished ? "Routine complete" : root.runner-current;
+                        text: root.runner-finished ? @tr("Routine complete") : root.runner-current;
                         color: Tokens.text-primary;
                         font-family: Type.subheading.family;
                         font-size: Type.subheading.size;
                         font-weight: Type.subheading.weight;
                     }
                     if !root.runner-finished : Text {
-                        text: root.runner-remaining + " s";
+                        text: @tr("{} s", root.runner-remaining);
                         color: Tokens.text-primary;
                         font-family: Type.display.family;
                         font-size: Type.display.size;
@@ -570,33 +570,33 @@ export component HealthPage inherits VerticalLayout {
                     }
                     Progress {
                         value: root.runner-progress;
-                        accessible-name: "Routine progress";
+                        accessible-name: @tr("Routine progress");
                     }
                     HorizontalLayout {
                         spacing: Tokens.space-1;
                         if !root.runner-finished : Button {
-                            text: root.runner-paused ? "Resume" : "Pause";
-                            accessible-name: root.runner-paused ? "Resume routine" : "Pause routine";
+                            text: root.runner-paused ? @tr("Resume") : @tr("Pause");
+                            accessible-name: root.runner-paused ? @tr("Resume routine") : @tr("Pause routine");
                             size: ButtonSize.sm;
                             clicked => { root.routine-command-requested("pause"); }
                         }
                         Button {
-                            text: "Previous";
-                            accessible-name: "Previous stretch";
+                            text: @tr("Previous");
+                            accessible-name: @tr("Previous stretch");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.routine-command-requested("previous"); }
                         }
                         if !root.runner-finished : Button {
-                            text: "Skip Next";
-                            accessible-name: "Skip to next stretch";
+                            text: @tr("Skip Next");
+                            accessible-name: @tr("Skip to next stretch");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.routine-command-requested("next"); }
                         }
                         Button {
-                            text: root.runner-finished ? "Close" : "Stop";
-                            accessible-name: "Stop routine";
+                            text: root.runner-finished ? @tr("Close") : @tr("Stop");
+                            accessible-name: @tr("Stop routine");
                             variant: ButtonVariant.danger;
                             size: ButtonSize.sm;
                             clicked => { root.routine-command-requested("stop"); }
@@ -608,13 +608,13 @@ export component HealthPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Input {
                         size: InputSize.md;
-                        placeholder: "Routine name, e.g. Morning full body";
-                        accessible-name: "Routine name";
+                        placeholder: @tr("Routine name, e.g. Morning full body");
+                        accessible-name: @tr("Routine name");
                         text <=> root.new-routine-name;
                     }
                     Button {
-                        text: "Add Routine";
-                        accessible-name: "Add routine";
+                        text: @tr("Add Routine");
+                        accessible-name: @tr("Add routine");
                         size: ButtonSize.sm;
                         clicked => { root.add-routine-requested(root.new-routine-name); root.new-routine-name = ""; }
                     }
@@ -623,14 +623,14 @@ export component HealthPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Input {
                         size: InputSize.md;
-                        placeholder: "Stretch name";
-                        accessible-name: "Stretch name";
+                        placeholder: @tr("Stretch name");
+                        accessible-name: @tr("Stretch name");
                         text <=> root.new-stretch-name;
                     }
                     Input {
                         size: InputSize.md;
-                        placeholder: "Seconds";
-                        accessible-name: "Stretch duration in seconds";
+                        placeholder: @tr("Seconds");
+                        accessible-name: @tr("Stretch duration in seconds");
                         text <=> root.new-stretch-duration;
                     }
                 }
@@ -649,21 +649,21 @@ export component HealthPage inherits VerticalLayout {
                         }
                         Rectangle { horizontal-stretch: 1; }
                         Button {
-                            text: "Start Routine";
-                            accessible-name: "Start routine " + routine.name;
+                            text: @tr("Start Routine");
+                            accessible-name: @tr("Start routine {}", routine.name);
                             variant: ButtonVariant.primary;
                             size: ButtonSize.sm;
                             clicked => { root.start-routine-requested(routine.id); }
                         }
                         Button {
-                            text: "Add Stretch";
-                            accessible-name: "Add stretch to " + routine.name;
+                            text: @tr("Add Stretch");
+                            accessible-name: @tr("Add stretch to {}", routine.name);
                             size: ButtonSize.sm;
                             clicked => { root.add-stretch-requested(routine.id, root.new-stretch-name, root.new-stretch-duration); root.new-stretch-name = ""; root.new-stretch-duration = ""; }
                         }
                         Button {
-                            text: "Delete";
-                            accessible-name: "Delete routine " + routine.name;
+                            text: @tr("Delete");
+                            accessible-name: @tr("Delete routine {}", routine.name);
                             variant: ButtonVariant.danger;
                             size: ButtonSize.sm;
                             clicked => { root.delete-routine-requested(routine.id); }
@@ -680,15 +680,15 @@ export component HealthPage inherits VerticalLayout {
                         }
                         Rectangle { horizontal-stretch: 1; }
                         Text {
-                            text: item.duration + " s";
+                            text: @tr("{} s", item.duration);
                             color: Tokens.text-muted;
                             font-family: Type.caption.family;
                             font-size: Type.caption.size;
                             vertical-alignment: center;
                         }
                         Button {
-                            text: "Remove";
-                            accessible-name: "Remove stretch " + item.name;
+                            text: @tr("Remove");
+                            accessible-name: @tr("Remove stretch {}", item.name);
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.delete-stretch-requested(routine.id, item.id); }
@@ -709,7 +709,7 @@ export component HealthPage inherits VerticalLayout {
                 spacing: Tokens.space-1;
                 for y in root.years : Button {
                     text: y;
-                    accessible-name: "Year " + y;
+                    accessible-name: @tr("Year {}", y);
                     variant: root.year == y ? ButtonVariant.primary : ButtonVariant.ghost;
                     size: ButtonSize.sm;
                     clicked => { root.year-requested(y); }
@@ -722,7 +722,7 @@ export component HealthPage inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Text {
-                        text: "Goals";
+                        text: @tr("Goals");
                         color: Tokens.text-primary;
                         font-family: Type.subheading.family;
                         font-size: Type.subheading.size;
@@ -731,20 +731,20 @@ export component HealthPage inherits VerticalLayout {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
-                        text: "Set Goals";
-                        accessible-name: "Set goals";
+                        text: @tr("Set Goals");
+                        accessible-name: @tr("Set goals");
                         size: ButtonSize.sm;
                         clicked => { goals-dialog.open(); }
                     }
                 }
                 Text {
-                    text: "Current weight " + root.goal-current-weight + " " + root.weight-unit + " · Target " + root.goal-target-weight + " " + root.weight-unit;
+                    text: @tr("Current weight {} {} · Target {} {}", root.goal-current-weight, root.weight-unit, root.goal-target-weight, root.weight-unit);
                     color: Tokens.text-muted;
                     font-family: Type.caption.family;
                     font-size: Type.caption.size;
                 }
                 if root.weight-gap != "" : Text {
-                    text: root.weight-gap + " " + root.weight-unit + " to goal";
+                    text: @tr("{} {} to goal", root.weight-gap, root.weight-unit);
                     color: Tokens.text-muted;
                     font-family: Type.caption.family;
                     font-size: Type.caption.size;
@@ -752,11 +752,11 @@ export component HealthPage inherits VerticalLayout {
             }
 
             goals-dialog := Dialog {
-                title: "Set Goals";
+                title: @tr("Set Goals");
                 size: DialogSize.md;
                 actions: [
-                    { text: "Save Goals", variant: ButtonVariant.primary },
-                    { text: "Cancel", variant: ButtonVariant.ghost }
+                    { text: @tr("Save Goals"), variant: ButtonVariant.primary },
+                    { text: @tr("Cancel"), variant: ButtonVariant.ghost }
                 ];
                 action-clicked(index) => {
                     if (index == 0) {
@@ -766,11 +766,11 @@ export component HealthPage inherits VerticalLayout {
                 }
                 VerticalLayout {
                     spacing: Tokens.space-2;
-                    Input { size: InputSize.md; placeholder: "Unit: kg or lb"; accessible-label: "Weight unit"; text <=> root.goal-unit; }
-                    Input { size: InputSize.md; placeholder: "Current weight"; accessible-label: "Current weight"; text <=> root.goal-current-weight; }
-                    Input { size: InputSize.md; placeholder: "Target weight"; accessible-label: "Target weight"; text <=> root.goal-target-weight; }
-                    Input { size: InputSize.md; placeholder: "Current body fat %"; accessible-label: "Current body fat"; text <=> root.goal-current-body-fat; }
-                    Input { size: InputSize.md; placeholder: "Target body fat %"; accessible-label: "Target body fat"; text <=> root.goal-target-body-fat; }
+                    Input { size: InputSize.md; placeholder: @tr("Unit: kg or lb"); accessible-label: @tr("Weight unit"); text <=> root.goal-unit; }
+                    Input { size: InputSize.md; placeholder: @tr("Current weight"); accessible-label: @tr("Current weight"); text <=> root.goal-current-weight; }
+                    Input { size: InputSize.md; placeholder: @tr("Target weight"); accessible-label: @tr("Target weight"); text <=> root.goal-target-weight; }
+                    Input { size: InputSize.md; placeholder: @tr("Current body fat %"); accessible-label: @tr("Current body fat"); text <=> root.goal-current-body-fat; }
+                    Input { size: InputSize.md; placeholder: @tr("Target body fat %"); accessible-label: @tr("Target body fat"); text <=> root.goal-target-body-fat; }
                 }
             }
 
@@ -779,19 +779,19 @@ export component HealthPage inherits VerticalLayout {
                 points: root.chart;
                 y-min: 0;
                 y-max: 120;
-                accessible-name: "Chart of " + root.chart-metric-name;
-                empty-text: "No readings yet";
+                accessible-name: @tr("Chart of {}", root.chart-metric-name);
+                empty-text: @tr("No readings yet");
             }
 
             // Add a track.
             HorizontalLayout {
                 spacing: Tokens.space-2;
-                Input { size: InputSize.md; placeholder: "Track name, e.g. Waist"; accessible-label: "Track name"; text <=> root.new-metric-name; }
-                Input { size: InputSize.sm; placeholder: "Unit"; accessible-label: "Track unit"; text <=> root.new-metric-unit; }
-                Input { size: InputSize.sm; placeholder: "Target"; accessible-label: "Track target"; text <=> root.new-metric-target; }
+                Input { size: InputSize.md; placeholder: @tr("Track name, e.g. Waist"); accessible-label: @tr("Track name"); text <=> root.new-metric-name; }
+                Input { size: InputSize.sm; placeholder: @tr("Unit"); accessible-label: @tr("Track unit"); text <=> root.new-metric-unit; }
+                Input { size: InputSize.sm; placeholder: @tr("Target"); accessible-label: @tr("Track target"); text <=> root.new-metric-target; }
                 Button {
-                    text: "Add Dimension Track";
-                    accessible-name: "Add dimension track";
+                    text: @tr("Add Dimension Track");
+                    accessible-name: @tr("Add dimension track");
                     variant: ButtonVariant.primary;
                     size: ButtonSize.sm;
                     clicked => { root.add-metric-requested(root.new-metric-name, root.new-metric-unit, root.new-metric-target); root.new-metric-name = ""; root.new-metric-target = ""; }
@@ -804,7 +804,7 @@ export component HealthPage inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Text {
-                        text: metric.name + " (" + metric.unit + ")" + (metric.target != "" ? " · target " + metric.target : "");
+                        text: @tr("{} ({}){}", metric.name, metric.unit, metric.target != "" ? @tr(" · target {}", metric.target) : "");
                         color: Tokens.text-primary;
                         font-family: Type.body-strong.family;
                         font-size: Type.body.size;
@@ -813,15 +813,15 @@ export component HealthPage inherits VerticalLayout {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
-                        text: "Chart";
-                        accessible-name: "Chart " + metric.name;
+                        text: @tr("Chart");
+                        accessible-name: @tr("Chart {}", metric.name);
                         variant: root.chart-metric-name == metric.name ? ButtonVariant.primary : ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         clicked => { root.chart-metric-requested(metric.id); }
                     }
                     Button {
-                        text: root.pending-remove == metric.id ? "Confirm remove" : "Remove";
-                        accessible-name: "Remove track " + metric.name;
+                        text: root.pending-remove == metric.id ? @tr("Confirm remove") : @tr("Remove");
+                        accessible-name: @tr("Remove track {}", metric.name);
                         variant: ButtonVariant.danger;
                         size: ButtonSize.sm;
                         clicked => {
@@ -838,8 +838,8 @@ export component HealthPage inherits VerticalLayout {
                     spacing: Tokens.space-1;
                     for cell[ci] in metric.cells : Input {
                         size: InputSize.sm;
-                        placeholder: "Month " + (ci + 1);
-                        accessible-name: metric.name + ", month " + (ci + 1);
+                        placeholder: @tr("Month {}", ci + 1);
+                        accessible-name: @tr("{}, month {}", metric.name, ci + 1);
                         text: cell;
                         submitted(value) => { root.cell-changed(metric.id, ci, value); }
                     }

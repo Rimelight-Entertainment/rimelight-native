@@ -8,10 +8,12 @@ use crate::habits::{HabitAction, HabitData, decode_habits};
 use crate::notes::{
     NewNote, Note, NoteBatch, NoteBatchAction, NotePatch, decode_note, decode_notes,
 };
+use crate::notifications::{NotificationList, NotificationRead, decode_notifications};
 use crate::projects::{Card, CardPatch, NewProjectCard, Projects, decode_card, decode_projects};
 use crate::todo::{
     NewDatedTodo, NewQuickTodo, NewTodo, Todo, TogglePatch, decode_ack, decode_todo, decode_todos,
 };
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ApiError {
@@ -170,6 +172,90 @@ impl ApiClient {
         self.send(Request::get(self.url("/habits")), decode_habits, on_done);
     }
 
+    /// `GET /api/settings`: every setting and profile field, with the server's defaults for unset ones.
+    pub fn user_settings(
+        &self,
+        on_done: impl FnOnce(Result<UserSettings, ApiError>) + Send + 'static,
+    ) {
+        self.send(
+            Request::get(self.url("/settings")),
+            decode_user_settings,
+            on_done,
+        );
+    }
+
+    /// `PATCH /api/settings`: sends only the fields set on `patch`. On success the callback gets every field as it
+    /// is after the update. The server rejects an invalid value with `ApiError::Status` (400). To clear the display
+    /// name or avatar, send `Some("")`.
+    pub fn update_settings(
+        &self,
+        patch: &UserSettingsPatch<'_>,
+        on_done: impl FnOnce(Result<UserSettings, ApiError>) + Send + 'static,
+    ) {
+        let body = to_json(patch);
+        self.send(
+            json_request(Method::PATCH, self.url("/settings"), body),
+            decode_user_settings,
+            on_done,
+        );
+    }
+
+    /// `GET /api/me`: the signed-in email (from Cloudflare Access) and the profile fields.
+    pub fn me(&self, on_done: impl FnOnce(Result<Me, ApiError>) + Send + 'static) {
+        self.send(Request::get(self.url("/me")), decode_me, on_done);
+    }
+
+    /// `GET /api/notifications`: the newest notifications and the unread count.
+    pub fn notifications(
+        &self,
+        on_done: impl FnOnce(Result<NotificationList, ApiError>) + Send + 'static,
+    ) {
+        self.send(
+            Request::get(self.url("/notifications")),
+            decode_notifications,
+            on_done,
+        );
+    }
+
+    /// `PATCH /api/notifications` with `{ "id": <id> }`: marks one notification read.
+    pub fn mark_notification_read(
+        &self,
+        id: &str,
+        on_done: impl FnOnce(Result<(), ApiError>) + Send + 'static,
+    ) {
+        let body = to_json(&NotificationRead { id });
+        self.send(
+            json_request(Method::PATCH, self.url("/notifications"), body),
+            decode_ack,
+            on_done,
+        );
+    }
+
+    /// `POST /api/notifications/read-all`: marks every unread notification read. The body is empty.
+    pub fn mark_all_notifications_read(
+        &self,
+        on_done: impl FnOnce(Result<(), ApiError>) + Send + 'static,
+    ) {
+        self.send(
+            Request::new(
+                Method::POST,
+                self.url("/notifications/read-all"),
+                Headers::new(&[]),
+            ),
+            decode_ack,
+            on_done,
+        );
+    }
+
+    /// `DELETE /api/notifications?id=<id>`.
+    pub fn delete_notification(
+        &self,
+        id: &str,
+        on_done: impl FnOnce(Result<(), ApiError>) + Send + 'static,
+    ) {
+        self.delete_by_id("/notifications", id, on_done);
+    }
+
     pub fn finances(&self, on_done: impl FnOnce(Result<FinanceData, ApiError>) + Send + 'static) {
         self.send(
             Request::get(self.url("/finances")),
@@ -325,6 +411,70 @@ impl ApiClient {
         }
         send_anonymous(request, decode, on_done);
     }
+}
+
+/// The owner's settings, from `GET /api/settings` and `PATCH /api/settings`. Enum-like fields are plain strings with the
+/// values the server accepts: `presence` online|away|busy, `theme` system|light|dark, `language` en|pt.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserSettings {
+    /// An IANA time zone name, for example `Europe/Lisbon`. `UTC` until one is set.
+    pub timezone: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub presence: String,
+    pub theme: String,
+    pub language: String,
+    /// Percent, from 50 to 200.
+    pub zoom: u32,
+    pub notify_tasks: bool,
+    pub notify_inbox: bool,
+    pub notify_digest: bool,
+}
+
+/// Body for `PATCH /api/settings`. A `None` field is not sent, so it is left as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserSettingsPatch<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presence: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_tasks: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_inbox: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify_digest: Option<bool>,
+}
+
+/// The signed-in user, from `GET /api/me`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Me {
+    /// The Cloudflare Access identity the request was verified with.
+    pub email: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub presence: String,
+}
+
+fn decode_user_settings(bytes: &[u8]) -> Result<UserSettings, ApiError> {
+    serde_json::from_slice(bytes).map_err(|e| ApiError::Decode(e.to_string()))
+}
+
+fn decode_me(bytes: &[u8]) -> Result<Me, ApiError> {
+    serde_json::from_slice(bytes).map_err(|e| ApiError::Decode(e.to_string()))
 }
 
 fn to_json(value: &impl serde::Serialize) -> Vec<u8> {

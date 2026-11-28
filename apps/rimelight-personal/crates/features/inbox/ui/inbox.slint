@@ -220,7 +220,7 @@ export component InboxPage inherits HorizontalLayout {
         spacing: Tokens.space-2;
         for mailbox in root.mailboxes : Button {
             text: mailbox.label;
-            accessible-name: "Mailbox " + mailbox.label;
+            accessible-name: @tr("Mailbox {}", mailbox.label);
             variant: mailbox.selected ? ButtonVariant.primary : ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.mailbox-requested(mailbox.id); }
@@ -228,21 +228,21 @@ export component InboxPage inherits HorizontalLayout {
         HorizontalLayout {
             spacing: Tokens.space-1;
             Button {
-                text: "Create Mailbox";
-                accessible-name: "Create mailbox";
+                text: @tr("Create Mailbox");
+                accessible-name: @tr("Create mailbox");
                 size: ButtonSize.sm;
                 clicked => { root.create-open-requested(); }
             }
             Button {
-                text: "Settings";
-                accessible-name: "Mailbox settings";
+                text: @tr("Settings");
+                accessible-name: @tr("Mailbox settings");
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.settings-open-requested(); }
             }
             Button {
-                text: "Delete";
-                accessible-name: "Delete mailbox";
+                text: @tr("Delete");
+                accessible-name: @tr("Delete mailbox");
                 variant: ButtonVariant.danger;
                 size: ButtonSize.sm;
                 clicked => { root.mailbox-delete-requested(); }
@@ -258,30 +258,30 @@ export component InboxPage inherits HorizontalLayout {
                 clicked => { root.folder-requested(f.id); }
             }
             if f.custom : Button {
-                text: "Rename";
-                accessible-name: "Rename " + f.label;
+                text: @tr("Rename");
+                accessible-name: @tr("Rename {}", f.label);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.folder-rename-requested(f.id); }
             }
             if f.custom : Button {
-                text: "Delete";
-                accessible-name: "Delete " + f.label;
+                text: @tr("Delete");
+                accessible-name: @tr("Delete {}", f.label);
                 variant: ButtonVariant.danger;
                 size: ButtonSize.sm;
                 clicked => { root.folder-delete-requested(f.id); }
             }
         }
         Button {
-            text: "New Folder";
-            accessible-name: "New folder";
+            text: @tr("New Folder");
+            accessible-name: @tr("New folder");
             variant: ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.folder-create-requested(); }
         }
         Button {
-            text: "Compose";
-            accessible-name: "New message";
+            text: @tr("Compose");
+            accessible-name: @tr("New message");
             variant: ButtonVariant.primary;
             clicked => { root.new-message-requested(); }
         }
@@ -294,13 +294,13 @@ export component InboxPage inherits HorizontalLayout {
         if root.banner != "" : Banner {
             tone: BannerTone.danger;
             title: root.banner;
-            dismiss-label: "Dismiss";
+            dismiss-label: @tr("Dismiss");
             dismiss-clicked => { root.banner-dismissed(); }
         }
         Input {
             size: InputSize.md;
-            placeholder: "Search emails, try from:... is:unread";
-            accessible-name: "Search emails";
+            placeholder: @tr("Search emails, try from:... is:unread");
+            accessible-name: @tr("Search emails");
             text <=> root.search;
             changed(value) => { root.search-requested(value); }
         }
@@ -313,7 +313,7 @@ export component InboxPage inherits HorizontalLayout {
             wrap: word-wrap;
         }
         if root.list.length == 0 && !root.list-loading : Text {
-            text: "No messages in this folder";
+            text: @tr("No messages in this folder");
             color: Tokens.text-muted;
             font-family: Type.body.family;
             font-size: Type.body.size;
@@ -327,7 +327,7 @@ export component InboxPage inherits HorizontalLayout {
                     border-radius: Tokens.radius-control;
                     TouchArea {
                         accessible-role: button;
-                        accessible-label: row.subject + " from " + row.sender;
+                        accessible-label: @tr("{} from {}", row.subject, row.sender);
                         clicked => { root.thread-requested(row.thread-key); }
                     }
                     HorizontalLayout {
@@ -367,7 +367,7 @@ export component InboxPage inherits HorizontalLayout {
                             }
                             Button {
                                 text: row.starred ? "★" : "☆";
-                                accessible-name: row.starred ? "Unstar" : "Star";
+                                accessible-name: row.starred ? @tr("Unstar") : @tr("Star");
                                 variant: ButtonVariant.link;
                                 size: ButtonSize.sm;
                                 clicked => { root.star-requested(row.id, !row.starred); }
@@ -397,7 +397,7 @@ export component InboxPage inherits HorizontalLayout {
             wrap: word-wrap;
         }
         if root.thread-key != "" && root.thread.length == 0 && !root.thread-loading : Text {
-            text: "Loading conversation";
+            text: @tr("Loading conversation");
             color: Tokens.text-muted;
             font-family: Type.body.family;
             font-size: Type.body.size;
@@ -405,8 +405,8 @@ export component InboxPage inherits HorizontalLayout {
         if root.thread-key != "" : HorizontalLayout {
             spacing: Tokens.space-1;
             Button {
-                text: "Close";
-                accessible-name: "Close conversation";
+                text: @tr("Close");
+                accessible-name: @tr("Close conversation");
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.thread-closed(); }
@@ -426,14 +426,14 @@ export component InboxPage inherits HorizontalLayout {
                         wrap: word-wrap;
                     }
                     Text {
-                        text: "From " + message.sender + " · " + message.date;
+                        text: @tr("From {} · {}", message.sender, message.date);
                         color: Tokens.text-muted;
                         font-family: Type.caption.family;
                         font-size: Type.caption.size;
                         wrap: word-wrap;
                     }
                     if message.cc != "" : Text {
-                        text: "Cc " + message.cc;
+                        text: @tr("Cc {}", message.cc);
                         color: Tokens.text-muted;
                         font-family: Type.caption.family;
                         font-size: Type.caption.size;
@@ -442,57 +442,57 @@ export component InboxPage inherits HorizontalLayout {
                     HorizontalLayout {
                         spacing: Tokens.space-1;
                         Button {
-                            text: "Reply";
-                            accessible-name: "Reply to " + message.sender;
+                            text: @tr("Reply");
+                            accessible-name: @tr("Reply to {}", message.sender);
                             size: ButtonSize.sm;
                             clicked => { root.reply-requested(message.id, false); }
                         }
                         Button {
-                            text: "Reply All";
-                            accessible-name: "Reply all to " + message.sender;
+                            text: @tr("Reply All");
+                            accessible-name: @tr("Reply all to {}", message.sender);
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.reply-requested(message.id, true); }
                         }
                         Button {
-                            text: "Forward";
-                            accessible-name: "Forward message";
+                            text: @tr("Forward");
+                            accessible-name: @tr("Forward message");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.forward-requested(message.id); }
                         }
                         Button {
-                            text: message.starred ? "Unstar" : "Star";
-                            accessible-name: message.starred ? "Unstar message" : "Star message";
+                            text: message.starred ? @tr("Unstar") : @tr("Star");
+                            accessible-name: message.starred ? @tr("Unstar message") : @tr("Star message");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.star-requested(message.id, !message.starred); }
                         }
                         Button {
-                            text: message.read ? "Mark unread" : "Mark read";
-                            accessible-name: message.read ? "Mark unread" : "Mark read";
+                            text: message.read ? @tr("Mark unread") : @tr("Mark read");
+                            accessible-name: message.read ? @tr("Mark unread") : @tr("Mark read");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.read-requested(message.id, !message.read); }
                         }
                         Button {
-                            text: "Archive";
-                            accessible-name: "Archive message";
+                            text: @tr("Archive");
+                            accessible-name: @tr("Archive message");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.move-requested(message.id, "archive"); }
                         }
                         Button {
-                            text: "Trash";
-                            accessible-name: "Move message to trash";
+                            text: @tr("Trash");
+                            accessible-name: @tr("Move message to trash");
                             variant: ButtonVariant.danger;
                             size: ButtonSize.sm;
                             clicked => { root.move-requested(message.id, "trash"); }
                         }
                         // Move menu, as the web's dropdown: moves this message only.
                         Button {
-                            text: "Move to Folder";
-                            accessible-name: "Move to folder";
+                            text: @tr("Move to Folder");
+                            accessible-name: @tr("Move to folder");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => {
@@ -500,22 +500,22 @@ export component InboxPage inherits HorizontalLayout {
                             }
                         }
                         Button {
-                            text: "View original";
-                            accessible-name: "View original in browser";
+                            text: @tr("View original");
+                            accessible-name: @tr("View original in browser");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.original-requested(message.id); }
                         }
                         Button {
-                            text: "Headers";
-                            accessible-name: "View headers";
+                            text: @tr("Headers");
+                            accessible-name: @tr("View headers");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.headers-requested(message.id); }
                         }
                         if message.is-draft : Button {
-                            text: "Discard draft";
-                            accessible-name: "Discard draft";
+                            text: @tr("Discard draft");
+                            accessible-name: @tr("Discard draft");
                             variant: ButtonVariant.danger;
                             size: ButtonSize.sm;
                             clicked => { root.discard-draft-requested(message.id); }
@@ -525,7 +525,7 @@ export component InboxPage inherits HorizontalLayout {
                         spacing: Tokens.space-1;
                         for folder-choice in root.move-targets : Button {
                             text: folder-choice.label;
-                            accessible-name: "Move message to " + folder-choice.label;
+                            accessible-name: @tr("Move message to {}", folder-choice.label);
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => {
@@ -554,7 +554,7 @@ export component InboxPage inherits HorizontalLayout {
                         }
                         if line.kind == 2 : Button {
                             text: line.text;
-                            accessible-name: "Link " + line.text;
+                            accessible-name: @tr("Link {}", line.text);
                             variant: ButtonVariant.link;
                             size: ButtonSize.sm;
                             clicked => { root.original-requested(message.id); }
@@ -562,7 +562,7 @@ export component InboxPage inherits HorizontalLayout {
                         if line.kind == 4 : Image {
                             source: line.picture;
                             accessible-role: image;
-                            accessible-label: "Picture in the message";
+                            accessible-label: @tr("Picture in the message");
                             image-fit: contain;
                             max-width: Tokens.size-control-lg * 4;
                         }
@@ -588,8 +588,8 @@ export component InboxPage inherits HorizontalLayout {
                             vertical-alignment: center;
                         }
                         Button {
-                            text: "Open";
-                            accessible-name: "Open " + attachment.filename;
+                            text: @tr("Open");
+                            accessible-name: @tr("Open {}", attachment.filename);
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.attachment-requested(message.id, attachment.id); }
@@ -605,9 +605,9 @@ export component InboxPage inherits HorizontalLayout {
         title: root.compose-title;
         size: DialogSize.lg;
         actions: [
-            { text: "Send", variant: ButtonVariant.primary },
-            { text: "Save draft", variant: ButtonVariant.ghost },
-            { text: "Attach", variant: ButtonVariant.ghost }
+            { text: @tr("Send"), variant: ButtonVariant.primary },
+            { text: @tr("Save draft"), variant: ButtonVariant.ghost },
+            { text: @tr("Attach"), variant: ButtonVariant.ghost }
         ];
         init => { self.open(); }
         closed => { root.compose-closed(); }
@@ -618,29 +618,29 @@ export component InboxPage inherits HorizontalLayout {
         }
         VerticalLayout {
             spacing: Tokens.space-2;
-            Input { size: InputSize.md; placeholder: "recipient@example.com"; accessible-label: "To"; text: root.compose-to; changed(v) => { root.compose-field-changed(0, v); } }
+            Input { size: InputSize.md; placeholder: @tr("recipient@example.com"); accessible-label: @tr("To"); text: root.compose-to; changed(v) => { root.compose-field-changed(0, v); } }
             if !root.compose-show-cc-bcc : Button {
-                text: "CC/BCC";
-                accessible-name: "Show CC and BCC";
+                text: @tr("CC/BCC");
+                accessible-name: @tr("Show CC and BCC");
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.compose-cc-toggled(); }
             }
-            if root.compose-show-cc-bcc : Input { size: InputSize.md; placeholder: "Cc"; accessible-label: "Cc"; text: root.compose-cc; changed(v) => { root.compose-field-changed(1, v); } }
-            if root.compose-show-cc-bcc : Input { size: InputSize.md; placeholder: "Bcc"; accessible-label: "Bcc"; text: root.compose-bcc; changed(v) => { root.compose-field-changed(2, v); } }
-            Input { size: InputSize.md; placeholder: "Subject"; accessible-label: "Subject"; text: root.compose-subject; changed(v) => { root.compose-field-changed(3, v); } }
+            if root.compose-show-cc-bcc : Input { size: InputSize.md; placeholder: @tr("Cc"); accessible-label: @tr("Cc"); text: root.compose-cc; changed(v) => { root.compose-field-changed(1, v); } }
+            if root.compose-show-cc-bcc : Input { size: InputSize.md; placeholder: @tr("Bcc"); accessible-label: @tr("Bcc"); text: root.compose-bcc; changed(v) => { root.compose-field-changed(2, v); } }
+            Input { size: InputSize.md; placeholder: @tr("Subject"); accessible-label: @tr("Subject"); text: root.compose-subject; changed(v) => { root.compose-field-changed(3, v); } }
             HorizontalLayout {
                 spacing: Tokens.space-1;
-                Button { text: "Bold"; accessible-label: "Bold"; variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("bold"); } }
-                Button { text: "Italic"; accessible-label: "Italic"; variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("italic"); } }
-                Button { text: "Link"; accessible-label: "Insert link"; variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("link"); } }
-                Button { text: "List"; accessible-label: "Insert list"; variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("list"); } }
+                Button { text: @tr("Bold"); accessible-label: @tr("Bold"); variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("bold"); } }
+                Button { text: @tr("Italic"); accessible-label: @tr("Italic"); variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("italic"); } }
+                Button { text: @tr("Link"); accessible-label: @tr("Insert link"); variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("link"); } }
+                Button { text: @tr("List"); accessible-label: @tr("Insert list"); variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-markup-requested("list"); } }
             }
-            Textarea { rows: 10; placeholder: "Write your message"; accessible-label: "Message body"; text: root.compose-body; changed(v) => { root.compose-field-changed(4, v); } }
+            Textarea { rows: 10; placeholder: @tr("Write your message"); accessible-label: @tr("Message body"); text: root.compose-body; changed(v) => { root.compose-field-changed(4, v); } }
             for name[i] in root.compose-attachments : HorizontalLayout {
                 spacing: Tokens.space-2;
                 Text { text: name; color: Tokens.text-muted; font-family: Type.caption.family; font-size: Type.caption.size; vertical-alignment: center; }
-                Button { text: "Remove"; accessible-label: "Remove " + name; variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-attachment-removed(i); } }
+                Button { text: @tr("Remove"); accessible-label: @tr("Remove {}", name); variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.compose-attachment-removed(i); } }
             }
             if root.compose-status != "" : Text { text: root.compose-status; color: Tokens.text-muted; font-family: Type.caption.family; font-size: Type.caption.size; }
             if root.compose-error != "" : Banner { tone: BannerTone.danger; title: root.compose-error; }
@@ -649,11 +649,11 @@ export component InboxPage inherits HorizontalLayout {
 
     // ===== Mailbox settings =====
     if root.settings-open : Dialog {
-        title: "Mailbox settings";
+        title: @tr("Mailbox settings");
         size: DialogSize.md;
         actions: [
-            { text: "Save", variant: ButtonVariant.primary },
-            { text: "Cancel", variant: ButtonVariant.ghost }
+            { text: @tr("Save"), variant: ButtonVariant.primary },
+            { text: @tr("Cancel"), variant: ButtonVariant.ghost }
         ];
         init => { self.open(); }
         closed => { root.settings-closed(); }
@@ -664,25 +664,25 @@ export component InboxPage inherits HorizontalLayout {
         VerticalLayout {
             spacing: Tokens.space-2;
             if root.settings-loading : Spinner { size: SpinnerSize.sm; }
-            Input { size: InputSize.md; placeholder: "Sender name"; accessible-label: "Sender name"; text: root.settings-from-name; changed(v) => { root.settings-field-changed(0, v); } }
+            Input { size: InputSize.md; placeholder: @tr("Sender name"); accessible-label: @tr("Sender name"); text: root.settings-from-name; changed(v) => { root.settings-field-changed(0, v); } }
             Switch {
-                text: "Use signature";
-                accessible-name: "Use signature";
+                text: @tr("Use signature");
+                accessible-name: @tr("Use signature");
                 checked: root.settings-signature-enabled;
                 changed(on) => { root.settings-signature-toggled(on); }
             }
-            Textarea { rows: 4; placeholder: "Signature"; accessible-label: "Signature"; text: root.settings-signature; changed(v) => { root.settings-field-changed(1, v); } }
+            Textarea { rows: 4; placeholder: @tr("Signature"); accessible-label: @tr("Signature"); text: root.settings-signature; changed(v) => { root.settings-field-changed(1, v); } }
             if root.settings-error != "" : Banner { tone: BannerTone.danger; title: root.settings-error; }
         }
     }
 
     // ===== Create mailbox =====
     if root.create-open : Dialog {
-        title: "Create Mailbox";
+        title: @tr("Create Mailbox");
         size: DialogSize.md;
         actions: [
-            { text: "Create", variant: ButtonVariant.primary },
-            { text: "Cancel", variant: ButtonVariant.ghost }
+            { text: @tr("Create"), variant: ButtonVariant.primary },
+            { text: @tr("Cancel"), variant: ButtonVariant.ghost }
         ];
         init => { self.open(); }
         closed => { root.create-closed(); }
@@ -694,28 +694,28 @@ export component InboxPage inherits HorizontalLayout {
             spacing: Tokens.space-2;
             HorizontalLayout {
                 spacing: Tokens.space-1;
-                Input { size: InputSize.md; placeholder: "name"; accessible-label: "Address name"; text: root.create-prefix; changed(v) => { root.create-field-changed(0, v); } }
+                Input { size: InputSize.md; placeholder: @tr("name"); accessible-label: @tr("Address name"); text: root.create-prefix; changed(v) => { root.create-field-changed(0, v); } }
                 Text { text: "@"; color: Tokens.text-muted; font-family: Type.body.family; font-size: Type.body.size; vertical-alignment: center; }
                 for domain[di] in root.create-domains : Button {
                     text: domain;
-                    accessible-name: "Domain " + domain;
+                    accessible-name: @tr("Domain {}", domain);
                     variant: root.create-domain == domain ? ButtonVariant.primary : ButtonVariant.ghost;
                     size: ButtonSize.sm;
                     clicked => { root.create-domain-requested(di); }
                 }
             }
-            Input { size: InputSize.md; placeholder: "Display name"; accessible-label: "Display name"; text: root.create-name; changed(v) => { root.create-field-changed(1, v); } }
+            Input { size: InputSize.md; placeholder: @tr("Display name"); accessible-label: @tr("Display name"); text: root.create-name; changed(v) => { root.create-field-changed(1, v); } }
             if root.create-error != "" : Banner { tone: BannerTone.danger; title: root.create-error; }
         }
     }
 
     // ===== Folder form (new or rename) =====
     if root.folder-form-open : Dialog {
-        title: root.folder-form-rename ? "Rename folder" : "New folder";
+        title: root.folder-form-rename ? @tr("Rename folder") : @tr("New folder");
         size: DialogSize.sm;
         actions: [
-            { text: "Save", variant: ButtonVariant.primary },
-            { text: "Cancel", variant: ButtonVariant.ghost }
+            { text: @tr("Save"), variant: ButtonVariant.primary },
+            { text: @tr("Cancel"), variant: ButtonVariant.ghost }
         ];
         init => { self.open(); }
         closed => { root.folder-form-closed(); }
@@ -725,7 +725,7 @@ export component InboxPage inherits HorizontalLayout {
         }
         VerticalLayout {
             spacing: Tokens.space-2;
-            Input { size: InputSize.md; placeholder: "Folder name"; accessible-label: "Folder name"; text: root.folder-form-name; changed(v) => { root.folder-name-changed(v); } }
+            Input { size: InputSize.md; placeholder: @tr("Folder name"); accessible-label: @tr("Folder name"); text: root.folder-form-name; changed(v) => { root.folder-name-changed(v); } }
             if root.folder-form-error != "" : Banner { tone: BannerTone.danger; title: root.folder-form-error; }
         }
     }
@@ -736,8 +736,8 @@ export component InboxPage inherits HorizontalLayout {
         description: root.confirm-message;
         size: DialogSize.sm;
         actions: [
-            { text: "Yes", variant: ButtonVariant.danger },
-            { text: "No", variant: ButtonVariant.ghost }
+            { text: @tr("Yes"), variant: ButtonVariant.danger },
+            { text: @tr("No"), variant: ButtonVariant.ghost }
         ];
         init => { self.open(); }
         closed => { root.confirm-no-requested(); }
@@ -751,7 +751,7 @@ export component InboxPage inherits HorizontalLayout {
     if root.viewer-kind >= 0 : Dialog {
         title: root.viewer-title;
         size: DialogSize.lg;
-        actions: [ { text: "Close", variant: ButtonVariant.ghost } ];
+        actions: [ { text: @tr("Close"), variant: ButtonVariant.ghost } ];
         init => { self.open(); }
         closed => { root.viewer-closed(); }
         action-clicked(index) => { root.viewer-closed(); }
@@ -787,8 +787,8 @@ export component InboxPage inherits HorizontalLayout {
                     spacing: Tokens.space-2;
 
                     Button {
-                        text: root.media-playing ? "Pause" : "Play";
-                        accessible-name: root.media-playing ? "Pause" : "Play";
+                        text: root.media-playing ? @tr("Pause") : @tr("Play");
+                        accessible-name: root.media-playing ? @tr("Pause") : @tr("Play");
                         variant: ButtonVariant.primary;
                         size: ButtonSize.md;
                         clicked => { root.media-toggle-requested(); }
@@ -797,7 +797,7 @@ export component InboxPage inherits HorizontalLayout {
                     // person ends a drag or a key change, so playback updates never seek.
                     Slider {
                         horizontal-stretch: 1;
-                        accessible-name: "Seek";
+                        accessible-name: @tr("Seek");
                         controlled: true;
                         minimum: 0;
                         maximum: root.media-duration-ms;
@@ -806,7 +806,7 @@ export component InboxPage inherits HorizontalLayout {
                     }
                     Slider {
                         width: 120px;
-                        accessible-name: "Volume";
+                        accessible-name: @tr("Volume");
                         controlled: true;
                         minimum: 0;
                         maximum: 1;
@@ -827,9 +827,9 @@ export component InboxPage inherits HorizontalLayout {
 
     // ===== Source headers, with copy per row =====
     if root.headers-open : Dialog {
-        title: "Message headers";
+        title: @tr("Message headers");
         size: DialogSize.lg;
-        actions: [ { text: "Close", variant: ButtonVariant.ghost } ];
+        actions: [ { text: @tr("Close"), variant: ButtonVariant.ghost } ];
         init => { self.open(); }
         closed => { root.headers-closed(); }
         action-clicked(index) => { root.headers-closed(); }
@@ -840,7 +840,7 @@ export component InboxPage inherits HorizontalLayout {
                     spacing: Tokens.space-2;
                     Text { text: header.key; color: Tokens.text-muted; font-family: Type.caption.family; font-size: Type.caption.size; min-width: Tokens.size-control-lg; }
                     Text { text: header.value; color: Tokens.text-primary; font-family: Type.code.family; font-size: Type.code.size; wrap: word-wrap; horizontal-stretch: 1; }
-                    Button { text: "Copy"; accessible-label: "Copy " + header.key; variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.header-copy-requested(hi); } }
+                    Button { text: @tr("Copy"); accessible-label: @tr("Copy {}", header.key); variant: ButtonVariant.ghost; size: ButtonSize.sm; clicked => { root.header-copy-requested(hi); } }
                 }
             }
         }

@@ -90,14 +90,14 @@ component MusicBlockCard inherits Card {
             Input {
                 horizontal-stretch: 1;
                 size: InputSize.md;
-                placeholder: "Block Title";
-                accessible-name: "Block title";
+                placeholder: @tr("Block Title");
+                accessible-name: @tr("Block title");
                 text: root.block.name;
                 changed(value) => { root.name-edited(root.block.id, value); }
             }
             Button {
-                text: "Remove Block";
-                accessible-name: "Remove block " + root.block.name;
+                text: @tr("Remove Block");
+                accessible-name: @tr("Remove block {}", root.block.name);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.remove-requested(root.block.id); }
@@ -107,7 +107,7 @@ component MusicBlockCard inherits Card {
             spacing: Tokens.space-2;
             Checkbox {
                 check-state: item.done ? CheckState.checked : CheckState.unchecked;
-                accessible-name: "Done " + item.name;
+                accessible-name: @tr("Done {}", item.name);
                 changed(checked) => { root.item-check-changed(item.id, checked); }
             }
             // A done task is struck through: the line runs through the editable field.
@@ -120,8 +120,8 @@ component MusicBlockCard inherits Card {
                     width: parent.width;
                     height: parent.height;
                     size: InputSize.md;
-                    placeholder: "Task / Exercise";
-                    accessible-name: "Task";
+                    placeholder: @tr("Task / Exercise");
+                    accessible-name: @tr("Task");
                     text: item.name;
                     changed(value) => { root.item-edited(root.block.id, item.id, value); }
                 }
@@ -136,15 +136,15 @@ component MusicBlockCard inherits Card {
             }
             Button {
                 leading-icon: Icons.x;
-                accessible-name: "Remove item " + item.name;
+                accessible-name: @tr("Remove item {}", item.name);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.item-remove-requested(root.block.id, item.id); }
             }
         }
         Button {
-            text: "Add item";
-            accessible-name: "Add item to " + root.block.name;
+            text: @tr("Add item");
+            accessible-name: @tr("Add item to {}", root.block.name);
             variant: ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.item-add-requested(root.block.id); }
@@ -182,7 +182,7 @@ export component MusicPage inherits VerticalLayout {
     // The beat lit while the metronome runs (-1 for none).
     in property <int> metronome-lit;
     in property <int> metronome-total;
-    in property <[string]> subdivision-labels: ["Quarter", "Eighth", "Sixteenth", "Triplet"];
+    in property <[string]> subdivision-labels: [@tr("Quarter"), @tr("Eighth"), @tr("Sixteenth"), @tr("Triplet")];
     in property <[int]> beat-options: [2, 3, 4, 5, 6, 7, 8];
     in property <[int]> difficulty-steps: [1, 2, 3, 4, 5];
     // The tab shown, and the text the fields hold (kept here so Rust can read them when an action runs).
@@ -250,14 +250,14 @@ export component MusicPage inherits VerticalLayout {
             spacing: Tokens.space-1;
 
             Text {
-                text: root.studio == 1 ? "Guitar Studio & Practice" : (root.studio == 2 ? "DJ Studio & Practice" : "Piano Studio & Practice");
+                text: root.studio == 1 ? @tr("Guitar Studio & Practice") : (root.studio == 2 ? @tr("DJ Studio & Practice") : @tr("Piano Studio & Practice"));
                 color: Tokens.text-primary;
                 font-family: Type.heading.family;
                 font-size: Type.heading.size;
                 font-weight: Type.heading.weight;
             }
             Text {
-                text: "Daily routines, metronome, technical exercises, and repertoire.";
+                text: @tr("Daily routines, metronome, technical exercises, and repertoire.");
                 color: Tokens.text-muted;
                 font-family: Type.caption.family;
                 font-size: Type.caption.size;
@@ -276,14 +276,14 @@ export component MusicPage inherits VerticalLayout {
 
     if root.notice != "" : Banner {
         tone: BannerTone.danger;
-        title: "Music";
+        title: @tr("Music");
         description: root.notice;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.music-dismiss-notice-requested(); }
     }
 
     if !root.loaded : Text {
-        text: "Loading music studio...";
+        text: @tr("Loading music studio...");
         color: Tokens.text-muted;
         font-family: Type.body.family;
         font-size: Type.body.size;
@@ -300,10 +300,10 @@ export component MusicPage inherits VerticalLayout {
 
             Tabs {
                 horizontal-stretch: 1;
-                accessible-name: "Music sections";
+                accessible-name: @tr("Music sections");
                 tabs: root.studio == 2
-                    ? [{ label: "Exercises" }, { label: "Daily Routine" }, { label: "Metronome" }]
-                    : [{ label: "Exercises" }, { label: "Repertoire" }, { label: "Daily Routine" }, { label: "Metronome" }];
+                    ? [{ label: @tr("Exercises") }, { label: @tr("Daily Routine") }, { label: @tr("Metronome") }]
+                    : [{ label: @tr("Exercises") }, { label: @tr("Repertoire") }, { label: @tr("Daily Routine") }, { label: @tr("Metronome") }];
                 active: root.tab-strip;
                 activated(index) => { root.music-tab-requested(index); }
             }
@@ -316,7 +316,7 @@ export component MusicPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Text {
                         horizontal-stretch: 1;
-                        text: "Practice Exercises";
+                        text: @tr("Practice Exercises");
                         vertical-alignment: center;
                         color: Tokens.text-primary;
                         font-family: Type.subheading.family;
@@ -324,8 +324,8 @@ export component MusicPage inherits VerticalLayout {
                         font-weight: Type.subheading.weight;
                     }
                     Button {
-                        text: "Add Exercise";
-                        accessible-name: "Add Exercise";
+                        text: @tr("Add Exercise");
+                        accessible-name: @tr("Add Exercise");
                         variant: ButtonVariant.primary;
                         size: ButtonSize.md;
                         leading-icon: Icons.plus;
@@ -333,9 +333,9 @@ export component MusicPage inherits VerticalLayout {
                     }
                 }
                 if root.exercises.length == 0 : EmptyState {
-                    title: "No exercises added yet";
-                    description: "Add drills, scales, and speed exercises to track your BPM progress.";
-                    action-label: "Add First Exercise";
+                    title: @tr("No exercises added yet");
+                    description: @tr("Add drills, scales, and speed exercises to track your BPM progress.");
+                    action-label: @tr("Add First Exercise");
                     action => { root.music-exercise-add-requested(); }
                 }
                 for row in root.exercises : HorizontalLayout {
@@ -344,12 +344,12 @@ export component MusicPage inherits VerticalLayout {
 
                     Checkbox {
                         check-state: row.done ? CheckState.checked : CheckState.unchecked;
-                        accessible-name: "Practised " + row.name;
+                        accessible-name: @tr("Practised {}", row.name);
                         changed(checked) => { root.music-exercise-check-changed(row.id, checked); }
                     }
                     Button {
                         text: "▲";
-                        accessible-name: "Move up " + row.name;
+                        accessible-name: @tr("Move up {}", row.name);
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         enabled: row.can-up;
@@ -357,7 +357,7 @@ export component MusicPage inherits VerticalLayout {
                     }
                     Button {
                         text: "▼";
-                        accessible-name: "Move down " + row.name;
+                        accessible-name: @tr("Move down {}", row.name);
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         enabled: row.can-down;
@@ -373,8 +373,8 @@ export component MusicPage inherits VerticalLayout {
                             width: parent.width;
                             height: parent.height;
                             size: InputSize.md;
-                            placeholder: "e.g. Major Scale Alt Picking";
-                            accessible-name: "Exercise name";
+                            placeholder: @tr("e.g. Major Scale Alt Picking");
+                            accessible-name: @tr("Exercise name");
                             text: row.name;
                             changed(value) => { root.music-exercise-name-edited(row.id, value); }
                         }
@@ -388,7 +388,7 @@ export component MusicPage inherits VerticalLayout {
                         }
                     }
                     Text {
-                        text: "CURRENT BPM";
+                        text: @tr("CURRENT BPM");
                         vertical-alignment: center;
                         color: Tokens.text-faint;
                         font-family: Type.code.family;
@@ -399,12 +399,12 @@ export component MusicPage inherits VerticalLayout {
                         width: Tokens.size-control-md * 2;
                         size: InputSize.md;
                         placeholder: "60";
-                        accessible-name: "Current BPM";
+                        accessible-name: @tr("Current BPM");
                         text: row.bpm-text;
                         changed(value) => { root.music-exercise-bpm-edited(row.id, value); }
                     }
                     Text {
-                        text: "TARGET BPM";
+                        text: @tr("TARGET BPM");
                         vertical-alignment: center;
                         color: Tokens.text-faint;
                         font-family: Type.code.family;
@@ -415,13 +415,13 @@ export component MusicPage inherits VerticalLayout {
                         width: Tokens.size-control-md * 2;
                         size: InputSize.md;
                         placeholder: "—";
-                        accessible-name: "Target BPM";
+                        accessible-name: @tr("Target BPM");
                         text: row.target-text;
                         changed(value) => { root.music-exercise-target-edited(row.id, value); }
                     }
                     Button {
                         leading-icon: Icons.x;
-                        accessible-name: "Delete exercise " + row.name;
+                        accessible-name: @tr("Delete exercise {}", row.name);
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         clicked => { root.music-exercise-remove-requested(row.id); }
@@ -438,8 +438,8 @@ export component MusicPage inherits VerticalLayout {
                     Input {
                         horizontal-stretch: 1;
                         size: InputSize.md;
-                        placeholder: "Search repertoire songs & composers...";
-                        accessible-name: "Search repertoire";
+                        placeholder: @tr("Search repertoire songs & composers...");
+                        accessible-name: @tr("Search repertoire");
                         text <=> root.search;
                         changed(value) => { root.music-search-edited(value); }
                     }
@@ -447,12 +447,12 @@ export component MusicPage inherits VerticalLayout {
                         size: SelectSize.md;
                         options: root.filter-options;
                         value <=> root.status-filter;
-                        accessible-name: "Stage filter";
+                        accessible-name: @tr("Stage filter");
                         changed(value) => { root.music-filter-picked(value); }
                     }
                     Button {
-                        text: "Add Song / Piece";
-                        accessible-name: "Add Song / Piece";
+                        text: @tr("Add Song / Piece");
+                        accessible-name: @tr("Add Song / Piece");
                         variant: ButtonVariant.primary;
                         size: ButtonSize.md;
                         leading-icon: Icons.plus;
@@ -460,14 +460,14 @@ export component MusicPage inherits VerticalLayout {
                     }
                 }
                 if root.piece-count == 0 : EmptyState {
-                    title: "No repertoire pieces found";
-                    description: "Add classical pieces, songs, solos, or etudes to your repertoire list.";
-                    action-label: "Add First Piece";
+                    title: @tr("No repertoire pieces found");
+                    description: @tr("Add classical pieces, songs, solos, or etudes to your repertoire list.");
+                    action-label: @tr("Add First Piece");
                     action => { root.music-piece-add-requested(); }
                 }
                 if root.piece-count > 0 && root.pieces.length == 0 : EmptyState {
-                    title: "No repertoire pieces found";
-                    description: "No piece matches the search or the stage.";
+                    title: @tr("No repertoire pieces found");
+                    description: @tr("No piece matches the search or the stage.");
                 }
                 for piece in root.pieces : Card {
                     VerticalLayout {
@@ -477,7 +477,7 @@ export component MusicPage inherits VerticalLayout {
                             spacing: Tokens.space-2;
                             Button {
                                 text: piece.expanded ? "▾" : "▸";
-                                accessible-name: "Open " + piece.title;
+                                accessible-name: @tr("Open {}", piece.title);
                                 variant: ButtonVariant.ghost;
                                 size: ButtonSize.sm;
                                 clicked => { root.music-piece-expand-requested(piece.id); }
@@ -485,16 +485,16 @@ export component MusicPage inherits VerticalLayout {
                             Input {
                                 horizontal-stretch: 2;
                                 size: InputSize.md;
-                                placeholder: "Piece Title";
-                                accessible-name: "Piece title";
+                                placeholder: @tr("Piece Title");
+                                accessible-name: @tr("Piece title");
                                 text: piece.title;
                                 changed(value) => { root.music-piece-title-edited(piece.id, value); }
                             }
                             Input {
                                 horizontal-stretch: 1;
                                 size: InputSize.md;
-                                placeholder: "Composer / Artist";
-                                accessible-name: "Composer of " + piece.title;
+                                placeholder: @tr("Composer / Artist");
+                                accessible-name: @tr("Composer of {}", piece.title);
                                 text: piece.composer;
                                 changed(value) => { root.music-piece-composer-edited(piece.id, value); }
                             }
@@ -502,18 +502,18 @@ export component MusicPage inherits VerticalLayout {
                                 size: SelectSize.md;
                                 options: root.stage-options;
                                 value: piece.status;
-                                accessible-name: "Stage of " + piece.title;
+                                accessible-name: @tr("Stage of {}", piece.title);
                                 changed(value) => { root.music-piece-status-picked(piece.id, value); }
                             }
                             for step in root.difficulty-steps : Button {
                                 text: step <= piece.difficulty ? "★" : "☆";
-                                accessible-name: "Difficulty " + step + " of " + piece.title;
+                                accessible-name: @tr("Difficulty {} of {}", step, piece.title);
                                 variant: ButtonVariant.ghost;
                                 size: ButtonSize.sm;
                                 clicked => { root.music-piece-difficulty-requested(piece.id, step); }
                             }
                             Text {
-                                text: piece.attachments.length > 0 ? "\{piece.attachments.length} files" : "";
+                                text: piece.attachments.length > 0 ? @tr("{} files", piece.attachments.length) : "";
                                 vertical-alignment: center;
                                 color: Tokens.text-muted;
                                 font-family: Type.body.family;
@@ -522,7 +522,7 @@ export component MusicPage inherits VerticalLayout {
                             }
                             Button {
                                 leading-icon: Icons.x;
-                                accessible-name: "Delete " + piece.title;
+                                accessible-name: @tr("Delete {}", piece.title);
                                 variant: ButtonVariant.ghost;
                                 size: ButtonSize.sm;
                                 clicked => { root.music-piece-remove-requested(piece.id); }
@@ -533,14 +533,14 @@ export component MusicPage inherits VerticalLayout {
                             spacing: Tokens.space-2;
 
                             Text {
-                                text: "Progress Audio Memos, Sheets & Tabs";
+                                text: @tr("Progress Audio Memos, Sheets & Tabs");
                                 color: Tokens.text-primary;
                                 font-family: Type.body-strong.family;
                                 font-size: Type.body-strong.size;
                                 font-weight: Type.body-strong.weight;
                             }
                             Text {
-                                text: "Upload practice audio recordings, sheet music PDFs, or tabs into Cloudflare R2";
+                                text: @tr("Upload practice audio recordings, sheet music PDFs, or tabs into Cloudflare R2");
                                 color: Tokens.text-muted;
                                 font-family: Type.caption.family;
                                 font-size: Type.caption.size;
@@ -548,11 +548,11 @@ export component MusicPage inherits VerticalLayout {
                             }
                             // File picker: the same upload as a drop, chosen in the system dialog.
                             Button {
-                                text: "Choose file...";
+                                text: @tr("Choose file...");
                                 variant: ButtonVariant.secondary;
                                 size: ButtonSize.md;
                                 enabled: !piece.uploading;
-                                accessible-name: "Choose attachment file";
+                                accessible-name: @tr("Choose attachment file");
                                 clicked => { root.music-attachment-pick-requested(piece.id); }
                             }
                             // The drop zone: files dropped on the window attach to the open piece. It highlights while a
@@ -570,7 +570,7 @@ export component MusicPage inherits VerticalLayout {
                                     height: parent.height;
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
-                                    text: piece.uploading ? "Uploading..." : "Drop an audio or score file here to upload";
+                                    text: piece.uploading ? @tr("Uploading...") : @tr("Drop an audio or score file here to upload");
                                     color: root.drag-hovering ? Tokens.text-primary : Tokens.text-muted;
                                     font-family: Type.code.family;
                                     font-size: Type.code.size;
@@ -578,7 +578,7 @@ export component MusicPage inherits VerticalLayout {
                                 }
                             }
                             if piece.attachments.length == 0 : Text {
-                                text: "No audio memos or sheet attachments uploaded yet.";
+                                text: @tr("No audio memos or sheet attachments uploaded yet.");
                                 color: Tokens.text-muted;
                                 font-family: Type.body.family;
                                 font-size: Type.body.size;
@@ -587,7 +587,7 @@ export component MusicPage inherits VerticalLayout {
                             for att in piece.attachments : HorizontalLayout {
                                 spacing: Tokens.space-2;
                                 Text {
-                                    text: att.audio ? "Audio Recording" : "Document";
+                                    text: att.audio ? @tr("Audio Recording") : @tr("Document");
                                     vertical-alignment: center;
                                     color: Tokens.text-faint;
                                     font-family: Type.caption.family;
@@ -611,13 +611,13 @@ export component MusicPage inherits VerticalLayout {
                                     TouchArea {
                                         mouse-cursor: pointer;
                                         accessible-role: button;
-                                        accessible-label: "Open " + att.name;
+                                        accessible-label: @tr("Open {}", att.name);
                                         clicked => { root.music-attachment-open-requested(att.id); }
                                     }
                                 }
                                 Button {
                                     leading-icon: Icons.x;
-                                    accessible-name: "Remove attachment " + att.name;
+                                    accessible-name: @tr("Remove attachment {}", att.name);
                                     variant: ButtonVariant.ghost;
                                     size: ButtonSize.sm;
                                     clicked => { root.music-attachment-remove-requested(piece.id, att.id); }
@@ -639,14 +639,14 @@ export component MusicPage inherits VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: Tokens.space-1;
                         Text {
-                            text: "Practice Routine Checklist";
+                            text: @tr("Practice Routine Checklist");
                             color: Tokens.text-primary;
                             font-family: Type.subheading.family;
                             font-size: Type.subheading.size;
                             font-weight: Type.subheading.weight;
                         }
                         Text {
-                            text: "Structured daily practice checklist for piano.";
+                            text: @tr("Structured daily practice checklist for piano.");
                             color: Tokens.text-muted;
                             font-family: Type.caption.family;
                             font-size: Type.caption.size;
@@ -654,8 +654,8 @@ export component MusicPage inherits VerticalLayout {
                         }
                     }
                     Button {
-                        text: "Add Practice Block";
-                        accessible-name: "Add Practice Block";
+                        text: @tr("Add Practice Block");
+                        accessible-name: @tr("Add Practice Block");
                         variant: ButtonVariant.primary;
                         size: ButtonSize.md;
                         leading-icon: Icons.plus;
@@ -699,14 +699,14 @@ export component MusicPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
 
                     Text {
-                        text: "Precision Web Audio Metronome";
+                        text: @tr("Precision Web Audio Metronome");
                         color: Tokens.text-primary;
                         font-family: Type.subheading.family;
                         font-size: Type.subheading.size;
                         font-weight: Type.subheading.weight;
                     }
                     Text {
-                        text: "High-accuracy sub-millisecond audio synthesis & practice timer.";
+                        text: @tr("High-accuracy sub-millisecond audio synthesis & practice timer.");
                         color: Tokens.text-muted;
                         font-family: Type.caption.family;
                         font-size: Type.caption.size;
@@ -716,15 +716,15 @@ export component MusicPage inherits VerticalLayout {
                         spacing: Tokens.space-2;
                         alignment: start;
                         Button {
-                            text: "Tap Tempo";
-                            accessible-name: "Tap Tempo";
+                            text: @tr("Tap Tempo");
+                            accessible-name: @tr("Tap Tempo");
                             variant: ButtonVariant.secondary;
                             size: ButtonSize.md;
                             clicked => { root.music-metronome-tap-requested(); }
                         }
                         Button {
-                            text: root.metronome-running ? "Stop" : "Start";
-                            accessible-name: root.metronome-running ? "Stop metronome" : "Start metronome";
+                            text: root.metronome-running ? @tr("Stop") : @tr("Start");
+                            accessible-name: root.metronome-running ? @tr("Stop metronome") : @tr("Start metronome");
                             variant: ButtonVariant.primary;
                             size: ButtonSize.md;
                             clicked => { root.music-metronome-toggle-requested(); }
@@ -733,7 +733,7 @@ export component MusicPage inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         Text {
-                            text: "\{root.metronome-bpm-whole}";
+                            text: @tr("{}", root.metronome-bpm-whole);
                             vertical-alignment: center;
                             color: Tokens.text-primary;
                             font-family: Type.display.family;
@@ -741,7 +741,7 @@ export component MusicPage inherits VerticalLayout {
                             font-weight: Type.display.weight;
                         }
                         Text {
-                            text: "BPM";
+                            text: @tr("BPM");
                             vertical-alignment: center;
                             color: Tokens.text-faint;
                             font-family: Type.code.family;
@@ -750,7 +750,7 @@ export component MusicPage inherits VerticalLayout {
                         }
                         Button {
                             leading-icon: Icons.minus;
-                            accessible-name: "Slower";
+                            accessible-name: @tr("Slower");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.music-metronome-step-requested(-1); }
@@ -760,13 +760,13 @@ export component MusicPage inherits VerticalLayout {
                             minimum: root.bpm-min;
                             maximum: root.bpm-max;
                             step: 1;
-                            accessible-name: "Tempo";
+                            accessible-name: @tr("Tempo");
                             value <=> root.metronome-bpm;
                             changed(value) => { root.music-metronome-bpm-changed(value); }
                         }
                         Button {
                             leading-icon: Icons.plus;
-                            accessible-name: "Faster";
+                            accessible-name: @tr("Faster");
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.music-metronome-step-requested(1); }
@@ -776,8 +776,8 @@ export component MusicPage inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         Checkbox {
-                            text: "5-minute countdown";
-                            accessible-name: "5-minute countdown";
+                            text: @tr("5-minute countdown");
+                            accessible-name: @tr("5-minute countdown");
                             check-state: root.countdown ? CheckState.checked : CheckState.unchecked;
                             changed(checked) => { root.music-metronome-countdown-changed(checked); }
                         }
@@ -792,7 +792,7 @@ export component MusicPage inherits VerticalLayout {
                     }
 
                     Text {
-                        text: "TIME SIGNATURE";
+                        text: @tr("TIME SIGNATURE");
                         color: Tokens.text-faint;
                         font-family: Type.code.family;
                         font-size: Type.code.size;
@@ -802,8 +802,8 @@ export component MusicPage inherits VerticalLayout {
                         spacing: Tokens.space-1;
                         alignment: start;
                         for beats in root.beat-options : Button {
-                            text: "\{beats}/4";
-                            accessible-name: "\{beats}/4 time";
+                            text: @tr("{}/4", beats);
+                            accessible-name: @tr("{}/4 time", beats);
                             variant: beats == root.metronome-beats ? ButtonVariant.primary : ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             clicked => { root.music-metronome-beats-picked(beats); }
@@ -811,7 +811,7 @@ export component MusicPage inherits VerticalLayout {
                     }
 
                     Text {
-                        text: "SUBDIVISION";
+                        text: @tr("SUBDIVISION");
                         color: Tokens.text-faint;
                         font-family: Type.code.family;
                         font-size: Type.code.size;
@@ -830,7 +830,7 @@ export component MusicPage inherits VerticalLayout {
                     }
 
                     Text {
-                        text: "BEAT ACCENT PATTERN (CLICK TO CHANGE)";
+                        text: @tr("BEAT ACCENT PATTERN (CLICK TO CHANGE)");
                         color: Tokens.text-faint;
                         font-family: Type.code.family;
                         font-size: Type.code.size;
@@ -843,8 +843,8 @@ export component MusicPage inherits VerticalLayout {
                             spacing: Tokens.space-1;
                             alignment: start;
                             Button {
-                                text: "Beat \{index + 1}";
-                                accessible-name: "Beat \{index + 1}";
+                                text: @tr("Beat {}", index + 1);
+                                accessible-name: @tr("Beat {}", index + 1);
                                 variant: cell.kind == 0 ? ButtonVariant.primary : (cell.kind == 2 ? ButtonVariant.ghost : ButtonVariant.secondary);
                                 size: ButtonSize.md;
                                 clicked => { root.music-metronome-beat-cycled(index); }
@@ -864,7 +864,7 @@ export component MusicPage inherits VerticalLayout {
                         }
                     }
                     Text {
-                        text: "Total Subdivisions: \{root.metronome-total}";
+                        text: @tr("Total Subdivisions: {}", root.metronome-total);
                         color: Tokens.text-muted;
                         font-family: Type.body.family;
                         font-size: Type.body.size;

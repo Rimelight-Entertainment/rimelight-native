@@ -1,0 +1,205 @@
+// The Profile route (the account menu's Profile row). Shows the signed-in person: the avatar (initials), the display name and
+// the avatar URL (both editable), the email (read-only) and the presence. The Rust glue (src/pages/profile.rs) loads the
+// person from the server and saves the name, the avatar and the presence through the settings API.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
+import { Section } from "@rimelight_ui/components/section.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+
+export global ProfileState {
+    // The saved display name, and the initials drawn in the avatar.
+    in property <string> name;
+    in property <string> initials;
+    // The avatar picture. Not drawn yet: the initials show instead.
+    in property <image> avatar;
+    // The form drafts. Save sends them.
+    in-out property <string> name-draft;
+    in-out property <string> avatar-draft;
+    // The account's email. Read-only here.
+    in property <string> email;
+    // 0 online, 1 away, 2 busy (the account menu's order). A pick sets it through Rust.
+    in property <int> presence: 0;
+    // 0 none, 1 saving failed, 2 the person could not be loaded. status-detail carries the reason.
+    in property <int> status-code: 0;
+    in property <string> status-detail;
+
+    callback presence-picked(int);
+    callback save-requested(string, string);
+}
+
+// The coloured mark of one presence value. Colour is not the only cue: the button beside it names the state.
+component ProfilePresenceDot inherits Rectangle {
+    in property <int> value;
+
+    width: Tokens.size-presence-dot;
+    height: Tokens.size-presence-dot;
+    border-radius: Tokens.radius-pill;
+    background: root.value == 0 ? Tokens.status-success
+        : (root.value == 1 ? Tokens.status-warning
+        : (root.value == 2 ? Tokens.status-danger : Tokens.border-strong));
+}
+
+export component ProfileRoute inherits VerticalLayout {
+    ScrollArea {
+        vertical-stretch: 1;
+        accessible-name: @tr("Profile");
+
+        VerticalLayout {
+            padding: Tokens.space-4;
+            spacing: Tokens.space-4;
+            alignment: start;
+
+            // Header: the avatar, the name and the email under it.
+            HorizontalLayout {
+                spacing: Tokens.space-4;
+                alignment: start;
+
+                Avatar {
+                    name: ProfileState.name;
+                    initials: ProfileState.initials;
+                    source: ProfileState.avatar;
+                    size: AvatarSize.lg;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: Tokens.space-1;
+
+                    Text {
+                        text: ProfileState.name;
+                        color: Tokens.text-primary;
+                        overflow: elide;
+                        font-family: Type.heading.family;
+                        font-size: Type.heading.size;
+                        font-weight: Type.heading.weight;
+                    }
+                    Text {
+                        text: ProfileState.email;
+                        color: Tokens.text-muted;
+                        overflow: elide;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                    }
+                }
+            }
+
+            if ProfileState.status-code == 1 : Text {
+                text: @tr("Your changes could not be saved.") + " " + ProfileState.status-detail;
+                color: Tokens.status-danger;
+                wrap: word-wrap;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+            if ProfileState.status-code == 2 : Text {
+                text: @tr("Your profile could not be loaded.") + " " + ProfileState.status-detail;
+                color: Tokens.text-muted;
+                wrap: word-wrap;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+
+            Section {
+                title: @tr("Account");
+
+                Field {
+                    label: @tr("Display name");
+
+                    Input {
+                        text <=> ProfileState.name-draft;
+                        accessible-name: @tr("Display name");
+                    }
+                }
+                Field {
+                    label: @tr("Avatar URL");
+                    help: @tr("A link to a picture. Leave it empty to show your initials.");
+
+                    Input {
+                        text <=> ProfileState.avatar-draft;
+                        placeholder: "https://";
+                        accessible-name: @tr("Avatar URL");
+                    }
+                }
+                Field {
+                    label: @tr("Email");
+                    help: @tr("Your sign-in email. It is read-only here.");
+
+                    Input {
+                        text: ProfileState.email;
+                        read-only: true;
+                        accessible-name: @tr("Email");
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: @tr("Save");
+                        accessible-name: @tr("Save profile");
+                        variant: ButtonVariant.primary;
+                        size: ButtonSize.md;
+                        clicked => { ProfileState.save-requested(ProfileState.name-draft, ProfileState.avatar-draft); }
+                    }
+                }
+            }
+
+            Section {
+                title: @tr("Presence");
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    Button {
+                        text: @tr("Online");
+                        accessible-name: @tr("Set presence to online");
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.md;
+                        selected: ProfileState.presence == 0;
+                        clicked => { ProfileState.presence-picked(0); }
+                    }
+                    Button {
+                        text: @tr("Away");
+                        accessible-name: @tr("Set presence to away");
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.md;
+                        selected: ProfileState.presence == 1;
+                        clicked => { ProfileState.presence-picked(1); }
+                    }
+                    Button {
+                        text: @tr("Busy");
+                        accessible-name: @tr("Set presence to busy");
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.md;
+                        selected: ProfileState.presence == 2;
+                        clicked => { ProfileState.presence-picked(2); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    ProfilePresenceDot {
+                        value: ProfileState.presence;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        text: ProfileState.presence == 0 ? @tr("Online")
+                            : (ProfileState.presence == 1 ? @tr("Away") : @tr("Busy"));
+                        color: Tokens.text-muted;
+                        vertical-alignment: center;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                    }
+                }
+            }
+        }
+    }
+}

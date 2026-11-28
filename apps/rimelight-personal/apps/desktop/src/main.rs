@@ -4,6 +4,7 @@
 //!
 //! Flags (all optional):
 //! - `--route <path>`: the page shown at start, a concrete path such as `/finances/bills` (default `/`).
+//! - `rimelight-personal://<route>` (a copied link, as the Copy link menu writes it): the same as `--route`, for that page.
 //! - `--theme <light|dark|system>`: the theme (default system).
 //!
 //! The instance comes from the environment: `RIMELIGHT_API_BASE`, `RIMELIGHT_ACCESS_AUD`, `RIMELIGHT_ACCESS_TEAM_ORIGIN`.
@@ -18,6 +19,7 @@ use std::process::ExitCode;
 
 use rimelight_personal_core::InstanceConfig;
 use rimelight_personal_nav::parse;
+use rimelight_personal_ui_slint::shell::route_from_link;
 use rimelight_ui_kit::theme::Mode;
 
 // The Slint windows (ui/app.slint, compiled by build.rs): the set-up window and, on Windows, the start-up update window.
@@ -49,11 +51,24 @@ fn main() -> ExitCode {
     }
 
     let raw: Vec<String> = std::env::args().skip(1).collect();
+    // A copied link (`rimelight-personal://<route>`, written by the Copy link menu) opens its page, as `--route` does. It is taken
+    // out of the arguments first, so it is not read as a flag.
+    let mut link_route: Option<String> = None;
+    let raw: Vec<String> = raw
+        .into_iter()
+        .filter(|arg| match route_from_link(arg) {
+            Some(path) => {
+                link_route = Some(path);
+                false
+            }
+            None => true,
+        })
+        .collect();
     if raw.first().map(String::as_str) == Some("setup") {
         return run_setup(&raw[1..]);
     }
 
-    let mut route = "/".to_owned();
+    let mut route = link_route.unwrap_or_else(|| "/".to_owned());
     let mut mode = Mode::System;
     let mut args = raw.iter();
     while let Some(flag) = args.next() {
@@ -206,7 +221,6 @@ fn run_setup(args: &[String]) -> ExitCode {
         account_id: account,
         owner_email: owner,
         bundle,
-        schema_sql: include_str!("../../../worker/drizzle/0000_personal_backend.sql").to_owned(),
     };
     let out = match provision(&cf, &plan) {
         Ok(out) => out,

@@ -36,14 +36,14 @@ export struct TodoRow {
 // The priorities the add form and the quick modal offer.
 export component TodoPriorityPicker inherits HorizontalLayout {
     in-out property <string> value: "medium";
-    in property <[string]> options;
+    in property <[SelectOption]> options;
     spacing: Tokens.space-1;
     for option in root.options : Button {
-        text: option;
-        accessible-name: option;
-        variant: root.value == option ? ButtonVariant.primary : ButtonVariant.ghost;
+        text: option.label;
+        accessible-name: option.label;
+        variant: root.value == option.value ? ButtonVariant.primary : ButtonVariant.ghost;
         size: ButtonSize.sm;
-        clicked => { root.value = option; }
+        clicked => { root.value = option.value; }
     }
 }
 
@@ -58,8 +58,17 @@ export component TodosPage inherits VerticalLayout {
     in property <string> error;
     in property <bool> confirm-open;
     // The categories offered by the add form's category field (free text; default "General").
-    in property <[string]> priorities: ["low", "medium", "high", "urgent"];
-    in property <[string]> intervals: ["daily", "weekly", "monthly"];
+    in property <[SelectOption]> priorities: [
+        { value: "low", label: @tr("Low priority") },
+        { value: "medium", label: @tr("Medium priority") },
+        { value: "high", label: @tr("High priority") },
+        { value: "urgent", label: @tr("Urgent priority") },
+    ];
+    in property <[SelectOption]> intervals: [
+        { value: "daily", label: @tr("Daily") },
+        { value: "weekly", label: @tr("Weekly") },
+        { value: "monthly", label: @tr("Monthly") },
+    ];
 
     // Add form state, kept here so the page can clear it after a valid add.
     in-out property <string> new-title;
@@ -101,7 +110,7 @@ export component TodosPage inherits VerticalLayout {
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 Text {
-                    text: "Add action item";
+                    text: @tr("Add action item");
                     color: Tokens.text-primary;
                     font-family: Type.body.family;
                     font-size: Type.body.size;
@@ -112,8 +121,8 @@ export component TodosPage inherits VerticalLayout {
                 Input {
                     width: Tokens.size-control-lg;
                     size: InputSize.md;
-                    placeholder: "Search tasks";
-                    accessible-name: "Search tasks";
+                    placeholder: @tr("Search tasks");
+                    accessible-name: @tr("Search tasks");
                     text <=> root.search;
                     changed(value) => { root.search-changed(value); }
                 }
@@ -124,23 +133,23 @@ export component TodosPage inherits VerticalLayout {
                 Input {
                     horizontal-stretch: 2;
                     size: InputSize.md;
-                    placeholder: "Task title";
-                    accessible-name: "Task title";
+                    placeholder: @tr("Task title");
+                    accessible-name: @tr("Task title");
                     text <=> root.new-title;
                     submitted(value) => { root.submit-add(); }
                 }
                 Input {
                     horizontal-stretch: 1;
                     size: InputSize.md;
-                    placeholder: "Category";
-                    accessible-name: "Category";
+                    placeholder: @tr("Category");
+                    accessible-name: @tr("Category");
                     text <=> root.new-category;
                 }
                 Input {
                     horizontal-stretch: 1;
                     size: InputSize.md;
-                    placeholder: "Due date (YYYY-MM-DD)";
-                    accessible-name: "Due date";
+                    placeholder: @tr("Due date (YYYY-MM-DD)");
+                    accessible-name: @tr("Due date");
                     text <=> root.new-due;
                 }
             }
@@ -153,7 +162,7 @@ export component TodosPage inherits VerticalLayout {
                     spacing: Tokens.space-3;
                     alignment: start;
                     Text {
-                        text: "Priority";
+                        text: @tr("Priority");
                         vertical-alignment: center;
                         color: Tokens.text-muted;
                         font-family: Type.body.family;
@@ -165,25 +174,21 @@ export component TodosPage inherits VerticalLayout {
                         value <=> root.new-priority;
                     }
                     Checkbox {
-                        text: "Recurring";
-                        accessible-name: "Recurring";
+                        text: @tr("Recurring");
+                        accessible-name: @tr("Recurring");
                         size: CheckboxSize.sm;
                         check-state: root.new-recurring ? CheckState.checked : CheckState.unchecked;
                         changed(checked) => { root.new-recurring = checked; }
                     }
                     if root.new-recurring : Select {
                         size: SelectSize.sm;
-                        accessible-name: "Recurring interval";
-                        options: [
-                            { value: "daily", label: "Daily" },
-                            { value: "weekly", label: "Weekly" },
-                            { value: "monthly", label: "Monthly" },
-                        ];
+                        accessible-name: @tr("Recurring interval");
+                        options: root.intervals;
                         value <=> root.new-interval;
                     }
                 }
                 Button {
-                    text: "Add Task";
+                    text: @tr("Add Task");
                     variant: ButtonVariant.primary;
                     size: ButtonSize.md;
                     clicked => { root.submit-add(); }
@@ -200,7 +205,7 @@ export component TodosPage inherits VerticalLayout {
             padding: Tokens.space-3;
             spacing: Tokens.space-2;
             Text {
-                text: root.selected-count + " selected";
+                text: @tr("{} selected", root.selected-count);
                 vertical-alignment: center;
                 color: Tokens.text-primary;
                 font-family: Type.body.family;
@@ -209,19 +214,19 @@ export component TodosPage inherits VerticalLayout {
             }
             Rectangle { horizontal-stretch: 1; }
             Button {
-                text: "Mark Complete";
+                text: @tr("Mark Complete");
                 variant: ButtonVariant.secondary;
                 size: ButtonSize.sm;
                 clicked => { root.batch-complete-requested(); }
             }
             Button {
-                text: "Delete Selected";
+                text: @tr("Delete Selected");
                 variant: ButtonVariant.danger;
                 size: ButtonSize.sm;
                 clicked => { root.batch-delete-requested(); }
             }
             Button {
-                text: "Cancel";
+                text: @tr("Cancel");
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.batch-cancel-requested(); }
@@ -249,7 +254,7 @@ export component TodosPage inherits VerticalLayout {
             size: SpinnerSize.sm;
         }
         Text {
-            text: "Loading…";
+            text: @tr("Loading…");
             color: Tokens.text-muted;
             font-family: Type.body.family;
             font-size: Type.body.size;
@@ -259,15 +264,15 @@ export component TodosPage inherits VerticalLayout {
 
     if root.error != "" : Banner {
         tone: BannerTone.danger;
-        title: "Something went wrong";
+        title: @tr("Something went wrong");
         description: root.error;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.dismiss-error-requested(); }
     }
 
     if root.rows.length == 0 && !root.loading : EmptyState {
-        title: "No tasks found";
-        description: "All caught up or try adjusting your filter.";
+        title: @tr("No tasks found");
+        description: @tr("All caught up or try adjusting your filter.");
     }
 
     // Builtin Flickable (feature markup cannot import std-widgets' ScrollView).
@@ -297,7 +302,7 @@ export component TodosPage inherits VerticalLayout {
 
                     Checkbox {
                         size: CheckboxSize.sm;
-                        accessible-name: "Select " + row.title;
+                        accessible-name: @tr("Select {}", row.title);
                         check-state: row.selected ? CheckState.checked : CheckState.unchecked;
                         changed(checked) => { root.select-requested(row.id); }
                     }
@@ -341,8 +346,8 @@ export component TodosPage inherits VerticalLayout {
                         font-weight: Type.body-strong.weight;
                     }
                     Button {
-                        text: "Delete";
-                        accessible-name: "Delete task " + row.title;
+                        text: @tr("Delete");
+                        accessible-name: @tr("Delete task {}", row.title);
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         clicked => { root.delete-requested(row.id); }
@@ -354,10 +359,10 @@ export component TodosPage inherits VerticalLayout {
 
     // Batch delete confirmation.
     confirm-dialog := ConfirmDialog {
-        title: "Delete selected tasks";
-        message: "Are you sure you want to delete " + root.selected-count + " selected task(s)? This action cannot be undone.";
-        confirm-label: "Delete Tasks";
-        cancel-label: "Cancel";
+        title: @tr("Delete selected tasks");
+        message: @tr("Are you sure you want to delete {} selected task(s)? This action cannot be undone.", root.selected-count);
+        confirm-label: @tr("Delete Tasks");
+        cancel-label: @tr("Cancel");
         danger: true;
         confirmed => { root.batch-delete-confirmed(); }
         cancelled => { root.batch-delete-cancelled(); }
@@ -389,8 +394,6 @@ export component QuickTodoModal inherits VerticalLayout {
     in property <bool> open;
     in property <bool> busy;
     in property <string> error;
-    in property <[string]> categories: ["General", "Work", "Home", "Shopping", "Health"];
-    in property <[string]> priorities: ["low", "medium", "high"];
     in-out property <string> title;
     in-out property <string> category: "General";
     in-out property <string> priority: "medium";
@@ -401,7 +404,7 @@ export component QuickTodoModal inherits VerticalLayout {
     spacing: Tokens.space-2;
 
     Text {
-        text: "Add a task to your checklist";
+        text: @tr("Add a task to your checklist");
         color: Tokens.text-muted;
         font-family: Type.body.family;
         font-size: Type.body.size;
@@ -409,8 +412,8 @@ export component QuickTodoModal inherits VerticalLayout {
     }
     Input {
         size: InputSize.md;
-        placeholder: "What needs to be done?";
-        accessible-name: "To-do title";
+        placeholder: @tr("What needs to be done?");
+        accessible-name: @tr("To-do title");
         text <=> root.title;
         submitted(value) => { root.save-requested(root.title, root.category, root.priority); }
     }
@@ -418,43 +421,43 @@ export component QuickTodoModal inherits VerticalLayout {
         spacing: Tokens.space-2;
         Select {
             size: SelectSize.md;
-            accessible-name: "Category";
+            accessible-name: @tr("Category");
             options: [
-                { value: "General", label: "General" },
-                { value: "Work", label: "Work" },
-                { value: "Home", label: "Home" },
-                { value: "Shopping", label: "Shopping" },
-                { value: "Health", label: "Health" },
+                { value: "General", label: @tr("General") },
+                { value: "Work", label: @tr("Work") },
+                { value: "Home", label: @tr("Home") },
+                { value: "Shopping", label: @tr("Shopping") },
+                { value: "Health", label: @tr("Health") },
             ];
             value <=> root.category;
         }
         Select {
             size: SelectSize.md;
-            accessible-name: "Priority";
+            accessible-name: @tr("Priority");
             options: [
-                { value: "low", label: "Low priority" },
-                { value: "medium", label: "Medium priority" },
-                { value: "high", label: "High priority" },
+                { value: "low", label: @tr("Low priority") },
+                { value: "medium", label: @tr("Medium priority") },
+                { value: "high", label: @tr("High priority") },
             ];
             value <=> root.priority;
         }
     }
     if root.error != "" : Banner {
         tone: BannerTone.danger;
-        title: "Could not create the to-do";
+        title: @tr("Could not create the to-do");
         description: root.error;
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
         alignment: end;
         Button {
-            text: "Cancel";
+            text: @tr("Cancel");
             variant: ButtonVariant.secondary;
             size: ButtonSize.md;
             clicked => { root.cancel-requested(); }
         }
         Button {
-            text: root.busy ? "Creating..." : "Create To-do";
+            text: root.busy ? @tr("Creating...") : @tr("Create To-do");
             variant: ButtonVariant.primary;
             size: ButtonSize.md;
             enabled: root.title != "" && !root.busy;

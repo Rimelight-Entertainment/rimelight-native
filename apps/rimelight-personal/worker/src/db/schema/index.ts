@@ -9,3 +9,5 @@ export * from "./storage.ts";
 export * from "./finances.ts";
 export * from "./notes.ts";
 export * from "./notebooks.ts";
+export * from "./notifications.ts";
+export * from "./user-settings.ts";

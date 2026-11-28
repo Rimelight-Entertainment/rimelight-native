@@ -1,0 +1,130 @@
+// The Report Issue route (the account menu's Report Issue row): a title, the part of the app it is about, and the details.
+// Sending opens a new GitHub issue for Rimelight Personal in the browser, labelled as a bug, with the details filled in. The
+// Rust glue (src/pages/report.rs) fills the area list, builds the link and reports whether the browser opened.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
+import { Section } from "@rimelight_ui/components/section.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+
+export global ReportState {
+    // The parts of the app. Values are the route names without the leading slash, and "other". The labels are translated here.
+    out property <image> no-icon;
+    out property <[SelectOption]> area-options: [
+        { value: "overview", label: @tr("Overview"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "todos", label: @tr("To-dos"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "notes", label: @tr("Notes"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "habits", label: @tr("Habits"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "watchlist", label: @tr("Watchlist"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "inbox", label: @tr("Inbox"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "projects", label: @tr("Projects"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "finances", label: @tr("Finances"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "housing", label: @tr("Housing"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "health", label: @tr("Health"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "storage", label: @tr("Storage"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "music", label: @tr("Music"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "notebooks", label: @tr("Notebooks"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "other", label: @tr("Something else"), icon: no-icon, badge: "", disabled: false, group: "" },
+    ];
+    in-out property <string> title;
+    in-out property <string> area: "other";
+    in-out property <string> description;
+    // 0 nothing sent yet, 1 the issue page opened in the browser, 2 the browser could not be opened.
+    in property <int> status-code: 0;
+    // The reason when the browser could not be opened.
+    in property <string> status-detail;
+
+    callback submit-requested(string, string, string);
+}
+
+export component ReportRoute inherits VerticalLayout {
+    ScrollArea {
+        vertical-stretch: 1;
+        accessible-name: @tr("Report Issue");
+
+        VerticalLayout {
+            padding: Tokens.space-4;
+            spacing: Tokens.space-4;
+            alignment: start;
+
+            Text {
+                text: @tr("Describe the problem and what you were doing when it happened. Sending opens a new GitHub issue in your browser.");
+                color: Tokens.text-muted;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+
+            Section {
+                title: @tr("Issue");
+
+                Field {
+                    label: @tr("Title");
+                    required: true;
+
+                    Input {
+                        text <=> ReportState.title;
+                        placeholder: @tr("A short summary");
+                        accessible-name: @tr("Issue title");
+                    }
+                }
+                Field {
+                    label: @tr("Where");
+
+                    Select {
+                        size: SelectSize.md;
+                        accessible-name: @tr("Where the issue is");
+                        options: ReportState.area-options;
+                        value <=> ReportState.area;
+                    }
+                }
+                Field {
+                    label: @tr("Details");
+                    required: true;
+
+                    Textarea {
+                        text <=> ReportState.description;
+                        placeholder: @tr("What happened, and what did you expect?");
+                        accessible-name: @tr("Issue details");
+                        rows: 6;
+                    }
+                }
+            }
+
+            if ReportState.status-code == 1 : Text {
+                text: @tr("The GitHub issue page opened in your browser. Finish the issue there.");
+                color: Tokens.text-muted;
+                wrap: word-wrap;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+            if ReportState.status-code == 2 : Text {
+                text: @tr("The browser could not be opened.") + " " + ReportState.status-detail;
+                color: Tokens.status-danger;
+                wrap: word-wrap;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+
+                Button {
+                    text: @tr("Open GitHub issue");
+                    accessible-name: @tr("Open GitHub issue");
+                    variant: ButtonVariant.primary;
+                    size: ButtonSize.md;
+                    enabled: ReportState.title != "" && ReportState.description != "";
+                    clicked => { ReportState.submit-requested(ReportState.title, ReportState.area, ReportState.description); }
+                }
+            }
+        }
+    }
+}

@@ -37,8 +37,8 @@ export component NotebooksPage inherits Rectangle {
     in property <int> tab: 0;
     in-out property <string> search-text;
     // The page's empty message (no notebook matches the tab and search).
-    in property <string> empty-title: "No notebooks here";
-    in property <string> empty-description: "Create a notebook to keep a running thread of entries on one topic.";
+    in property <string> empty-title: @tr("No notebooks here");
+    in property <string> empty-description: @tr("Create a notebook to keep a running thread of entries on one topic.");
 
     // The open thread. Empty `thread-id` means no thread is open.
     in property <string> thread-id;
@@ -97,18 +97,18 @@ export component NotebooksPage inherits Rectangle {
     background: transparent;
 
     property <[ListRowAction]> active-actions: [
-        { id: "pin", label: "Pin or unpin", icon: Icons.pin, danger: false },
-        { id: "archive", label: "Archive", icon: Icons.folder, danger: false },
-        { id: "trash", label: "Move to Trash", icon: Icons.trash, danger: true },
+        { id: "pin", label: @tr("Pin or unpin"), icon: Icons.pin, danger: false },
+        { id: "archive", label: @tr("Archive"), icon: Icons.folder, danger: false },
+        { id: "trash", label: @tr("Move to Trash"), icon: Icons.trash, danger: true },
     ];
     property <[ListRowAction]> archive-actions: [
-        { id: "pin", label: "Pin or unpin", icon: Icons.pin, danger: false },
-        { id: "unarchive", label: "Unarchive", icon: Icons.undo-2, danger: false },
-        { id: "trash", label: "Move to Trash", icon: Icons.trash, danger: true },
+        { id: "pin", label: @tr("Pin or unpin"), icon: Icons.pin, danger: false },
+        { id: "unarchive", label: @tr("Unarchive"), icon: Icons.undo-2, danger: false },
+        { id: "trash", label: @tr("Move to Trash"), icon: Icons.trash, danger: true },
     ];
     property <[ListRowAction]> trash-actions: [
-        { id: "restore", label: "Restore", icon: Icons.undo-2, danger: false },
-        { id: "delete", label: "Delete Permanently", icon: Icons.trash, danger: true },
+        { id: "restore", label: @tr("Restore"), icon: Icons.undo-2, danger: false },
+        { id: "delete", label: @tr("Delete Permanently"), icon: Icons.trash, danger: true },
     ];
 
     VerticalLayout {
@@ -116,22 +116,22 @@ export component NotebooksPage inherits Rectangle {
 
         if root.error != "" : Banner {
             tone: BannerTone.danger;
-            title: "Something went wrong";
+            title: @tr("Something went wrong");
             description: root.error;
-            dismiss-label: "Dismiss";
+            dismiss-label: @tr("Dismiss");
             dismiss-clicked => { root.dismiss-error-requested(); }
         }
 
         list := ListPage {
             vertical-stretch: 1;
-            title: "Notebooks";
+            title: @tr("Notebooks");
             state: root.state;
             error: root.error;
             empty-title: root.empty-title;
             empty-description: root.empty-description;
             search-text <=> root.search-text;
-            search-placeholder: "Search notebooks";
-            action-label: "New Notebook";
+            search-placeholder: @tr("Search notebooks");
+            action-label: @tr("New Notebook");
             bulk-label: "";
             columns: root.columns;
             rows: root.rows;
@@ -158,7 +158,7 @@ export component NotebooksPage inherits Rectangle {
 
     // The thread: the notebook's title, its entries, the add field, and the actions.
     thread-dialog := Dialog {
-        title: root.thread-title == "" ? "Untitled" : root.thread-title;
+        title: root.thread-title == "" ? @tr("Untitled") : root.thread-title;
         size: DialogSize.lg;
         dismissible: true;
         closed => { root.thread-closed(); }
@@ -168,8 +168,8 @@ export component NotebooksPage inherits Rectangle {
 
             Input {
                 size: InputSize.md;
-                placeholder: "Notebook title";
-                accessible-name: "Notebook title";
+                placeholder: @tr("Notebook title");
+                accessible-name: @tr("Notebook title");
                 text <=> root.thread-title;
                 submitted(value) => { root.thread-rename-requested(value); }
             }
@@ -178,33 +178,33 @@ export component NotebooksPage inherits Rectangle {
                 alignment: start;
 
                 Button {
-                    text: root.thread-pinned ? "Unpin" : "Pin";
+                    text: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
-                    accessible-name: root.thread-pinned ? "Unpin Notebook" : "Pin Notebook";
+                    accessible-name: root.thread-pinned ? @tr("Unpin Notebook") : @tr("Pin Notebook");
                     clicked => { root.thread-pin-requested(); }
                 }
                 Button {
-                    text: root.thread-archived ? "Unarchive" : "Archive";
+                    text: root.thread-archived ? @tr("Unarchive") : @tr("Archive");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
-                    accessible-name: root.thread-archived ? "Unarchive Notebook" : "Archive Notebook";
+                    accessible-name: root.thread-archived ? @tr("Unarchive Notebook") : @tr("Archive Notebook");
                     clicked => { root.thread-archive-requested(); }
                 }
                 if !root.thread-trashed : Button {
-                    text: "Move to Trash";
+                    text: @tr("Move to Trash");
                     variant: ButtonVariant.ghost;
                     size: ButtonSize.sm;
                     clicked => { root.thread-trash-requested(); }
                 }
                 if root.thread-trashed : Button {
-                    text: "Restore";
+                    text: @tr("Restore");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
                     clicked => { root.thread-restore-requested(); }
                 }
                 if root.thread-trashed : Button {
-                    text: "Delete Permanently";
+                    text: @tr("Delete Permanently");
                     variant: ButtonVariant.danger;
                     size: ButtonSize.sm;
                     clicked => { root.thread-delete-requested(); }
@@ -219,7 +219,7 @@ export component NotebooksPage inherits Rectangle {
                     size: SpinnerSize.sm;
                 }
                 Text {
-                    text: "Loading…";
+                    text: @tr("Loading…");
                     color: Tokens.text-muted;
                     font-family: Type.body.family;
                     font-size: Type.body.size;
@@ -228,8 +228,8 @@ export component NotebooksPage inherits Rectangle {
             }
 
             if !root.entries-loading && root.entries.length == 0 : EmptyState {
-                title: "Nothing here yet.";
-                description: "Dump something into this notebook below.";
+                title: @tr("Nothing here yet.");
+                description: @tr("Dump something into this notebook below.");
             }
 
             Text {
@@ -274,15 +274,15 @@ export component NotebooksPage inherits Rectangle {
                             alignment: start;
 
                             Button {
-                                text: "Edit";
-                                accessible-name: "Edit entry";
+                                text: @tr("Edit");
+                                accessible-name: @tr("Edit entry");
                                 variant: ButtonVariant.ghost;
                                 size: ButtonSize.sm;
                                 clicked => { root.start-edit-requested(entry.id); }
                             }
                             Button {
-                                text: "Delete";
-                                accessible-name: "Delete entry";
+                                text: @tr("Delete");
+                                accessible-name: @tr("Delete entry");
                                 variant: ButtonVariant.ghost;
                                 size: ButtonSize.sm;
                                 clicked => { root.delete-entry-requested(entry.id); }
@@ -290,8 +290,8 @@ export component NotebooksPage inherits Rectangle {
                         }
                         if entry.editing : Textarea {
                             text <=> root.edit-text;
-                            accessible-name: "Edit entry text";
-                            placeholder: "Edit this entry";
+                            accessible-name: @tr("Edit entry text");
+                            placeholder: @tr("Edit this entry");
                             submit-on-enter: true;
                             submitted(value) => { root.edit-save-requested(value); }
                             cancelled => { root.edit-cancel-requested(); }
@@ -301,13 +301,13 @@ export component NotebooksPage inherits Rectangle {
                             alignment: start;
 
                             Button {
-                                text: "Save";
+                                text: @tr("Save");
                                 variant: ButtonVariant.primary;
                                 size: ButtonSize.sm;
                                 clicked => { root.edit-save-requested(root.edit-text); }
                             }
                             Button {
-                                text: "Cancel";
+                                text: @tr("Cancel");
                                 variant: ButtonVariant.secondary;
                                 size: ButtonSize.sm;
                                 clicked => { root.edit-cancel-requested(); }
@@ -320,8 +320,8 @@ export component NotebooksPage inherits Rectangle {
             // The add field: the draft stays in the controller until the entry is saved. Enter adds it, Shift+Enter a line.
             Textarea {
                 text <=> root.thread-draft;
-                placeholder: "Dump something into this notebook. Enter to add, Shift+Enter for a new line.";
-                accessible-name: "New entry";
+                placeholder: @tr("Dump something into this notebook. Enter to add, Shift+Enter for a new line.");
+                accessible-name: @tr("New entry");
                 submit-on-enter: true;
                 submitted(value) => { root.thread-draft-add-requested(value); }
             }
@@ -330,7 +330,7 @@ export component NotebooksPage inherits Rectangle {
                 alignment: end;
 
                 Button {
-                    text: root.thread-adding ? "Adding…" : "Add";
+                    text: root.thread-adding ? @tr("Adding…") : @tr("Add");
                     variant: ButtonVariant.primary;
                     size: ButtonSize.md;
                     enabled: !root.thread-adding;
@@ -342,7 +342,7 @@ export component NotebooksPage inherits Rectangle {
 
     // The create form: a first dump is optional.
     create-dialog := Dialog {
-        title: "New notebook";
+        title: @tr("New notebook");
         size: DialogSize.md;
         dismissible: !root.creating;
         closed => { root.create-cancel-requested(); }
@@ -352,27 +352,27 @@ export component NotebooksPage inherits Rectangle {
 
             Input {
                 size: InputSize.md;
-                placeholder: "e.g. Homelab, book notes, recipes";
-                accessible-name: "Notebook title";
+                placeholder: @tr("e.g. Homelab, book notes, recipes");
+                accessible-name: @tr("Notebook title");
                 text <=> root.create-title;
             }
             Textarea {
                 text <=> root.create-content;
-                placeholder: "Start the notebook with a first thought (optional)";
-                accessible-name: "First dump";
+                placeholder: @tr("Start the notebook with a first thought (optional)");
+                accessible-name: @tr("First dump");
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 alignment: end;
 
                 Button {
-                    text: "Cancel";
+                    text: @tr("Cancel");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.md;
                     clicked => { root.create-cancel-requested(); }
                 }
                 Button {
-                    text: root.creating ? "Creating..." : "Create Notebook";
+                    text: root.creating ? @tr("Creating...") : @tr("Create Notebook");
                     variant: ButtonVariant.primary;
                     size: ButtonSize.md;
                     enabled: !root.creating;

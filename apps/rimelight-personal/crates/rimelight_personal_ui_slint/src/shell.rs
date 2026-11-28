@@ -1,31 +1,46 @@
-//! The app shell's Rust side: the sidebar rows from `rimelight_personal_nav`, the sub-tab strip, the command palette (Ctrl+K), the
-//! floating quick-action menu with the quick to-do modal, the toast stack, the route switch, the page glue, and the
-//! window's event loop.
+//! The app shell's Rust side, on the shared shell models of `rimelight_shell` (the same ones Rimelight Space uses): the tabs, the
+//! back and forward history, the tile groups (splits, drags and bars), the workspaces and their saving. It fills the rail (the nav
+//! domains), the sidebar (the active domain's rows), the tab menus, the command palette (Ctrl+K), the quick action menu with the
+//! quick to-do modal, the theme, zoom, the clock and fullscreen, the toast stack, the route switch, the page glue, and the window's
+//! event loop.
 //!
-//! A row is a heading (a section title, no route) or a link (a route). Sub-links are indented rows under their item. The
-//! footer link (Assets, `/storage`) is the last row. The navbar title comes from `rimelight_personal_nav::title_for`.
+//! A route is a nav row (`rimelight_personal_nav::parse`) or one of the shell screens (Profile, Settings, Give Feedback, Report
+//! Issue), which open as tabs.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-use std::sync::Arc;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::{Rc, Weak as RcWeak};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rimelight_personal_core::{ApiClient, InstanceConfig};
+use chrono::{DateTime, Utc};
+use rimelight_personal_core::{ApiClient, InstanceConfig, Notification, UserSettingsPatch};
 use rimelight_personal_feature_focus::Stretch;
 use rimelight_personal_feature_todos::{QuickTodoController, QuickTodoView};
-use rimelight_personal_nav::{ASSETS, Link, parse, sections, subtabs, title_for};
+use rimelight_personal_nav::{Domain, Link, crumbs, domain_for_route, parse, title_for};
+use rimelight_shell::routes::Routes;
+use rimelight_shell::tabs::{PageTab, PageTabs, StripMenu, TabMenuRow, action, reopen_shortcut};
+use rimelight_shell::tile_drop::{self, Hit, Plan, Zone};
+use rimelight_shell::tiles::{
+    Edge, GROUP_CAP, GroupId, GroupRect, HandleRect, Orientation, TileLayout,
+};
+use rimelight_shell::workspace::{FileStore, MemoryStore, Saver, Store, Workspaces, startup};
 use rimelight_ui_kit::theme::Mode;
 use rimelight_ui_kit::toast::{Record, Toast, ToastQueue, Tone, sync_model, take_announced};
-use slint::{ComponentHandle as _, Model as _, ModelRc, Timer, TimerMode, VecModel};
+use slint::{
+    CloseRequestResponse, ComponentHandle as _, Model as _, ModelRc, SharedString, Timer,
+    TimerMode, VecModel,
+};
 
 use crate::generated::{
-    AppWindow, FocusState, Icons, OverviewState, PaletteRow, SidebarItem, SidebarKind, SubTab,
-    ToastEntry, ToastTone, TodosState,
+    AppWindow, FocusState, Icons, MenuChecked, MenuItem, MenuKind, MenuNav, NotificationRow,
+    OverviewState, PaletteRow, QuickCategory, QuickItem, RailItem, Session, SidebarItem,
+    SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState,
 };
 use crate::pages::{
-    finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview, projects,
-    storage, todos, watchlist,
+    feedback, finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview,
+    profile, projects, report, settings, storage, todos, watchlist,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::platform::FileDrops;
@@ -34,17 +49,1322 @@ use crate::{session, theme};
 /// The countdown step of the toast timer, in milliseconds. One timer drives every toast.
 const TICK_MS: u64 = 100;
 
-/// One sidebar row: a heading (no route) or a link.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NavEntry {
-    pub label: &'static str,
-    pub route: Option<&'static str>,
-    pub icon: &'static str,
-    pub heading: bool,
-    pub indented: bool,
+/// The width of a bar between two tile groups, in logical pixels.
+const TILE_HANDLE: f32 = 6.0;
+
+/// How long after the last change the workspaces are saved: one second, so a burst of changes writes once.
+const SAVE_DELAY: Duration = Duration::from_secs(1);
+
+/// The folder the workspaces are saved in, under the app data folder (`workspaces.txt` inside it). Personal's own folder.
+const APP_FOLDER: &str = "rimelight-personal";
+
+/// The scheme of a page's copied link: `rimelight-personal://` and the route without its leading slash (Personal is self-hosted,
+/// so it has no web address; the desktop app opens the link as its start page, see `route_from_link`).
+const LINK_SCHEME: &str = "rimelight-personal://";
+
+/// The link of `route`, as Copy link writes it: `rimelight-personal://finances/bills` for `/finances/bills`.
+pub fn link_for(route: &str) -> String {
+    format!("{LINK_SCHEME}{}", route.trim_matches('/'))
 }
 
-/// One command of the palette: the web's GlobalCommandPalette entries. Each one is a link to a route.
+/// The route a link opens: `/finances/bills` for `rimelight-personal://finances/bills`. `None` when `link` is not a Personal link.
+pub fn route_from_link(link: &str) -> Option<String> {
+    let rest = link.strip_prefix(LINK_SCHEME)?;
+    Some(format!("/{}", rest.trim_matches('/')))
+}
+
+/// The first domains of the rail are the phone's tabs; the rest sit under More (see `Domain::ALL`).
+const PHONE_TABS: usize = 4;
+
+/// The shell screens, which open as tabs: their route, title and Lucide icon. Their pages are mounted by a later step.
+const SHELL_PAGES: [(&str, &str, &str); 4] = [
+    ("/profile", "Profile", "user"),
+    ("/settings", "Settings", "settings"),
+    ("/feedback", "Give Feedback", "message-square"),
+    ("/report", "Report Issue", "flag"),
+];
+
+/// The shell screen at `route`, with its title and icon.
+fn shell_page(route: &str) -> Option<(&'static str, &'static str)> {
+    SHELL_PAGES
+        .iter()
+        .find(|(path, _, _)| *path == route)
+        .map(|(_, title, icon)| (*title, *icon))
+}
+
+/// The canonical route for `path`: a nav row (see `parse`) or a shell screen. `None` for any other path.
+fn canonical(path: &str) -> Option<&'static str> {
+    parse(path).or_else(|| {
+        SHELL_PAGES
+            .iter()
+            .find(|(route, _, _)| *route == path)
+            .map(|(route, _, _)| *route)
+    })
+}
+
+/// The page title of `route`: the shell screen's title, or the nav row's label. `None` for a route with no page.
+fn title_of(route: &str) -> Option<&'static str> {
+    match shell_page(route) {
+        Some((title, _)) => Some(title),
+        None => parse(route).map(title_for),
+    }
+}
+
+/// The Lucide icon of `route`: a nav row's icon, or the shell screen's. "file" for a route with no icon.
+fn icon_of(route: &str) -> &'static str {
+    if let Some((_, icon)) = shell_page(route) {
+        return icon;
+    }
+    Domain::ALL
+        .iter()
+        .flat_map(|domain| domain.rows().iter())
+        .find(|row| row.route == route)
+        .map_or("file", |row| row.icon)
+}
+
+/// The breadcrumbs of `route`: its domain and its page (Area > Page), or just its title for a shell screen.
+fn crumbs_of(route: &str) -> Vec<&'static str> {
+    match shell_page(route) {
+        Some((title, _)) => vec![title],
+        None => crumbs(route),
+    }
+}
+
+/// The routes of the shell, as the shared models see them: the areas are the nav domains.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct PersonalRoutes;
+
+impl Routes for PersonalRoutes {
+    type Area = Domain;
+    const HOME_ROUTE: &'static str = "/";
+    const HOME_AREA: Domain = Domain::Home;
+
+    fn title(route: &str) -> Option<String> {
+        title_of(route).map(str::to_owned)
+    }
+
+    fn area_id(area: Domain) -> &'static str {
+        match area {
+            Domain::Home => "home",
+            Domain::Finances => "finances",
+            Domain::Projects => "projects",
+            Domain::Housing => "housing",
+            Domain::Health => "health",
+            Domain::Music => "music",
+            Domain::Watchlist => "watchlist",
+            Domain::Assets => "assets",
+        }
+    }
+
+    fn area_from_id(id: &str) -> Option<Domain> {
+        Domain::ALL
+            .into_iter()
+            .find(|&domain| Self::area_id(domain) == id)
+    }
+}
+
+/// The strip item of a page tab.
+fn tab_item(tab: &PageTab) -> TabItem {
+    TabItem {
+        label: tab.title.as_str().into(),
+        short_label: short_label(&tab.title),
+        pinned: tab.pinned,
+    }
+}
+
+/// The letter a pinned tab draws: the first character of its title, in capitals.
+fn short_label(title: &str) -> SharedString {
+    title
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>())
+        .unwrap_or_default()
+        .into()
+}
+
+/// Puts `rows` into a strip's model. A model of the same length is updated row by row, so the strip elements that draw its
+/// rows stay alive and keep the grab of a drag in progress. A different length resets the model.
+fn replace_rows<T: Clone + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    if model.row_count() == rows.len() {
+        for (at, row) in rows.into_iter().enumerate() {
+            model.set_row_data(at, row);
+        }
+    } else {
+        model.set_vec(rows);
+    }
+}
+
+/// The strip menu rows as the window shows them (`open-tab-menu`, `open-workspace-menu`, `share-items`, `page-menu-items`).
+fn tab_menu_items(rows: &[TabMenuRow]) -> ModelRc<MenuItem> {
+    let items: Vec<MenuItem> = rows
+        .iter()
+        .map(|row| MenuItem {
+            id: row.id.into(),
+            kind: if row.separator {
+                MenuKind::Separator
+            } else {
+                MenuKind::Item
+            },
+            label: row.label.as_str().into(),
+            icon: Default::default(),
+            shortcut: row.shortcut.as_str().into(),
+            disabled: !row.enabled,
+            danger: false,
+            checked: MenuChecked::None,
+            parent: Default::default(),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(items))
+}
+
+/// The Share menu's rows: a copy of the page's link.
+fn share_rows() -> Vec<TabMenuRow> {
+    vec![action("copy_link", "Copy link", true)]
+}
+
+/// The page overflow menu's rows: open the page in a new tab.
+fn page_menu_rows() -> Vec<TabMenuRow> {
+    vec![
+        action("open_new_tab", "Open in new tab", true),
+        action("duplicate", "Duplicate tab", true),
+    ]
+}
+
+/// The drop overlay of group `group` while a tile drag is over it: `(zone, strip mark, refused)`. The zone codes are those of
+/// `TileGroup.drop-zone` (0 none, 1 left, 2 right, 3 top, 4 bottom, 5 centre).
+fn drop_view(drag: Option<&TileDrag>, group: GroupId) -> (i32, i32, bool) {
+    let Some(drag) = drag else {
+        return (0, -1, false);
+    };
+    let Some(hit) = drag.hit else {
+        return (0, -1, false);
+    };
+    if hit.group != group || drag.plan == Plan::Nothing {
+        return (0, -1, false);
+    }
+    let refused = drag.plan == Plan::Refused;
+    match hit.zone {
+        Zone::Edge(edge) => (edge_code(edge), -1, refused),
+        Zone::Centre => (5, -1, refused),
+        Zone::Strip(_) => match drag.plan {
+            Plan::Move {
+                mark: Some(mark), ..
+            } => (0, mark as i32, false),
+            _ => (0, -1, false),
+        },
+    }
+}
+
+/// The `TileGroup.drop-zone` code of an edge.
+fn edge_code(edge: Edge) -> i32 {
+    match edge {
+        Edge::Left => 1,
+        Edge::Right => 2,
+        Edge::Top => 3,
+        Edge::Bottom => 4,
+    }
+}
+
+/// A page tab drag in progress (T2b): the dragged tab, its label, the pointer in page area px, and what a drop there would do.
+struct TileDrag {
+    source: GroupId,
+    index: usize,
+    label: String,
+    x: f32,
+    y: f32,
+    hit: Option<Hit>,
+    plan: Plan,
+}
+
+/// The tabs, the groups and the workspaces, bound to the window's models. Every change ends in [`Tabs::sync`] (which also saves
+/// the workspaces, a second after the last change).
+pub struct Tabs {
+    ui: slint::Weak<AppWindow>,
+    workspaces: RefCell<Workspaces<PersonalRoutes>>,
+    /// The focused group's page tab strip (`open-tabs`).
+    open: Rc<VecModel<TabItem>>,
+    /// The workspace strip (`workspace-tabs`).
+    workspace_model: Rc<VecModel<TabItem>>,
+    /// The tile groups of the active workspace (`tile-groups`).
+    groups: Rc<VecModel<TileGroup>>,
+    /// The page tab model of each group, by group id, kept for the life of the group (see `group_tab_model`).
+    group_tabs: RefCell<HashMap<i32, Rc<VecModel<TabItem>>>>,
+    /// The breadcrumbs model of each group, by group id.
+    group_crumbs: RefCell<HashMap<i32, Rc<VecModel<SharedString>>>>,
+    /// The bars between the groups (`tile-handles`).
+    bars: Rc<VecModel<TileHandle>>,
+    /// The bars of the last layout, in the order of `bars`: a drag finds its split from the path.
+    handles: RefCell<Vec<HandleRect>>,
+    /// The page area's size in pixels, from the window (`tile-area-resized`). Zero until the window reports it.
+    area: Cell<(f32, f32)>,
+    /// The page tab drag in progress (T2b), if any.
+    drag: RefCell<Option<TileDrag>>,
+    /// The workspace tab dragged in the strip, if any (its index), and the insertion mark of that drag (`-1` for none).
+    workspace_drag: Cell<Option<usize>>,
+    workspace_mark: Cell<i32>,
+    /// Writes the workspaces to the store. The debounced save and the exit save both go through it.
+    saver: Saver,
+    /// The debounce timer: each change restarts it, and it saves [`SAVE_DELAY`] after the last change.
+    save_timer: Timer,
+    /// This tab list, for the timer's callback (set by `Rc::new_cyclic`, so the timer does not keep it alive).
+    me: RcWeak<Tabs>,
+}
+
+impl Tabs {
+    /// The tab state for `workspaces`, bound to the window's models, that saves through `saver`.
+    fn new(ui: &AppWindow, workspaces: Workspaces<PersonalRoutes>, saver: Saver) -> Rc<Self> {
+        let open = Rc::new(VecModel::<TabItem>::default());
+        let workspace_model = Rc::new(VecModel::<TabItem>::default());
+        let groups = Rc::new(VecModel::<TileGroup>::default());
+        let bars = Rc::new(VecModel::<TileHandle>::default());
+        ui.set_open_tabs(ModelRc::new(open.clone()));
+        ui.set_workspace_tabs(ModelRc::new(workspace_model.clone()));
+        ui.set_tile_groups(ModelRc::new(groups.clone()));
+        ui.set_tile_handles(ModelRc::new(bars.clone()));
+        let (mode_share, page_menu) = (
+            tab_menu_items(&share_rows()),
+            tab_menu_items(&page_menu_rows()),
+        );
+        ui.set_share_items(mode_share);
+        ui.set_page_menu_items(page_menu);
+        Rc::new_cyclic(|me| Self {
+            ui: ui.as_weak(),
+            workspaces: RefCell::new(workspaces),
+            open,
+            workspace_model,
+            groups,
+            group_tabs: RefCell::new(HashMap::new()),
+            group_crumbs: RefCell::new(HashMap::new()),
+            bars,
+            handles: RefCell::new(Vec::new()),
+            area: Cell::new((0.0, 0.0)),
+            drag: RefCell::new(None),
+            workspace_drag: Cell::new(None),
+            workspace_mark: Cell::new(-1),
+            saver,
+            save_timer: Timer::default(),
+            me: me.clone(),
+        })
+    }
+
+    /// A change to the workspaces: the debounce timer restarts, so the save runs [`SAVE_DELAY`] after the last change.
+    fn schedule_save(&self) {
+        let me = self.me.clone();
+        self.save_timer
+            .start(TimerMode::SingleShot, SAVE_DELAY, move || {
+                if let Some(tabs) = me.upgrade() {
+                    tabs.save_now();
+                }
+            });
+    }
+
+    /// Saves the workspaces now. A failed write is reported on stderr, and the app keeps running.
+    fn save_now(&self) {
+        if let Err(error) = self.saver.save(&self.workspaces.borrow()) {
+            eprintln!("rimelight: the workspaces were not saved: {error}");
+        }
+    }
+
+    /// Stops the pending save and saves now. Called on exit.
+    fn flush(&self) {
+        self.save_timer.stop();
+        self.save_now();
+    }
+
+    /// Runs `f` on the active workspace's page tabs, then keeps the workspace in shape. `None` when no workspace is open.
+    fn edit<T>(&self, f: impl FnOnce(&mut PageTabs<PersonalRoutes>) -> T) -> Option<T> {
+        let mut workspaces = self.workspaces.borrow_mut();
+        let result = workspaces.active_pages_mut().map(f);
+        workspaces.tidy_active();
+        result
+    }
+
+    /// Opens a blank workspace when none is open, so that a page can open.
+    fn ensure_workspace(&self) {
+        let mut workspaces = self.workspaces.borrow_mut();
+        if workspaces.is_empty() {
+            workspaces.new_blank_workspace();
+        }
+    }
+
+    /// The route of the focused tab, or `None` when no page is open.
+    fn active_route(&self) -> Option<String> {
+        self.workspaces
+            .borrow()
+            .active_pages()
+            .and_then(|pages| pages.active_route())
+    }
+
+    /// Replaces the focused tab's route and pushes it onto that tab's history.
+    fn navigate(&self, route: &str, title: &str) {
+        self.ensure_workspace();
+        self.edit(|pages| pages.navigate(route, title));
+    }
+
+    /// Activates the tab showing `route`, opening it first when it is not open.
+    fn open(&self, route: &str, title: &str) {
+        self.ensure_workspace();
+        self.edit(|pages| pages.open(route, title));
+    }
+
+    /// Opens `route` in a new tab, which becomes the focused one.
+    fn open_new_tab(&self, route: &str, title: &str) {
+        self.ensure_workspace();
+        self.edit(|pages| pages.open_new_tab(route, title));
+    }
+
+    /// Moves the focused tab back one history step. Returns the route, or `None` when there is nothing to go back to.
+    fn back(&self) -> Option<String> {
+        self.edit(|pages| pages.back()).flatten()
+    }
+
+    /// Moves the focused tab forward one history step. Returns the route, or `None` when there is nothing to go to.
+    fn forward(&self) -> Option<String> {
+        self.edit(|pages| pages.forward()).flatten()
+    }
+
+    /// Makes tab `index` active. Returns false when there is no such tab.
+    fn select(&self, index: usize) -> bool {
+        self.edit(|pages| pages.select(index)).unwrap_or(false)
+    }
+
+    /// Closes tab `index`. Returns false when there is no such tab.
+    fn close(&self, index: usize) -> bool {
+        self.edit(|pages| pages.close(index)).unwrap_or(false)
+    }
+
+    /// Reopens the last closed tab. Returns false when the closed stack is empty.
+    fn reopen_tab(&self) -> bool {
+        self.edit(|pages| pages.reopen()).flatten().is_some()
+    }
+
+    /// Splits the focused group on `edge`, moving tab `index` of it into the new group. Returns false when the split is refused.
+    fn split(&self, index: usize, edge: Edge) -> bool {
+        let mut workspaces = self.workspaces.borrow_mut();
+        let done = workspaces.active_tiles_mut().is_some_and(|tiles| {
+            let group = tiles.focused_group();
+            tiles.split(group, edge, Some((group, index))).is_ok()
+        });
+        workspaces.tidy_active();
+        done
+    }
+
+    /// Focuses tile group `id` of the active workspace. Returns false when there is no such group.
+    fn focus(&self, id: u32) -> bool {
+        self.workspaces
+            .borrow_mut()
+            .active_tiles_mut()
+            .is_some_and(|tiles| tiles.focus(GroupId(id)))
+    }
+
+    /// Makes workspace `index` active. Returns false when there is no such workspace.
+    fn activate_workspace(&self, index: usize) -> bool {
+        self.workspaces.borrow_mut().activate(index)
+    }
+
+    /// Closes workspace `index`. Returns false when there is no such workspace.
+    fn close_workspace(&self, index: usize) -> bool {
+        self.workspaces.borrow_mut().close(index)
+    }
+
+    /// Opens a workspace on Home and makes it active. Returns false when the workspaces are full.
+    fn new_workspace(&self) -> bool {
+        self.workspaces.borrow_mut().new_workspace().is_some()
+    }
+
+    /// Reopens the last closed workspace. Returns false when the closed stack is empty.
+    fn reopen_workspace(&self) -> bool {
+        self.workspaces.borrow_mut().reopen().is_some()
+    }
+
+    /// The index of the active workspace, or `None` when none is open.
+    fn active_workspace(&self) -> Option<usize> {
+        self.workspaces.borrow().active()
+    }
+
+    /// The route of the active page of workspace `index`, or `None`.
+    fn workspace_route(&self, index: usize) -> Option<String> {
+        self.workspaces
+            .borrow()
+            .get(index)
+            .and_then(|workspace| workspace.active_route())
+    }
+
+    /// The workspace menu rows for workspace `index`. `compact` is the phone sheet's shorter menu.
+    fn workspace_menu_rows(&self, index: usize, compact: bool) -> Vec<TabMenuRow> {
+        let workspaces = self.workspaces.borrow();
+        let pinned = workspaces.pinned_flags();
+        StripMenu {
+            noun: "workspace",
+            pinned: &pinned,
+            index,
+            reopen_shortcut: reopen_shortcut("W"),
+            reopen_enabled: workspaces.closed_len() > 0,
+            rename: true,
+            split: None,
+            compact,
+        }
+        .rows()
+    }
+
+    /// The split rows of a page tab menu: enabled when the focused group has two tabs and the layout is below its cap. A phone
+    /// has no split rows (it keeps one group).
+    fn split_rows(&self, phone: bool) -> Option<bool> {
+        if phone {
+            return None;
+        }
+        let workspaces = self.workspaces.borrow();
+        let groups = workspaces.active_tiles().map_or(0, TileLayout::group_count);
+        let tabs = workspaces
+            .active_pages()
+            .map_or(0, |pages| pages.pages.len());
+        Some(groups < GROUP_CAP && tabs >= 2)
+    }
+
+    /// The page tab menu rows for tab `index` of the focused group.
+    fn tab_rows(&self, phone: bool, index: usize) -> Vec<TabMenuRow> {
+        let split = self.split_rows(phone);
+        self.edit(|pages| pages.tab_menu_rows(index, split))
+            .unwrap_or_default()
+    }
+
+    /// The group's page tab model: the same instance for the life of the group, so a sync only replaces its rows.
+    fn group_tab_model(&self, id: i32) -> Rc<VecModel<TabItem>> {
+        self.group_tabs
+            .borrow_mut()
+            .entry(id)
+            .or_insert_with(|| Rc::new(VecModel::default()))
+            .clone()
+    }
+
+    /// The group's breadcrumbs model, kept for the life of the group like [`Tabs::group_tab_model`].
+    fn group_crumb_model(&self, id: i32) -> Rc<VecModel<SharedString>> {
+        self.group_crumbs
+            .borrow_mut()
+            .entry(id)
+            .or_insert_with(|| Rc::new(VecModel::default()))
+            .clone()
+    }
+
+    /// Records the page area's size, from the window. The caller syncs.
+    fn set_area(&self, width: f32, height: f32) {
+        self.area.set((width, height));
+    }
+
+    /// Moves the split behind handle `index` of the last layout so that its bar sits at the pointer (`x`, `y` in page area px).
+    fn drag_handle(&self, index: usize, x: f32, y: f32) -> bool {
+        let Some(handle) = self.handles.borrow().get(index).cloned() else {
+            return false;
+        };
+        let (width, height) = self.area.get();
+        let mut workspaces = self.workspaces.borrow_mut();
+        let Some(tiles) = workspaces.active_tiles_mut() else {
+            return false;
+        };
+        let Some((orientation, origin, length)) =
+            tiles.split_extent(&handle.path, width, height, TILE_HANDLE)
+        else {
+            return false;
+        };
+        let usable = length - TILE_HANDLE;
+        if usable <= 0.0 {
+            return false;
+        }
+        let pointer = match orientation {
+            Orientation::Horizontal => x,
+            Orientation::Vertical => y,
+        };
+        let ratio = (pointer - origin - TILE_HANDLE / 2.0) / usable;
+        tiles.set_ratio(&handle.path, ratio)
+    }
+
+    /// A page tab of group `source` was dragged to page area point (`x`, `y`) (T2b). The first move starts the drag; every move
+    /// works out what a drop there would do. Returns false when there is no such tab.
+    fn tile_drag_moved(&self, source: u32, index: usize, x: f32, y: f32) -> bool {
+        let source = GroupId(source);
+        let (label, hit, plan) = {
+            let workspaces = self.workspaces.borrow();
+            let Some(tiles) = workspaces.active_tiles() else {
+                return false;
+            };
+            let Some(label) = tiles
+                .group(source)
+                .and_then(|group| group.tabs().pages.get(index))
+                .map(|page| page.title.clone())
+            else {
+                return false;
+            };
+            let (width, height) = self.area.get();
+            let groups = tile_drop::drop_groups(tiles, width, height, TILE_HANDLE);
+            let hit = tile_drop::hit_test(&groups, x, y);
+            (label, hit, tile_drop::plan(tiles, source, index, hit))
+        };
+        let mut drag = self.drag.borrow_mut();
+        let label = drag.as_ref().map_or(label, |running| running.label.clone());
+        *drag = Some(TileDrag {
+            source,
+            index,
+            label,
+            x,
+            y,
+            hit,
+            plan,
+        });
+        true
+    }
+
+    /// The tile drag ends at page area point (`x`, `y`) (T2b): the drop runs its plan (a split, or a move into a strip or the
+    /// centre of a group), and an emptied source group closes. Returns whether a tab moved.
+    fn tile_drag_dropped(&self, x: f32, y: f32) -> bool {
+        let Some(drag) = self.drag.borrow_mut().take() else {
+            return false;
+        };
+        let mut workspaces = self.workspaces.borrow_mut();
+        let (width, height) = self.area.get();
+        let Some(tiles) = workspaces.active_tiles_mut() else {
+            return false;
+        };
+        let groups = tile_drop::drop_groups(tiles, width, height, TILE_HANDLE);
+        let hit = tile_drop::hit_test(&groups, x, y);
+        let done = match tile_drop::plan(tiles, drag.source, drag.index, hit) {
+            Plan::Split { group, edge } => tiles
+                .split(group, edge, Some((drag.source, drag.index)))
+                .is_ok(),
+            Plan::Move { group, to, .. } => {
+                tiles.move_tab(drag.source, drag.index, group, to).is_ok()
+            }
+            Plan::Nothing | Plan::Refused => false,
+        };
+        workspaces.tidy_active();
+        done
+    }
+
+    /// Ends a tile drag without a drop (Escape). Returns whether a drag was running.
+    fn tile_drag_cancelled(&self) -> bool {
+        self.drag.borrow_mut().take().is_some()
+    }
+
+    /// A workspace tab was dragged in the strip to strip x `x` (T2b). Returns false when `index` is not a workspace.
+    fn workspace_drag_moved(&self, index: usize, x: f32) -> bool {
+        let pinned = self.workspaces.borrow().pinned_flags();
+        let slot = tile_drop::insertion_slot(&pinned, x);
+        let Some((_, mark)) = tile_drop::reorder(&pinned, index, slot) else {
+            return false;
+        };
+        self.workspace_drag.set(Some(index));
+        self.workspace_mark.set(mark.map_or(-1, |at| at as i32));
+        true
+    }
+
+    /// Drops the dragged workspace tab at strip x `x`, in the pinned rules (T2b). Returns whether the order changed.
+    fn workspace_drag_dropped(&self, x: f32) -> bool {
+        let Some(from) = self.workspace_drag.take() else {
+            return false;
+        };
+        self.workspace_mark.set(-1);
+        let mut workspaces = self.workspaces.borrow_mut();
+        let pinned = workspaces.pinned_flags();
+        let slot = tile_drop::insertion_slot(&pinned, x);
+        match tile_drop::reorder(&pinned, from, slot) {
+            Some((to, Some(_))) => workspaces.move_workspace(from, to),
+            _ => false,
+        }
+    }
+
+    /// Runs a change to the workspaces, then returns what `change` returned. The caller shows the active tab afterwards.
+    fn change_workspaces(
+        &self,
+        change: impl FnOnce(&mut Workspaces<PersonalRoutes>) -> bool,
+    ) -> bool {
+        change(&mut self.workspaces.borrow_mut())
+    }
+
+    /// The drag preview (ghost, overlay, strip mark) as root properties. A pointer move during a drag calls only this, never
+    /// `sync`: the `tile-groups` model stays untouched, so no repeater item is rebuilt under the pointer.
+    fn sync_drag(&self, ui: &AppWindow) {
+        let drag = self.drag.borrow();
+        let (group, zone, mark, refused) = drag
+            .as_ref()
+            .and_then(|d| d.hit.map(|hit| (hit.group, drop_view(Some(d), hit.group))))
+            .map_or((-1, 0, -1, false), |(group, (zone, mark, refused))| {
+                (group.0 as i32, zone, mark, refused)
+            });
+        ui.set_drag_group(group);
+        ui.set_drag_zone(zone);
+        ui.set_drag_mark(mark);
+        ui.set_drag_refused(refused);
+        ui.set_tile_ghost_visible(drag.is_some());
+        ui.set_tile_ghost_label(drag.as_ref().map_or("", |d| d.label.as_str()).into());
+        ui.set_tile_ghost_x(drag.as_ref().map_or(0.0, |d| d.x));
+        ui.set_tile_ghost_y(drag.as_ref().map_or(0.0, |d| d.y));
+        ui.set_tile_ghost_refused(drag.as_ref().is_some_and(|d| d.plan == Plan::Refused));
+    }
+
+    /// Brings the window's tab models in line with the workspaces: the tile groups of the active workspace (each with its own
+    /// page tab strip and header), the focused group's strip, the workspace strip and the back and forward flags. Every change
+    /// ends here, so it is the save's choke point.
+    fn sync(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        self.schedule_save();
+        let phone = ui.get_phone();
+        let (width, height) = self.area.get();
+        let icons = ui.global::<Icons>();
+        let mut groups = Vec::new();
+        let mut bars = Vec::new();
+        let mut handles = Vec::new();
+        let mut focused_rows: Vec<TabItem> = Vec::new();
+        let (mut open_active, mut open_pinned) = (0usize, 0usize);
+        let drag = self.drag.borrow();
+        {
+            let workspaces = self.workspaces.borrow();
+            if let Some(tiles) = workspaces.active_tiles() {
+                let focused = tiles.focused_group();
+                // A phone keeps one group, which fills the page area, and has no bars.
+                let (rects, found) = if phone {
+                    let whole = GroupRect {
+                        id: focused,
+                        x: 0.0,
+                        y: 0.0,
+                        w: width.max(0.0),
+                        h: height.max(0.0),
+                    };
+                    (vec![whole], Vec::new())
+                } else {
+                    tiles.layout_rects(width, height, TILE_HANDLE)
+                };
+                for rect in rects {
+                    let Some(group) = tiles.group(rect.id) else {
+                        continue;
+                    };
+                    let pages = group.tabs();
+                    let is_focused = rect.id == focused;
+                    let items: Vec<TabItem> = pages.pages.iter().map(tab_item).collect();
+                    let tabs_model = self.group_tab_model(rect.id.0 as i32);
+                    replace_rows(&tabs_model, items.clone());
+                    let route = pages.active_route().unwrap_or_default();
+                    let crumbs_model = self.group_crumb_model(rect.id.0 as i32);
+                    let crumb_rows: Vec<SharedString> = crumbs_of(&route)
+                        .into_iter()
+                        .map(SharedString::from)
+                        .collect();
+                    replace_rows(&crumbs_model, crumb_rows);
+                    if is_focused {
+                        focused_rows = items;
+                        open_active = pages.active;
+                        open_pinned = pages.pinned_count();
+                    }
+                    groups.push(TileGroup {
+                        id: rect.id.0 as i32,
+                        x: rect.x,
+                        y: rect.y,
+                        w: rect.w,
+                        h: rect.h,
+                        focused: is_focused,
+                        icon: icons.invoke_icon_for(icon_of(&route).into()),
+                        tabs: ModelRc::new(tabs_model),
+                        active: pages.active as i32,
+                        pinned_count: pages.pinned_count() as i32,
+                        title: title_of(&route).unwrap_or_default().into(),
+                        route: route.as_str().into(),
+                        crumbs: ModelRc::new(crumbs_model),
+                        can_share: !route.is_empty(),
+                        inspector_available: false,
+                    });
+                }
+                for bar in found {
+                    bars.push(TileHandle {
+                        x: bar.x,
+                        y: bar.y,
+                        w: bar.w,
+                        h: bar.h,
+                        vertical_bar: bar.orientation == Orientation::Horizontal,
+                    });
+                    handles.push(bar);
+                }
+            }
+        }
+        replace_rows(&self.groups, groups);
+        // In place when the count is the same: a new model would rebuild the handle under the pointer and drop its grab.
+        replace_rows(&self.bars, bars);
+        *self.handles.borrow_mut() = handles;
+        drop(drag);
+        self.sync_drag(&ui);
+        self.open.set_vec(focused_rows);
+        ui.set_open_active(open_active as i32);
+        ui.set_open_pinned_count(open_pinned as i32);
+        self.sync_workspaces(&ui);
+    }
+
+    /// The workspace strip, its flags, and the back and forward flags of the focused tab.
+    fn sync_workspaces(&self, ui: &AppWindow) {
+        let workspaces = self.workspaces.borrow();
+        let rows: Vec<TabItem> = (0..workspaces.len())
+            .map(|at| {
+                let name = workspaces.display_name(at).unwrap_or_default();
+                TabItem {
+                    short_label: short_label(&name),
+                    label: name.as_str().into(),
+                    pinned: workspaces.get(at).is_some_and(|tab| tab.pinned()),
+                }
+            })
+            .collect();
+        replace_rows(&self.workspace_model, rows);
+        ui.set_workspace_drop_mark(self.workspace_mark.get());
+        ui.set_workspace_active(workspaces.active().map_or(-1, |at| at as i32));
+        ui.set_workspace_pinned_count(workspaces.pinned_count() as i32);
+        ui.set_workspace_can_add(!workspaces.is_full());
+        ui.set_workspace_can_reopen(workspaces.closed_len() > 0);
+        ui.set_can_back(
+            workspaces
+                .active_pages()
+                .is_some_and(|pages| pages.can_back()),
+        );
+        ui.set_can_forward(
+            workspaces
+                .active_pages()
+                .is_some_and(|pages| pages.can_forward()),
+        );
+    }
+
+    /// Renames workspace `index`. An empty name clears it (the name becomes automatic).
+    fn rename_workspace(&self, index: usize, name: &str) -> bool {
+        let renamed = self
+            .workspaces
+            .borrow_mut()
+            .rename(index, Some(name.to_owned()));
+        renamed
+    }
+}
+
+/// The link copier: copies a page's link, then shows the toast for the outcome.
+#[derive(Clone)]
+struct LinkCopier {
+    queue: Rc<RefCell<ToastQueue>>,
+    toasts: Rc<VecModel<ToastEntry>>,
+}
+
+impl LinkCopier {
+    /// Copies the link of `route` to the clipboard (through the window's writer) and shows the toast.
+    fn copy(&self, ui: &AppWindow, route: &str) {
+        ui.invoke_copy_text(link_for(route).into());
+        let mut queue = self.queue.borrow_mut();
+        queue.show(Toast::new(Tone::Success, "Link copied", "Close"));
+        sync_toasts(&queue, &self.toasts);
+    }
+}
+
+/// The page glue of the shell: one value per page, built once when the window opens.
+pub struct Shell {
+    ui: AppWindow,
+    tabs: Rc<Tabs>,
+    copier: LinkCopier,
+    todos: todos::Todos,
+    habits: habits::Habits,
+    watchlist: watchlist::Watchlist,
+    notes: notes::Notes,
+    overview: overview::Overview,
+    projects: projects::Projects,
+    finances: finances::Finances,
+    housing: housing::Housing,
+    health: health::Health,
+    inbox: inbox::Inbox,
+    music: music::Music,
+    notebooks: notebooks::Notebooks,
+    profile: profile::Profile,
+    settings: settings::Settings,
+    /// The Give Feedback and Report Issue screens have no data to load; their glue only answers their buttons.
+    _feedback: feedback::Feedback,
+    _report: report::Report,
+    storage: Rc<storage::Storage>,
+    /// The Focus card's glue. Kept alive for the window; its timer runs while the window is open.
+    _focus: focus::Focus,
+    /// The toast countdown. Dropping the timer stops the ticks, so it lives as long as the shell.
+    _toasts: Timer,
+    /// The status bar clock, once a second. Dropping the timer stops it.
+    _clock: Timer,
+    /// The window's file drops. Storage files dropped on the window go to the storage page.
+    #[cfg(not(target_arch = "wasm32"))]
+    _drops: FileDrops,
+}
+
+impl Shell {
+    /// Opens `route` in the focused tab: the route is pushed onto that tab's history, and the page's data loads.
+    pub fn navigate(&self, route: &str) {
+        let Some(route) = canonical(route) else {
+            return;
+        };
+        self.tabs
+            .navigate(route, title_of(route).unwrap_or("Not ported yet"));
+        self.show_active();
+    }
+
+    /// Opens a shell screen as a tab, or activates the tab that shows it.
+    fn open_tab(&self, route: &str) {
+        let Some(route) = canonical(route) else {
+            return;
+        };
+        self.tabs
+            .open(route, title_of(route).unwrap_or("Not ported yet"));
+        self.show_active();
+    }
+
+    /// Opens `route` in a new tab, which becomes the focused one.
+    fn open_new_tab(&self, route: &str) {
+        let Some(route) = canonical(route) else {
+            return;
+        };
+        self.tabs
+            .open_new_tab(route, title_of(route).unwrap_or("Not ported yet"));
+        self.show_active();
+    }
+
+    /// Steps the focused tab back or forward in its history.
+    fn back(&self) {
+        if self.tabs.back().is_some() {
+            self.show_active();
+        }
+    }
+
+    fn forward(&self) {
+        if self.tabs.forward().is_some() {
+            self.show_active();
+        }
+    }
+
+    /// Focuses tile group `group` and makes its tab `index` active.
+    fn select_tab(&self, group: i32, index: i32) {
+        if let (Ok(group), Ok(index)) = (u32::try_from(group), usize::try_from(index)) {
+            self.tabs.focus(group);
+            if self.tabs.select(index) {
+                self.show_active();
+            }
+        }
+    }
+
+    /// Focuses tile group `group` and closes its tab `index`.
+    fn close_tab(&self, group: i32, index: i32) {
+        if let (Ok(group), Ok(index)) = (u32::try_from(group), usize::try_from(index)) {
+            self.tabs.focus(group);
+            if self.tabs.close(index) {
+                self.show_active();
+            }
+        }
+    }
+
+    /// Focuses tile group `group` (a click in its page or on its header).
+    fn focus_group(&self, group: i32) {
+        if let Ok(group) = u32::try_from(group) {
+            self.tabs.focus(group);
+        }
+        self.show_active();
+    }
+
+    fn switch_workspace(&self, index: i32) {
+        if let Ok(index) = usize::try_from(index) {
+            if self.tabs.activate_workspace(index) {
+                self.show_active();
+            }
+        }
+    }
+
+    fn close_workspace(&self, index: i32) {
+        if let Ok(index) = usize::try_from(index) {
+            if self.tabs.close_workspace(index) {
+                self.show_active();
+            }
+        }
+    }
+
+    fn new_workspace(&self) {
+        if self.tabs.new_workspace() {
+            self.show_active();
+        }
+    }
+
+    fn reopen_workspace(&self) {
+        if self.tabs.reopen_workspace() {
+            self.show_active();
+        }
+    }
+
+    fn reopen_tab(&self) {
+        if self.tabs.reopen_tab() {
+            self.show_active();
+        }
+    }
+
+    /// Runs a workspace change, then shows the active workspace.
+    fn change_workspaces(&self, change: impl FnOnce(&mut Workspaces<PersonalRoutes>) -> bool) {
+        if self.tabs.change_workspaces(change) {
+            self.show_active();
+        } else {
+            self.tabs.sync();
+        }
+    }
+
+    /// Shows the focused tab's page: the window's route, title, rail and sidebar, then the page's data (`activate`). Then the
+    /// window's tab models are brought in line.
+    fn show_active(&self) {
+        let Some(route) = self.tabs.active_route() else {
+            self.ui.set_route("".into());
+            self.tabs.sync();
+            return;
+        };
+        // Leaving the music pages flushes the music page's pending saves first.
+        if self.ui.get_route().starts_with("/music") && !route.starts_with("/music") {
+            self.music.flush();
+        }
+        show_route(&self.ui, &route);
+        self.activate(&route);
+        self.tabs.sync();
+    }
+
+    /// The tab menu's pick on tab `index` (copy the link, close, close others or the sides, close all, duplicate, split, pin,
+    /// reopen). Each one then shows the focused tab.
+    fn tab_menu_pick(&self, index: usize, id: &str) {
+        match id {
+            "copy_link" => {
+                if let Some(route) = self.tabs.active_route() {
+                    self.copier.copy(&self.ui, &route);
+                }
+            }
+            "close" => {
+                if self.tabs.close(index) {
+                    self.show_active();
+                }
+            }
+            "close_others" => {
+                self.tabs.edit(|pages| pages.close_others(index));
+                self.show_active();
+            }
+            "close_left" => {
+                self.tabs.edit(|pages| pages.close_left(index));
+                self.show_active();
+            }
+            "close_right" => {
+                self.tabs.edit(|pages| pages.close_right(index));
+                self.show_active();
+            }
+            "close_all" => {
+                self.tabs.edit(|pages| pages.close_all());
+                self.show_active();
+            }
+            "duplicate" => {
+                if self.tabs.edit(|pages| pages.duplicate(index)) == Some(true) {
+                    self.show_active();
+                }
+            }
+            "split_right" => {
+                if self.tabs.split(index, Edge::Right) {
+                    self.show_active();
+                }
+            }
+            "split_down" => {
+                if self.tabs.split(index, Edge::Bottom) {
+                    self.show_active();
+                }
+            }
+            "pin" => {
+                self.tabs.edit(|pages| {
+                    let pinned = pages.pages.get(index).is_some_and(|tab| tab.pinned);
+                    pages.set_pinned(index, !pinned)
+                });
+                self.tabs.sync();
+            }
+            "reopen" => self.reopen_tab(),
+            _ => {}
+        }
+    }
+
+    /// The workspace menu's pick on workspace `index`. "Rename" opens the rename dialog.
+    fn workspace_menu_pick(&self, index: usize, id: &str) {
+        match id {
+            "copy_link" => {
+                if let Some(route) = self.tabs.workspace_route(index) {
+                    self.copier.copy(&self.ui, &route);
+                }
+            }
+            "close" => self.change_workspaces(|ws| ws.close(index)),
+            "close_others" => self.change_workspaces(|ws| ws.close_others(index)),
+            "close_left" => self.change_workspaces(|ws| ws.close_left(index)),
+            "close_right" => self.change_workspaces(|ws| ws.close_right(index)),
+            "close_all" => self.change_workspaces(|ws| {
+                ws.close_all();
+                true
+            }),
+            "duplicate" => self.change_workspaces(|ws| ws.duplicate(index)),
+            "pin" => self.change_workspaces(|ws| {
+                let pinned = ws.get(index).is_some_and(|tab| tab.pinned());
+                ws.set_pinned(index, !pinned)
+            }),
+            "rename" => {
+                let name = self
+                    .tabs
+                    .workspaces
+                    .borrow()
+                    .get(index)
+                    .and_then(|tab| tab.name())
+                    .unwrap_or("")
+                    .to_owned();
+                self.ui
+                    .invoke_open_workspace_rename(index as i32, name.as_str().into());
+            }
+            "reopen" => self.reopen_workspace(),
+            _ => {}
+        }
+    }
+
+    /// The Share menu's pick: the focused page's link.
+    fn share_pick(&self, id: &str) {
+        if id == "copy_link" {
+            if let Some(route) = self.tabs.active_route() {
+                self.copier.copy(&self.ui, &route);
+            }
+        }
+    }
+
+    /// The page overflow menu's pick: the focused page opens in a new tab, or the focused tab is duplicated.
+    fn page_menu_pick(&self, id: &str) {
+        match id {
+            "open_new_tab" => {
+                if let Some(route) = self.tabs.active_route() {
+                    self.open_new_tab(&route);
+                }
+            }
+            "duplicate" => {
+                let active = self.tabs.edit(|pages| pages.active).unwrap_or(0);
+                if self.tabs.edit(|pages| pages.duplicate(active)) == Some(true) {
+                    self.show_active();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The tile group's tab menu rows, filled for the tab right-clicked (Rust focuses the group first).
+    fn tab_menu_rows(&self, group: i32, index: i32) -> Vec<TabMenuRow> {
+        let Ok(group) = u32::try_from(group) else {
+            return Vec::new();
+        };
+        self.tabs.focus(group);
+        let phone = self.ui.get_phone();
+        match usize::try_from(index) {
+            Ok(index) => self.tabs.tab_rows(phone, index),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    fn activate(&self, route: &str) {
+        match route {
+            "/" => self.overview.activate(),
+            "/todos" => self.todos.activate(),
+            "/notes" => self.notes.activate(),
+            "/habits" => self.habits.activate(),
+            "/inbox" => self.inbox.activate(),
+            "/projects" => self.projects.activate(),
+            "/storage" => self.storage.activate(),
+            "/notebooks" => self.notebooks.activate(),
+            "/profile" => self.profile.activate(),
+            "/settings" => self.settings.activate(),
+            _ => {}
+        }
+        if route.starts_with("/watchlist") {
+            self.watchlist.activate(route);
+        }
+        if route.starts_with("/finances") {
+            self.finances.activate(route);
+        }
+        if route.starts_with("/housing") {
+            self.housing.activate(route);
+        }
+        if route.starts_with("/health") {
+            self.health.open(route);
+            self.health.activate();
+        }
+        if route.starts_with("/music") {
+            self.music.activate(route);
+        }
+    }
+
+    /// Opens the add form of a quick-action menu item on its page, once the page is shown. The to-do and the Focus items
+    /// are handled by the menu itself.
+    fn open_add_form(&self, item: &str) {
+        match item {
+            "note" => self.notes.open_quick(),
+            "notebook" => self.notebooks.open_create(),
+            "transaction" => self.finances.open_form("expense"),
+            "income" => self.finances.open_form("income"),
+            "bill" => self.finances.open_form("bill"),
+            "wishlist" => self.finances.open_form("plan"),
+            "account" => self.finances.open_form("account"),
+            "watchlist" => self.watchlist.open_add(&self.ui),
+            _ => {}
+        }
+    }
+}
+
+/// One rail item (a nav domain).
+fn rail_item(icons: &Icons<'_>, domain: Domain) -> RailItem {
+    RailItem {
+        label: domain.title().into(),
+        icon: icons.invoke_icon_for(domain.icon().into()),
+    }
+}
+
+/// The rail's items: one per nav domain, in rail order.
+fn rail_items(ui: &AppWindow) -> Vec<RailItem> {
+    let icons = ui.global::<Icons>();
+    Domain::ALL
+        .iter()
+        .map(|domain| rail_item(&icons, *domain))
+        .collect()
+}
+
+/// The phone's tabs: the first domains, then More.
+fn phone_tab_items(ui: &AppWindow) -> Vec<RailItem> {
+    let icons = ui.global::<Icons>();
+    let mut tabs: Vec<RailItem> = Domain::ALL
+        .iter()
+        .take(PHONE_TABS)
+        .map(|domain| rail_item(&icons, *domain))
+        .collect();
+    tabs.push(RailItem {
+        label: "More".into(),
+        icon: icons.invoke_icon_for("ellipsis".into()),
+    });
+    tabs
+}
+
+/// The domains listed under More on a phone: the rest of the rail.
+fn more_items(ui: &AppWindow) -> Vec<RailItem> {
+    let icons = ui.global::<Icons>();
+    Domain::ALL
+        .iter()
+        .skip(PHONE_TABS)
+        .map(|domain| rail_item(&icons, *domain))
+        .collect()
+}
+
+/// One sidebar row of a nav domain's link (no headings in Personal's domains).
+fn sidebar_item(icons: &Icons<'_>, link: &Link) -> SidebarItem {
+    SidebarItem {
+        label: link.label.into(),
+        header: false,
+        icon: icons.invoke_icon_for(link.icon.into()),
+        kind: SidebarKind::Page,
+        expanded: false,
+        indented: false,
+        ..Default::default()
+    }
+}
+
+/// Shows `route` in the window: the route and its title, the rail domain that owns it (and the phone tab), and that domain's
+/// sidebar rows with the row for the route highlighted. A shell screen keeps the domain shown and highlights no row. It does
+/// not fetch the page's data; [`Shell::navigate`] does both.
+fn show_route(ui: &AppWindow, route: &str) {
+    ui.set_route(route.into());
+    ui.set_page_title(title_of(route).unwrap_or("Not ported yet").into());
+    let index = domain_for_route(route).unwrap_or(ui.get_shell_area().max(0) as usize);
+    let Some(domain) = Domain::ALL.get(index).copied() else {
+        return;
+    };
+    ui.set_shell_area(index as i32);
+    ui.set_tab_selected(if index < PHONE_TABS { index as i32 } else { -1 });
+    let icons = ui.global::<Icons>();
+    ui.set_sidebar_title(domain.title().into());
+    ui.set_sidebar_icon(icons.invoke_icon_for(domain.icon().into()));
+    let rows: Vec<SidebarItem> = domain
+        .rows()
+        .iter()
+        .map(|link| sidebar_item(&icons, link))
+        .collect();
+    ui.set_sidebar_rows(ModelRc::new(VecModel::from(rows)));
+    let selected = domain
+        .rows()
+        .iter()
+        .position(|link| link.route == route)
+        .map_or(-1, |row| row as i32);
+    ui.set_sidebar_selected(selected);
+}
+
+/// The quick action menu (IA section 4): Personal's actions, grouped by domain. Each id is answered by `fab-picked` in `run`.
+fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
+    let icons = ui.global::<Icons>();
+    let group = |title: &str, items: &[(&str, &str, &str)]| QuickCategory {
+        title: title.into(),
+        items: ModelRc::new(VecModel::from(
+            items
+                .iter()
+                .map(|(id, label, icon)| QuickItem {
+                    id: (*id).into(),
+                    label: (*label).into(),
+                    icon: icons.invoke_icon_for((*icon).into()),
+                    enabled: true,
+                    hint: "".into(),
+                })
+                .collect::<Vec<_>>(),
+        )),
+    };
+    vec![
+        group(
+            "Home",
+            &[
+                ("note", "New Note", "notebook-pen"),
+                ("notebook", "Notebook", "notebook"),
+                ("todo", "To-do", "square-check"),
+                ("focus", "Focus Timer", "timer"),
+            ],
+        ),
+        group(
+            "Finances",
+            &[
+                ("transaction", "Transaction", "arrow-left-right"),
+                ("income", "Income", "trending-up"),
+                ("bill", "Bill", "receipt"),
+                ("wishlist", "Wishlist Item", "gift"),
+                ("account", "Account", "landmark"),
+            ],
+        ),
+        group("Watchlist", &[("watchlist", "Watchlist Item", "film")]),
+        group("Music", &[("metronome", "Metronome", "music")]),
+    ]
+}
+
+/// The status bar clock: local time as HH:MM (24 hours).
+fn clock_text() -> String {
+    chrono::Local::now().format("%H:%M").to_string()
+}
+
+/// The order of the theme button (SF.4, IA section 5): system, then light, then dark, then system again.
+fn next_mode(mode: Mode) -> Mode {
+    match mode {
+        Mode::System => Mode::Light,
+        Mode::Light => Mode::Dark,
+        Mode::Dark => Mode::System,
+    }
+}
+
+/// The theme button's label for a mode.
+fn theme_label(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Light => "Theme: light",
+        Mode::Dark => "Theme: dark",
+        Mode::System => "Theme: system",
+    }
+}
+
+/// The status bar icon for a mode: a monitor for system, a sun for light, a moon for dark.
+fn theme_icon(icons: &Icons<'_>, mode: Mode) -> slint::Image {
+    match mode {
+        Mode::System => icons.get_monitor(),
+        Mode::Light => icons.get_sun(),
+        Mode::Dark => icons.get_moon(),
+    }
+}
+
+/// A nav link in the command palette: the web's GlobalCommandPalette entries. Each one is a link to a route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Command {
     pub category: &'static str,
@@ -183,83 +1503,6 @@ pub const COMMANDS: &[Command] = &[
     },
 ];
 
-/// The sidebar rows, in order: each section's heading, its items, and each item's sub-links. An item's first sub-link
-/// shares the item's route (for example "Overview"), so it is not listed twice.
-pub fn nav_entries() -> Vec<NavEntry> {
-    let mut entries = Vec::new();
-    for section in sections() {
-        if let Some(title) = section.title {
-            entries.push(NavEntry {
-                label: title,
-                route: None,
-                icon: "",
-                heading: true,
-                indented: false,
-            });
-        }
-        for item in section.items {
-            entries.push(link_entry(&item.link, false));
-            for sub in item.subs.iter().filter(|sub| sub.route != item.link.route) {
-                entries.push(link_entry(sub, true));
-            }
-        }
-    }
-    entries.push(link_entry(&ASSETS, false));
-    entries
-}
-
-fn link_entry(link: &Link, indented: bool) -> NavEntry {
-    NavEntry {
-        label: link.label,
-        route: Some(link.route),
-        icon: link.icon,
-        heading: false,
-        indented,
-    }
-}
-
-fn to_item(ui: &AppWindow, entry: &NavEntry) -> SidebarItem {
-    SidebarItem {
-        label: entry.label.into(),
-        header: entry.heading,
-        icon: if entry.heading {
-            Default::default()
-        } else {
-            ui.global::<Icons>().invoke_icon_for(entry.icon.into())
-        },
-        kind: if entry.heading {
-            SidebarKind::Heading
-        } else {
-            SidebarKind::Page
-        },
-        expanded: entry.heading,
-        indented: entry.indented,
-        ..Default::default()
-    }
-}
-
-/// Shows `route` in the window: the route, its title, the sidebar row that is highlighted, and the sub-tab strip. It does
-/// not fetch the page's data; [`Shell::navigate`] does both.
-pub fn navigate(ui: &AppWindow, route: &str) {
-    let entries = nav_entries();
-    let Some(route) = parse(route) else { return };
-    ui.set_route(route.into());
-    ui.set_page_title(title_for(route).into());
-    let row = entries
-        .iter()
-        .position(|entry| entry.route == Some(route))
-        .unwrap_or(0);
-    ui.set_nav_selected(row as i32);
-    let tabs: Vec<SubTab> = subtabs(route)
-        .iter()
-        .map(|link| SubTab {
-            label: link.label.into(),
-            active: link.route == route,
-        })
-        .collect();
-    ui.set_subtabs(ModelRc::new(VecModel::from(tabs)));
-}
-
 /// Fills the palette's rows with the commands whose title, subtitle or category contains `query` (case-insensitive), and
 /// records their routes in the same order, so a picked row index maps to its route.
 fn fill_palette(ui: &AppWindow, query: &str, routes: &RefCell<Vec<&'static str>>) {
@@ -286,90 +1529,6 @@ fn fill_palette(ui: &AppWindow, query: &str, routes: &RefCell<Vec<&'static str>>
     let highlight = if rows.is_empty() { -1 } else { 0 };
     ui.set_palette_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_palette_highlight(highlight);
-}
-
-/// The page glue of the shell: one value per page, built once when the window opens.
-pub struct Shell {
-    ui: AppWindow,
-    todos: todos::Todos,
-    habits: habits::Habits,
-    watchlist: watchlist::Watchlist,
-    notes: notes::Notes,
-    overview: overview::Overview,
-    projects: projects::Projects,
-    finances: finances::Finances,
-    housing: housing::Housing,
-    health: health::Health,
-    inbox: inbox::Inbox,
-    music: music::Music,
-    notebooks: notebooks::Notebooks,
-    storage: Rc<storage::Storage>,
-    /// The Focus card's glue. Kept alive for the window; its timer runs while the window is open.
-    _focus: focus::Focus,
-    /// The toast countdown. Dropping the timer stops the ticks, so it lives as long as the shell.
-    _toasts: Timer,
-    /// The window's file drops. Storage files dropped on the window go to the storage page.
-    #[cfg(not(target_arch = "wasm32"))]
-    _drops: FileDrops,
-}
-
-impl Shell {
-    /// Shows `route`, and fetches the page's data when the route opens it. Leaving the music pages flushes the music
-    /// page's pending saves first.
-    pub fn navigate(&self, route: &str) {
-        let Some(route) = parse(route) else { return };
-        if self.ui.get_route().starts_with("/music") && !route.starts_with("/music") {
-            self.music.flush();
-        }
-        navigate(&self.ui, route);
-        self.activate(route);
-    }
-
-    /// Opens the add form of a quick-action menu item on its page, once the page is shown. The to-do and the Focus items
-    /// are handled by the menu itself.
-    fn open_add_form(&self, item: &str) {
-        match item {
-            "note" => self.notes.open_quick(),
-            "notebook" => self.notebooks.open_create(),
-            "transaction" => self.finances.open_form("expense"),
-            "income" => self.finances.open_form("income"),
-            "bill" => self.finances.open_form("bill"),
-            "wishlist" => self.finances.open_form("plan"),
-            "account" => self.finances.open_form("account"),
-            "watchlist" => self.watchlist.open_add(&self.ui),
-            _ => {}
-        }
-    }
-
-    fn activate(&self, route: &str) {
-        match route {
-            "/" => self.overview.activate(),
-            "/todos" => self.todos.activate(),
-            "/notes" => self.notes.activate(),
-            "/habits" => self.habits.activate(),
-            "/inbox" => self.inbox.activate(),
-            "/projects" => self.projects.activate(),
-            "/storage" => self.storage.activate(),
-            "/notebooks" => self.notebooks.activate(),
-            _ => {}
-        }
-        if route.starts_with("/watchlist") {
-            self.watchlist.activate(route);
-        }
-        if route.starts_with("/finances") {
-            self.finances.activate();
-        }
-        if route.starts_with("/housing") {
-            self.housing.activate();
-        }
-        if route.starts_with("/health") {
-            self.health.open(route);
-            self.health.activate();
-        }
-        if route.starts_with("/music") {
-            self.music.activate(route);
-        }
-    }
 }
 
 /// Brings the toast model in line with the queue's visible toasts, newest first.
@@ -400,9 +1559,124 @@ fn toast_tone(tone: Tone) -> ToastTone {
     }
 }
 
-/// Opens the shell window at `start` (a concrete route, already checked with `rimelight_personal_nav::parse`) with the theme `mode`,
-/// and runs the event loop until the window closes. Used by the desktop app and the web app. The API and the Access
-/// application are `instance`; requests carry the signed-in session's bearer token.
+/// The menu glue: answers the `MenuNav` callbacks that the ContextMenus read their rows through (as Rimelight Space does).
+pub(crate) mod menu_glue {
+    use crate::generated::{MenuChecked, MenuItem, MenuKind, MenuNav, MenuRow};
+
+    rimelight_ui_kit::wire_menu!(MenuItem, MenuRow, MenuNav, MenuKind, MenuChecked);
+}
+
+/// Applies the interface language: `pt` is the Portuguese translation (translations/pt-BR), anything else English. The status bar's
+/// Language menu shows the choice (`language-index`: 0 English, 1 Português). The status bar and the Settings page both call it.
+pub fn apply_language(ui: &AppWindow, code: &str) {
+    let portuguese = code == "pt";
+    // The bundled translation is picked by its locale; "" is the source language (English).
+    let _ = slint::select_bundled_translation(if portuguese { "pt-BR" } else { "" });
+    ui.set_language_index(if portuguese { 1 } else { 0 });
+}
+
+/// Sets the theme mode: the window's colours, the status bar button's label and icon, and the mode the button cycles from.
+fn set_theme(ui: &AppWindow, current: &Mutex<Mode>, mode: Mode) {
+    if let Ok(mut held) = current.lock() {
+        *held = mode;
+    }
+    theme::set_mode(ui, mode);
+    ui.set_theme_label(theme_label(mode).into());
+    ui.set_theme_icon(theme_icon(&ui.global::<Icons>(), mode));
+}
+
+/// True while a session is signed in (the sign-in screen is gone).
+fn signed_in(ui: &AppWindow) -> bool {
+    ui.global::<Session>().get_signed_in()
+}
+
+/// Loads what the signed-in person's shell shows: the name, email and initials, and the saved language, theme and text scale.
+/// Called when the session is signed in (the sign-in itself, and at start when a session was saved).
+fn load_account(weak: &slint::Weak<AppWindow>, api: &ApiClient, mode: &Arc<Mutex<Mode>>) {
+    let me_weak = weak.clone();
+    api.me(move |result| {
+        let Ok(me) = result else { return };
+        let _ = me_weak.upgrade_in_event_loop(move |ui| {
+            let name = me
+                .display_name
+                .clone()
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| me.email.clone());
+            ui.set_user_name(name.as_str().into());
+            ui.set_user_initials(profile::initials(&name).as_str().into());
+            ui.set_user_email(me.email.as_str().into());
+        });
+    });
+
+    let settings_weak = weak.clone();
+    let mode = mode.clone();
+    api.user_settings(move |result| {
+        let Ok(saved) = result else { return };
+        let _ = settings_weak.upgrade_in_event_loop(move |ui| {
+            apply_language(&ui, &saved.language);
+            set_theme(&ui, &mode, settings::mode_of(&saved.theme));
+            theme::set_text_scale(&ui, settings::scale_of(saved.zoom));
+        });
+    });
+}
+
+/// Reads the bell's list: the newest notifications and the unread count (the badge). A failed read keeps the list as it is.
+fn load_notices(weak: &slint::Weak<AppWindow>, api: &ApiClient) {
+    let weak = weak.clone();
+    api.notifications(move |result| {
+        let Ok(list) = result else { return };
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let now = Utc::now();
+            let rows: Vec<NotificationRow> = list
+                .notifications
+                .iter()
+                .map(|item| notification_row(item, now))
+                .collect();
+            ui.set_notifications(ModelRc::new(VecModel::from(rows)));
+            ui.set_notification_count(list.unread_count as i32);
+        });
+    });
+}
+
+/// One notification as the panel's row.
+fn notification_row(item: &Notification, now: DateTime<Utc>) -> NotificationRow {
+    NotificationRow {
+        id: item.id.as_str().into(),
+        title: item.title.as_str().into(),
+        body: item.body.as_str().into(),
+        time: relative_time(&item.created_at, now).into(),
+        route: item.route.as_deref().unwrap_or("").into(),
+        unread: item.is_unread(),
+    }
+}
+
+/// The age of a notification as a short label: "now", "5m", "3h" or "2d". Empty when the time cannot be read.
+fn relative_time(created: &str, now: DateTime<Utc>) -> String {
+    let Ok(at) = DateTime::parse_from_rfc3339(created) else {
+        return String::new();
+    };
+    let minutes = (now - at.with_timezone(&Utc)).num_minutes();
+    match minutes {
+        m if m < 1 => "now".to_owned(),
+        m if m < 60 => format!("{m}m"),
+        m if m < 24 * 60 => format!("{}h", m / 60),
+        m => format!("{}d", m / (24 * 60)),
+    }
+}
+
+/// Saves the language on the server. The choice applies at once; a failed save is only logged.
+fn save_language(api: &ApiClient, code: &str) {
+    let patch = UserSettingsPatch {
+        language: Some(code),
+        ..Default::default()
+    };
+    api.update_settings(&patch, |result| {
+        if let Err(error) = result {
+            eprintln!("rimelight: could not save the language: {error}");
+        }
+    });
+}
+
 /// What the About overlay shows: the app's version and, for installed copies, the update check. `check` runs on a worker
 /// thread and returns the sentence the overlay shows.
 pub struct About {
@@ -410,6 +1684,9 @@ pub struct About {
     pub check: Option<Arc<dyn Fn() -> String + Send + Sync>>,
 }
 
+/// Opens the shell window at `start` (a route, checked with `canonical`) with the theme `mode`, and runs the event loop until
+/// the window closes. Used by the desktop app and the web app. The API and the Access application are `instance`; requests
+/// carry the signed-in session's bearer token. The workspaces are saved in the app's own data folder and restored at start.
 pub fn run(
     start: &str,
     mode: Mode,
@@ -417,10 +1694,11 @@ pub fn run(
     about: About,
 ) -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
-    let entries = nav_entries();
-    let items: Vec<SidebarItem> = entries.iter().map(|entry| to_item(&ui, entry)).collect();
-    ui.set_nav_items(ModelRc::new(VecModel::from(items)));
+    ui.set_rail_items(ModelRc::new(VecModel::from(rail_items(&ui))));
+    ui.set_tab_items(ModelRc::new(VecModel::from(phone_tab_items(&ui))));
+    ui.set_more_areas(ModelRc::new(VecModel::from(more_items(&ui))));
     ui.set_mac_keys(cfg!(target_os = "macos"));
+    menu_glue::wire_nav(&ui.global::<MenuNav>());
     wire_about(&ui, about);
 
     // Sign-in first: the pages' API client carries the bearer token of the session.
@@ -437,7 +1715,66 @@ pub fn run(
         auth.session.clone(),
     );
 
-    theme::set_mode(&ui, mode);
+    // The theme mode is shared with the account's load (a worker thread answers it), so it sits behind a lock.
+    let start_mode = mode;
+    let mode = Arc::new(Mutex::new(start_mode));
+    set_theme(&ui, &mode, start_mode);
+    {
+        let weak = ui.as_weak();
+        let mode = mode.clone();
+        ui.on_theme_clicked(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let current = mode.lock().map(|held| *held).unwrap_or(Mode::System);
+            set_theme(&ui, &mode, next_mode(current));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_zoom_changed(move |value| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_zoom_applied(value);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_fullscreen_clicked(move || {
+            if let Some(ui) = weak.upgrade() {
+                let window = ui.window();
+                window.set_fullscreen(!window.is_fullscreen());
+            }
+        });
+    }
+    // The Language menu: 0 English, 1 Português. The choice applies here and is saved on the account (as the Settings page's is).
+    {
+        let weak = ui.as_weak();
+        let api = api.clone();
+        ui.on_language_picked(move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            let code = if index == 1 { "pt" } else { "en" };
+            apply_language(&ui, code);
+            save_language(&api, code);
+        });
+    }
+    // The status bar clock: set now, then once a second.
+    ui.set_clock_text(clock_text().into());
+    let clock = Timer::default();
+    {
+        let weak = ui.as_weak();
+        clock.start(TimerMode::Repeated, Duration::from_secs(1), move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_clock_text(clock_text().into());
+            }
+        });
+    }
+    let categories = quick_categories(&ui);
+    ui.set_quick_item_count(
+        categories
+            .iter()
+            .map(|category| category.items.row_count())
+            .sum::<usize>() as i32,
+    );
+    ui.set_quick_categories(ModelRc::new(VecModel::from(categories)));
 
     let focus = focus::Focus::new(&ui);
     // The Focus controller is cloned for the health hook: a routine's stretch steps start the Focus page's timer.
@@ -499,8 +1836,24 @@ pub fn run(
         })
     };
 
+    // The workspaces: the saved ones come back as they were, else one blank workspace. Saved in Personal's app data folder.
+    let store: Rc<dyn Store> = match FileStore::in_app_data(APP_FOLDER) {
+        Some(store) => Rc::new(store),
+        None => {
+            eprintln!("rimelight: no app data folder, so the workspaces are not saved");
+            Rc::new(MemoryStore::default())
+        }
+    };
+    let (workspaces, saver, loaded) = startup::<PersonalRoutes>(store);
+    let tabs = Tabs::new(&ui, workspaces, saver);
+    let copier = LinkCopier {
+        queue: queue.clone(),
+        toasts: toasts.clone(),
+    };
     let shell = Rc::new(Shell {
         ui: ui.clone_strong(),
+        tabs: tabs.clone(),
+        copier,
         todos: todos::Todos::new(&ui, todo_api.clone()),
         habits: habits::Habits::new(&ui, api.clone(), rimelight_personal_feature_habits::today()),
         watchlist: watchlist::Watchlist::new(&ui, api.clone()),
@@ -531,53 +1884,473 @@ pub fn run(
         #[cfg(target_arch = "wasm32")]
         music: music::Music::new(&ui, api.clone()),
         notebooks: notebooks::Notebooks::new(&ui, api.clone()),
+        profile: profile::Profile::new(&ui, api.clone()),
+        settings: settings::Settings::new(&ui, api.clone()),
+        _feedback: feedback::Feedback::new(&ui),
+        _report: report::Report::new(&ui),
         storage,
         _focus: focus,
         _toasts: toast_timer,
+        _clock: clock,
         #[cfg(not(target_arch = "wasm32"))]
         _drops: drops,
     });
-    // After sign-in, the page the user is on loads its data again (the first load happened before the sign-in).
+    // After sign-in, the person, their saved settings and the notifications load, and the page the user is on loads its data again
+    // (the first load happened before the sign-in).
     {
         let shell = shell.clone();
-        ui.global::<crate::generated::Session>()
-            .on_reload_page(move || {
-                let route = shell.ui.get_route().to_string();
-                shell.navigate(&route);
-            });
+        let (weak, api, mode) = (ui.as_weak(), api.clone(), mode.clone());
+        ui.global::<Session>().on_reload_page(move || {
+            load_account(&weak, &api, &mode);
+            load_notices(&weak, &api);
+            let route = shell.ui.get_route().to_string();
+            shell.navigate(&route);
+        });
+    }
+    // A session saved by an earlier run is already signed in: the same loads start now.
+    if signed_in(&ui) {
+        load_account(&ui.as_weak(), &api, &mode);
+        load_notices(&ui.as_weak(), &api);
     }
 
-    // The route opens at `start`, with its page fetched.
-    let start = parse(start).unwrap_or("/");
-    shell.navigate(start);
-
+    // The bell: the list is read each time the panel opens, and every minute while signed in. Its rows: a click marks the row read and
+    // opens its route in the focused tab; the button dismisses it; "Mark all read" marks every row.
+    {
+        let (weak, api) = (ui.as_weak(), api.clone());
+        ui.on_notifications_clicked(move || {
+            if let Some(ui) = weak.upgrade() {
+                if signed_in(&ui) {
+                    load_notices(&weak, &api);
+                }
+            }
+        });
+    }
     let weak_shell = Rc::downgrade(&shell);
-    ui.on_nav_activated(move |index| {
+    {
+        let (weak, api) = (ui.as_weak(), api.clone());
+        ui.on_notification_opened(move |id, route| {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Some(shell) = weak_shell.upgrade() {
+                if !route.is_empty() {
+                    shell.navigate(&route);
+                }
+            }
+            let (after, api_after) = (ui.as_weak(), api.clone());
+            api.mark_notification_read(id.as_str(), move |_| load_notices(&after, &api_after));
+        });
+    }
+    {
+        let (weak, api) = (ui.as_weak(), api.clone());
+        ui.on_notification_dismissed(move |id| {
+            let after = weak.clone();
+            let api_after = api.clone();
+            api.delete_notification(id.as_str(), move |_| load_notices(&after, &api_after));
+        });
+    }
+    {
+        let (weak, api) = (ui.as_weak(), api.clone());
+        ui.on_notifications_read_all(move || {
+            let after = weak.clone();
+            let api_after = api.clone();
+            api.mark_all_notifications_read(move |_| load_notices(&after, &api_after));
+        });
+    }
+    // Polls the bell's list every minute, while signed in. The timer lives as long as this function (the window's event loop).
+    let notices_timer = Timer::default();
+    {
+        let (weak, api) = (ui.as_weak(), api.clone());
+        notices_timer.start(TimerMode::Repeated, Duration::from_secs(60), move || {
+            if let Some(ui) = weak.upgrade() {
+                if signed_in(&ui) {
+                    load_notices(&weak, &api);
+                }
+            }
+        });
+    }
+
+    // Android system Back, after the overlays (Slint's close-topmost-overlay): the focused tab steps back in its history. False when
+    // there is no history, so the system finishes the activity.
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_system_back(move || {
+            let Some(shell) = weak_shell.upgrade() else {
+                return false;
+            };
+            if shell.tabs.edit(|pages| pages.can_back()) != Some(true) {
+                return false;
+            }
+            shell.back();
+            true
+        });
+    }
+
+    // Closing the window saves the workspaces at once, then the window hides as it did before.
+    {
+        let exit = Rc::downgrade(&tabs);
+        ui.window().on_close_requested(move || {
+            if let Some(tabs) = exit.upgrade() {
+                tabs.flush();
+            }
+            CloseRequestResponse::HideWindow
+        });
+    }
+
+    // The rail: a domain opens its first page. The sidebar: a row of the active domain opens its route.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_rail_activated(move |index| {
         let Some(shell) = weak_shell.upgrade() else {
             return;
         };
-        let Some(entry) = usize::try_from(index).ok().and_then(|i| entries.get(i)) else {
+        let route = usize::try_from(index)
+            .ok()
+            .and_then(|i| Domain::ALL.get(i))
+            .and_then(|domain| domain.rows().first())
+            .map(|link| link.route);
+        if let Some(route) = route {
+            shell.navigate(route);
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    let weak_ui = ui.as_weak();
+    ui.on_sidebar_activated(move |index| {
+        let (Some(shell), Some(ui)) = (weak_shell.upgrade(), weak_ui.upgrade()) else {
             return;
         };
-        if let Some(route) = entry.route {
+        let route = usize::try_from(ui.get_shell_area())
+            .ok()
+            .and_then(|i| Domain::ALL.get(i))
+            .and_then(|domain| {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|row| domain.rows().get(row))
+            })
+            .map(|link| link.route);
+        if let Some(route) = route {
+            shell.navigate(route);
+        }
+    });
+    // A sidebar row opened in a new tab (Ctrl+click, Cmd+click or a middle-button click).
+    let weak_shell = Rc::downgrade(&shell);
+    let weak_ui = ui.as_weak();
+    ui.on_sidebar_opened_in_new_tab(move |index| {
+        let (Some(shell), Some(ui)) = (weak_shell.upgrade(), weak_ui.upgrade()) else {
+            return;
+        };
+        let route = usize::try_from(ui.get_shell_area())
+            .ok()
+            .and_then(|i| Domain::ALL.get(i))
+            .and_then(|domain| {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|row| domain.rows().get(row))
+            })
+            .map(|link| link.route);
+        if let Some(route) = route {
+            shell.open_new_tab(route);
+        }
+    });
+    // The phone tab bar: the first four domains open their first page; More opens the More list in the drawer.
+    let weak_shell = Rc::downgrade(&shell);
+    let weak_ui = ui.as_weak();
+    ui.on_tab_activated(move |index| {
+        let (Some(shell), Some(ui)) = (weak_shell.upgrade(), weak_ui.upgrade()) else {
+            return;
+        };
+        match usize::try_from(index).ok().and_then(|i| Domain::ALL.get(i)) {
+            Some(domain) if index >= 0 && (index as usize) < PHONE_TABS => {
+                if let Some(link) = domain.rows().first() {
+                    shell.navigate(link.route);
+                }
+            }
+            _ => {
+                ui.set_more_view(true);
+                ui.set_drawer_open(true);
+            }
+        }
+    });
+    // The More list: a domain picked from it opens its first page.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_more_area_activated(move |index| {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        let route = usize::try_from(index)
+            .ok()
+            .and_then(|i| Domain::ALL.get(PHONE_TABS + i))
+            .and_then(|domain| domain.rows().first())
+            .map(|link| link.route);
+        if let Some(route) = route {
             shell.navigate(route);
         }
     });
 
-    // The sub-tab strip: a click opens the sub-link of the active item at that index.
+    // Back and forward (the tab row's buttons, Alt+Left and Right, Ctrl+[ and Ctrl+], and mouse buttons 4 and 5).
     let weak_shell = Rc::downgrade(&shell);
-    let weak_ui = ui.as_weak();
-    ui.on_subtab_clicked(move |index| {
-        let (Some(shell), Some(ui)) = (weak_shell.upgrade(), weak_ui.upgrade()) else {
+    ui.on_back_requested(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.back();
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_forward_requested(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.forward();
+        }
+    });
+
+    // The tile groups: a click focuses a group, a tab's press activates or closes it, and the page area's size lays them out.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_tile_group_focused(move |group| {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.focus_group(group);
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_tile_tab_activated(move |group, index| {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.select_tab(group, index);
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_tile_tab_closed(move |group, index| {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.close_tab(group, index);
+        }
+    });
+    // A right press on a tab: its group is focused and the tab menu is filled for that tab (the markup opens it at the pointer).
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_tile_tab_context_requested(move |group, index, _x, _y| {
+        let Some(shell) = weak_shell.upgrade() else {
             return;
         };
-        let current = ui.get_route();
-        let route = usize::try_from(index)
-            .ok()
-            .and_then(|i| subtabs(&current).get(i))
-            .map(|link| link.route);
-        if let Some(route) = route {
-            shell.navigate(route);
+        let rows = shell.tab_menu_rows(group, index);
+        shell.ui.set_open_tab_menu(tab_menu_items(&rows));
+    });
+    // A drag of a bar between groups resizes the split behind it.
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_tile_handle_dragged(move |index, x, y| {
+            let Some(shell) = weak_shell.upgrade() else {
+                return;
+            };
+            if let Ok(at) = usize::try_from(index)
+                && shell.tabs.drag_handle(at, x, y)
+            {
+                shell.tabs.sync();
+            }
+        });
+    }
+    {
+        let tabs = tabs.clone();
+        ui.on_tile_area_resized(move |width, height| {
+            tabs.set_area(width, height);
+            tabs.sync();
+        });
+    }
+    // A page tab dragged in a group's strip: the first move starts the drag, and the ghost and the drop preview follow the pointer.
+    // Phone has one group and no drag. A drop runs its plan; Escape cancels.
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_tile_drag_moved(move |group, index, x, y| {
+            let Some(shell) = weak_shell.upgrade() else {
+                return;
+            };
+            if shell.ui.get_phone() {
+                return;
+            }
+            if let (Ok(source), Ok(at)) = (u32::try_from(group), usize::try_from(index))
+                && shell.tabs.tile_drag_moved(source, at, x, y)
+            {
+                shell.tabs.sync_drag(&shell.ui);
+            }
+        });
+    }
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_tile_drag_dropped(move |_group, _index, x, y| {
+            let Some(shell) = weak_shell.upgrade() else {
+                return;
+            };
+            if shell.tabs.tile_drag_dropped(x, y) {
+                shell.show_active();
+            } else {
+                shell.tabs.sync();
+            }
+        });
+    }
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_tile_drag_escaped(move || {
+            let Some(shell) = weak_shell.upgrade() else {
+                return;
+            };
+            if shell.tabs.tile_drag_cancelled() {
+                shell.tabs.sync();
+            }
+        });
+    }
+    // The tab menu's pick, on the tab it was opened on.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_open_tab_menu_picked(move |index, id| {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        if let Ok(at) = usize::try_from(index) {
+            shell.tab_menu_pick(at, id.as_str());
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_share_menu_picked(move |id| {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.share_pick(id.as_str());
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_page_menu_picked(move |id| {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.page_menu_pick(id.as_str());
+        }
+    });
+    // Ctrl+Alt+Shift+T (Cmd+Option+Shift+T on macOS) reopens the last closed tab.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_reopen_tab_requested(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.reopen_tab();
+        }
+    });
+
+    // The workspace strip: a click opens that workspace, its X closes it, "+" opens a new one on Home, and a right press (or the
+    // sheet row's "more") fills the workspace menu. A tab dragged in the strip moves the workspace.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_workspace_activated(move |index| {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.switch_workspace(index);
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_workspace_closed(move |index| {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.close_workspace(index);
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_new_workspace_requested(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.new_workspace();
+        }
+    });
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_workspace_drag_moved(move |index, x, _y| {
+            let Some(shell) = weak_shell.upgrade() else {
+                return;
+            };
+            if let Ok(at) = usize::try_from(index)
+                && shell.tabs.workspace_drag_moved(at, x)
+            {
+                shell.tabs.sync();
+            }
+        });
+    }
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_workspace_drag_dropped(move |_index, x, _y| {
+            let Some(shell) = weak_shell.upgrade() else {
+                return;
+            };
+            shell.tabs.workspace_drag_dropped(x);
+            shell.tabs.sync();
+        });
+    }
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_workspace_context_requested(move |index, _x, _y| {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        let at = usize::try_from(index).unwrap_or(usize::MAX);
+        let rows = shell.tabs.workspace_menu_rows(at, false);
+        shell.ui.set_open_workspace_menu(tab_menu_items(&rows));
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_workspace_sheet_menu_requested(move |index, _x, _y| {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        let at = usize::try_from(index).unwrap_or(usize::MAX);
+        let rows = shell.tabs.workspace_menu_rows(at, true);
+        shell.ui.set_open_workspace_menu(tab_menu_items(&rows));
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_workspace_menu_picked(move |index, id| {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        if let Ok(at) = usize::try_from(index) {
+            shell.workspace_menu_pick(at, id.as_str());
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_workspace_renamed(move |index, name| {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        if let Ok(at) = usize::try_from(index)
+            && shell.tabs.rename_workspace(at, name.as_str())
+        {
+            shell.tabs.sync();
+        }
+    });
+    // Ctrl+Alt+W closes the active workspace; Ctrl+Alt+Shift+W reopens the last closed one; Ctrl+Alt+1 to 9 switch.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_close_workspace_requested(move || {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        if let Some(at) = shell.tabs.active_workspace() {
+            shell.close_workspace(at as i32);
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_reopen_workspace_requested(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.reopen_workspace();
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_switch_workspace_requested(move |digit| {
+        let Some(shell) = weak_shell.upgrade() else {
+            return;
+        };
+        if let Ok(number) = digit.as_str().parse::<usize>()
+            && number >= 1
+        {
+            shell.switch_workspace((number - 1) as i32);
+        }
+    });
+
+    // The profile menu: Profile, Settings, Give Feedback and Report Issue open as tabs. About is the overlay the window shows.
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_profile_clicked(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.open_tab("/profile");
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_settings_clicked(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.open_tab("/settings");
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_submit_feedback_clicked(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.open_tab("/feedback");
+        }
+    });
+    let weak_shell = Rc::downgrade(&shell);
+    ui.on_report_issue_clicked(move || {
+        if let Some(shell) = weak_shell.upgrade() {
+            shell.open_tab("/report");
         }
     });
 
@@ -717,7 +2490,7 @@ pub fn run(
         });
     }
 
-    // The Overview page's links move the shell too.
+    // The Overview page's links move the shell too (its navigate callback is answered here, once).
     let weak_shell = Rc::downgrade(&shell);
     ui.global::<OverviewState>()
         .on_navigate_requested(move |route| {
@@ -725,6 +2498,18 @@ pub fn run(
                 shell.navigate(&route);
             }
         });
+
+    // The route opens: the saved workspaces come back as they were, and a start route that is not the focused page opens as a
+    // new tab. With nothing saved, the start route opens as the first tab.
+    let start = canonical(start).unwrap_or("/");
+    if loaded {
+        shell.show_active();
+        if tabs.active_route().as_deref() != Some(start) {
+            shell.open_new_tab(start);
+        }
+    } else {
+        shell.navigate(start);
+    }
 
     rimelight_platform::center_window(&ui);
     ui.run()
@@ -756,11 +2541,44 @@ fn wire_about(ui: &AppWindow, about: About) {
 pub(crate) mod tests {
     use super::*;
 
-    /// The sidebar rows: the Overview row comes first, and the Assets footer is last. The palette has the web's 21 entries.
+    /// The rail has one item per domain, the first domain opens Overview and the last opens Assets. The palette has the web's
+    /// 21 entries.
     pub(crate) fn scenario() {
-        let entries = nav_entries();
-        assert_eq!(entries.first().and_then(|e| e.route), Some("/"));
-        assert_eq!(entries.last().and_then(|e| e.route), Some("/storage"));
+        assert_eq!(Domain::ALL[0].rows()[0].route, "/");
+        assert_eq!(
+            Domain::ALL
+                .last()
+                .and_then(|domain| domain.rows().last())
+                .map(|link| link.route),
+            Some("/storage")
+        );
         assert_eq!(COMMANDS.len(), 21);
+    }
+
+    #[test]
+    fn shell_screens_are_routes_and_nav_rows_are_not_shell_screens() {
+        assert_eq!(canonical("/profile"), Some("/profile"));
+        assert_eq!(canonical("/report"), Some("/report"));
+        assert_eq!(canonical("/finances/bills"), Some("/finances/bills"));
+        assert_eq!(canonical("/nope"), None);
+        assert_eq!(title_of("/settings"), Some("Settings"));
+        assert_eq!(title_of("/finances/bills"), Some("Bills"));
+    }
+
+    #[test]
+    fn a_copied_link_opens_the_route_it_names() {
+        assert_eq!(
+            link_for("/finances/bills"),
+            "rimelight-personal://finances/bills"
+        );
+        assert_eq!(
+            route_from_link(&link_for("/finances/bills")).as_deref(),
+            Some("/finances/bills")
+        );
+        assert_eq!(
+            route_from_link("rimelight-personal://"),
+            Some("/".to_owned())
+        );
+        assert_eq!(route_from_link("https://example.com/finances"), None);
     }
 }

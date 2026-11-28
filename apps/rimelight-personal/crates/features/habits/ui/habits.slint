@@ -99,7 +99,7 @@ export component HabitsPage inherits VerticalLayout {
             size: SpinnerSize.sm;
         }
         Text {
-            text: "Loading…";
+            text: @tr("Loading…");
             color: Tokens.text-muted;
             font-family: Type.body.family;
             font-size: Type.body.size;
@@ -109,9 +109,9 @@ export component HabitsPage inherits VerticalLayout {
 
     if root.error != "" : Banner {
         tone: BannerTone.danger;
-        title: "Something went wrong";
+        title: @tr("Something went wrong");
         description: root.error;
-        dismiss-label: "Dismiss";
+        dismiss-label: @tr("Dismiss");
         dismiss-clicked => { root.dismiss-error-requested(); }
     }
 
@@ -133,12 +133,12 @@ export component HabitsPage inherits VerticalLayout {
         Input {
             horizontal-stretch: 0;
             size: InputSize.md;
-            placeholder: "Year";
-            accessible-name: "Year";
+            placeholder: @tr("Year");
+            accessible-name: @tr("Year");
             text <=> root.new-year;
         }
         Button {
-            text: "Add year";
+            text: @tr("Add year");
             variant: ButtonVariant.secondary;
             size: ButtonSize.md;
             clicked => { root.add-year-requested(root.new-year); }
@@ -151,13 +151,13 @@ export component HabitsPage inherits VerticalLayout {
         alignment: start;
 
         Button {
-            text: "Calendar";
+            text: @tr("Calendar");
             variant: root.streaks-mode ? ButtonVariant.secondary : ButtonVariant.primary;
             size: ButtonSize.md;
             clicked => { root.streaks-mode-requested(false); }
         }
         Button {
-            text: "Streaks & heatmap";
+            text: @tr("Streaks & heatmap");
             variant: root.streaks-mode ? ButtonVariant.primary : ButtonVariant.secondary;
             size: ButtonSize.md;
             clicked => { root.streaks-mode-requested(true); }
@@ -165,8 +165,8 @@ export component HabitsPage inherits VerticalLayout {
     }
 
     if !root.has-year : EmptyState {
-        title: "No years yet.";
-        description: "Add one to start tracking.";
+        title: @tr("No years yet.");
+        description: @tr("Add one to start tracking.");
     }
 
     // The month picker is for the calendar view only, as on the web.
@@ -178,7 +178,7 @@ export component HabitsPage inherits VerticalLayout {
             value: root.month;
             options: root.month-options;
             size: SelectSize.md;
-            accessible-name: "Month";
+            accessible-name: @tr("Month");
             changed(value) => { root.month-requested(value); }
         }
     }
@@ -212,8 +212,8 @@ export component HabitsPage inherits VerticalLayout {
                         font-weight: Type.body-strong.weight;
                     }
                     Button {
-                        text: "Delete category";
-                        accessible-name: "Delete category " + cat.name;
+                        text: @tr("Delete category");
+                        accessible-name: @tr("Delete category {}", cat.name);
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         clicked => { root.delete-category-requested(cat.id); }
@@ -237,10 +237,10 @@ export component HabitsPage inherits VerticalLayout {
                         }
                         // The streak badge (calendar view, when the current streak is above zero).
                         if !root.streaks-mode && habit.current-streak > 0 : Text {
-                            text: habit.current-streak + "d";
+                            text: @tr("{}d", habit.current-streak);
                             vertical-alignment: center;
                             accessible-role: text;
-                            accessible-label: "Current streak: " + habit.current-streak + " days";
+                            accessible-label: @tr("Current streak: {} days", habit.current-streak);
                             color: Tokens.text-primary;
                             font-family: Type.caption.family;
                             font-size: Type.caption.size;
@@ -255,8 +255,8 @@ export component HabitsPage inherits VerticalLayout {
                             font-weight: Type.caption.weight;
                         }
                         Button {
-                            text: "Delete";
-                            accessible-name: "Delete " + habit.name;
+                            text: @tr("Delete");
+                            accessible-name: @tr("Delete {}", habit.name);
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { root.delete-habit-requested(cat.id, habit.id); }
@@ -286,7 +286,7 @@ export component HabitsPage inherits VerticalLayout {
                         spacing: Tokens.space-2;
 
                         Text {
-                            text: habit.year-completed + " days completed in " + root.year-label + " (" + habit.year-percent + "% of year)";
+                            text: @tr("{} days completed in {} ({}% of year)", habit.year-completed, root.year-label, habit.year-percent);
                             color: Tokens.text-muted;
                             font-family: Type.caption.family;
                             font-size: Type.caption.size;
@@ -297,14 +297,14 @@ export component HabitsPage inherits VerticalLayout {
                             alignment: start;
 
                             Text {
-                                text: "Current streak: " + habit.current-streak + " days";
+                                text: @tr("Current streak: {} days", habit.current-streak);
                                 color: Tokens.text-primary;
                                 font-family: Type.body-strong.family;
                                 font-size: Type.body-strong.size;
                                 font-weight: Type.body-strong.weight;
                             }
                             Text {
-                                text: "Best streak: " + habit.best-streak + " days";
+                                text: @tr("Best streak: {} days", habit.best-streak);
                                 color: Tokens.text-primary;
                                 font-family: Type.body-strong.family;
                                 font-size: Type.body-strong.size;
@@ -328,7 +328,7 @@ export component HabitsPage inherits VerticalLayout {
 
                                     TouchArea {
                                         accessible-role: button;
-                                        accessible-label: day.date + ": " + (day.done ? "Completed" : "Not completed");
+                                        accessible-label: @tr("{}: {}", day.date, day.done ? @tr("Completed") : @tr("Not completed"));
                                         clicked => { root.toggle-day-requested(cat.id, habit.id, day.date); }
                                     }
                                 }
@@ -343,12 +343,12 @@ export component HabitsPage inherits VerticalLayout {
                     Input {
                         horizontal-stretch: 1;
                         size: InputSize.md;
-                        placeholder: "New habit";
-                        accessible-name: "New habit in " + cat.name;
+                        placeholder: @tr("New habit");
+                        accessible-name: @tr("New habit in {}", cat.name);
                         text <=> habit-draft;
                     }
                     Button {
-                        text: "Add habit";
+                        text: @tr("Add habit");
                         variant: ButtonVariant.secondary;
                         size: ButtonSize.md;
                         // The draft is cleared on any non-blank click. The controller refuses a whitespace-only name.
@@ -368,12 +368,12 @@ export component HabitsPage inherits VerticalLayout {
                 Input {
                     horizontal-stretch: 1;
                     size: InputSize.md;
-                    placeholder: "New category";
-                    accessible-name: "New category";
+                    placeholder: @tr("New category");
+                    accessible-name: @tr("New category");
                     text <=> root.new-category;
                 }
                 Button {
-                    text: "Add category";
+                    text: @tr("Add category");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.md;
                     clicked => { root.add-category-requested(root.new-category); }
@@ -384,9 +384,9 @@ export component HabitsPage inherits VerticalLayout {
 
     // Category delete confirmation (the web's confirm: "Are you sure you want to delete this category and all its habits?").
     confirm-dialog := ConfirmDialog {
-        title: "Delete category";
-        message: "Are you sure you want to delete this category and all its habits?";
-        confirm-label: "Delete";
+        title: @tr("Delete category");
+        message: @tr("Are you sure you want to delete this category and all its habits?");
+        confirm-label: @tr("Delete");
         danger: true;
         confirmed => { root.confirm-delete-category-requested(); }
         cancelled => { root.cancel-delete-category-requested(); }

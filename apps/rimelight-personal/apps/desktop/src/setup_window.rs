@@ -18,9 +18,6 @@ use rimelight_personal_core::{InstanceConfig, signin::open_system_browser};
 
 use crate::windows_ui::SetupWindow;
 
-/// The schema the set-up applies to an empty database (the same file the migrations are generated from).
-const SCHEMA_SQL: &str = include_str!("../../../worker/drizzle/0000_personal_backend.sql");
-
 /// Where the Worker bundle is, next to the installed app. Set-up reads it from there.
 fn bundle_path() -> PathBuf {
     std::env::current_exe()
@@ -124,7 +121,6 @@ fn set_up(bundle: &Path, progress: &dyn Fn(&str)) -> Result<Settings, String> {
         account_id,
         owner_email: email,
         bundle,
-        schema_sql: SCHEMA_SQL.to_owned(),
     };
     let out = provision(&cf, &plan).map_err(|e| e.to_string())?;
     progress("Saving the connection.");

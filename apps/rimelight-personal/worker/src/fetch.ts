@@ -3,6 +3,8 @@ import api from "#api/server";
 import { receiveEmail } from "#workers/inbox";
 import type { Env as InboxEnv } from "#workers/inbox/types";
 import { runTrashCleanup } from "#tasks/cleanup";
+import { runNotificationProducers } from "#tasks/notifications";
+import { ownerId } from "#api/lib/owner";
 
 export { MailboxDO } from "./workers/inbox/durableObject/index";
 
@@ -10,10 +12,22 @@ export { MailboxDO } from "./workers/inbox/durableObject/index";
 const inboxEnv = (env: Env): InboxEnv =>
   ({ ...env, BUCKET: (env as any).PERSONAL_BLOB }) as unknown as InboxEnv;
 
-// Never scheduled: no cron trigger is configured. The handler is kept for when one is added.
-export const scheduled = async (_controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
-  if (env.DB) {
+/** The cron schedules in `cloudflare.config.ts` and `wrangler.bundle.jsonc`. Each one runs one job. */
+export const CRON_TRASH_CLEANUP = "0 3 * * *";
+export const CRON_NOTIFICATIONS = "*/15 * * * *";
+
+export const scheduled = async (controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
+  if (!env.DB) return;
+  if (controller.cron === CRON_TRASH_CLEANUP) {
     ctx.waitUntil(runTrashCleanup(env.DB));
+    return;
+  }
+  if (controller.cron === CRON_NOTIFICATIONS) {
+    ctx.waitUntil(
+      runNotificationProducers(env.DB, ownerId()).then((result) => {
+        if (result.error) console.error("[Notifications] run finished with errors:", result.error);
+      }),
+    );
   }
 };
 

@@ -74,15 +74,7 @@ fn show_view(ui: &AppWindow, view: &OverviewView) {
 fn wire(ui: &AppWindow, controller: &OverviewController) {
     let state = ui.global::<OverviewState>();
 
-    // The shell's route switch: the route and its navbar title. The sidebar highlight is not moved here (see report).
-    let weak = ui.as_weak();
-    state.on_navigate_requested(move |route| {
-        if let Some(ui) = weak.upgrade() {
-            ui.set_route(route.clone());
-            ui.set_page_title(rimelight_personal_nav::title_for(&route).into());
-        }
-    });
-
+    // Overview's links go through the shell (`shell::Shell::navigate`, wired in `shell::run`).
     let c = controller.clone();
     let weak = ui.as_weak();
     state.on_quick_task_submitted(move || {

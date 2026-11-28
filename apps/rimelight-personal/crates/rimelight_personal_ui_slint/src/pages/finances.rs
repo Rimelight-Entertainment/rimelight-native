@@ -34,8 +34,21 @@ impl Finances {
         Self { controller }
     }
 
-    /// The shell calls this when the Finances route is shown: the local day is set and the data fetched.
-    pub fn activate(&self) {
+    /// The shell calls this when a Finances route is shown: the tab is the route's segment after `/finances` (the overview
+    /// for `/finances` itself), the local day is set and the data fetched.
+    pub fn activate(&self, route: &str) {
+        let key = route
+            .strip_prefix("/finances")
+            .unwrap_or_default()
+            .trim_start_matches('/');
+        let tab = if key.is_empty() {
+            Some(FinanceTab::Overview)
+        } else {
+            FinanceTab::from_key(key)
+        };
+        if let Some(tab) = tab {
+            self.controller.set_tab(tab);
+        }
         let day = today();
         self.controller
             .set_today(&format!("{:04}-{:02}-{:02}", day.year, day.month, day.day));
@@ -162,13 +175,6 @@ fn form_fields(form: &FormView) -> Vec<FinanceField> {
 
 fn wire(ui: &AppWindow, controller: &FinancesController) {
     let state = ui.global::<FinancesState>();
-
-    let c = controller.clone();
-    state.on_tab_requested(move |key| {
-        if let Some(tab) = FinanceTab::from_key(&key) {
-            c.set_tab(tab);
-        }
-    });
 
     let c = controller.clone();
     state.on_refresh_requested(move || c.refresh());

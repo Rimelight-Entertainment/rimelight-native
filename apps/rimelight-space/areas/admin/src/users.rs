@@ -3,8 +3,9 @@
 //! Each load asks `GET /v1/me/profile` first. Without the admin role the page shows "You need the admin role" and asks for
 //! nothing else. Otherwise it loads the first page of `GET /v1/admin/users` (deactivated people included) and the reference
 //! lists the pickers use. Search replaces the list; "Load more" appends by cursor. Selecting a row fills the detail panel, and
-//! saves, activation and role changes update that row in place. Adding a person reloads the list. Server errors (409, 422 and
-//! the rest) are shown inline in the form that caused them. The page's markup is `ui/users.slint`.
+//! saves, activation and role changes update that row in place. Adding a person shows the temporary password once and reloads
+//! the list. Deleting a person closes the panel and reloads the list. Server errors (409, 422 and the rest) are shown inline in
+//! the form that caused them. The page's markup is `ui/users.slint`.
 //!
 //! Every write takes a write number, and a result for an older write is dropped. The list and the load take the generation
 //! number, as the Company pages do.
@@ -27,8 +28,8 @@ use space_page_kit::picker::{
     Choice, choice, department_choices, person_choices, position_choices, team_choices, valid_date,
 };
 use space_proto::people::{
-    AdminCreateUser, AdminUpdateUser, Page as ProtoPage, PersonProfile, Profile, ROLE_ADMIN,
-    ROLE_HR, SEAT_CLOSED, Seat, SeatInput,
+    AdminCreateUser, AdminCreatedUser, AdminUpdateUser, Page as ProtoPage, PersonProfile, Profile,
+    ROLE_ADMIN, ROLE_HR, SEAT_CLOSED, Seat, SeatInput,
 };
 
 use crate::{AdminCompany, Reference, fetch_reference};
@@ -57,16 +58,15 @@ pub const PAGE_SIZE: u32 = 50;
 /// What a full load brings back: the first page and the reference lists, or `None` when the caller is not an admin.
 pub type Loaded = Option<(ProtoPage<Profile>, Reference)>;
 
-/// Which write a result is for. The toast and the place an error shows depend on it.
+/// Which profile write a result is for. The toast depends on it. Errors show in the detail panel. An add (which returns the
+/// temporary password) and a delete (which returns no profile) have their own result handlers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Written {
-    /// `POST /v1/admin/users`: a new person. Errors show in the add form.
-    Add,
-    /// `PATCH /v1/admin/users/{id}` with the org fields. Errors show in the detail panel.
+    /// `PATCH /v1/admin/users/{id}` with the org fields.
     Edit,
-    /// `PATCH` with `is_active`. Errors show in the detail panel.
+    /// `PATCH` with `is_active`.
     Active,
-    /// `PUT` or `DELETE` on a role. Errors show in the detail panel.
+    /// `PUT` or `DELETE` on a role.
     Role,
 }
 
@@ -152,6 +152,10 @@ pub trait UsersWindow: AdminCompany + slint::ComponentHandle + 'static {
     fn show_detail_error(&self, text: &str);
     fn show_add_error(&self, text: &str);
     fn show_add_open(&self, on: bool);
+    /// Opens the "User added" dialog with the new person and their temporary password.
+    fn show_created(&self, name: &str, email: &str, password: &str);
+    /// Closes the detail panel.
+    fn close_detail(&self);
     /// Closes the add form and clears its fields.
     fn clear_add_form(&self);
     /// The add form's fields, as the user has them.
@@ -170,6 +174,7 @@ pub trait UsersWindow: AdminCompany + slint::ComponentHandle + 'static {
     fn on_save(&self, f: impl Fn() + 'static);
     fn on_set_active(&self, f: impl Fn(bool) + 'static);
     fn on_set_role(&self, f: impl Fn(String, bool) + 'static);
+    fn on_delete(&self, f: impl Fn() + 'static);
     fn on_add_pick(&self, f: impl Fn(i32) + 'static);
     fn on_add_month_step(&self, f: impl Fn(i32) + 'static);
     fn on_d_pick(&self, f: impl Fn(i32) + 'static);
@@ -278,6 +283,9 @@ pub fn wire<W: UsersWindow>(ui: &W, data: DataCell) -> Page<W> {
     ui.on_set_role(move |role, grant| target.set_role(&role, grant));
 
     let target = page.clone();
+    ui.on_delete(move || target.delete());
+
+    let target = page.clone();
     ui.on_add_pick(move |index| target.pick(Field::Add, index));
 
     let target = page.clone();
@@ -327,6 +335,13 @@ impl<W: UsersWindow> Page<W> {
     ) {
         if let Some(ui) = self.ui.upgrade() {
             apply_list(&ui, &self.hub(), generation, appending, result);
+        }
+    }
+
+    /// Delivers an add's result, as the worker would. For tests.
+    pub fn deliver_add(&self, write: u64, result: Result<AdminCreatedUser, ClientError>) {
+        if let Some(ui) = self.ui.upgrade() {
+            apply_add(&ui, &self.hub(), write, result);
         }
     }
 
@@ -476,7 +491,7 @@ impl<W: UsersWindow> Page<W> {
         source.fetch(
             &hub.ui,
             move |api, token| async move { api.admin_create_user(&token, &body).await },
-            move |ui, result| apply_write(ui, &done, write, Written::Add, result),
+            move |ui, result| apply_add(ui, &done, write, result),
         );
     }
 
@@ -582,6 +597,26 @@ impl<W: UsersWindow> Page<W> {
             &hub.ui,
             move |api, token| async move { api.admin_set_role(&token, &id, &role, grant).await },
             move |ui, result| apply_write(ui, &done, write, Written::Role, result),
+        );
+    }
+
+    /// Deletes the selected person (the window asks first). The panel closes and the list reloads when it succeeds.
+    fn delete(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(id) = lock(&self.shared).selected.as_ref().map(|p| p.id.clone()) else {
+            return;
+        };
+        ui.show_detail_error("");
+        let hub = self.hub();
+        let write = begin_write(&hub);
+        let Some(source) = hub.source.clone() else {
+            return;
+        };
+        let done = hub.clone();
+        source.fetch(
+            &hub.ui,
+            move |api, token| async move { api.admin_delete_user(&token, &id).await },
+            move |ui, result| apply_delete(ui, &done, write, result),
         );
     }
 
@@ -716,8 +751,8 @@ fn apply_list<W: UsersWindow>(
     show(ui, &s);
 }
 
-/// Keeps a write's result if it is the latest write. An added person closes the form and reloads the list; an edit, an
-/// activation or a role change updates the row and the detail panel. Errors show where the write was made.
+/// Keeps a write's result if it is the latest write. An edit, an activation or a role change updates the row and the detail
+/// panel. Errors show in the detail panel.
 fn apply_write<W: UsersWindow>(
     ui: &W,
     hub: &Hub<W>,
@@ -730,21 +765,6 @@ fn apply_write<W: UsersWindow>(
         return;
     }
     match result {
-        Ok(profile) if kind == Written::Add => {
-            ui.clear_add_form();
-            ui.show_add_error("");
-            s.add_shown = None;
-            toast::announce(
-                Tone::Success,
-                format!(
-                    "Added {}. They can sign in with {}.",
-                    profile.display_name, profile.email
-                ),
-            );
-            drop(s);
-            request_list(hub, false);
-            ui.refresh_company();
-        }
         Ok(profile) => {
             toast::announce(Tone::Success, notice(kind, &profile));
             ui.show_detail_error("");
@@ -758,14 +778,71 @@ fn apply_write<W: UsersWindow>(
             drop(s);
             ui.refresh_company();
         }
-        Err(error) => {
-            let text = page_data::error_text(&error);
-            if kind == Written::Add {
-                ui.show_add_error(&text);
-            } else {
-                ui.show_detail_error(&text);
-            }
+        Err(error) => ui.show_detail_error(&page_data::error_text(&error)),
+    }
+}
+
+/// Keeps an add's result if it is the latest write. The form closes, the "User added" dialog shows the temporary password,
+/// and the list reloads. Errors show in the add form.
+fn apply_add<W: UsersWindow>(
+    ui: &W,
+    hub: &Hub<W>,
+    write: u64,
+    result: Result<AdminCreatedUser, ClientError>,
+) {
+    let mut s = lock(&hub.shared);
+    if s.writes != write {
+        return;
+    }
+    match result {
+        Ok(created) => {
+            let profile = &created.profile;
+            ui.clear_add_form();
+            ui.show_add_error("");
+            s.add_shown = None;
+            ui.show_created(
+                &profile.display_name,
+                &profile.email,
+                &created.temporary_password,
+            );
+            toast::announce(
+                Tone::Success,
+                format!(
+                    "Added {}. They can sign in with {}.",
+                    profile.display_name, profile.email
+                ),
+            );
+            drop(s);
+            request_list(hub, false);
+            ui.refresh_company();
         }
+        Err(error) => ui.show_add_error(&page_data::error_text(&error)),
+    }
+}
+
+/// Keeps a delete's result if it is the latest write. The person leaves the detail panel and the list reloads. Errors show
+/// in the detail panel.
+fn apply_delete<W: UsersWindow>(ui: &W, hub: &Hub<W>, write: u64, result: Result<(), ClientError>) {
+    let mut s = lock(&hub.shared);
+    if s.writes != write {
+        return;
+    }
+    match result {
+        Ok(()) => {
+            let name = s
+                .selected
+                .take()
+                .map(|p| p.display_name)
+                .unwrap_or_default();
+            toast::announce(Tone::Success, format!("Deleted {name}."));
+            ui.show_detail_error("");
+            ui.close_detail();
+            s.detail_shown = None;
+            drop(s);
+            request_list(hub, false);
+            ui.refresh_company();
+        }
+        Err(error) => ui.show_detail_error(&page_data::error_text(&error)),
     }
 }
 
@@ -776,7 +853,6 @@ fn notice(kind: Written, profile: &Profile) -> String {
         Written::Active if profile.is_active => format!("Reactivated {}.", profile.display_name),
         Written::Active => format!("Deactivated {}.", profile.display_name),
         Written::Role => format!("Updated the roles of {}.", profile.display_name),
-        Written::Add => format!("Added {}.", profile.display_name),
     }
 }
 

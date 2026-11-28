@@ -1,7 +1,7 @@
 // Admin > Users (SP.3e). The people list (search, paging, deactivated people included), a form to add a person, and a detail
-// panel to change position, department, team, manager and start date, to deactivate or reactivate, and to grant or revoke the
-// admin and HR roles. The data and the actions come from src/users.rs through the `AdminUsersState` global. The
-// page reports `opened` from its `init`, so the list loads whenever its route becomes active.
+// panel to change position, department, team, manager and start date, to deactivate or reactivate, to grant or revoke the
+// admin and HR roles, and to delete the person. The data and the actions come from src/users.rs through the `AdminUsersState`
+// global. The page reports `opened` from its `init`, so the list loads whenever its route becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
@@ -16,7 +16,7 @@ import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.sl
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 
 // One person in the list. `status` is "Active" or "Deactivated"; `roles` is the role names joined ("Admin, HR") or empty.
@@ -35,7 +35,8 @@ export struct AdminUserRow {
 }
 
 // The users page's state, set by src/users.rs. The `d-*` drafts are the detail panel's selects and input; the
-// `add-*` fields are the add form's. Empty means "none" for the selects.
+// `add-*` fields are the add form's. Empty means "none" for the selects. The `created-*` fields are the "User added"
+// dialog's: the new person and their temporary password, which is cleared when that dialog closes.
 export global AdminUsersState {
     in-out property <PageLoadState> state: PageLoadState.loading;
     in-out property <string> error;
@@ -81,6 +82,10 @@ export global AdminUsersState {
     in-out property <[CalendarDay]> d-days;
     in-out property <string> d-month-title;
     in-out property <[string]> weekday-labels;
+    in-out property <bool> created-open;
+    in-out property <string> created-name;
+    in-out property <string> created-email;
+    in-out property <string> created-password;
 
     callback add-pick(int);
     callback add-month-step(int);
@@ -95,11 +100,42 @@ export global AdminUsersState {
     callback save();
     callback set-active(bool);
     callback set-role(string, bool);
+    callback delete();
 }
 
 export component AdminUsersPage inherits Rectangle {
+    // The window the dialogs cover (their popups are clipped to it). The shell passes its size.
+    in property <length> host-width: 10000px;
+    in property <length> host-height: 10000px;
+
+    // The add and detail dialogs stay in the tree and follow these flags. Removing an open Dialog from the tree does not
+    // close its popup, so a flag that Rust clears (after an add or a delete) has to call close().
+    property <bool> add-shown: !AdminUsersState.denied && AdminUsersState.add-open;
+    property <bool> detail-shown: !AdminUsersState.denied && AdminUsersState.detail-open;
+    changed add-shown => {
+        if (root.add-shown) {
+            add-dlg.open();
+        } else {
+            add-dlg.close();
+        }
+    }
+    changed detail-shown => {
+        if (root.detail-shown) {
+            detail-dlg.open();
+        } else {
+            detail-dlg.close();
+        }
+    }
+
     background: transparent;
     init => {
+        // `changed` does not run for a flag that is already set when the page appears.
+        if (root.add-shown) {
+            add-dlg.open();
+        }
+        if (root.detail-shown) {
+            detail-dlg.open();
+        }
         AdminUsersState.opened();
     }
 
@@ -134,123 +170,7 @@ export component AdminUsersPage inherits Rectangle {
                 leading-icon: Icons.user-plus;
                 variant: ButtonVariant.primary;
                 clicked => {
-                    AdminUsersState.add-open = !AdminUsersState.add-open;
-                }
-            }
-        }
-
-        // The add form. It shows under the search when opened, and stays until saved or closed.
-        if !AdminUsersState.denied && AdminUsersState.add-open : Rectangle {
-            background: Tokens.surface-raised;
-            border-radius: Tokens.radius-r6;
-
-            VerticalLayout {
-                padding: Tokens.space-3;
-                spacing: Tokens.space-2;
-
-                Text {
-                    text: "Add a person";
-                    color: Tokens.text-primary;
-                    font-family: Type.heading.family;
-                    font-size: Type.heading.size;
-                    font-weight: Type.heading.weight;
-                }
-                Text {
-                    text: "They can sign in with this email once they are added.";
-                    color: Tokens.text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                    font-weight: Type.caption.weight;
-                }
-                if AdminUsersState.add-error != "" : Banner {
-                    tone: BannerTone.danger;
-                    title: "Could not add this person";
-                    description: AdminUsersState.add-error;
-                }
-                Field {
-                    label: "Email";
-                    required: true;
-                    Input {
-                        text <=> AdminUsersState.add-email;
-                        accessible-name: "Email";
-                    }
-                }
-                Field {
-                    label: "Display name";
-                    required: true;
-                    Input {
-                        text <=> AdminUsersState.add-name;
-                        accessible-name: "Display name";
-                    }
-                }
-                Field {
-                    label: "Position";
-                    Select {
-                        value <=> AdminUsersState.add-position;
-                        options: AdminUsersState.position-options;
-                        accessible-name: "Position";
-                    }
-                }
-                Field {
-                    label: "Department";
-                    Select {
-                        value <=> AdminUsersState.add-department;
-                        options: AdminUsersState.department-options;
-                        accessible-name: "Department";
-                    }
-                }
-                Field {
-                    label: "Team";
-                    Select {
-                        value <=> AdminUsersState.add-team;
-                        options: AdminUsersState.team-options;
-                        accessible-name: "Team";
-                    }
-                }
-                Field {
-                    label: "Manager";
-                    Combobox {
-                        value <=> AdminUsersState.add-manager;
-                        options: AdminUsersState.person-options;
-                        accessible-name: "Manager";
-                    }
-                }
-                Field {
-                    label: "Start date";
-                    DatePicker {
-                        text: AdminUsersState.add-start;
-                        placeholder: "Pick a start date";
-                        accessible-name: "Start date";
-                        days: AdminUsersState.add-days;
-                        weekday-labels: AdminUsersState.weekday-labels;
-                        title: AdminUsersState.add-month-title;
-                        picked(index) => {
-                            AdminUsersState.add-pick(index);
-                        }
-                        month-step(step) => {
-                            AdminUsersState.add-month-step(step);
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: Tokens.space-2;
-                    alignment: start;
-                    Button {
-                        text: "Add user";
-                        accessible-name: "Save new user";
-                        variant: ButtonVariant.primary;
-                        clicked => {
-                            AdminUsersState.add-submit();
-                        }
-                    }
-                    Button {
-                        text: "Close";
-                        accessible-name: "Close add form";
-                        variant: ButtonVariant.ghost;
-                        clicked => {
-                            AdminUsersState.add-open = false;
-                        }
-                    }
+                    AdminUsersState.add-open = true;
                 }
             }
         }
@@ -421,139 +341,324 @@ export component AdminUsersPage inherits Rectangle {
                     }
                 }
             }
+        }
+    }
 
-            // The person's edit modal. It opens when a row is picked (`init` opens it) and closes on its own close control,
-            // which clears `detail-open`.
-            // A zero-size holder: the Dialog places itself, and a layout cannot set its position.
-            if AdminUsersState.detail-open : Rectangle {
-                width: 0px;
-                height: 0px;
+    // The dialogs below are zero-sized in the page. Each popup covers the window (see the organisation page's dialog).
+    // The add form: opened by the header's Add user button, closed by its close control or by Rust after a save.
+    add-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "Add a person";
+        description: "They sign in with this email and the temporary password shown after you add them.";
+        size: DialogSize.lg;
+        close-label: "Close add form";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        closed => {
+            AdminUsersState.add-open = false;
+        }
 
-            Dialog {
-                title: AdminUsersState.detail-name;
-                description: AdminUsersState.detail-email + " · " + AdminUsersState.detail-status + " · Roles: " + AdminUsersState.detail-roles;
-                size: DialogSize.lg;
-                close-label: "Close person";
-                init => {
-                    self.open();
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if AdminUsersState.add-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Could not add this person";
+                description: AdminUsersState.add-error;
+            }
+            Field {
+                label: "Email";
+                required: true;
+                Input {
+                    text <=> AdminUsersState.add-email;
+                    accessible-name: "Email";
                 }
-                closed => {
-                    AdminUsersState.detail-open = false;
+            }
+            Field {
+                label: "Display name";
+                required: true;
+                Input {
+                    text <=> AdminUsersState.add-name;
+                    accessible-name: "Display name";
                 }
-
-                VerticalLayout {
-                    spacing: Tokens.space-3;
-                    alignment: start;
-
-                    if AdminUsersState.detail-error != "" : Banner {
-                        tone: BannerTone.danger;
-                        title: "Could not save";
-                        description: AdminUsersState.detail-error;
+            }
+            Field {
+                label: "Position";
+                Select {
+                    value <=> AdminUsersState.add-position;
+                    options: AdminUsersState.position-options;
+                    accessible-name: "Position";
+                }
+            }
+            Field {
+                label: "Department";
+                Select {
+                    value <=> AdminUsersState.add-department;
+                    options: AdminUsersState.department-options;
+                    accessible-name: "Department";
+                }
+            }
+            Field {
+                label: "Team";
+                Select {
+                    value <=> AdminUsersState.add-team;
+                    options: AdminUsersState.team-options;
+                    accessible-name: "Team";
+                }
+            }
+            Field {
+                label: "Manager";
+                Combobox {
+                    value <=> AdminUsersState.add-manager;
+                    options: AdminUsersState.person-options;
+                    accessible-name: "Manager";
+                }
+            }
+            Field {
+                label: "Start date";
+                DatePicker {
+                    text: AdminUsersState.add-start;
+                    placeholder: "Pick a start date";
+                    accessible-name: "Start date";
+                    days: AdminUsersState.add-days;
+                    weekday-labels: AdminUsersState.weekday-labels;
+                    title: AdminUsersState.add-month-title;
+                    picked(index) => {
+                        AdminUsersState.add-pick(index);
                     }
-                    Field {
-                        label: "Position";
-                        Select {
-                            value <=> AdminUsersState.d-position;
-                            options: AdminUsersState.position-options;
-                            accessible-name: "Position";
-                        }
-                    }
-                    Field {
-                        label: "Seat";
-                        Select {
-                            value <=> AdminUsersState.d-seat;
-                            options: AdminUsersState.seat-options;
-                            accessible-name: "Seat";
-                        }
-                    }
-                    Field {
-                        label: "Department";
-                        Select {
-                            value <=> AdminUsersState.d-department;
-                            options: AdminUsersState.department-options;
-                            accessible-name: "Department";
-                        }
-                    }
-                    Field {
-                        label: "Team";
-                        Select {
-                            value <=> AdminUsersState.d-team;
-                            options: AdminUsersState.team-options;
-                            accessible-name: "Team";
-                        }
-                    }
-                    Field {
-                        label: "Manager";
-                        Combobox {
-                            value <=> AdminUsersState.d-manager;
-                            options: AdminUsersState.person-options;
-                            accessible-name: "Manager";
-                        }
-                    }
-                    Field {
-                        label: "Start date";
-                        DatePicker {
-                            text: AdminUsersState.d-start;
-                            placeholder: "Pick a start date";
-                            accessible-name: "Start date";
-                            days: AdminUsersState.d-days;
-                            weekday-labels: AdminUsersState.weekday-labels;
-                            title: AdminUsersState.d-month-title;
-                            picked(index) => {
-                                AdminUsersState.d-pick(index);
-                            }
-                            month-step(step) => {
-                                AdminUsersState.d-month-step(step);
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: Tokens.space-2;
-                        alignment: start;
-                        Button {
-                            text: "Save changes";
-                            accessible-name: "Save changes";
-                            variant: ButtonVariant.primary;
-                            clicked => {
-                                AdminUsersState.save();
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: Tokens.space-2;
-                        alignment: start;
-                        Button {
-                            text: AdminUsersState.detail-active ? "Deactivate" : "Reactivate";
-                            accessible-name: AdminUsersState.detail-active ? "Deactivate person" : "Reactivate person";
-                            variant: ButtonVariant.danger;
-                            clicked => {
-                                AdminUsersState.set-active(!AdminUsersState.detail-active);
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: Tokens.space-2;
-                        alignment: start;
-                        Button {
-                            text: AdminUsersState.detail-admin ? "Revoke admin" : "Grant admin";
-                            accessible-name: AdminUsersState.detail-admin ? "Revoke admin role" : "Grant admin role";
-                            variant: ButtonVariant.secondary;
-                            clicked => {
-                                AdminUsersState.set-role("admin", !AdminUsersState.detail-admin);
-                            }
-                        }
-                        Button {
-                            text: AdminUsersState.detail-hr ? "Revoke HR" : "Grant HR";
-                            accessible-name: AdminUsersState.detail-hr ? "Revoke HR role" : "Grant HR role";
-                            variant: ButtonVariant.secondary;
-                            clicked => {
-                                AdminUsersState.set-role("hr", !AdminUsersState.detail-hr);
-                            }
-                        }
+                    month-step(step) => {
+                        AdminUsersState.add-month-step(step);
                     }
                 }
             }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Add user";
+                    accessible-name: "Save new user";
+                    variant: ButtonVariant.primary;
+                    clicked => {
+                        AdminUsersState.add-submit();
+                    }
+                }
             }
+        }
+    }
+
+    // Shown after a person is added: their temporary password, once. Done closes it and clears the password.
+    if AdminUsersState.created-open : created-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "User added";
+        description: AdminUsersState.created-name + " · " + AdminUsersState.created-email;
+        size: DialogSize.md;
+        close-label: "Close user added";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        init => {
+            self.open();
+        }
+        closed => {
+            AdminUsersState.created-open = false;
+            AdminUsersState.created-password = "";
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            Text {
+                text: "Give them this password. They should change it after first sign-in. It is not shown again.";
+                wrap: word-wrap;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+            Field {
+                label: "Temporary password";
+                Input {
+                    text: AdminUsersState.created-password;
+                    read-only: true;
+                    accessible-name: "Temporary password";
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Done";
+                    accessible-name: "Done";
+                    variant: ButtonVariant.primary;
+                    clicked => {
+                        created-dlg.close();
+                        AdminUsersState.created-open = false;
+                        AdminUsersState.created-password = "";
+                    }
+                }
+            }
+        }
+    }
+
+    // The person's edit modal. It follows `detail-open`: set when a row is picked, cleared by
+    // its close control or by Rust after a delete.
+    detail-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: AdminUsersState.detail-name;
+        description: AdminUsersState.detail-email + " · " + AdminUsersState.detail-status + " · Roles: " + AdminUsersState.detail-roles;
+        size: DialogSize.lg;
+        close-label: "Close person";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        closed => {
+            AdminUsersState.detail-open = false;
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if AdminUsersState.detail-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Could not save";
+                description: AdminUsersState.detail-error;
+            }
+            Field {
+                label: "Position";
+                Select {
+                    value <=> AdminUsersState.d-position;
+                    options: AdminUsersState.position-options;
+                    accessible-name: "Position";
+                }
+            }
+            Field {
+                label: "Seat";
+                Select {
+                    value <=> AdminUsersState.d-seat;
+                    options: AdminUsersState.seat-options;
+                    accessible-name: "Seat";
+                }
+            }
+            Field {
+                label: "Department";
+                Select {
+                    value <=> AdminUsersState.d-department;
+                    options: AdminUsersState.department-options;
+                    accessible-name: "Department";
+                }
+            }
+            Field {
+                label: "Team";
+                Select {
+                    value <=> AdminUsersState.d-team;
+                    options: AdminUsersState.team-options;
+                    accessible-name: "Team";
+                }
+            }
+            Field {
+                label: "Manager";
+                Combobox {
+                    value <=> AdminUsersState.d-manager;
+                    options: AdminUsersState.person-options;
+                    accessible-name: "Manager";
+                }
+            }
+            Field {
+                label: "Start date";
+                DatePicker {
+                    text: AdminUsersState.d-start;
+                    placeholder: "Pick a start date";
+                    accessible-name: "Start date";
+                    days: AdminUsersState.d-days;
+                    weekday-labels: AdminUsersState.weekday-labels;
+                    title: AdminUsersState.d-month-title;
+                    picked(index) => {
+                        AdminUsersState.d-pick(index);
+                    }
+                    month-step(step) => {
+                        AdminUsersState.d-month-step(step);
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Save changes";
+                    accessible-name: "Save changes";
+                    variant: ButtonVariant.primary;
+                    clicked => {
+                        AdminUsersState.save();
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: AdminUsersState.detail-active ? "Deactivate" : "Reactivate";
+                    accessible-name: AdminUsersState.detail-active ? "Deactivate person" : "Reactivate person";
+                    variant: ButtonVariant.danger;
+                    clicked => {
+                        AdminUsersState.set-active(!AdminUsersState.detail-active);
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: AdminUsersState.detail-admin ? "Revoke admin" : "Grant admin";
+                    accessible-name: AdminUsersState.detail-admin ? "Revoke admin role" : "Grant admin role";
+                    variant: ButtonVariant.secondary;
+                    clicked => {
+                        AdminUsersState.set-role("admin", !AdminUsersState.detail-admin);
+                    }
+                }
+                Button {
+                    text: AdminUsersState.detail-hr ? "Revoke HR" : "Grant HR";
+                    accessible-name: AdminUsersState.detail-hr ? "Revoke HR role" : "Grant HR role";
+                    variant: ButtonVariant.secondary;
+                    clicked => {
+                        AdminUsersState.set-role("hr", !AdminUsersState.detail-hr);
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Delete user";
+                    accessible-name: "Delete person";
+                    variant: ButtonVariant.danger;
+                    clicked => {
+                        confirm-delete.open();
+                    }
+                }
+            }
+        }
+    }
+
+    // Asks before a person is deleted. It is a root child, so its popup is not nested in the detail modal.
+    confirm-delete := ConfirmDialog {
+        title: "Delete this person?";
+        message: "Their account and sign-in are removed. You can add them again with the same email.";
+        confirm-label: "Delete";
+        danger: true;
+        host-width: root.host-width;
+        host-height: root.host-height;
+        confirmed => {
+            AdminUsersState.delete();
         }
     }
 }

@@ -329,6 +329,17 @@ macro_rules! wire_admin {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
                 g.set_add_open(on);
             }
+            fn show_created(&self, name: &str, email: &str, password: &str) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.set_created_name(name.into());
+                g.set_created_email(email.into());
+                g.set_created_password(password.into());
+                g.set_created_open(true);
+            }
+            fn close_detail(&self) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.set_detail_open(false);
+            }
             fn clear_add_form(&self) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
                 g.set_add_open(false);
@@ -413,6 +424,10 @@ macro_rules! wire_admin {
             fn on_set_role(&self, f: impl Fn(String, bool) + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
                 g.on_set_role(move |role, grant| f(role.to_string(), grant));
+            }
+            fn on_delete(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.on_delete(move || f());
             }
             fn on_add_pick(&self, f: impl Fn(i32) + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);

@@ -152,6 +152,15 @@ pub struct AdminCreateUser {
     pub start_date: Option<String>,
 }
 
+/// Reply of `POST /v1/admin/users`: the new person's profile, and the temporary password they sign in with. The password
+/// is returned once and is not stored in a readable form. `Profile` has no `deny_unknown_fields`, so it flattens here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminCreatedUser {
+    #[serde(flatten)]
+    pub profile: Profile,
+    pub temporary_password: String,
+}
+
 /// A department in the org tree. `member_count` counts non-deleted people in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Department {

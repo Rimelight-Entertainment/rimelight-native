@@ -4,10 +4,10 @@
 //! Every call takes the session token. Ids are checked to be plain path segments before they reach the URL.
 
 use space_proto::people::{
-    AdminCreateUser, AdminUpdateUser, Department, DepartmentInput, DepartmentNode, Location,
-    LocationInput, OrgNode, OrgTreeEntry, Page, PersonProfile, PersonSummary, Position,
-    PositionInput, Profile, ROLES, RoleMembers, Seat, SeatInput, SeatNode, Team, TeamBudget,
-    TeamBudgetInput, TeamDetail, TeamInput, UpdateMyProfile,
+    AdminCreateUser, AdminCreatedUser, AdminUpdateUser, Department, DepartmentInput,
+    DepartmentNode, Location, LocationInput, OrgNode, OrgTreeEntry, Page, PersonProfile,
+    PersonSummary, Position, PositionInput, Profile, ROLES, RoleMembers, Seat, SeatInput, SeatNode,
+    Team, TeamBudget, TeamBudgetInput, TeamDetail, TeamInput, UpdateMyProfile,
 };
 
 use crate::api::{ApiClient, Method, RawBody, encode_query_value, parse};
@@ -211,12 +211,19 @@ impl ApiClient {
         &self,
         token: &str,
         body: &AdminCreateUser,
-    ) -> Result<Profile, ClientError> {
+    ) -> Result<AdminCreatedUser, ClientError> {
         let json = to_json(body)?;
         let reply = self
             .send(Method::Post, "/v1/admin/users", Some(token), Some(json))
             .await?;
         parse(&reply.body)
+    }
+
+    /// `DELETE /v1/admin/users/{id}` (admin only): removes the person's account and sign-in. Replies 204 with no body.
+    pub async fn admin_delete_user(&self, token: &str, id: &str) -> Result<(), ClientError> {
+        let path = format!("/v1/admin/users/{}", segment(id)?);
+        self.send(Method::Delete, &path, Some(token), None).await?;
+        Ok(())
     }
 
     /// `PATCH /v1/admin/users/{id}` (admin only): org fields. An absent field is unchanged, an empty one is cleared.
@@ -511,6 +518,14 @@ mod tests {
         value["profile"].to_string()
     }
 
+    /// The reply of `POST /v1/admin/users`: the profile fields with the temporary password beside them.
+    fn created_user_json() -> String {
+        let mut value: serde_json::Value =
+            serde_json::from_str(&bare_profile_json()).expect("json");
+        value["temporary_password"] = "t3mp-pass".into();
+        value.to_string()
+    }
+
     fn profile_json() -> String {
         let profile = Profile {
             id: PERSON.to_string(),
@@ -764,7 +779,7 @@ mod tests {
     #[test]
     fn admin_create_and_update_send_their_json_and_return_the_profile() {
         let (api, transport) = client(vec![
-            json_response(201, &bare_profile_json()),
+            json_response(201, &created_user_json()),
             json_response(200, &bare_profile_json()),
         ]);
         let create = AdminCreateUser {
@@ -773,7 +788,8 @@ mod tests {
             ..AdminCreateUser::default()
         };
         let made = pollster::block_on(api.admin_create_user("tok", &create)).expect("created");
-        assert_eq!(made.id, PERSON);
+        assert_eq!(made.profile.id, PERSON);
+        assert_eq!(made.temporary_password, "t3mp-pass");
         let sent = &transport.requests()[0];
         assert_eq!(sent.method, Method::Post);
         assert_eq!(sent.url, "https://api.test/v1/admin/users");
@@ -795,6 +811,19 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(sent.json_body.as_deref().expect("body")).expect("json");
         assert_eq!(json["is_active"], false);
+    }
+
+    #[test]
+    fn admin_delete_user_sends_delete_and_accepts_an_empty_204() {
+        let (api, transport) = client(vec![json_response(204, "")]);
+        pollster::block_on(api.admin_delete_user("tok", PERSON)).expect("deleted");
+        let sent = &transport.requests()[0];
+        assert_eq!(sent.method, Method::Delete);
+        assert_eq!(
+            sent.url,
+            format!("https://api.test/v1/admin/users/{PERSON}")
+        );
+        assert!(pollster::block_on(api.admin_delete_user("tok", "../x")).is_err());
     }
 
     #[test]

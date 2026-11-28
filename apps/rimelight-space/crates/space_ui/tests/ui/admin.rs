@@ -12,8 +12,8 @@ use space_area_admin::roles::Change;
 use space_area_admin::users::Written;
 use space_client::error::ClientError;
 use space_proto::people::{
-    Department, OrgTreeEntry, Page, PersonSummary, Position, Profile, RoleMembers, SEAT_OPEN, Seat,
-    Team, TeamBudget,
+    AdminCreatedUser, Department, OrgTreeEntry, Page, PersonSummary, Position, Profile,
+    RoleMembers, SEAT_OPEN, Seat, Team, TeamBudget,
 };
 use space_ui::slint_ui::{
     AdminOrgState, AdminRolesState, AdminUsersState, PageLoadState, app_shell,
@@ -223,9 +223,8 @@ pub fn admin_users_add_validates_then_saves() {
     assert_eq!(state.get_add_error(), "");
     let write = app.admin_users.write_generation();
     assert_eq!(write, 1, "one write for the valid form");
-    app.admin_users.deliver_write(
+    app.admin_users.deliver_add(
         write,
-        Written::Add,
         Err(api_error(
             409,
             "email_taken",
@@ -235,21 +234,26 @@ pub fn admin_users_add_validates_then_saves() {
     assert_eq!(state.get_add_error(), "That email is already in use.");
     assert!(state.get_add_open());
 
-    // Success closes the form, clears it and says who was added.
+    // Success closes the form, clears it, shows the temporary password once, and says who was added.
     state.invoke_add_submit();
     let write = app.admin_users.write_generation();
-    app.admin_users.deliver_write(
+    app.admin_users.deliver_add(
         write,
-        Written::Add,
-        Ok(profile(
-            "f0000000-0000-4000-8000-000000000009",
-            "Ana Lima",
-            &[],
-            true,
-        )),
+        Ok(AdminCreatedUser {
+            profile: profile(
+                "f0000000-0000-4000-8000-000000000009",
+                "Ana Lima",
+                &[],
+                true,
+            ),
+            temporary_password: "t3mp-pass".to_string(),
+        }),
     );
     assert!(!state.get_add_open());
     assert_eq!(state.get_add_email(), "");
+    assert!(state.get_created_open());
+    assert_eq!(state.get_created_name(), "Ana Lima");
+    assert_eq!(state.get_created_password(), "t3mp-pass");
     assert_eq!(
         toast_text(),
         "Added Ana Lima. They can sign in with ana.lima@example.com."

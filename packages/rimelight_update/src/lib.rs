@@ -40,7 +40,7 @@ pub const DEFAULT_WATCH_INTERVAL: Duration = Duration::from_secs(30 * 60);
 pub enum Feed {
     /// The releases of a GitHub repository, `owner/name`. Its releases page is [`Feed::releases_page`].
     GithubReleases { repo: String },
-    /// A Velopack feed over HTTP(S): a folder URL with Velopack's files and, optionally, `min-version.<channel>.txt`.
+    /// A Velopack feed over HTTP(S): a folder URL with Velopack's files.
     Http { url: String },
     /// A local folder or any address Velopack's auto source reads (for testing a release before it is published).
     Location { location: String },
@@ -60,10 +60,6 @@ impl Feed {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub feed: Feed,
-    /// `Some(channel)`: [`Updater::check_and_apply`] and [`Updater::watch`] also read the feed's
-    /// `min-version.<channel>.txt` (one version line) and block a copy below it. Only an [`Feed::Http`] feed carries
-    /// that file; with another feed the check finds no minimum and never blocks. `None`: no minimum version (Media).
-    pub minimum_version_channel: Option<String>,
 }
 
 /// What the update window shows, one step of a check (see [`Updater::check_and_apply`]).
@@ -166,8 +162,7 @@ impl Updater {
     }
 
     /// Start-up flow (blocking): checks, and when a newer version exists downloads it, reports each step, applies it and
-    /// restarts. `Ok` means this version may start. With a minimum version configured, a copy below it is an `Err` naming
-    /// the minimum, when no newer version is published either.
+    /// restarts. `Ok` means this version may start.
     pub fn check_and_apply(&self, report: Report<'_>) -> Result<(), String> {
         report(Step::Checking);
         let check = self
@@ -176,44 +171,19 @@ impl Updater {
             .map_err(|e| format!("Could not check for updates: {e}"))?;
         match check {
             UpdateCheck::UpdateAvailable(update) => self.download_and_apply(&update, report),
-            UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty => {
-                match self.below_minimum() {
-                    Some(minimum) => {
-                        let current = self.current_version();
-                        Err(format!(
-                            "Version {current} is no longer supported (the minimum is {minimum}) and no newer version is published yet."
-                        ))
-                    }
-                    None => Ok(()),
-                }
-            }
+            UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty => Ok(()),
         }
     }
 
-    /// The feed's minimum version when this copy is below it; None when there is no minimum, it is not reachable, is not
-    /// a version, or this copy is not below it. A version that does not parse never blocks.
-    pub fn below_minimum(&self) -> Option<String> {
-        let channel = self.config.minimum_version_channel.as_deref()?;
-        let Feed::Http { url } = &self.config.feed else {
-            return None;
-        };
-        let minimum = fetch_minimum(url, channel)?;
-        is_below_minimum(&self.current_version(), &minimum).then_some(minimum)
-    }
-
-    /// Re-checks the minimum version every `interval` on a thread and, when this copy is below it, downloads and restarts
-    /// into the newest version at once. An update that is not required waits for the next start.
+    /// Periodically checks for updates in the background every `interval`. When a newer version is available,
+    /// downloads it and schedules it to be applied on exit (without interrupting or restarting the running app).
     pub fn watch(self: Arc<Self>, interval: Duration) {
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(interval);
-                if self.below_minimum().is_none() {
-                    continue;
-                }
-                if let Ok(UpdateCheck::UpdateAvailable(update)) = self.manager.check_for_updates()
-                    && let Err(message) = self.download_and_apply(&update, &|_: Step| {})
-                {
-                    eprintln!("rimelight_update: forced update failed: {message}");
+                if let Outcome::Ready(info) = self.check_and_download(&|_: Step| {}) {
+                    self.apply_on_exit(&info);
+                    break;
                 }
             }
         });
@@ -240,35 +210,6 @@ impl Updater {
         self.download(update, report)?;
         report(Step::Applying);
         self.apply_now(update)
-    }
-}
-
-/// The minimum version the feed at `feed` asks for on `channel`, or None when the file is missing or not a version.
-fn fetch_minimum(feed: &str, channel: &str) -> Option<String> {
-    let url = format!("{}/min-version.{channel}.txt", feed.trim_end_matches('/'));
-    let text = download_url_as_string(&url, None).ok()?;
-    let line = text.lines().next()?.trim().to_string();
-    parse_version(&line).map(|_| line)
-}
-
-/// The three numbers of a version such as `1.2.3` (a `-pre` or `+build` suffix is ignored). `None` when it is not one.
-fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
-    let core = text.trim().split(['-', '+']).next()?;
-    let mut parts = core.split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    let patch = parts.next()?.parse().ok()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    Some((major, minor, patch))
-}
-
-/// True when `current` is older than `minimum`. A version on either side that does not parse never blocks.
-fn is_below_minimum(current: &str, minimum: &str) -> bool {
-    match (parse_version(current), parse_version(minimum)) {
-        (Some(current), Some(minimum)) => current < minimum,
-        _ => false,
     }
 }
 
@@ -397,35 +338,6 @@ macro_rules! update_window_gate {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn parses_plain_and_suffixed_versions() {
-        assert_eq!(parse_version("1.2.3"), Some((1, 2, 3)));
-        assert_eq!(parse_version(" 0.10.0\n"), Some((0, 10, 0)));
-        assert_eq!(parse_version("2.0.1-beta.1+abc"), Some((2, 0, 1)));
-    }
-
-    #[test]
-    fn rejects_things_that_are_not_versions() {
-        assert_eq!(parse_version(""), None);
-        assert_eq!(parse_version("1.2"), None);
-        assert_eq!(parse_version("1.2.3.4"), None);
-        assert_eq!(parse_version("<html>404</html>"), None);
-    }
-
-    #[test]
-    fn compares_numbers_not_text() {
-        assert!(is_below_minimum("0.9.0", "0.10.0"));
-        assert!(!is_below_minimum("0.10.0", "0.9.0"));
-        assert!(!is_below_minimum("1.0.0", "1.0.0"));
-        assert!(is_below_minimum("1.0.0", "1.0.1"));
-    }
-
-    #[test]
-    fn an_unparsable_side_never_blocks() {
-        assert!(!is_below_minimum("dev", "1.0.0"));
-        assert!(!is_below_minimum("1.0.0", "soon"));
-    }
 
     #[test]
     fn github_feed_has_a_releases_page_and_the_others_do_not() {

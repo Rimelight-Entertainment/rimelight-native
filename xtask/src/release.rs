@@ -226,15 +226,6 @@ fn pack(args: &[&str]) -> Result<(), String> {
     }
     run_step("vpk pack", &mut pack_cmd)?;
 
-    // Feed files that are not Velopack's own: the minimum version (read by the running app).
-    let min = fs::read_to_string(repo_root().join("release").join("min-version.txt"))
-        .map_err(|e| format!("read release/min-version.txt: {e}"))?;
-    fs::write(
-        out.join(format!("min-version.{CHANNEL}.txt")),
-        min.trim().to_string() + "\n",
-    )
-    .map_err(|e| format!("write the minimum version file: {e}"))?;
-
     println!(
         "xtask release: version {version} packaged in {}",
         out.display()

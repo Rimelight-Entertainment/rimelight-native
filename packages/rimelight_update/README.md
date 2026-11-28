@@ -4,7 +4,7 @@ Self-update of installed Rimelight apps with Velopack (decision 0047). One `Upda
 
 ## The feed
 
-`Config { feed, minimum_version_channel }` where `feed` is one of:
+`Config { feed }` where `feed` is one of:
 
 - `Feed::GithubReleases { repo: "owner/name" }`: Rimelight Media (GitHub Releases).
 - `Feed::Http { url }`: Rimelight Space (its website route for Velopack's files).

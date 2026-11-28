@@ -18,8 +18,6 @@ use rimelight_update::{Config, DEFAULT_WATCH_INTERVAL, Feed, Updater};
 
 /// The update feed. `RIMELIGHT_UPDATE_URL` overrides it (a local folder served over HTTP, or staging).
 const DEFAULT_FEED_URL: &str = "https://rimelight.com/v1/releases/win";
-/// The Velopack channel this build is packaged for (`vpk pack --channel`), and the channel of its minimum-version file.
-const CHANNEL: &str = "win";
 
 // The start-up window: defines `start_up_gate(Option<Arc<Updater>>) -> bool` in this module.
 rimelight_update::update_window_gate!(space_update_slint::UpdateWindow, "Rimelight Space");
@@ -36,7 +34,6 @@ fn updater() -> Option<Arc<Updater>> {
         std::env::var("RIMELIGHT_UPDATE_URL").unwrap_or_else(|_| DEFAULT_FEED_URL.to_string());
     Updater::new(Config {
         feed: Feed::Http { url },
-        minimum_version_channel: Some(CHANNEL.to_string()),
     })
     .map(Arc::new)
 }

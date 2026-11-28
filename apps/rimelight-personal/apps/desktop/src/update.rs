@@ -10,8 +10,6 @@ use rimelight_update::{Config, DEFAULT_WATCH_INTERVAL, Feed, Updater};
 
 /// The environment variable that names the update feed.
 const FEED_ENV: &str = "RIMELIGHT_PERSONAL_UPDATE_URL";
-/// The Velopack channel this build is packaged for, and the channel of its minimum-version file.
-const CHANNEL: &str = "stable";
 
 // Defines `start_up_gate(Option<Arc<Updater>>) -> bool` in this module. The window is `crate::windows_ui::UpdateWindow`.
 rimelight_update::update_window_gate!(crate::windows_ui::UpdateWindow, "Rimelight Personal");
@@ -31,7 +29,6 @@ fn updater() -> Option<Arc<Updater>> {
     let feed = Feed::Http { url };
     Updater::new(Config {
         feed,
-        minimum_version_channel: Some(CHANNEL.to_owned()),
     })
     .map(Arc::new)
 }

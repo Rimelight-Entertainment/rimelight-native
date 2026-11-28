@@ -2,7 +2,7 @@
 //! OAuth token from [`crate::cf_oauth`].
 //!
 //! The steps, in order: D1 database, schema, R2 bucket, Worker upload, workers.dev route, Access application for the
-//! Worker's address, and a second Worker upload that carries the Access audience. [`provision`] runs them through the
+//! Worker's address, a second Worker upload that carries the Access audience, and the Worker's cron schedules. [`provision`] runs them through the
 //! [`Cloudflare`] trait, so the sequence is tested against a fake and never touches a real account in tests.
 //!
 //! Each step checks for what it would create first, so running setup again reuses what exists.
@@ -14,6 +14,10 @@ pub const API_BASE: &str = "https://api.cloudflare.com/client/v4";
 pub const NAME: &str = "rimelight-personal";
 /// The Worker's module name inside the upload.
 pub const MODULE_NAME: &str = "fetch.js";
+/// The Worker's cron schedules: the daily trash clean-up and the notification producers. Each one must match a `CRON_*`
+/// constant in `worker/src/fetch.ts`, which picks the job by its schedule. A Worker upload does not set them, and setting
+/// them replaces the whole list, so every schedule the Worker handles goes here.
+pub const CRONS: &[&str] = &["0 3 * * *", "*/15 * * * *"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CfMethod {
@@ -383,6 +387,15 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
     );
     upload_worker(cf, plan, second, !existed).map_err(api("setting the backend's sign-in"))?;
 
+    // 9. Cron schedules: the whole list is replaced, so running setup again also updates an existing Worker.
+    let schedules: Vec<Value> = CRONS.iter().map(|cron| json!({ "cron": cron })).collect();
+    cf.call(
+        CfMethod::Put,
+        &account(plan, &format!("/workers/scripts/{NAME}/schedules")),
+        Body::Json(Value::Array(schedules)),
+    )
+    .map_err(api("scheduling the backend's jobs"))?;
+
     Ok(Provisioned {
         api_base: format!("https://{host}/api"),
         access_aud,
@@ -541,6 +554,8 @@ mod tests {
         applied_names: Vec<&'static str>,
         /// Every statement that is not a read, in order.
         statements: RefCell<Vec<String>>,
+        /// The body of each schedules call, in order.
+        schedules: RefCell<Vec<Value>>,
     }
 
     impl Fake {
@@ -556,6 +571,7 @@ mod tests {
                 existing_app_aud: None,
                 applied_names: Vec::new(),
                 statements: RefCell::new(Vec::new()),
+                schedules: RefCell::new(Vec::new()),
             }
         }
     }
@@ -566,6 +582,12 @@ mod tests {
                 .borrow_mut()
                 .push((method.clone(), path.to_owned()));
             let answer = match (method, path) {
+                (CfMethod::Put, p) if p.ends_with("/schedules") => {
+                    if let Body::Json(list) = &body {
+                        self.schedules.borrow_mut().push(list.clone());
+                    }
+                    json!({ "result": {} })
+                }
                 (CfMethod::Get, p) if p.ends_with("/d1/database") => {
                     let dbs = if self.db_exists {
                         json!([{ "name": NAME, "uuid": "db-1" }])
@@ -674,9 +696,26 @@ mod tests {
             .calls
             .borrow()
             .iter()
-            .filter(|(m, p)| *m == CfMethod::Put && p.contains("/workers/scripts/"))
+            .filter(|(m, p)| {
+                *m == CfMethod::Put && p.ends_with(&format!("/workers/scripts/{NAME}"))
+            })
             .count();
         assert_eq!(uploads, 2);
+    }
+
+    #[test]
+    fn new_and_existing_workers_get_the_cron_schedules() {
+        for worker_exists in [false, true] {
+            let fake = Fake {
+                worker_exists,
+                ..Fake::new()
+            };
+            provision(&fake, &plan()).expect("provisioned");
+            assert_eq!(
+                *fake.schedules.borrow(),
+                [json!([{ "cron": "0 3 * * *" }, { "cron": "*/15 * * * *" }])]
+            );
+        }
     }
 
     #[test]

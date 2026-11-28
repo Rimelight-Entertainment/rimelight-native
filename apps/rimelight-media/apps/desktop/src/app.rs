@@ -397,7 +397,7 @@ pub fn show_main(app: &Rc<App>) {
     let was_hidden = !app.ui.window().is_visible();
     let _ = app.ui.show();
     if was_hidden {
-        center_window(app.ui.window());
+        rimelight_platform::center_window(&app.ui);
     }
     use slint::winit_030::WinitWindowAccessor as _;
     app.ui.window().with_winit_window(|w| {
@@ -638,26 +638,6 @@ pub fn start_hotkeys(app: &Rc<App>) {
     *app.hotkeys.borrow_mut() = keys;
     settingsctl::refresh(app);
 }
-/// Centres a window on the monitor the pointer is on (Windows opens new windows at its own default spot).
-pub fn center_window(window: &slint::Window) {
-    use slint::winit_030::WinitWindowAccessor as _;
-    // The real window size: right after `show()` Slint's size can still be the pre-layout default, which put the window off-centre.
-    let (w, h) = window
-        .with_winit_window(|win| {
-            let s = win.outer_size();
-            (s.width, s.height)
-        })
-        .unwrap_or_else(|| {
-            let s = window.size();
-            (s.width, s.height)
-        });
-    if let Some((_, mon)) = rimelight_platform::cursor_monitor() {
-        let x = mon.x + (mon.w - w as i32).max(0) / 2;
-        let y = mon.y + (mon.h - h as i32).max(0) / 2;
-        window.set_position(slint::PhysicalPosition::new(x, y));
-    }
-}
-
 /// The main window's handle (owner of the print and share dialogs).
 pub fn main_hwnd(app: &Rc<App>) -> isize {
     use slint::winit_030::WinitWindowAccessor as _;

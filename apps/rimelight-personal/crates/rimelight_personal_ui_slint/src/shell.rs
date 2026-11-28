@@ -726,6 +726,7 @@ pub fn run(
             }
         });
 
+    rimelight_platform::center_window(&ui);
     ui.run()
 }
 

@@ -506,7 +506,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         if !checking {
-            app::center_window(app.ui.window());
+            rimelight_platform::center_window(&app.ui);
         }
     }
     if let Some(mode) = &args.snip {

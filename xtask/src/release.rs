@@ -203,6 +203,13 @@ fn pack(args: &[&str]) -> Result<(), String> {
                 .join("logo")
                 .join("logo_color.ico"),
         )
+        .arg("--splashImage")
+        .arg(
+            repo_root()
+                .join("assets")
+                .join("logo")
+                .join("logo_splash.png"),
+        )
         .arg("--packDir")
         .arg(&stage)
         .arg("--outputDir")

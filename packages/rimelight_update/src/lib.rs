@@ -279,7 +279,8 @@ fn is_below_minimum(current: &str, minimum: &str) -> bool {
 /// `true` at once; otherwise it shows `$window`, runs [`Updater::check_and_apply`] on a worker thread, and returns `true`
 /// when the check passed, `false` when the person quit after a failure. It also defines the private helpers it needs.
 ///
-/// Use it in the app crate, which must depend on `slint` (the expansion names `::slint`):
+/// Use it in the app crate, which must depend on `slint` and `rimelight_platform` (the expansion names `::slint` and
+/// `::rimelight_platform`):
 ///
 /// ```ignore
 /// rimelight_update::update_window_gate!(rimelight_update_slint::UpdateWindow, "Rimelight Space");
@@ -383,6 +384,7 @@ macro_rules! update_window_gate {
                 });
             }
             __update_start(window.as_weak(), updater, ::std::sync::Arc::clone(&passed));
+            ::rimelight_platform::center_window(&window);
             if let Err(e) = window.run() {
                 eprintln!("rimelight_update: the update window failed: {e}");
                 return false;

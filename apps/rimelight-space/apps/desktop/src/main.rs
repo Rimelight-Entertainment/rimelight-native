@@ -136,6 +136,7 @@ fn main() -> ExitCode {
     let sessions: Arc<dyn SessionStore> = Arc::new(KeyringStore);
     // Kept until the loop ends: dropping it stops the periodic server check.
     let _session = session_driver::attach(&app, api, sessions);
+    rimelight_platform::center_window(&app.ui);
     match app_shell::run_built(&app) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

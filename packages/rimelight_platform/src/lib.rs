@@ -115,6 +115,34 @@ pub fn cursor_monitor() -> Option<((i32, i32), ScreenRect)> {
     imp::cursor_monitor()
 }
 
+/// Centres a window on the monitor the pointer is on. Call it right after the window is shown: the winit window that
+/// holds the real size only exists once the event loop runs, so the centring waits for it on the loop (Windows).
+#[cfg(windows)]
+pub fn center_window<T: slint::ComponentHandle + 'static>(ui: &T) {
+    use slint::winit_030::WinitWindowAccessor as _;
+    let weak = ui.as_weak();
+    // The handle is dropped on purpose: the task runs to the end on the loop.
+    let _ = slint::spawn_local(async move {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let Ok(winit) = ui.window().winit_window().await else {
+            return;
+        };
+        let size = winit.outer_size();
+        let Some((_, mon)) = cursor_monitor() else {
+            return;
+        };
+        let x = mon.x + (mon.w - size.width as i32).max(0) / 2;
+        let y = mon.y + (mon.h - size.height as i32).max(0) / 2;
+        ui.window().set_position(slint::PhysicalPosition::new(x, y));
+    });
+}
+
+/// Centres a window (Windows only; elsewhere the window keeps the placement the system gives it).
+#[cfg(not(windows))]
+pub fn center_window<T>(_ui: &T) {}
+
 /// Visible top-level windows matching `list`, front-most first.
 pub fn list_windows(list: WindowList) -> Vec<TopWindow> {
     imp::list_windows(list)

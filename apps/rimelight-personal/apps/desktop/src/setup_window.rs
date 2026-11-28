@@ -82,7 +82,9 @@ pub fn run() -> Result<InstanceConfig, String> {
         });
     }
 
-    show_centered(&ui).map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    rimelight_platform::center_window(&ui);
     ui.run().map_err(|e| e.to_string())?;
 
     let saved = finished
@@ -132,27 +134,4 @@ fn set_up(bundle: &Path, progress: &dyn Fn(&str)) -> Result<Settings, String> {
         access_aud: out.access_aud,
         access_team_origin: out.team_domain,
     })
-}
-
-/// Shows the window in the middle of the screen. Slint places a new window at the top-left, so the position is set from
-/// the screen size once the window's own size is known.
-#[cfg(windows)]
-#[allow(unsafe_code)]
-fn show_centered(ui: &SetupWindow) -> Result<(), slint::PlatformError> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
-    ui.show()?;
-    // SAFETY: GetSystemMetrics only reads the display size; it takes no pointers.
-    let (screen_w, screen_h) =
-        unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    let size = ui.window().size();
-    let x = ((screen_w - size.width as i32) / 2).max(0);
-    let y = ((screen_h - size.height as i32) / 2).max(0);
-    ui.window().set_position(slint::PhysicalPosition::new(x, y));
-    Ok(())
-}
-
-/// Elsewhere, the window keeps the placement the system gives it.
-#[cfg(not(windows))]
-fn show_centered(ui: &SetupWindow) -> Result<(), slint::PlatformError> {
-    ui.show()
 }

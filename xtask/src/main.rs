@@ -298,6 +298,8 @@ fn personal_pack_run(version: &str) -> Result<(), String> {
             ])
             .arg("--icon")
             .arg(app.join("assets").join("logo").join("logo_color.ico"))
+            .arg("--splashImage")
+            .arg(app.join("assets").join("logo").join("logo_splash.png"))
             .arg("--outputDir")
             .arg(&releases),
     )?;

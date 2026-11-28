@@ -170,6 +170,15 @@ fn pack(args: &[&str]) -> Result<(), String> {
             ])
             .arg("--icon")
             .arg(&icon)
+            .arg("--splashImage")
+            .arg(
+                crate::ffmpeg::workspace_root()
+                    .join("apps")
+                    .join("rimelight-media")
+                    .join("assets")
+                    .join("logo")
+                    .join("logo_splash.png"),
+            )
             .arg("--outputDir")
             .arg(&out)
             // Velopack makes the Start menu shortcut (in the author's folder) and the Desktop shortcut.

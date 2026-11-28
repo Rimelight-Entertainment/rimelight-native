@@ -2,7 +2,7 @@
 
 ## 1. Vision & Scope
 
-**Rimelight Personal** is a native multiplatform personal productivity suite and life operating system built in Rust and Slint, bringing every private-life domain into a single high-performance native binary.
+**Rimelight Personal** is a native multiplatform personal productivity suite and life management system built in Rust and Slint, bringing every private-life domain into a single high-performance native binary.
 
 ### 1.1 Key Pillars
 

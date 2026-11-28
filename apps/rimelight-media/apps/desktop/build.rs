@@ -21,7 +21,7 @@ fn main() {
     delay_load_ffmpeg();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=app.rc");
-        println!("cargo:rerun-if-changed=assets/logo/logo_color.ico");
+        println!("cargo:rerun-if-changed=../../assets/logo/logo_color.ico");
         // The version for the VERSIONINFO block (Task Manager shows FileDescription as the app's name).
         let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".into());
         let mut parts: Vec<String> = version
@@ -39,7 +39,7 @@ fn main() {
             .expect("app.rc")
             .replace("APP_VERSION_COMMAS", &commas)
             .replace("APP_VERSION_TEXT", &format!("\"{version}\""))
-            .replace("\"assets/", &format!("\"{manifest}/assets/"));
+            .replace("\"../../assets/", &format!("\"{manifest}/../../assets/"));
         let out =
             std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("app.rc");
         std::fs::write(&out, rc).expect("write app.rc");

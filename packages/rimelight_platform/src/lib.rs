@@ -138,11 +138,14 @@ pub fn cursor_monitor() -> Option<((i32, i32), ScreenRect)> {
     imp::cursor_monitor()
 }
 
-/// Centres a window on the monitor the pointer is on. Call it right after the window is shown: the winit window that
-/// holds the real size only exists once the event loop runs, so the centring waits for it on the loop (Windows).
+/// Centres a window on the monitor the pointer is on. Call it before the window is shown, or right after: the position
+/// is set at once from the window's known size, so the window opens in the middle instead of at the system's default
+/// spot (top-left). Once the winit window exists the centring runs again with its real outer size, which corrects any
+/// difference the first pass could not see (Windows).
 #[cfg(windows)]
 pub fn center_window<T: slint::ComponentHandle + 'static>(ui: &T) {
     use slint::winit_030::WinitWindowAccessor as _;
+    place_centred(ui.window());
     let weak = ui.as_weak();
     // The handle is dropped on purpose: the task runs to the end on the loop.
     let _ = slint::spawn_local(async move {
@@ -153,13 +156,26 @@ pub fn center_window<T: slint::ComponentHandle + 'static>(ui: &T) {
             return;
         };
         let size = winit.outer_size();
-        let Some((_, mon)) = cursor_monitor() else {
-            return;
-        };
-        let x = mon.x + (mon.w - size.width as i32).max(0) / 2;
-        let y = mon.y + (mon.h - size.height as i32).max(0) / 2;
-        ui.window().set_position(slint::PhysicalPosition::new(x, y));
+        place_centred_with(ui.window(), size.width as i32, size.height as i32);
     });
+}
+
+/// Centres `window` using its Slint size (the size it is laid out at).
+#[cfg(windows)]
+fn place_centred(window: &slint::Window) {
+    let size = window.size();
+    place_centred_with(window, size.width as i32, size.height as i32);
+}
+
+/// Sets `window`'s position so a `width` x `height` window sits in the middle of the monitor the pointer is on.
+#[cfg(windows)]
+fn place_centred_with(window: &slint::Window, width: i32, height: i32) {
+    let Some((_, mon)) = cursor_monitor() else {
+        return;
+    };
+    let x = mon.x + (mon.w - width).max(0) / 2;
+    let y = mon.y + (mon.h - height).max(0) / 2;
+    window.set_position(slint::PhysicalPosition::new(x, y));
 }
 
 /// Centres a window (Windows only; elsewhere the window keeps the placement the system gives it).

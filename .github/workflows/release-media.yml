@@ -30,13 +30,13 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3 (Node 24)
       - name: Install vpk (Velopack CLI, the version xtask packs with)
-        run: dotnet tool install --global vpk --version $(cargo xtask media vpk-version)
+        run: dotnet tool install --global vpk --version $(cargo xtask pack media vpk-version)
         shell: pwsh
       - name: Build and pack
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}" -replace '^media-v', ''
-          cargo xtask media pack --version $version --repo "${{ github.repository }}"
+          cargo xtask pack media --version $version --repo "${{ github.repository }}"
       - name: Upload to R2 (the Media update feed)
         shell: bash
         env:

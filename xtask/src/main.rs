@@ -1,9 +1,6 @@
-mod clean;
-mod docs;
 mod ffmpeg;
 mod media;
 mod release;
-mod screenshot;
 mod targets;
 
 use std::process::{Command, ExitCode};
@@ -14,15 +11,10 @@ usage: cargo xtask <command>
 commands:
   gate quick      cargo fmt --check, clippy -D warnings, lint
   gate test       gate quick, then cargo test --workspace (lib, bins, tests, one thread), then doc tests
-  clean           remove incremental, screenshot, tmp and stale build dirs from target/ (--all: cargo clean)
   gate targets    cargo check for installed targets: host, wasm32, android (cargo-ndk)
   lint            static checks (stub: prints checks not yet implemented)
-  screenshot      capture PNGs to check a UI change: windows | shell/<state> | gallery-all | android (see `cargo xtask screenshot`)
-  docs ia         regenerate the route table in PROJECT.md section 6.5
   ffmpeg          fetch the pinned FFmpeg build the apps link against into ffmpeg/current (Windows, once per machine)
-  release pack    build and package Rimelight Space with Velopack (Windows; see `cargo xtask release`)
-  media pack      build and package Rimelight Media with Velopack, --install to set it up here (see `cargo xtask media`)
-  personal pack  build and package Rimelight Personal (app, Worker bundle, Velopack installer): --version <x.y.z>
+  pack            build and package an app: space | media | personal (see `cargo xtask pack`)
   db              not implemented";
 
 /// Checks that `lint` will run once they are implemented (PROJECT.md section 10.1).
@@ -66,15 +58,10 @@ fn main() -> ExitCode {
                 &["test", "--workspace", "--doc"],
             )
         }
-        ["clean", rest @ ..] => clean::run(rest),
         ["gate", "targets"] => targets::run(),
         ["lint"] => lint(),
-        ["screenshot", rest @ ..] => screenshot::run(rest),
-        ["docs", rest @ ..] => docs::run(rest),
         ["ffmpeg", rest @ ..] => ffmpeg::run(rest),
-        ["release", rest @ ..] => release::run(rest),
-        ["media", rest @ ..] => media::run(rest),
-        ["personal", "pack", "--version", version] => personal_pack(version),
+        ["pack", rest @ ..] => pack(rest),
         ["db"] => not_implemented("db"),
         _ => {
             eprintln!("{USAGE}");
@@ -138,6 +125,37 @@ fn run_step(label: &str, program: &str, args: &[&str]) -> ExitCode {
 fn not_implemented(name: &str) -> ExitCode {
     eprintln!("xtask {name}: not implemented");
     ExitCode::from(2)
+}
+
+fn pack(args: &[&str]) -> ExitCode {
+    match args {
+        ["space", "version"] => release::run(&["version"]),
+        ["space", rest @ ..] => {
+            let mut forwarded = Vec::with_capacity(rest.len() + 1);
+            forwarded.push("pack");
+            forwarded.extend_from_slice(rest);
+            release::run(&forwarded)
+        }
+        ["media", "vpk-version"] => media::run(&["vpk-version"]),
+        ["media", rest @ ..] => {
+            let mut forwarded = Vec::with_capacity(rest.len() + 1);
+            forwarded.push("pack");
+            forwarded.extend_from_slice(rest);
+            media::run(&forwarded)
+        }
+        ["personal", "--version", version] => personal_pack(version),
+        _ => {
+            eprintln!(
+                "usage: cargo xtask pack <space|media|personal> [options]\n\
+                 \n\
+                 apps:\n\
+                 \x20 space [version | --expect-version <x.y.z> --out <dir> --no-download]\n\
+                 \x20 media [vpk-version | --version <x.y.z> --repo <owner/name> --install]\n\
+                 \x20 personal --version <x.y.z>"
+            );
+            ExitCode::from(2)
+        }
+    }
 }
 
 /// The `vpk` version Rimelight Personal packs with (the one the release workflow used with pack-windows.ps1).
@@ -221,6 +239,18 @@ fn personal_pack_run(version: &str) -> Result<(), String> {
     }
 
     // 2. The Worker bundle, built from the committed config (no account needed). `cmd /C` runs pnpm's Windows shim.
+    // `@rimelight/mail` is a `link:` dependency of the worker: pnpm links the folder but does not install its packages,
+    // so a fresh checkout needs its own install first (packages/mail/pnpm-lock.yaml).
+    let mail = root.join("packages").join("mail");
+    personal_run(
+        "install the mail package's packages",
+        Command::new("cmd").current_dir(&mail).args([
+            "/C",
+            "pnpm",
+            "install",
+            "--frozen-lockfile",
+        ]),
+    )?;
     let worker = app.join("worker");
     personal_run(
         "install the worker's packages",

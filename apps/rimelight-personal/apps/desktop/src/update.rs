@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use rimelight_update::{Config, DEFAULT_WATCH_INTERVAL, Feed, Updater};
+use rimelight_update::{DEFAULT_WATCH_INTERVAL, Updater};
 
 /// The environment variable that names the update feed.
 const FEED_ENV: &str = "RIMELIGHT_PERSONAL_UPDATE_URL";
@@ -25,9 +25,7 @@ pub fn init() {
 const FEED_URL: &str = "https://rimelight.com/v1/apps/personal/releases/win";
 
 fn updater() -> Option<Arc<Updater>> {
-    let url = std::env::var(FEED_ENV).unwrap_or_else(|_| FEED_URL.to_owned());
-    let feed = Feed::Http { url };
-    Updater::new(Config { feed }).map(Arc::new)
+    Updater::from_http_env(FEED_ENV, FEED_URL)
 }
 
 /// Runs before the app shell opens. `true` when the app should start.

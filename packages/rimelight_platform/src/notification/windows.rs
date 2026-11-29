@@ -20,10 +20,10 @@ use super::{BODY_MAX_CHARS, Callback, OsNotification, TITLE_MAX_CHARS, clean_tex
 /// is no longer delivered.
 const MAX_LIVE_TOASTS: usize = 32;
 
-/// A toast kept until it is activated, dismissed or fails. `gen` tells apart two toasts that share one tag.
+/// A toast kept until it is activated, dismissed or fails. `generation` tells apart two toasts that share one tag.
 struct Live {
     key: String,
-    gen: u64,
+    generation: u64,
     _toast: ToastNotification,
 }
 
@@ -35,8 +35,8 @@ fn live() -> MutexGuard<'static, Vec<Live>> {
 }
 
 /// Drops the entry for one toast (not a later toast that reused its tag).
-fn forget(key: &str, gen: u64) {
-    live().retain(|entry| !(entry.gen == gen && entry.key == key));
+fn forget(key: &str, generation: u64) {
+    live().retain(|entry| !(entry.generation == generation && entry.key == key));
 }
 
 /// Shows a toast for `app_id` (the app's registered AUMID). Fails with the WinRT message, for example when the
@@ -57,7 +57,7 @@ pub fn show(app_id: &str, notification: &OsNotification, on_click: Callback) -> 
     let toast = ToastNotification::CreateToastNotification(&document).map_err(e)?;
     toast.SetTag(&HSTRING::from(key.as_str())).map_err(e)?;
 
-    let gen = NEXT_GEN.fetch_add(1, Ordering::SeqCst);
+    let generation = NEXT_GEN.fetch_add(1, Ordering::SeqCst);
     // The one-time callback sits behind a mutex: the Fn handler takes it on the first activation only.
     let callback = Arc::new(Mutex::new(Some(on_click)));
 
@@ -69,7 +69,7 @@ pub fn show(app_id: &str, notification: &OsNotification, on_click: Callback) -> 
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .take();
             if let Some(on_click) = taken {
-                forget(&activated_key, gen);
+                forget(&activated_key, generation);
                 // A panic must not unwind across the WinRT call that raised the event.
                 let _ = std::panic::catch_unwind(AssertUnwindSafe(on_click));
             }
@@ -81,7 +81,7 @@ pub fn show(app_id: &str, notification: &OsNotification, on_click: Callback) -> 
     let dismissed_key = key.clone();
     let dismissed = TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(
         move |_: Ref<ToastNotification>, _: Ref<ToastDismissedEventArgs>| {
-            forget(&dismissed_key, gen);
+            forget(&dismissed_key, generation);
             Ok(())
         },
     );
@@ -90,7 +90,7 @@ pub fn show(app_id: &str, notification: &OsNotification, on_click: Callback) -> 
     let failed_key = key.clone();
     let failed = TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(
         move |_: Ref<ToastNotification>, _: Ref<ToastFailedEventArgs>| {
-            forget(&failed_key, gen);
+            forget(&failed_key, generation);
             Ok(())
         },
     );
@@ -108,7 +108,7 @@ pub fn show(app_id: &str, notification: &OsNotification, on_click: Callback) -> 
     }
     list.push(Live {
         key,
-        gen,
+        generation,
         _toast: toast,
     });
     Ok(())

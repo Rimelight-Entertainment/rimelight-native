@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use rimelight_update::{Config, DEFAULT_WATCH_INTERVAL, Feed, Updater};
+use rimelight_update::{DEFAULT_WATCH_INTERVAL, Updater};
 
 /// The update feed. `RIMELIGHT_UPDATE_URL` overrides it (a local folder served over HTTP, or staging).
 const DEFAULT_FEED_URL: &str = "https://rimelight.com/v1/releases/win";
@@ -30,12 +30,7 @@ pub fn init() {
 
 /// The updater for this copy, or `None` when this run is not installed (a `cargo run` build).
 fn updater() -> Option<Arc<Updater>> {
-    let url =
-        std::env::var("RIMELIGHT_UPDATE_URL").unwrap_or_else(|_| DEFAULT_FEED_URL.to_string());
-    Updater::new(Config {
-        feed: Feed::Http { url },
-    })
-    .map(Arc::new)
+    Updater::from_http_env("RIMELIGHT_UPDATE_URL", DEFAULT_FEED_URL)
 }
 
 /// Runs before the app shell opens. Returns `true` when the app should start: this copy is not installed, or it is up to

@@ -122,6 +122,15 @@ impl Updater {
         Some(Self { manager, config })
     }
 
+    /// Convenience helper for apps using an HTTP feed with an environment-variable override.
+    pub fn from_http_env(env_var: &str, default_url: &str) -> Option<Arc<Self>> {
+        let url = std::env::var(env_var).unwrap_or_else(|_| default_url.to_owned());
+        Self::new(Config {
+            feed: Feed::Http { url },
+        })
+        .map(Arc::new)
+    }
+
     /// The configuration this updater was made with.
     pub fn config(&self) -> &Config {
         &self.config

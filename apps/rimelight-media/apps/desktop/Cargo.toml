@@ -2,6 +2,7 @@
 name = "media_desktop"
 version = "0.3.3"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 description = "Rimelight Media: pictures, video, music, screenshots and screen recording in one small app"
@@ -20,7 +21,7 @@ rimelight_media = { workspace = true, features = ["slint"] }
 rimelight_picture = { workspace = true, features = ["raw", "heif"] }
 rimelight_platform = { workspace = true }
 rimelight_update = { workspace = true }
-slint = { version = "=1.18.1", default-features = false, features = [
+slint = { workspace = true, default-features = false, features = [
     "std",
     "backend-winit",
     "renderer-femtovg",
@@ -30,7 +31,7 @@ slint = { version = "=1.18.1", default-features = false, features = [
     "unstable-winit-030",
 ] }
 # Pictures the app writes itself (camera stills, the app icon). Decoding and saving pictures is rimelight_picture.
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico"] }
+image = { workspace = true, default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico"] }
 # Drawing for the capture markup and the app icon. Same version as rimelight_picture, which draws the pictures.
 resvg = { version = "0.48", default-features = false, features = ["text", "system-fonts", "raster-images"] }
 # Video and sound decoding and encoding (rimelight-space decision 0046). Without FFmpeg's device and filter libraries:
@@ -49,8 +50,8 @@ rfd = "0.15"
 # Text tab: Markdown preview (tables, task lists, strikethrough).
 pulldown-cmark = { version = "0.13", default-features = false }
 # Text tab: JSON format, minify, validate, sort keys and the tree view (key order kept).
-serde_json = { version = "1", features = ["preserve_order"] }
-serde = "1"
+serde_json = { workspace = true, features = ["preserve_order"] }
+serde.workspace = true
 # Text tab: syntax colours (pure-Rust fancy-regex engine, no onig C build).
 syntect = { version = "5", default-features = false, features = ["default-fancy"] }
 # Text tab: the extra syntaxes (TOML, TypeScript, PowerShell, INI, ...) and the One Half themes for syntect.
@@ -88,4 +89,4 @@ windows = { version = "0.62", features = [
 slint-build = { workspace = true }
 rimelight_design = { workspace = true }
 rimelight_ui = { workspace = true }
-embed-resource = "3"
+rimelight_build = { workspace = true }

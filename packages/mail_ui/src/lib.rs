@@ -641,7 +641,7 @@ struct ReplyContext {
 #[derive(Debug, Default)]
 struct Session {
     /// Bumped whenever a session starts. Late upload results from an older session are dropped.
-    gen: u64,
+    generation: u64,
     /// The draft id for this session, from `new_id` on the first save, or the opened draft's id.
     draft_id: Option<String>,
     /// True once the draft has been saved on the server under `draft_id`.
@@ -841,7 +841,7 @@ impl MailController {
     }
 
     fn load(&self) {
-        let gen = self.update(|s| {
+        let generation = self.update(|s| {
             s.load_gen += 1;
             s.load_gen
         });
@@ -854,14 +854,14 @@ impl MailController {
             me.update(|s| s.view.can_send = sending);
         });
         self.send_request("GET", "/inboxes".to_owned(), None, move |me, result| {
-            me.on_inboxes(gen, result);
+            me.on_inboxes(generation, result);
         });
     }
 
-    fn on_inboxes(&self, gen: u64, result: Result<Value, MailError>) {
+    fn on_inboxes(&self, generation: u64, result: Result<Value, MailError>) {
         let parsed = result.and_then(parse::<InboxesResponse>);
         let loaded = self.update(|s| {
-            if s.load_gen != gen {
+            if s.load_gen != generation {
                 return None;
             }
             match parsed {
@@ -943,27 +943,27 @@ impl MailController {
             };
             Some((s.list_gen, inbox, query))
         });
-        let Some((gen, inbox, query)) = target else {
+        let Some((generation, inbox, query)) = target else {
             return;
         };
         match query {
             Query::Search(text) => {
                 let path = format!("/inboxes/{}/search?q={}", enc(&inbox), enc(&text));
                 self.send_request("GET", path, None, move |me, result| {
-                    me.on_threads(gen, Page::Replace, true, result);
+                    me.on_threads(generation, Page::Replace, true, result);
                 });
             }
             Query::Drafts => {
                 let folder = self.read(|s| s.folder);
                 let path = format!("/inboxes/{}/drafts", enc(&inbox));
                 self.send_request("GET", path, None, move |me, result| {
-                    me.on_drafts(gen, folder, result);
+                    me.on_drafts(generation, folder, result);
                 });
             }
             Query::Label(label) => {
                 let path = format!("/inboxes/{}/threads?label={}&limit={THREAD_PAGE}", enc(&inbox), enc(&label));
                 self.send_request("GET", path, None, move |me, result| {
-                    me.on_threads(gen, Page::Replace, false, result);
+                    me.on_threads(generation, Page::Replace, false, result);
                 });
             }
             Query::Folder(folder) => {
@@ -973,7 +973,7 @@ impl MailController {
                     folder.id()
                 );
                 self.send_request("GET", path, None, move |me, result| {
-                    me.on_threads(gen, Page::Replace, false, result);
+                    me.on_threads(generation, Page::Replace, false, result);
                 });
             }
         }
@@ -994,7 +994,7 @@ impl MailController {
             s.view.threads_loading = true;
             Some((s.list_gen, inbox, s.folder, s.label_filter.clone(), before))
         });
-        let Some((gen, inbox, folder, label, before)) = target else {
+        let Some((generation, inbox, folder, label, before)) = target else {
             return;
         };
         let scope = match label {
@@ -1007,12 +1007,12 @@ impl MailController {
             before as i64
         );
         self.send_request("GET", path, None, move |me, result| {
-            me.on_threads(gen, Page::Append, false, result);
+            me.on_threads(generation, Page::Append, false, result);
         });
     }
 
     /// Fills the thread list from a page of `GET /threads`, or from search results (`searching`, messages).
-    fn on_threads(&self, gen: u64, page: Page, searching: bool, result: Result<Value, MailError>) {
+    fn on_threads(&self, generation: u64, page: Page, searching: bool, result: Result<Value, MailError>) {
         let parsed: Result<(Vec<MailThreadRow>, Option<f64>), MailError> = if searching {
             result
                 .and_then(parse::<MessagesResponse>)
@@ -1029,7 +1029,7 @@ impl MailController {
             })
         };
         self.update(|s| {
-            if s.list_gen != gen {
+            if s.list_gen != generation {
                 return;
             }
             s.view.threads_loading = false;
@@ -1055,10 +1055,10 @@ impl MailController {
         });
     }
 
-    fn on_drafts(&self, gen: u64, folder: SystemFolder, result: Result<Value, MailError>) {
+    fn on_drafts(&self, generation: u64, folder: SystemFolder, result: Result<Value, MailError>) {
         let parsed = result.and_then(parse::<DraftsResponse>);
         self.update(|s| {
-            if s.list_gen != gen {
+            if s.list_gen != generation {
                 return;
             }
             s.view.threads_loading = false;
@@ -1255,18 +1255,18 @@ impl MailController {
             refresh_rows(s);
             Next::Fetch(s.thread_gen, inbox)
         });
-        if let Next::Fetch(gen, inbox) = next {
+        if let Next::Fetch(generation, inbox) = next {
             let path = format!("/inboxes/{}/threads/{}", enc(&inbox), enc(thread_id));
             self.send_request("GET", path, None, move |me, result| {
-                me.on_thread(gen, result);
+                me.on_thread(generation, result);
             });
         }
     }
 
-    fn on_thread(&self, gen: u64, result: Result<Value, MailError>) {
+    fn on_thread(&self, generation: u64, result: Result<Value, MailError>) {
         let parsed = result.and_then(parse::<MessagesResponse>);
         let unread = self.update(|s| {
-            if s.thread_gen != gen {
+            if s.thread_gen != generation {
                 return None;
             }
             s.view.thread_loading = false;
@@ -1300,7 +1300,7 @@ impl MailController {
             self.mark_read(inbox, ids);
         }
         let invite = self.read(|s: &State| -> Option<(String, String)> {
-            if s.thread_gen != gen {
+            if s.thread_gen != generation {
                 return None;
             }
             let message = s.thread.iter().rev().find(|m| m.calendar)?;
@@ -1308,7 +1308,7 @@ impl MailController {
             Some((inbox, message.id.clone()))
         });
         if let Some((inbox, message_id)) = invite {
-            self.fetch_invite(gen, inbox, message_id);
+            self.fetch_invite(generation, inbox, message_id);
         }
     }
 
@@ -1638,9 +1638,9 @@ impl MailController {
             s.session.pending_bytes += size;
             s.session.att_inbox.get_or_insert_with(|| sender.id.clone());
             refresh_rows(s);
-            Some((sender.id, s.session.gen))
+            Some((sender.id, s.session.generation))
         });
-        let Some((inbox, gen)) = target else {
+        let Some((inbox, generation)) = target else {
             return;
         };
         let path = format!("/inboxes/{}/attachments", enc(&inbox));
@@ -1650,15 +1650,15 @@ impl MailController {
             filename,
             mime,
             bytes,
-            Box::new(move |result| me.on_uploaded(gen, size, result)),
+            Box::new(move |result| me.on_uploaded(generation, size, result)),
         );
     }
 
-    fn on_uploaded(&self, gen: u64, size: u64, result: Result<Value, MailError>) {
+    fn on_uploaded(&self, generation: u64, size: u64, result: Result<Value, MailError>) {
         let parsed = result.and_then(parse::<AttachmentMeta>);
         self.update(|s| {
             // A result from a compose that has since closed or changed is dropped.
-            if s.session.gen != gen {
+            if s.session.generation != generation {
                 return;
             }
             s.session.uploads = s.session.uploads.saturating_sub(1);
@@ -1731,19 +1731,19 @@ impl MailController {
             };
             data.sending = true;
             s.session.busy = true;
-            let gen = s.session.gen;
+            let generation = s.session.generation;
             s.view.compose = data;
             refresh_rows(s);
-            Step::Save(target, id, body, gen, old)
+            Step::Save(target, id, body, generation, old)
         });
-        if let Step::Save(target, id, body, gen, old) = step {
-            self.put_copy(gen, target, id, body, old, After::Send);
+        if let Step::Save(target, id, body, generation, old) = step {
+            self.put_copy(generation, target, id, body, old, After::Send);
         }
     }
 
     /// Saves a draft copy to `target`. When the draft lives in another inbox (`old`), that old copy is first cleared of
     /// its schedule, so it can never be sent by the scheduler. The new copy is saved next. The old copy is removed last.
-    fn put_copy(&self, gen: u64, target: String, id: String, body: MessageBody, old: Option<String>, after: After) {
+    fn put_copy(&self, generation: u64, target: String, id: String, body: MessageBody, old: Option<String>, after: After) {
         match old {
             Some(old_inbox) => {
                 let mut cleared = body.clone();
@@ -1754,33 +1754,33 @@ impl MailController {
                     path,
                     serde_json::to_value(&cleared).ok(),
                     move |me, result| match result {
-                        Ok(_) => me.put_target(gen, target, id, body, Some(old_inbox), after),
+                        Ok(_) => me.put_target(generation, target, id, body, Some(old_inbox), after),
                         Err(e) => me.fail_put(
-                            gen,
+                            generation,
                             after,
                             or_default_text(e.message, "Couldn't move the draft. Its copy in the old inbox is unchanged."),
                         ),
                     },
                 );
             }
-            None => self.put_target(gen, target, id, body, None, after),
+            None => self.put_target(generation, target, id, body, None, after),
         }
     }
 
-    fn put_target(&self, gen: u64, target: String, id: String, body: MessageBody, old: Option<String>, after: After) {
+    fn put_target(&self, generation: u64, target: String, id: String, body: MessageBody, old: Option<String>, after: After) {
         let path = format!("/inboxes/{}/drafts/{}", enc(&target), enc(&id));
         let value = serde_json::to_value(&body).ok();
         self.send_request("PUT", path, value, move |me, result| match result {
-            Ok(_) => me.on_copy_saved(gen, target, id, old, after),
-            Err(e) => me.fail_put(gen, after, or_default_text(e.message, "Couldn't save the draft.")),
+            Ok(_) => me.on_copy_saved(generation, target, id, old, after),
+            Err(e) => me.fail_put(generation, after, or_default_text(e.message, "Couldn't save the draft.")),
         });
     }
 
     /// The new copy is saved. The session records where it lives. The old copy, if any, is removed, and then the
     /// operation continues. A session that has ended keeps its old copy, which is already cleared of its schedule.
-    fn on_copy_saved(&self, gen: u64, target: String, id: String, old: Option<String>, after: After) {
+    fn on_copy_saved(&self, generation: u64, target: String, id: String, old: Option<String>, after: After) {
         let current = self.update(|s| {
-            if s.session.gen != gen {
+            if s.session.generation != generation {
                 return false;
             }
             s.session.draft_inbox = Some(target.clone());
@@ -1796,23 +1796,23 @@ impl MailController {
                 let (removed_inbox, removed_id) = (old_inbox.clone(), id.clone());
                 self.send_request("DELETE", path, None, move |me, result| {
                     // Continue first, so a stale-copy notice is not overwritten by the save's own notice.
-                    me.continue_after_copy(gen, target, id, after);
+                    me.continue_after_copy(generation, target, id, after);
                     me.on_old_removed(removed_inbox, removed_id, result);
                 });
             }
-            None => self.continue_after_copy(gen, target, id, after),
+            None => self.continue_after_copy(generation, target, id, after),
         }
     }
 
-    fn continue_after_copy(&self, gen: u64, target: String, id: String, after: After) {
+    fn continue_after_copy(&self, generation: u64, target: String, id: String, after: After) {
         match after {
-            After::Save(restore) => self.finish_save(gen, restore),
-            After::Send => self.post_send(gen, target, id),
+            After::Save(restore) => self.finish_save(generation, restore),
+            After::Send => self.post_send(generation, target, id),
         }
     }
 
-    fn post_send(&self, gen: u64, inbox: String, id: String) {
-        let current = self.read(|s| s.session.gen == gen);
+    fn post_send(&self, generation: u64, inbox: String, id: String) {
+        let current = self.read(|s| s.session.generation == generation);
         if !current {
             return;
         }
@@ -1820,14 +1820,14 @@ impl MailController {
             "POST",
             format!("/inboxes/{}/send", enc(&inbox)),
             Some(serde_json::json!({ "draftId": id })),
-            move |me, result| me.on_send_done(gen, result),
+            move |me, result| me.on_send_done(generation, result),
         );
     }
 
     /// A save or send failed before it finished. The dialog stays open. A schedule reverts to its previous value.
-    fn fail_put(&self, gen: u64, after: After, message: String) {
+    fn fail_put(&self, generation: u64, after: After, message: String) {
         self.update(|s| {
-            if s.session.gen != gen {
+            if s.session.generation != generation {
                 return;
             }
             s.session.busy = false;
@@ -1849,7 +1849,7 @@ impl MailController {
 
     /// The send by draft id finished. A success closes the dialog and shows any warning from the server. A failure
     /// keeps the dialog open. The list reloads either way, since a partial send keeps its draft.
-    fn on_send_done(&self, gen: u64, result: Result<Value, MailError>) {
+    fn on_send_done(&self, generation: u64, result: Result<Value, MailError>) {
         match result {
             Ok(value) => {
                 let notice = value
@@ -1858,7 +1858,7 @@ impl MailController {
                     .map(warning_text)
                     .unwrap_or_else(|| "Message sent.".to_owned());
                 self.update(|s| {
-                    if s.session.gen == gen {
+                    if s.session.generation == generation {
                         reset_session(s);
                         s.view.compose = MailComposeData::default();
                         s.view.compose_open = false;
@@ -1870,7 +1870,7 @@ impl MailController {
             Err(e) => {
                 let message = send_by_draft_error(&e);
                 self.update(|s| {
-                    if s.session.gen == gen {
+                    if s.session.generation == generation {
                         s.session.busy = false;
                         s.view.compose.sending = false;
                         s.view.compose.error = message;
@@ -2039,20 +2039,20 @@ impl MailController {
             }
             s.session.busy = true;
             let body = message_body(&data, &sender, &s.session);
-            let gen = s.session.gen;
+            let generation = s.session.generation;
             s.view.compose = data;
             refresh_rows(s);
-            Step::Save(sender.id.clone(), id, body, gen, at_ms.map(|_| previous), old)
+            Step::Save(sender.id.clone(), id, body, generation, at_ms.map(|_| previous), old)
         });
-        if let Step::Save(target, id, body, gen, restore, old) = step {
-            self.put_copy(gen, target, id, body, old, After::Save(restore));
+        if let Step::Save(target, id, body, generation, restore, old) = step {
+            self.put_copy(generation, target, id, body, old, After::Save(restore));
         }
     }
 
     /// The save finished. A schedule that saved closes the dialog. A plain save shows "Draft saved.".
-    fn finish_save(&self, gen: u64, restore: Option<Option<f64>>) {
+    fn finish_save(&self, generation: u64, restore: Option<Option<f64>>) {
         let refresh_list = self.update(|s| {
-            if s.session.gen != gen {
+            if s.session.generation != generation {
                 return false;
             }
             s.session.busy = false;
@@ -2127,20 +2127,20 @@ impl MailController {
                 None => None,
             }
         });
-        let Some((gen, inbox)) = target else {
+        let Some((generation, inbox)) = target else {
             return;
         };
         let path = format!("/inboxes/{}/contacts?q={}&limit=5", enc(&inbox), enc(&query));
         let field = field.to_owned();
         self.send_request("GET", path, None, move |me, result| {
-            me.on_suggestions(gen, field, result);
+            me.on_suggestions(generation, field, result);
         });
     }
 
-    fn on_suggestions(&self, gen: u64, field: String, result: Result<Value, MailError>) {
+    fn on_suggestions(&self, generation: u64, field: String, result: Result<Value, MailError>) {
         let parsed = result.and_then(parse::<ContactsResponse>);
         self.update(|s| {
-            if s.suggest_gen != gen || s.view.suggestions_field != field {
+            if s.suggest_gen != generation || s.view.suggestions_field != field {
                 return;
             }
             if let Ok(response) = parsed {
@@ -2196,17 +2196,17 @@ impl MailController {
             s.contacts_gen += 1;
             s.inbox_id().map(|inbox| (s.contacts_gen, inbox))
         });
-        let Some((gen, inbox)) = target else {
+        let Some((generation, inbox)) = target else {
             return;
         };
         let path = format!("/inboxes/{}/contacts?q={}&limit=100", enc(&inbox), enc(&query));
-        self.send_request("GET", path, None, move |me, result| me.on_contacts(gen, result));
+        self.send_request("GET", path, None, move |me, result| me.on_contacts(generation, result));
     }
 
-    fn on_contacts(&self, gen: u64, result: Result<Value, MailError>) {
+    fn on_contacts(&self, generation: u64, result: Result<Value, MailError>) {
         let parsed = result.and_then(parse::<ContactsResponse>);
         self.update(|s| {
-            if s.contacts_gen != gen {
+            if s.contacts_gen != generation {
                 return;
             }
             match parsed {
@@ -2455,7 +2455,7 @@ impl MailController {
             let load_gen = s.load_gen + 1;
             let list_gen = s.list_gen + 1;
             let thread_gen = s.thread_gen + 1;
-            let session_gen = s.session.gen + 1;
+            let session_gen = s.session.generation + 1;
             let suggest_gen = s.suggest_gen + 1;
             let contacts_gen = s.contacts_gen + 1;
             let invite_gen = s.invite_gen + 1;
@@ -2464,7 +2464,7 @@ impl MailController {
             s.load_gen = load_gen;
             s.list_gen = list_gen;
             s.thread_gen = thread_gen;
-            s.session.gen = session_gen;
+            s.session.generation = session_gen;
             s.suggest_gen = suggest_gen;
             s.contacts_gen = contacts_gen;
             s.invite_gen = invite_gen;
@@ -2827,12 +2827,12 @@ impl MailController {
             s.thread_gen += 1;
             Some((s.thread_gen, inbox, open))
         });
-        let Some((gen, inbox, thread)) = target else {
+        let Some((generation, inbox, thread)) = target else {
             return;
         };
         let path = format!("/inboxes/{}/threads/{}", enc(&inbox), enc(&thread));
         self.send_request("GET", path, None, move |me, result| {
-            me.on_thread(gen, result);
+            me.on_thread(generation, result);
         });
     }
 
@@ -3647,9 +3647,9 @@ fn enc(value: &str) -> String {
 
 /// Starts a new compose session. Its generation is one more than the last, so late uploads are recognised.
 fn reset_session(s: &mut State) {
-    let gen = s.session.gen + 1;
+    let generation = s.session.generation + 1;
     s.session = Session {
-        gen,
+        generation,
         ..Default::default()
     };
 }

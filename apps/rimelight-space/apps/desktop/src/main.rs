@@ -37,7 +37,7 @@ use space_ui::slint_ui::session_driver;
 use space_ui::slint_ui::workspace::{APP_FOLDER, FileStore, MemoryStore, Store};
 use space_ui::theme::ThemeMode;
 
-const TOOL: &str = "rimelight_desktop";
+const TOOL: &str = "space_desktop";
 
 /// The Rimelight Space API. `RIMELIGHT_API_URL` overrides it (for a local or staging backend).
 const DEFAULT_API_URL: &str = "https://rimelight.com";

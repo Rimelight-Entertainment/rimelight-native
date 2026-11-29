@@ -2,6 +2,7 @@
 name = "space_desktop"
 version = "0.1.3"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
@@ -14,11 +15,11 @@ workspace = true
 
 [dependencies]
 # Only space_ui (the Slint app shell, PLAN 7.2) and space_nav (the page manifest for the --route check).
-space_ui = { path = "../../crates/space_ui" }
-space_area_canvas = { path = "../../areas/canvas" }
-space_nav = { path = "../../crates/space_nav" }
+space_ui.workspace = true
+space_area_canvas.workspace = true
+space_nav.workspace = true
 # The sign-in driver (src/session.rs): the Rimelight Space client, its OS credential store and the browser sign-in.
-space_client = { path = "../../crates/space_client" }
+space_client.workspace = true
 
 # Window events Slint does not handle itself: files dropped from the OS (canvases, CV.7). Desktop targets only: cargo unifies
 # features across the workspace, and the winit feature breaks the Android backend build.
@@ -32,8 +33,8 @@ global-hotkey = "0.7"
 # Space's start-up window. Windows only for now. The `vpk` tool must be the same Velopack version as the shared crate.
 [target.'cfg(windows)'.dependencies]
 rimelight_update = { workspace = true }
-space_update_slint = { path = "../../crates/space_update_slint" }
+space_update_slint.workspace = true
 
 # Windows only: the app icon and version information inside the exe (app.rc, build.rs), compiled with the Windows SDK's rc.exe.
 [target.'cfg(windows)'.build-dependencies]
-embed-resource = "3"
+rimelight_build.workspace = true

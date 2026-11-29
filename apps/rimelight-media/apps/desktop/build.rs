@@ -17,55 +17,12 @@ fn main() {
         .with_library_paths(libraries);
     slint_build::compile_with_config("ui/app.slint", config).expect("the Slint markup compiles");
     delay_load_ffmpeg();
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        println!("cargo:rerun-if-changed=../../assets/logo/logo_color.ico");
-        let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".into());
-        let mut parts: Vec<String> = version
-            .split(['.', '-'])
-            .take(3)
-            .map(str::to_string)
-            .collect();
-        parts.resize(3, "0".into());
-        let commas = format!("{},{},{},0", parts[0], parts[1], parts[2]);
-        let manifest = std::env::var("CARGO_MANIFEST_DIR")
-            .unwrap_or_default()
-            .replace('\\', "/");
-        let rc = format!(
-            r#"1 ICON "{manifest}/../../assets/logo/logo_color.ico"
-1 VERSIONINFO
-FILEVERSION {commas}
-PRODUCTVERSION {commas}
-FILEOS 0x40004L
-FILETYPE 0x1L
-BEGIN
-    BLOCK "StringFileInfo"
-    BEGIN
-        BLOCK "040904B0"
-        BEGIN
-            VALUE "CompanyName", "Rimelight Entertainment"
-            VALUE "FileDescription", "Rimelight Media"
-            VALUE "FileVersion", "{version}"
-            VALUE "InternalName", "rimelight-media"
-            VALUE "OriginalFilename", "rimelight-media.exe"
-            VALUE "ProductName", "Rimelight Media"
-            VALUE "ProductVersion", "{version}"
-            VALUE "LegalCopyright", "Rimelight Entertainment"
-        END
-    END
-    BLOCK "VarFileInfo"
-    BEGIN
-        VALUE "Translation", 0x409, 1200
-    END
-END
-"#
-        );
-        let out =
-            std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("app.rc");
-        std::fs::write(&out, rc).expect("write app.rc");
-        embed_resource::compile(&out, embed_resource::NONE)
-            .manifest_optional()
-            .expect("the resources compile");
-    }
+    rimelight_build::embed_windows_app_resources(
+        "Rimelight Media",
+        "rimelight-media",
+        "rimelight-media.exe",
+        "../../assets/logo/logo_color.ico",
+    );
 }
 
 /// The FFmpeg libraries Rimelight Media uses (no avdevice, no avfilter).

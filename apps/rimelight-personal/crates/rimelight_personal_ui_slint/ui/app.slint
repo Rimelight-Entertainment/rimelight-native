@@ -18,7 +18,7 @@ import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
 import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { QuickTodoModal } from "@rimelight_personal_feature_todos/todos.slint";
-import { AboutOverlay } from "about.slint";
+import { AboutOverlay, BackendUpdateOverlay } from "about.slint";
 import { ContextMenu, MenuItem, MenuKind, MenuChecked, MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
 import { Dialog } from "@rimelight_ui/components/dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -48,7 +48,8 @@ import { ProjectsRoute, ProjectsState, ProjectBoardTab } from "pages/projects.sl
 import { FinancesRoute, FinancesState, FinanceStat, FinanceRow, FinanceSection, FinanceChip, FinanceField } from "pages/finances.slint";
 import { HousingRoute, HousingState, HousingStat, HousingRow, HousingSection, HousingChip, HousingField } from "pages/housing.slint";
 import { HealthRoute, HealthState, HealthSetRow, HealthExerciseRow, HealthExerciseDay, HealthStretchRow, HealthRoutine, HealthStageRow, HealthHistoryBar, HealthMetricRow } from "pages/health.slint";
-import { InboxRoute, InboxState, InboxMailbox, InboxFolder, InboxChoice, InboxListRow, InboxLine, InboxAttachment, InboxMessage, InboxHeader } from "pages/inbox.slint";
+import { InboxRoute } from "pages/inbox.slint";
+import { MailState, MailDialogs } from "@mail_ui/mail.slint";
 import { StorageRoute, StorageState, StorageFolderRow, StorageCrumb, StorageFolderCard, StorageFileRow, StorageInspector } from "pages/storage.slint";
 import { MusicState, MusicRoute } from "pages/music.slint";
 import { NotebooksState, NotebooksRoute } from "pages/notebooks.slint";
@@ -88,7 +89,8 @@ export { ProjectsState, ProjectBoardTab } from "pages/projects.slint";
 export { FinancesState, FinanceStat, FinanceRow, FinanceSection, FinanceChip, FinanceField } from "pages/finances.slint";
 export { HousingState, HousingStat, HousingRow, HousingSection, HousingChip, HousingField } from "pages/housing.slint";
 export { HealthState, HealthSetRow, HealthExerciseRow, HealthExerciseDay, HealthStretchRow, HealthRoutine, HealthStageRow, HealthHistoryBar, HealthMetricRow } from "pages/health.slint";
-export { InboxState, InboxMailbox, InboxFolder, InboxChoice, InboxListRow, InboxLine, InboxAttachment, InboxMessage, InboxHeader } from "pages/inbox.slint";
+// The shared Mail page's state and row structs (packages/mail_ui/ui/mail.slint). Rust fills MailState (src/pages/inbox.rs).
+export { MailState, MailInboxRow, MailFolderRow, MailThreadRow, MailAttachmentRow, MailMessageRow, MailComposeData, MailLabelRow } from "@mail_ui/mail.slint";
 export { StorageState, StorageFolderRow, StorageCrumb, StorageFolderCard, StorageFileRow, StorageInspector } from "pages/storage.slint";
 export { MusicState, MusicExerciseRow, MusicAttachmentRow, MusicPieceRow, MusicBlockItemRow, MusicBlockRow, MusicBlockPair, MusicBeatCell } from "pages/music.slint";
 export { NotebooksState, NotebookEntryRow } from "pages/notebooks.slint";
@@ -434,6 +436,33 @@ export component AppWindow inherits Window {
     in property <bool> about-checking: false;
     callback about-check-requested();
 
+    // The backend update (src/shell.rs): offered after sign-in when the backend is not the one this app ships with, and run from the
+    // overlay. `backend-stage` is the overlay's stage (about.slint). While it is open, the keys take the shell's shortcuts.
+    in property <bool> backend-open: false;
+    in property <int> backend-stage: 0;
+    in property <bool> backend-mandatory: false;
+    in property <int> backend-step: 0;
+    in property <string> backend-detail: "";
+    in property <string> backend-deletions: "";
+    callback backend-update-clicked();
+    callback backend-retry-clicked();
+    callback backend-later-clicked();
+    callback backend-delete-clicked();
+    callback backend-cancel-clicked();
+    callback backend-close-clicked();
+
+    // Escape and Android Back on the backend overlay: Later in the prompt, failed and cancelled stages (not when mandatory), Cancel
+    // while confirming, Close when done, and nothing while busy.
+    public function backend-escape() {
+        if (root.backend-stage == 2) {
+            root.backend-cancel-clicked();
+        } else if (root.backend-stage == 4) {
+            root.backend-close-clicked();
+        } else if (root.backend-stage != 1 && !root.backend-mandatory) {
+            root.backend-later-clicked();
+        }
+    }
+
     // The global quick-create to-do modal (todos QuickTodoController, answered by Rust).
     in property <bool> quick-todo-open: false;
     in property <bool> quick-todo-busy: false;
@@ -582,6 +611,13 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if (Session.connection-lost) {
+                return accept;
+            }
+            // The backend update takes every key. Escape and Android Back answer its overlay, so Back never reaches the page beneath.
+            if (root.backend-open) {
+                if (event.text == Key.Escape || event.text == Key.Back) {
+                    root.backend-escape();
+                }
                 return accept;
             }
             // Every key press dismisses the tooltips (TooltipHub). The key that moves focus is seen first.
@@ -1087,6 +1123,10 @@ export component AppWindow inherits Window {
         }
     }
 
+    // The shared Mail dialogs (compose, create inbox, delete, settings). Placed once here, at the window root, so they open
+    // once whichever tile shows the mail page.
+    MailDialogs {}
+
     // The rename dialog (Rimelight Space's): Save answers `workspace-renamed` with the name; an empty name is automatic.
     rename-dialog := Dialog {
         title: "Rename workspace";
@@ -1196,6 +1236,25 @@ export component AppWindow inherits Window {
         checking: root.about-checking;
         check-clicked => { root.about-check-requested(); }
         close-clicked => { root.about-open = false; }
+    }
+
+    // The backend update, above About and below the sign-in and connection-lost overlays. Its scrim takes every pointer press.
+    if Session.signed-in && root.backend-open : BackendUpdateOverlay {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        stage: root.backend-stage;
+        mandatory: root.backend-mandatory;
+        step: root.backend-step;
+        detail: root.backend-detail;
+        deletions: root.backend-deletions;
+        update-clicked => { root.backend-update-clicked(); }
+        retry-clicked => { root.backend-retry-clicked(); }
+        later-clicked => { root.backend-later-clicked(); }
+        delete-clicked => { root.backend-delete-clicked(); }
+        cancel-clicked => { root.backend-cancel-clicked(); }
+        close-clicked => { root.backend-close-clicked(); }
     }
 
     // Sign-in screen (the same SignInScreen as Rimelight Space): the last children, so it covers the whole window, sidebar

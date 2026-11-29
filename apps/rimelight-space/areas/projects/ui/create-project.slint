@@ -1,4 +1,5 @@
 // Create project dialog. A small Dialog with the Key, Name and Description fields and Cancel / Create project. The markup
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // holds no logic: the shell shows it through `show`, and Rust (src/pages/projects/create_project.rs) checks the values and
 // sends the create when `save` fires. The values are passed with `save`, so Rust does not read the properties back.
 //
@@ -12,8 +13,8 @@ import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 
 export component CreateProjectDialog inherits Rectangle {
     // The window the dialog covers (its popup is clipped to it).
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // The form. `in-out` values are read by the shell when Create project is pressed.
     in-out property <string> project-key;

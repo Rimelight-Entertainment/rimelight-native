@@ -62,7 +62,7 @@ pub fn quick_action_button_menu_shortcut_and_phone_hiding() {
             .map(|i| row.items.row_data(i).expect("item").label.to_string())
             .collect()
     };
-    assert_eq!(labels(0), ["New Mail", "New Event", "New Task", "New Note"]);
+    assert_eq!(labels(0), ["New Email", "New Event", "New Task", "New Note"]);
     assert_eq!(
         labels(1),
         ["New Channel", "New Chat", "New Room", "New Group"]

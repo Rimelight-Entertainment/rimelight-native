@@ -3,7 +3,7 @@ import { Brand } from "brand.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Choice, ConfirmDialog, StatusBar, EmptyState, ShortcutsCtl, ToolButton } from "widgets.slint";
-import { TooltipPlacement, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, RecentItem, Mark, MdBlock, MdCell, JsonRow, Cast } from "state.slint";
@@ -153,6 +153,14 @@ component MediaSlot inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
+    // The window size, for TooltipBounds (tooltips and the overlays of every page use it).
+    init => {
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+    }
+    changed width => { TooltipBounds.width = root.width; }
+    changed height => { TooltipBounds.height = root.height; }
+
     title: Shell.title == "" ? "Rimelight Media" : Shell.title + " - Rimelight Media";
     icon: Brand.logo;
     preferred-width: 1200px;

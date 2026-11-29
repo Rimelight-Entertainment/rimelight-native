@@ -21,6 +21,7 @@
 // row) comes before the action (bottom row), so Shift+Tab from the action reaches the close control, and Tab from the close
 // control reaches the action. Tab after the action leaves the toast as for any control.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { TooltipBounds } from "tooltip.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "../icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "button.slint";
@@ -217,8 +218,9 @@ component ToastItem inherits Rectangle {
 export component ToastStack inherits Rectangle {
     // The entries to show, newest first. The caller passes at most five.
     in property <[ToastEntry]> toasts;
-    // The window's width. The stack is capped to it with a 16 px gutter on each side.
-    in property <length> host-width: 10000px;
+    // The window's width. The stack is capped to it with a 16 px gutter on each side. Defaults to TooltipBounds.width, which
+    // the window root MUST set (tooltips and all overlays use it). Pass host-width to override it.
+    in property <length> host-width: TooltipBounds.width;
     // Accessible name of the stack's region.
     in property <string> label: "Notifications";
 

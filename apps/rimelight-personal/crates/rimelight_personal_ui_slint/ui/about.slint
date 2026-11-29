@@ -76,3 +76,147 @@ export component AboutOverlay inherits Rectangle {
         }
     }
 }
+
+// The backend update, offered after sign-in when the backend is not the one this app ships with (src/shell.rs runs it).
+// Stages: 0 prompt, 1 busy (`step`: 0 signing in, 1 checking, 2 updating), 2 confirm the deletions, 3 failed, 4 done,
+// 5 cancelled. A mandatory update (`mandatory`) has no Later. A click on the scrim does not close it; the window's keys
+// answer Escape and Android Back.
+export component BackendUpdateOverlay inherits Rectangle {
+    in property <int> stage: 0;
+    in property <bool> mandatory: false;
+    in property <int> step: 0;
+    // The reason a failed update gives, and the deletions to confirm (one per line). Both come from Rust.
+    in property <string> detail: "";
+    in property <string> deletions: "";
+    callback update-clicked();
+    callback retry-clicked();
+    callback later-clicked();
+    callback delete-clicked();
+    callback cancel-clicked();
+    callback close-clicked();
+
+    background: Tokens.scrim;
+
+    // Swallows every click on the scrim, so a click outside the card does nothing.
+    TouchArea { }
+
+    Rectangle {
+        width: min(440px, root.width - Tokens.space-4 * 2);
+        height: card-layout.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Tokens.surface-raised;
+        border-width: 1px;
+        border-color: Tokens.border-subtle;
+        border-radius: Tokens.radius-surface;
+
+        // Clicks on the card do not reach the scrim.
+        TouchArea { }
+
+        card-layout := VerticalLayout {
+            padding: Tokens.space-4;
+            spacing: Tokens.space-2;
+
+            Text {
+                text: @tr("Update the backend");
+                color: Tokens.text-primary;
+                font-size: 18px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.stage == 5 : Text {
+                text: @tr("Nothing was changed.");
+                color: Tokens.text-primary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stage == 0 || root.stage == 5 : Text {
+                text: @tr("Your backend is not the one this app ships with. Your data and settings are kept. A browser window opens for one Cloudflare sign-in: use the account the backend was set up in.");
+                color: Tokens.text-muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stage == 1 : Text {
+                text: root.step == 0
+                    ? @tr("Signing in to Cloudflare in your browser...")
+                    : root.step == 1
+                        ? @tr("Checking the backend...")
+                        : @tr("Updating the backend. This takes a minute.");
+                color: Tokens.text-primary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stage == 2 : Text {
+                text: @tr("The update deletes these. This cannot be undone.");
+                color: Tokens.text-primary;
+                font-size: 13px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.stage == 2 : Text {
+                text: root.deletions;
+                color: Tokens.text-primary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stage == 3 : Text {
+                text: @tr("The backend could not be updated.");
+                color: Tokens.text-primary;
+                font-size: 13px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.stage == 3 && root.detail != "" : Text {
+                text: root.detail;
+                color: Tokens.text-muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stage == 4 : Text {
+                text: @tr("The backend is up to date.");
+                color: Tokens.text-primary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: end;
+                if (root.stage == 0 || root.stage == 3 || root.stage == 5) && !root.mandatory : Button {
+                    text: @tr("Later");
+                    height: 30px;
+                    clicked => { root.later-clicked(); }
+                }
+                if root.stage == 0 || root.stage == 5 : Button {
+                    text: @tr("Update backend");
+                    primary: true;
+                    height: 30px;
+                    clicked => { root.update-clicked(); }
+                }
+                if root.stage == 3 : Button {
+                    text: @tr("Try again");
+                    primary: true;
+                    height: 30px;
+                    clicked => { root.retry-clicked(); }
+                }
+                if root.stage == 2 : Button {
+                    text: @tr("Delete and update");
+                    height: 30px;
+                    clicked => { root.delete-clicked(); }
+                }
+                if root.stage == 2 : Button {
+                    text: @tr("Cancel");
+                    primary: true;
+                    height: 30px;
+                    clicked => { root.cancel-clicked(); }
+                }
+                if root.stage == 4 : Button {
+                    text: @tr("Close");
+                    primary: true;
+                    height: 30px;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+        }
+    }
+}

@@ -14,6 +14,7 @@ import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { CanvasState } from "canvas-types.slint";
 import { CanvasPage } from "canvas.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 export component CanvasPopout inherits Window {
     icon: @image-url("../../../assets/logo/logo_color.svg");
@@ -31,6 +32,14 @@ export component CanvasPopout inherits Window {
     resize-border-width: locked ? 0px : 6px;
     always-on-top: pinned;
     background: overlay-mode ? transparent : Tokens.surface-sunken;
+
+    // The window size, for TooltipBounds (tooltips and the overlays of the page use it).
+    init => {
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+    }
+    changed width => { TooltipBounds.width = root.width; }
+    changed height => { TooltipBounds.height = root.height; }
 
     callback bar-drag();
     callback bar-toggle-pin();

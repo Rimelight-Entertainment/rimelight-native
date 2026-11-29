@@ -28,8 +28,8 @@ use space_page_kit::picker::{
     Choice, choice, department_choices, person_choices, position_choices, team_choices, valid_date,
 };
 use space_proto::people::{
-    AdminCreateUser, AdminCreatedUser, AdminUpdateUser, Page as ProtoPage, PersonProfile, Profile,
-    ROLE_ADMIN, ROLE_HR, SEAT_CLOSED, Seat, SeatInput,
+    AdminCreateUser, AdminCreatedUser, AdminUpdateUser, MailInbox, Page as ProtoPage,
+    PersonProfile, Profile, ROLE_ADMIN, ROLE_HR, SEAT_CLOSED, Seat, SeatInput,
 };
 
 use crate::{AdminCompany, Reference, fetch_reference};
@@ -137,6 +137,77 @@ pub struct Options {
     pub person: Vec<Choice>,
 }
 
+/// What deleting a person needs, from the mail inboxes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeleteNeed {
+    /// The person has no active inbox of their own. No forwarding inbox is sent.
+    Nothing,
+    /// The person has an active inbox. Their new mail goes to one of these: the other active inboxes.
+    Forward(Vec<Choice>),
+    /// The person has an active inbox and no other active inbox to forward to. A shared inbox has to be created first.
+    NoTarget,
+}
+
+/// The delete dialog's content. `load_error` is the text of a failed load of the mail inboxes (empty when there is none).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeletePanel {
+    pub loading: bool,
+    pub load_error: String,
+    pub needs_forward: bool,
+    pub no_target: bool,
+    pub options: Vec<Choice>,
+}
+
+/// What deleting `person` needs, from the mail inboxes. Their own user inbox must be active for a forward to be needed.
+/// Archived inboxes are never targets.
+pub fn delete_need(inboxes: &[MailInbox], person: &str) -> DeleteNeed {
+    let own = inboxes.iter().find(|inbox| {
+        is_active(inbox) && inbox.kind == "user" && inbox.user_id.as_deref() == Some(person)
+    });
+    let Some(own) = own else {
+        return DeleteNeed::Nothing;
+    };
+    let others: Vec<Choice> = inboxes
+        .iter()
+        .filter(|inbox| is_active(inbox) && inbox.id != own.id)
+        .map(|inbox| choice(&inbox.id, &inbox_label(inbox)))
+        .collect();
+    if others.is_empty() {
+        DeleteNeed::NoTarget
+    } else {
+        DeleteNeed::Forward(others)
+    }
+}
+
+/// The delete dialog's content for a need.
+pub fn delete_panel(need: &DeleteNeed) -> DeletePanel {
+    match need {
+        DeleteNeed::Nothing => DeletePanel::default(),
+        DeleteNeed::Forward(options) => DeletePanel {
+            needs_forward: true,
+            options: options.clone(),
+            ..DeletePanel::default()
+        },
+        DeleteNeed::NoTarget => DeletePanel {
+            no_target: true,
+            ..DeletePanel::default()
+        },
+    }
+}
+
+fn is_active(inbox: &MailInbox) -> bool {
+    inbox.archived_at.is_none()
+}
+
+/// An inbox as a picker choice: its address, with its display name when it has one.
+fn inbox_label(inbox: &MailInbox) -> String {
+    if inbox.display_name.trim().is_empty() {
+        inbox.address.clone()
+    } else {
+        format!("{} · {}", inbox.address, inbox.display_name)
+    }
+}
+
 /// The window side of the users page. `wire_admin!` implements it for the generated window.
 pub trait UsersWindow: AdminCompany + slint::ComponentHandle + 'static {
     fn show_state(&self, state: LoadState);
@@ -174,11 +245,34 @@ pub trait UsersWindow: AdminCompany + slint::ComponentHandle + 'static {
     fn on_save(&self, f: impl Fn() + 'static);
     fn on_set_active(&self, f: impl Fn(bool) + 'static);
     fn on_set_role(&self, f: impl Fn(String, bool) + 'static);
-    fn on_delete(&self, f: impl Fn() + 'static);
+    /// Shows the delete action (the detail panel's Delete user button and its dialog) to admins only.
+    fn show_can_delete(&self, on: bool);
+    /// Opens or closes the delete dialog.
+    fn show_delete_open(&self, on: bool);
+    /// Sets the delete dialog's "Forward new mail to" value (empty for none). Called when the dialog opens.
+    fn show_delete_forward(&self, value: &str);
+    /// Draws the delete dialog's mail inbox state: loading, the load error, and the forwarding choices.
+    fn show_delete(&self, panel: DeletePanel);
+    /// Shows a delete's error inside the delete dialog.
+    fn show_delete_error(&self, text: &str);
+    fn on_delete_request(&self, f: impl Fn() + 'static);
+    fn on_delete_retry(&self, f: impl Fn() + 'static);
+    fn on_delete_closed(&self, f: impl Fn() + 'static);
+    /// The delete dialog's confirm action. The argument is the "Forward new mail to" value ("" when there is none).
+    fn on_delete(&self, f: impl Fn(String) + 'static);
     fn on_add_pick(&self, f: impl Fn(i32) + 'static);
     fn on_add_month_step(&self, f: impl Fn(i32) + 'static);
     fn on_d_pick(&self, f: impl Fn(i32) + 'static);
     fn on_d_month_step(&self, f: impl Fn(i32) + 'static);
+}
+
+/// The delete dialog's request: the person it is for, the number its mail inbox load was sent under, and the need once the
+/// inboxes have arrived (`None` until then, and after a failed load).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeletePending {
+    person: String,
+    generation: u64,
+    need: Option<DeleteNeed>,
 }
 
 /// The page's request state. Behind a `Mutex`, because a worker's result reads and writes it.
@@ -209,6 +303,10 @@ struct Shared {
     add_shown: Option<(i32, u32)>,
     /// The same for the detail panel's start date picker.
     detail_shown: Option<(i32, u32)>,
+    /// The delete dialog, while it is open. `None` when it is closed, so a reply for it is dropped.
+    delete: Option<DeletePending>,
+    /// Bumped by each opening and each retry of the delete dialog. A reply carries the number it was sent under.
+    delete_generation: u64,
 }
 
 /// What a request needs to reach the window and the session. Cloned into each worker's callbacks, so it holds only
@@ -283,7 +381,16 @@ pub fn wire<W: UsersWindow>(ui: &W, data: DataCell) -> Page<W> {
     ui.on_set_role(move |role, grant| target.set_role(&role, grant));
 
     let target = page.clone();
-    ui.on_delete(move || target.delete());
+    ui.on_delete_request(move || target.delete_request());
+
+    let target = page.clone();
+    ui.on_delete_retry(move || target.delete_retry());
+
+    let target = page.clone();
+    ui.on_delete_closed(move || target.delete_closed());
+
+    let target = page.clone();
+    ui.on_delete(move |forward| target.delete(&forward));
 
     let target = page.clone();
     ui.on_add_pick(move |index| target.pick(Field::Add, index));
@@ -345,6 +452,22 @@ impl<W: UsersWindow> Page<W> {
         }
     }
 
+    /// The number of the open delete dialog's request, or `None` when it is closed. For tests.
+    pub fn delete_generation(&self) -> Option<u64> {
+        lock(&self.shared).delete.as_ref().map(|d| d.generation)
+    }
+
+    /// Delivers the delete dialog's mail inbox load, as the worker would. For tests.
+    pub fn deliver_delete_inboxes(
+        &self,
+        generation: u64,
+        result: Result<Vec<MailInbox>, ClientError>,
+    ) {
+        if let Some(ui) = self.ui.upgrade() {
+            apply_delete_inboxes(&ui, &self.hub(), generation, result);
+        }
+    }
+
     /// Delivers a write's result, as the worker would. For tests.
     pub fn deliver_write(&self, write: u64, kind: Written, result: Result<Profile, ClientError>) {
         if let Some(ui) = self.ui.upgrade() {
@@ -381,7 +504,12 @@ impl<W: UsersWindow> Page<W> {
                     return Ok(None);
                 }
                 let page = api.admin_users(&token, &request).await?;
-                let reference = fetch_reference(&api, &token).await?;
+                // Only an admin may delete a person (the server refuses HR), so the page keeps that flag.
+                let is_admin = me.profile.roles.iter().any(|role| role == ROLE_ADMIN);
+                let reference = Reference {
+                    is_admin,
+                    ..fetch_reference(&api, &token).await?
+                };
                 Ok(Some((page, reference)))
             },
             move |ui, result| apply_load(ui, &done, generation, result),
@@ -600,13 +728,110 @@ impl<W: UsersWindow> Page<W> {
         );
     }
 
-    /// Deletes the selected person (the window asks first). The panel closes and the list reloads when it succeeds.
-    fn delete(&self) {
+    /// The Delete user button: opens the delete dialog for the selected person and loads the mail inboxes it needs.
+    fn delete_request(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let Some(id) = lock(&self.shared).selected.as_ref().map(|p| p.id.clone()) else {
+        let generation = {
+            let mut s = lock(&self.shared);
+            let Some(person) = s.selected.as_ref().map(|p| p.id.clone()) else {
+                return;
+            };
+            // Only an admin can delete (the picker and the server both refuse anyone else).
+            if !s.reference.is_admin {
+                return;
+            }
+            s.delete_generation += 1;
+            let generation = s.delete_generation;
+            s.delete = Some(DeletePending {
+                person,
+                generation,
+                need: None,
+            });
+            generation
+        };
+        ui.show_delete_forward("");
+        ui.show_delete_error("");
+        ui.show_delete(DeletePanel {
+            loading: true,
+            ..DeletePanel::default()
+        });
+        ui.show_delete_open(true);
+        self.load_delete_inboxes(generation);
+    }
+
+    /// Retries the mail inbox load of the open delete dialog. The earlier load's reply is then dropped.
+    fn delete_retry(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let generation = {
+            let mut s = lock(&self.shared);
+            s.delete_generation += 1;
+            let generation = s.delete_generation;
+            let Some(pending) = s.delete.as_mut() else {
+                return;
+            };
+            pending.generation = generation;
+            pending.need = None;
+            generation
+        };
+        ui.show_delete(DeletePanel {
+            loading: true,
+            ..DeletePanel::default()
+        });
+        self.load_delete_inboxes(generation);
+    }
+
+    /// The delete dialog closed, by its controls, Escape, a scrim click or a delete that succeeded. A reply for it is dropped.
+    fn delete_closed(&self) {
+        lock(&self.shared).delete = None;
+    }
+
+    /// Fetches the mail inboxes for the delete dialog under `generation`.
+    fn load_delete_inboxes(&self, generation: u64) {
+        let hub = self.hub();
+        let Some(source) = hub.source.clone() else {
             return;
         };
-        ui.show_detail_error("");
+        let done = hub.clone();
+        source.fetch(
+            &hub.ui,
+            move |api, token| async move { api.admin_mail_inboxes(&token).await },
+            move |ui, result| apply_delete_inboxes(ui, &done, generation, result),
+        );
+    }
+
+    /// Deletes the selected person once the delete dialog has what the person needs. `forward` is the picker's value; it is
+    /// sent only when the person has an active inbox, and it must be one of the choices. The panel closes and the list
+    /// reloads when it succeeds.
+    fn delete(&self, forward: &str) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let planned = {
+            let s = lock(&self.shared);
+            let Some(pending) = s.delete.as_ref() else {
+                return;
+            };
+            let Some(need) = pending.need.as_ref() else {
+                return;
+            };
+            let forward_id = match need {
+                DeleteNeed::Nothing => Ok(None),
+                DeleteNeed::NoTarget => Err(
+                    "There is no other active inbox to forward mail to. Create a shared inbox first.",
+                ),
+                DeleteNeed::Forward(options) => match optional(forward) {
+                    Some(id) if options.iter().any(|choice| choice.value == id) => Ok(Some(id)),
+                    _ => Err("Choose the inbox to forward new mail to."),
+                },
+            };
+            forward_id.map(|id| (pending.person.clone(), id))
+        };
+        let (person, forward_id) = match planned {
+            Ok(planned) => planned,
+            Err(problem) => {
+                ui.show_delete_error(problem);
+                return;
+            }
+        };
+        ui.show_delete_error("");
         let hub = self.hub();
         let write = begin_write(&hub);
         let Some(source) = hub.source.clone() else {
@@ -615,7 +840,10 @@ impl<W: UsersWindow> Page<W> {
         let done = hub.clone();
         source.fetch(
             &hub.ui,
-            move |api, token| async move { api.admin_delete_user(&token, &id).await },
+            move |api, token| async move {
+                api.admin_delete_user(&token, &person, forward_id.as_deref())
+                    .await
+            },
             move |ui, result| apply_delete(ui, &done, write, result),
         );
     }
@@ -820,8 +1048,8 @@ fn apply_add<W: UsersWindow>(
     }
 }
 
-/// Keeps a delete's result if it is the latest write. The person leaves the detail panel and the list reloads. Errors show
-/// in the detail panel.
+/// Keeps a delete's result if it is the latest write. The person leaves the detail panel, the delete dialog closes and the
+/// list reloads. Errors show in the delete dialog while it is open, else in the detail panel.
 fn apply_delete<W: UsersWindow>(ui: &W, hub: &Hub<W>, write: u64, result: Result<(), ClientError>) {
     let mut s = lock(&hub.shared);
     if s.writes != write {
@@ -835,15 +1063,61 @@ fn apply_delete<W: UsersWindow>(ui: &W, hub: &Hub<W>, write: u64, result: Result
                 .map(|p| p.display_name)
                 .unwrap_or_default();
             toast::announce(Tone::Success, format!("Deleted {name}."));
+            s.delete = None;
+            s.detail_shown = None;
+            // The lock is released before the dialogs close: their closed callbacks take it.
+            drop(s);
             ui.show_detail_error("");
             ui.close_detail();
-            s.detail_shown = None;
-            drop(s);
+            ui.show_delete_open(false);
             request_list(hub, false);
             ui.refresh_company();
         }
-        Err(error) => ui.show_detail_error(&page_data::error_text(&error)),
+        Err(error) => {
+            let delete_open = s.delete.is_some();
+            drop(s);
+            if delete_open {
+                ui.show_delete_error(&page_data::error_text(&error));
+            } else {
+                ui.show_detail_error(&page_data::error_text(&error));
+            }
+        }
     }
+}
+
+/// Keeps the mail inboxes of the delete dialog if they answer the dialog that is open under `generation`. A reply for a
+/// closed or replaced dialog is dropped. The person's need is then drawn; a failed load shows its error with Retry.
+fn apply_delete_inboxes<W: UsersWindow>(
+    ui: &W,
+    hub: &Hub<W>,
+    generation: u64,
+    result: Result<Vec<MailInbox>, ClientError>,
+) {
+    let panel = {
+        let mut s = lock(&hub.shared);
+        let Some(pending) = s.delete.as_mut() else {
+            return;
+        };
+        if pending.generation != generation {
+            return;
+        }
+        match result {
+            Ok(inboxes) => {
+                let need = delete_need(&inboxes, &pending.person);
+                let panel = delete_panel(&need);
+                pending.need = Some(need);
+                panel
+            }
+            Err(error) => {
+                pending.need = None;
+                DeletePanel {
+                    load_error: page_data::error_text(&error),
+                    ..DeletePanel::default()
+                }
+            }
+        }
+    };
+    ui.show_delete(panel);
 }
 
 /// The line the page shows after a successful write.
@@ -859,6 +1133,7 @@ fn notice(kind: Written, profile: &Profile) -> String {
 /// Draws the page from the request state: the state line, the list, the pickers and the calendars.
 fn show<W: UsersWindow>(ui: &W, s: &Shared) {
     ui.show_denied(s.denied);
+    ui.show_can_delete(s.reference.is_admin);
     let page_state = if s.denied {
         LoadState::Loaded
     } else if s.loading {
@@ -1053,5 +1328,69 @@ mod tests {
     fn blank_optional_fields_are_absent() {
         assert_eq!(optional("  "), None);
         assert_eq!(optional(" d1 "), Some("d1".to_string()));
+    }
+
+    fn inbox(id: &str, address: &str, kind: &str, user: Option<&str>, archived: bool) -> MailInbox {
+        MailInbox {
+            id: id.to_string(),
+            address: address.to_string(),
+            display_name: String::new(),
+            kind: kind.to_string(),
+            user_id: user.map(str::to_string),
+            user_name: None,
+            team_ids: Vec::new(),
+            archived_at: archived.then(|| "2026-01-01T00:00:00Z".to_string()),
+        }
+    }
+
+    const ADA: &str = "f0000000-0000-4000-8000-000000000002";
+    const ADA_INBOX: &str = "a1000000-0000-4000-8000-000000000002";
+    const SUPPORT: &str = "a1000000-0000-4000-8000-000000000003";
+    const SALES: &str = "a1000000-0000-4000-8000-000000000004";
+    const BEN_INBOX: &str = "a1000000-0000-4000-8000-000000000005";
+
+    #[test]
+    fn a_person_with_an_active_inbox_must_forward_to_another_active_inbox() {
+        let inboxes = [
+            inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), false),
+            inbox(SUPPORT, "support@rimelight.com", "shared", None, false),
+            inbox(SALES, "sales@rimelight.com", "shared", None, true),
+            inbox(BEN_INBOX, "ben@rimelight.com", "user", Some("f0000000-0000-4000-8000-000000000003"), false),
+        ];
+        let need = delete_need(&inboxes, ADA);
+        // Archived inboxes and the person's own inbox are not targets; the rest keep their order.
+        let DeleteNeed::Forward(options) = &need else {
+            panic!("expected a forward choice, got {need:?}");
+        };
+        let values: Vec<&str> = options.iter().map(|c| c.value.as_str()).collect();
+        assert_eq!(values, [SUPPORT, BEN_INBOX]);
+        let panel = delete_panel(&need);
+        assert!(panel.needs_forward);
+        assert!(!panel.no_target);
+        assert_eq!(panel.options.len(), 2);
+    }
+
+    #[test]
+    fn a_person_without_an_active_inbox_sends_no_forward() {
+        // Their own inbox is archived, and there is no inbox of theirs at all.
+        let archived = [inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), true)];
+        assert_eq!(delete_need(&archived, ADA), DeleteNeed::Nothing);
+        assert_eq!(delete_need(&[], ADA), DeleteNeed::Nothing);
+        let panel = delete_panel(&DeleteNeed::Nothing);
+        assert!(!panel.needs_forward && !panel.no_target);
+    }
+
+    #[test]
+    fn a_person_with_an_active_inbox_and_no_other_target_is_refused() {
+        // Only an archived shared inbox besides the person's own.
+        let inboxes = [
+            inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), false),
+            inbox(SALES, "sales@rimelight.com", "shared", None, true),
+        ];
+        let need = delete_need(&inboxes, ADA);
+        assert_eq!(need, DeleteNeed::NoTarget);
+        let panel = delete_panel(&need);
+        assert!(panel.no_target);
+        assert!(!panel.needs_forward);
     }
 }

@@ -16,7 +16,7 @@ import { TokensStory, TypographyStory, IconsStory, SpacingStory, MotionStory, Ab
 import { ButtonStory, IconButtonStory, ButtonGroupStory, LinkStory, BadgeStory, TagStory, KbdStory, AvatarStory, AvatarStackStory, DividerStory, SkeletonStory, SpinnerStory, ProgressStory, EmptyStateStory, ErrorStateStory, InputStory, SearchFieldStory, TextareaStory, NumberInputStory, FieldStory, CheckboxStory, RadioGroupStory, SwitchStory, SliderStory, SelectStory, ComboboxStory, TooltipStory, PopoverStory, MenuStory, ContextMenuStory, DialogStory, SheetStory, ToastStory, BannerStory, CardStory, SectionStory, StatusDotStory, PresenceDotStory, BreadcrumbsStory, TabsStory, AccordionStory, StepperStory, PaginationStory, ToolbarStory, FilterBarStory, TreeStory, ScrollAreaStory, ResizablePanelStory, DescriptionListStory, StatStory, TimelineStory, ActivityFeedStory, ListStory, TableStory, ImageViewerStory, AttachmentGridStory, ColorPickerStory, ToolbarRowStory, ActionRowStory, TileStory, RecentListStory, ListPageStory, BoardPageStory, DetailPageStory, DatePickerStory, DateRangePickerStory, TimePickerStory, CalendarStory, ColorFieldStory, FormStory, FileTileStory, PageStateStory, ViewSwitcherStory, ChartStory, ProgressRingStory } from "component-stories.slint";
 import { ListRow } from "@rimelight_ui/components/list.slint";
 import { TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
-import { TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 export struct SidebarRow {
     title: string,
@@ -105,6 +105,13 @@ export component GalleryWindow inherits Window {
     default-font-family: Tokens.type-body-family;
     preferred-width: 1280px;
     preferred-height: 800px;
+    // The window size, for TooltipBounds (tooltips and the overlays of the stories use it).
+    init => {
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+    }
+    changed width => { TooltipBounds.width = root.width; }
+    changed height => { TooltipBounds.height = root.height; }
 
     // Sidebar rows, set by Rust from the registry.
     in-out property <[SidebarRow]> rows;

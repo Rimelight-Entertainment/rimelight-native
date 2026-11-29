@@ -68,7 +68,7 @@ import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
 import { Timeline } from "@rimelight_ui/components/timeline.slint";
 import { ToastStack } from "@rimelight_ui/components/toast.slint";
 import { Toolbar, ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
-import { Tooltip, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { Tooltip, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Tree } from "@rimelight_ui/components/tree.slint";
 import { ViewSwitcher } from "@rimelight_ui/components/view-switcher.slint";
 
@@ -89,6 +89,13 @@ export component CheckWindow inherits Window {
     title: "Rimelight UI check";
     width: 960px;
     height: 720px;
+    // The window size, for TooltipBounds (tooltips and the overlays of the page use it).
+    init => {
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+    }
+    changed width => { TooltipBounds.width = root.width; }
+    changed height => { TooltipBounds.height = root.height; }
 
     Flickable {
         // A fixed width breaks the loop between the viewport size and components that size themselves from their parent.

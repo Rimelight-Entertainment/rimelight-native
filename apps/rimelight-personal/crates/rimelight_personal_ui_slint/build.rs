@@ -25,8 +25,10 @@ fn main() {
             "rimelight_shell".to_owned(),
             PathBuf::from(rimelight_shell::UI_DIR),
         ),
+        // The shared Mail page and its dialogs (packages/mail_ui), imported as `@mail_ui/mail.slint`.
+        ("mail_ui".to_owned(), PathBuf::from(mail_ui::UI_DIR)),
     ]);
-    let features: [(&str, &str); 14] = [
+    let features: [(&str, &str); 13] = [
         ("overview", rimelight_personal_feature_overview::UI_DIR),
         ("todos", rimelight_personal_feature_todos::UI_DIR),
         ("focus", rimelight_personal_feature_focus::UI_DIR),
@@ -38,9 +40,7 @@ fn main() {
         ("projects", rimelight_personal_feature_projects::UI_DIR),
         ("finances", rimelight_personal_feature_finances::UI_DIR),
         ("housing", rimelight_personal_feature_housing::UI_DIR),
-        ("health", rimelight_personal_feature_health::UI_DIR),
-        ("inbox", rimelight_personal_feature_inbox::UI_DIR),
-        ("storage", rimelight_personal_feature_storage::UI_DIR),
+        ("health", rimelight_personal_feature_health::UI_DIR),        ("storage", rimelight_personal_feature_storage::UI_DIR),
     ];
     for (page, dir) in features {
         println!("cargo::rerun-if-changed={dir}");

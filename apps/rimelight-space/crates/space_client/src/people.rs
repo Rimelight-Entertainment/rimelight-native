@@ -4,10 +4,12 @@
 //! Every call takes the session token. Ids are checked to be plain path segments before they reach the URL.
 
 use space_proto::people::{
-    AdminCreateUser, AdminCreatedUser, AdminUpdateUser, Department, DepartmentInput,
-    DepartmentNode, Location, LocationInput, OrgNode, OrgTreeEntry, Page, PersonProfile,
-    PersonSummary, Position, PositionInput, Profile, ROLES, RoleMembers, Seat, SeatInput, SeatNode,
-    Team, TeamBudget, TeamBudgetInput, TeamDetail, TeamInput, UpdateMyProfile,
+    AdminCreateUser, AdminCreatedUser, AdminDeleteUser, AdminUpdateUser, Department,
+    DepartmentInput, DepartmentNode, Location, LocationInput, MailAlias, MailAliasCreate,
+    MailAliasList, MailAliasMove, MailInbox, MailInboxCreate, MailInboxList, MailInboxUpdate,
+    OrgNode, OrgTreeEntry, Page, PersonProfile, PersonSummary, Position, PositionInput, Profile,
+    ROLES, RoleMembers, Seat, SeatInput, SeatNode, Team, TeamBudget, TeamBudgetInput, TeamDetail,
+    TeamInput, UpdateMyProfile,
 };
 
 use crate::api::{ApiClient, Method, RawBody, encode_query_value, parse};
@@ -220,8 +222,114 @@ impl ApiClient {
     }
 
     /// `DELETE /v1/admin/users/{id}` (admin only): removes the person's account and sign-in. Replies 204 with no body.
-    pub async fn admin_delete_user(&self, token: &str, id: &str) -> Result<(), ClientError> {
+    /// The body is always a JSON object: `{"forward_inbox_id": ...}` when the person has an active mail inbox (the
+    /// inbox their new mail goes to), and `{}` when they have none. The server requires the id only in the first case.
+    pub async fn admin_delete_user(
+        &self,
+        token: &str,
+        id: &str,
+        forward_inbox_id: Option<&str>,
+    ) -> Result<(), ClientError> {
         let path = format!("/v1/admin/users/{}", segment(id)?);
+        let body = AdminDeleteUser {
+            forward_inbox_id: forward_inbox_id.map(str::to_string),
+        };
+        let json = to_json(&body)?;
+        self.send(Method::Delete, &path, Some(token), Some(json))
+            .await?;
+        Ok(())
+    }
+
+    /// `GET /v1/admin/mail/inboxes` (admin only): every inbox, archived ones included.
+    pub async fn admin_mail_inboxes(&self, token: &str) -> Result<Vec<MailInbox>, ClientError> {
+        let reply = self
+            .send(Method::Get, "/v1/admin/mail/inboxes", Some(token), None)
+            .await?;
+        let list: MailInboxList = parse(&reply.body)?;
+        Ok(list.inboxes)
+    }
+
+    /// `POST /v1/admin/mail/inboxes` (admin only): a new shared inbox.
+    pub async fn admin_create_mail_inbox(
+        &self,
+        token: &str,
+        body: &MailInboxCreate,
+    ) -> Result<MailInbox, ClientError> {
+        let json = to_json(body)?;
+        let reply = self
+            .send(
+                Method::Post,
+                "/v1/admin/mail/inboxes",
+                Some(token),
+                Some(json),
+            )
+            .await?;
+        parse(&reply.body)
+    }
+
+    /// `PATCH /v1/admin/mail/inboxes/{id}` (admin only): the display name, the teams (shared inboxes) and archiving.
+    pub async fn admin_update_mail_inbox(
+        &self,
+        token: &str,
+        id: &str,
+        body: &MailInboxUpdate,
+    ) -> Result<MailInbox, ClientError> {
+        let path = format!("/v1/admin/mail/inboxes/{}", segment(id)?);
+        let json = to_json(body)?;
+        let reply = self
+            .send(Method::Patch, &path, Some(token), Some(json))
+            .await?;
+        parse(&reply.body)
+    }
+
+    /// `GET /v1/admin/mail/aliases` (admin only).
+    pub async fn admin_mail_aliases(&self, token: &str) -> Result<Vec<MailAlias>, ClientError> {
+        let reply = self
+            .send(Method::Get, "/v1/admin/mail/aliases", Some(token), None)
+            .await?;
+        let list: MailAliasList = parse(&reply.body)?;
+        Ok(list.aliases)
+    }
+
+    /// `POST /v1/admin/mail/aliases` (admin only): a new alias into an active inbox.
+    pub async fn admin_create_mail_alias(
+        &self,
+        token: &str,
+        body: &MailAliasCreate,
+    ) -> Result<MailAlias, ClientError> {
+        let json = to_json(body)?;
+        let reply = self
+            .send(
+                Method::Post,
+                "/v1/admin/mail/aliases",
+                Some(token),
+                Some(json),
+            )
+            .await?;
+        parse(&reply.body)
+    }
+
+    /// `PATCH /v1/admin/mail/aliases/{id}` (admin only): moves the alias to another active inbox.
+    pub async fn admin_move_mail_alias(
+        &self,
+        token: &str,
+        id: &str,
+        inbox_id: &str,
+    ) -> Result<MailAlias, ClientError> {
+        let path = format!("/v1/admin/mail/aliases/{}", segment(id)?);
+        let body = MailAliasMove {
+            inbox_id: inbox_id.to_string(),
+        };
+        let json = to_json(&body)?;
+        let reply = self
+            .send(Method::Patch, &path, Some(token), Some(json))
+            .await?;
+        parse(&reply.body)
+    }
+
+    /// `DELETE /v1/admin/mail/aliases/{id}` (admin only). Replies 204 with no body.
+    pub async fn admin_delete_mail_alias(&self, token: &str, id: &str) -> Result<(), ClientError> {
+        let path = format!("/v1/admin/mail/aliases/{}", segment(id)?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -814,16 +922,136 @@ mod tests {
     }
 
     #[test]
-    fn admin_delete_user_sends_delete_and_accepts_an_empty_204() {
-        let (api, transport) = client(vec![json_response(204, "")]);
-        pollster::block_on(api.admin_delete_user("tok", PERSON)).expect("deleted");
-        let sent = &transport.requests()[0];
-        assert_eq!(sent.method, Method::Delete);
+    fn admin_delete_user_sends_a_delete_with_a_json_body_and_accepts_an_empty_204() {
+        const INBOX: &str = "a1000000-0000-4000-8000-000000000001";
+        let (api, transport) = client(vec![
+            json_response(204, ""),
+            json_response(204, ""),
+        ]);
+        pollster::block_on(api.admin_delete_user("tok", PERSON, Some(INBOX))).expect("deleted");
+        pollster::block_on(api.admin_delete_user("tok", PERSON, None)).expect("deleted");
+        let sent = transport.requests();
+        assert_eq!(sent[0].method, Method::Delete);
         assert_eq!(
-            sent.url,
+            sent[0].url,
             format!("https://api.test/v1/admin/users/{PERSON}")
         );
-        assert!(pollster::block_on(api.admin_delete_user("tok", "../x")).is_err());
+        assert_eq!(sent[0].bearer.as_deref(), Some("tok"));
+        // The forwarding inbox travels in the JSON body of the DELETE.
+        let body: serde_json::Value =
+            serde_json::from_str(sent[0].json_body.as_deref().expect("body")).expect("json");
+        assert_eq!(body["forward_inbox_id"], INBOX);
+        // With no forwarding inbox the key is left out (the server reads a null as a value and refuses it).
+        assert_eq!(sent[1].method, Method::Delete);
+        assert_eq!(sent[1].json_body.as_deref(), Some("{}"));
+    }
+
+    #[test]
+    fn admin_delete_user_refuses_a_bad_id_before_any_request() {
+        let (api, transport) = client(vec![]);
+        assert!(pollster::block_on(api.admin_delete_user("tok", "../x", None)).is_err());
+        assert!(transport.requests().is_empty());
+    }
+
+    #[test]
+    fn mail_inbox_reads_and_writes_send_their_shapes() {
+        const INBOX: &str = "a1000000-0000-4000-8000-000000000001";
+        const TEAM_ID: &str = "7e000000-0000-4000-8000-000000000001";
+        let inbox = format!(
+            r#"{{"id":"{INBOX}","address":"support@rimelight.com","display_name":"Support","kind":"shared","user_id":null,"user_name":null,"team_ids":["{TEAM_ID}"],"archived_at":null}}"#
+        );
+        let (api, transport) = client(vec![
+            json_response(200, &format!(r#"{{"inboxes":[{inbox}]}}"#)),
+            json_response(201, &inbox),
+            json_response(200, &inbox),
+            json_response(200, &inbox),
+        ]);
+
+        let listed = pollster::block_on(api.admin_mail_inboxes("tok")).expect("list");
+        assert_eq!(listed[0].team_ids, vec![TEAM_ID.to_string()]);
+        assert_eq!(listed[0].archived_at, None);
+
+        let create = MailInboxCreate {
+            address: "support@rimelight.com".to_string(),
+            display_name: "Support".to_string(),
+            team_ids: vec![TEAM_ID.to_string()],
+        };
+        let created = pollster::block_on(api.admin_create_mail_inbox("tok", &create)).expect("create");
+        assert_eq!(created.address, "support@rimelight.com");
+
+        // A rename sends only the name; `archived` and `team_ids` are absent, so the server leaves them alone.
+        let rename = MailInboxUpdate {
+            display_name: Some("Help".to_string()),
+            ..MailInboxUpdate::default()
+        };
+        pollster::block_on(api.admin_update_mail_inbox("tok", INBOX, &rename)).expect("rename");
+        // An archive sends only `archived`.
+        let archive = MailInboxUpdate {
+            archived: Some(true),
+            ..MailInboxUpdate::default()
+        };
+        pollster::block_on(api.admin_update_mail_inbox("tok", INBOX, &archive)).expect("archive");
+
+        let sent = transport.requests();
+        assert_eq!(sent[0].method, Method::Get);
+        assert_eq!(sent[0].url, "https://api.test/v1/admin/mail/inboxes");
+        assert_eq!(sent[1].method, Method::Post);
+        assert_eq!(sent[1].url, "https://api.test/v1/admin/mail/inboxes");
+        let body: serde_json::Value =
+            serde_json::from_str(sent[1].json_body.as_deref().expect("body")).expect("json");
+        assert_eq!(body["team_ids"][0], TEAM_ID);
+        assert_eq!(sent[2].method, Method::Patch);
+        assert_eq!(sent[2].url, format!("https://api.test/v1/admin/mail/inboxes/{INBOX}"));
+        let body: serde_json::Value =
+            serde_json::from_str(sent[2].json_body.as_deref().expect("body")).expect("json");
+        assert_eq!(body, serde_json::json!({"display_name": "Help"}));
+        let body: serde_json::Value =
+            serde_json::from_str(sent[3].json_body.as_deref().expect("body")).expect("json");
+        assert_eq!(body, serde_json::json!({"archived": true}));
+    }
+
+    #[test]
+    fn mail_alias_reads_moves_and_deletes_use_their_routes() {
+        const ALIAS: &str = "b2000000-0000-4000-8000-000000000002";
+        const INBOX: &str = "a1000000-0000-4000-8000-000000000001";
+        let alias = format!(
+            r#"{{"id":"{ALIAS}","address":"sales@rimelight.com","inbox_id":"{INBOX}","inbox_address":"support@rimelight.com"}}"#
+        );
+        let (api, transport) = client(vec![
+            json_response(200, &format!(r#"{{"aliases":[{alias}]}}"#)),
+            json_response(200, &alias),
+            json_response(204, ""),
+        ]);
+        let listed = pollster::block_on(api.admin_mail_aliases("tok")).expect("list");
+        assert_eq!(listed[0].inbox_address, "support@rimelight.com");
+        pollster::block_on(api.admin_move_mail_alias("tok", ALIAS, INBOX)).expect("move");
+        pollster::block_on(api.admin_delete_mail_alias("tok", ALIAS)).expect("delete");
+
+        let sent = transport.requests();
+        assert_eq!(sent[0].url, "https://api.test/v1/admin/mail/aliases");
+        assert_eq!(sent[1].method, Method::Patch);
+        assert_eq!(sent[1].url, format!("https://api.test/v1/admin/mail/aliases/{ALIAS}"));
+        let body: serde_json::Value =
+            serde_json::from_str(sent[1].json_body.as_deref().expect("body")).expect("json");
+        assert_eq!(body, serde_json::json!({"inbox_id": INBOX}));
+        assert_eq!(sent[2].method, Method::Delete);
+        assert_eq!(sent[2].url, format!("https://api.test/v1/admin/mail/aliases/{ALIAS}"));
+        assert_eq!(sent[2].json_body, None);
+    }
+
+    #[test]
+    fn mail_writes_refuse_bad_ids_before_any_request() {
+        let (api, transport) = client(vec![]);
+        assert!(pollster::block_on(api.admin_delete_mail_alias("tok", "../x")).is_err());
+        assert!(
+            pollster::block_on(api.admin_move_mail_alias("tok", "", "a1000000-0000-4000-8000-000000000001"))
+                .is_err()
+        );
+        assert!(
+            pollster::block_on(api.admin_update_mail_inbox("tok", "a/b", &MailInboxUpdate::default()))
+                .is_err()
+        );
+        assert!(transport.requests().is_empty());
     }
 
     #[test]

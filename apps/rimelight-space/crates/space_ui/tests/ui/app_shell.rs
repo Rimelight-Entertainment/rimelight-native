@@ -5,9 +5,9 @@
 //! One test function: the testing backend can be initialised once per process, so the steps run in order here.
 
 use slint::platform::{Key, WindowEvent};
-use slint::{ComponentHandle, LogicalSize, Model as _, SharedString};
+use slint::{ComponentHandle, LogicalSize, Model as _, ModelRc, SharedString, VecModel};
 use space_nav::Area;
-use space_ui::slint_ui::app_shell;
+use space_ui::slint_ui::{MailInboxRow, MailState, app_shell};
 use space_ui::slint_ui::shell::sidebar_entries;
 use space_ui::theme::ThemeMode;
 
@@ -123,4 +123,28 @@ pub fn app_shell_palette_about_and_theme_work_headless() {
     ui.invoke_test_pick_drawer_row(row);
     assert_eq!(ui.get_page_route().as_str(), route, "the row navigates");
     assert!(!ui.get_drawer_open(), "a row pick closes the drawer");
+}
+
+/// Home > Mail (`/mail`): the quick action's "New Email" opens the Mail route, and signing out clears the mail page, so one
+/// person's mail never shows for another.
+pub fn new_email_opens_mail_and_sign_out_clears_it() {
+    crate::support::init();
+    let app = app_shell::build("/home", ThemeMode::Light).expect("window builds");
+    app.ui.invoke_quick_item_picked("new_mail".into());
+    assert_eq!(app.ui.get_page_route().as_str(), "/mail");
+
+    // The page holds mail. Signing out clears it: no inbox and no loaded state are left on the page.
+    let mail = app.ui.global::<MailState>();
+    mail.set_state("ready".into());
+    mail.set_inboxes(ModelRc::new(VecModel::from(vec![MailInboxRow {
+        id: "i1".into(),
+        name: "Ada".into(),
+        address: "ada@rimelight.com".into(),
+        kind: "named".into(),
+        selected: true,
+    }])));
+    assert_eq!(mail.get_inboxes().row_count(), 1);
+    space_area_home::mail::session_ended();
+    assert_eq!(mail.get_inboxes().row_count(), 0);
+    assert_eq!(mail.get_state().as_str(), "loading");
 }

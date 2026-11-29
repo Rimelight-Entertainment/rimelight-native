@@ -11,3 +11,4 @@ export * from "./notes.ts";
 export * from "./notebooks.ts";
 export * from "./notifications.ts";
 export * from "./user-settings.ts";
+export * from "./mail.ts";

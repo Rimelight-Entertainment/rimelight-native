@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 use rimelight_personal_core::InstanceConfig;
 use rimelight_personal_nav::parse;
-use rimelight_personal_ui_slint::shell::route_from_link;
+use rimelight_personal_ui_slint::shell::{BackendStep, BackendUpdate, route_from_link};
 use rimelight_ui_kit::theme::Mode;
 
 // The Slint windows (ui/app.slint, compiled by build.rs): the set-up window and, on Windows, the start-up update window.
@@ -48,6 +48,10 @@ fn main() -> ExitCode {
     {
         update::init();
         set_log_file();
+        // Notifications from a `cargo run` copy carry the installed shortcut's app id. A failure is only logged.
+        if let Err(e) = rimelight_platform::register_app_user_model_id("velopack.RimelightPersonal", "Rimelight Personal") {
+            rimelight_platform::log_line(&format!("app id registration failed: {e}"));
+        }
     }
 
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -112,18 +116,23 @@ fn main() -> ExitCode {
 
     // The instance this app connects to: the RIMELIGHT_* variables when they are all set (development), otherwise the
     // settings that `personal_desktop setup` saved. Nothing is defaulted.
-    let instance = match instance_from_env_or_settings() {
-        Ok(instance) => instance,
+    let (instance, source) = match instance_from_env_or_settings() {
+        Ok(found) => found,
         Err(message) => {
             eprintln!("{TOOL}: {message}");
             return ExitCode::from(2);
         }
     };
+    // The backend update is offered only for the saved settings (the RIMELIGHT_* variables are for development).
+    let backend = match source {
+        InstanceSource::Saved => backend_update(&instance),
+        InstanceSource::Environment => None,
+    };
     let about = rimelight_personal_ui_slint::shell::About {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         check: about_check(),
     };
-    match rimelight_personal_ui_slint::shell::run(&route, mode, instance, about) {
+    match rimelight_personal_ui_slint::shell::run(&route, mode, instance, about, backend) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{TOOL}: {e}");
@@ -132,22 +141,50 @@ fn main() -> ExitCode {
     }
 }
 
+/// Where the instance came from: the RIMELIGHT_* variables (development) or the saved settings (a copy that was set up, or
+/// has just finished setup).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InstanceSource {
+    Environment,
+    Saved,
+}
+
 /// The three RIMELIGHT_* variables when they are all set; otherwise the settings saved by setup.
-fn instance_from_env_or_settings() -> Result<InstanceConfig, String> {
+fn instance_from_env_or_settings() -> Result<(InstanceConfig, InstanceSource), String> {
     let vars = [
         "RIMELIGHT_API_BASE",
         "RIMELIGHT_ACCESS_AUD",
         "RIMELIGHT_ACCESS_TEAM_ORIGIN",
     ];
     if vars.iter().all(|name| std::env::var_os(name).is_some()) {
-        return InstanceConfig::from_env();
+        return InstanceConfig::from_env().map(|instance| (instance, InstanceSource::Environment));
     }
     let path = rimelight_personal_core::settings::settings_path()
         .ok_or_else(|| "no settings folder on this computer".to_owned())?;
     match rimelight_personal_core::settings::load(&path)? {
-        Some(saved) => saved.to_instance(),
-        None => crate::setup_window::run(),
+        Some(saved) => saved
+            .to_instance()
+            .map(|instance| (instance, InstanceSource::Saved)),
+        // The set-up window saves the settings it just finished, so this copy counts as saved.
+        None => crate::setup_window::run().map(|instance| (instance, InstanceSource::Saved)),
     }
+}
+
+/// The backend update for a saved instance: the Worker bundle this app ships with (its build) and the job that updates the
+/// backend to it. None when the bundle cannot be read, so the shell offers nothing.
+fn backend_update(instance: &InstanceConfig) -> Option<BackendUpdate> {
+    let bundle = std::fs::read(setup_window::bundle_path()).ok()?;
+    let build = rimelight_personal_core::provision::build_id(&bundle);
+    let instance = instance.clone();
+    Some(BackendUpdate {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        build,
+        run: std::sync::Arc::new(
+            move |progress: &dyn Fn(BackendStep), confirm: &dyn Fn(&[String]) -> bool| {
+                setup_window::update_backend(&bundle, &instance, progress, confirm)
+            },
+        ),
+    })
 }
 
 /// `personal_desktop setup --owner-email <email> --bundle <worker.js>`: signs in to Cloudflare in the browser, sets up
@@ -221,6 +258,10 @@ fn run_setup(args: &[String]) -> ExitCode {
         account_id: account,
         owner_email: owner,
         bundle,
+        // The CLI setup sends no mail settings, so the deployed Worker keeps its own (off on a new account).
+        sending_enabled: None,
+        mail_domains: None,
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
     };
     let out = match provision(&cf, &plan) {
         Ok(out) => out,

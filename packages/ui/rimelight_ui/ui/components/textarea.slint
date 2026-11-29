@@ -47,6 +47,23 @@ export component Textarea inherits Rectangle {
     // Escape. Fires on every Escape; the key is passed on (not consumed) so an enclosing dialog still closes.
     callback cancelled();
 
+    // The caret and the selection, as UTF-8 BYTE offsets into `text` (the units Rust String indexes use). `anchor-offset` is
+    // the end that stays put; with no selection both are equal. They follow the caret live, and they keep their value
+    // when the field loses focus, so a toolbar button can read them when it is clicked.
+    out property <int> cursor-offset: ti.cursor-position-byte-offset;
+    out property <int> anchor-offset: ti.anchor-position-byte-offset;
+
+    // Gives the field keyboard focus.
+    public function focus-field() {
+        ti.focus();
+    }
+
+    // Selects the bytes from `anchor` to `focus` (focus may precede anchor to select backwards). Equal values place the caret
+    // without selecting anything. Offsets are UTF-8 bytes, as for cursor-offset.
+    public function select-range(anchor: int, focus: int) {
+        ti.set-selection-offsets(anchor, focus);
+    }
+
     property <bool> hovered: (hover-area.has-hover && root.enabled && !root.read-only) || root.forced-state == 1;
     property <bool> focused: ti.has-focus || root.forced-state == 2;
     property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;

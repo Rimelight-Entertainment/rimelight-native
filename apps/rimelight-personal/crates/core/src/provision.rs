@@ -1,9 +1,14 @@
 //! Sets up one Rimelight Personal backend in the owner's Cloudflare account, through the Cloudflare API, with the
-//! OAuth token from [`crate::cf_oauth`].
+//! OAuth token from [`crate::cf_oauth`], and updates one that is already deployed.
 //!
-//! The steps, in order: D1 database, schema, R2 bucket, Worker upload, workers.dev route, Access application for the
-//! Worker's address, a second Worker upload that carries the Access audience, and the Worker's cron schedules. [`provision`] runs them through the
-//! [`Cloudflare`] trait, so the sequence is tested against a fake and never touches a real account in tests.
+//! Setup runs these steps in order: D1 database, schema, R2 bucket, the workers.dev subdomain, a first Worker upload
+//! without an audience, the workers.dev route, the Access application for the Worker's address, the cron schedules, a
+//! second Worker upload that carries the audience and the version stamp, and the mail routing. [`provision`] runs them
+//! through the [`Cloudflare`] trait, so the sequence is tested against a fake and never touches a real account in tests.
+//!
+//! An update changes a backend that is already deployed, and only the one the app is connected to. [`check_update`]
+//! reads everything and writes nothing. [`apply_update`] re-reads what [`check_update`] found, and refuses to write
+//! if it has changed.
 //!
 //! Each step checks for what it would create first, so running setup again reuses what exists.
 
@@ -14,10 +19,11 @@ pub const API_BASE: &str = "https://api.cloudflare.com/client/v4";
 pub const NAME: &str = "rimelight-personal";
 /// The Worker's module name inside the upload.
 pub const MODULE_NAME: &str = "fetch.js";
-/// The Worker's cron schedules: the daily trash clean-up and the notification producers. Each one must match a `CRON_*`
-/// constant in `worker/src/fetch.ts`, which picks the job by its schedule. A Worker upload does not set them, and setting
-/// them replaces the whole list, so every schedule the Worker handles goes here.
-pub const CRONS: &[&str] = &["0 3 * * *", "*/15 * * * *"];
+/// The Worker's cron schedules: the daily trash clean-up, the notification producers and the mail scheduler. Each one must
+/// match a `CRON_*` constant in `worker/src/fetch.ts`, which picks the job by its schedule. A Worker upload does not set
+/// them, and setting them replaces the whole list, so every schedule the Worker handles goes here (and the same list is in
+/// `worker/cloudflare.config.ts` and `worker/wrangler.bundle.jsonc`).
+pub const CRONS: &[&str] = &["0 3 * * *", "*/15 * * * *", "*/5 * * * *"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CfMethod {
@@ -83,6 +89,22 @@ pub struct Plan {
     pub owner_email: String,
     /// The compiled Worker (the `fetch.js` module).
     pub bundle: Vec<u8>,
+    /// Whether the account can send mail (Workers Paid). Receiving works on every plan. None keeps the value the deployed
+    /// Worker has (false when it has none yet), so a re-run never switches sending off by accident.
+    pub sending_enabled: Option<bool>,
+    /// The domains whose mail the Worker receives. Each must be a zone on the account. None keeps the domains the deployed
+    /// Worker has (none when it has none yet), so a re-run never clears them by accident.
+    pub mail_domains: Option<Vec<String>>,
+    /// The app's version. The backend is stamped with it once setup has succeeded (see [`Stamp`]).
+    pub app_version: String,
+}
+
+/// The version and build written on a backend once it is fully set up. The app reads them back from `GET /api/meta`.
+/// The stamp is written last, so a backend that has it has everything the stamp vouches for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    pub version: String,
+    pub build: String,
 }
 
 /// Every D1 migration, in the order it runs. A new `worker/drizzle/*.sql` file is added to the end of this list, and
@@ -95,6 +117,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0001_notifications",
         include_str!("../../../worker/drizzle/0001_notifications.sql"),
+    ),
+    (
+        "0002_mail",
+        include_str!("../../../worker/drizzle/0002_mail.sql"),
     ),
 ];
 
@@ -117,6 +143,16 @@ pub enum ProvisionError {
     NoAccessOrganisation,
     /// The account has no workers.dev subdomain yet. The owner sets it once in the dashboard.
     NoWorkersSubdomain,
+    /// A mail domain is not a zone on this account, so its mail cannot be routed. The owner adds the domain to Cloudflare.
+    NoZoneForDomain {
+        domain: String,
+    },
+    /// The account does not hold the backend this app is connected to. Nothing was changed.
+    WrongBackend,
+    /// The deployed backend is newer than this app, so an update from this app would take it back. Nothing was changed.
+    NewerBackend,
+    /// The backend changed between checking an update and applying it, so nothing was written. Check again.
+    BackendChanged,
     Api {
         step: &'static str,
         error: CfError,
@@ -134,13 +170,94 @@ impl std::fmt::Display for ProvisionError {
                 f,
                 "This Cloudflare account has no workers.dev subdomain yet. Set one in the Cloudflare dashboard, then run setup again."
             ),
+            Self::NoZoneForDomain { domain } => write!(
+                f,
+                "{domain} is not a zone on this Cloudflare account. Add the domain to Cloudflare, then run setup again."
+            ),
+            Self::WrongBackend => write!(
+                f,
+                "This Cloudflare account does not hold the backend this app is connected to. Sign in with the account it was set up in. Nothing was changed."
+            ),
+            Self::NewerBackend => write!(
+                f,
+                "The backend is newer than this app, so update the app first. Nothing was changed."
+            ),
+            Self::BackendChanged => write!(
+                f,
+                "The backend changed while the update was being prepared, so nothing was changed. Try again."
+            ),
             Self::Api { step, error } => write!(f, "{step} failed: {error}"),
         }
     }
 }
 
-fn account(plan: &Plan, rest: &str) -> String {
-    format!("/accounts/{}{}", plan.account_id, rest)
+/// The update the app asks for: the new Worker, and the backend it is connected to.
+pub struct UpdatePlan {
+    pub account_id: String,
+    /// The compiled Worker (the `fetch.js` module) of the new app.
+    pub bundle: Vec<u8>,
+    pub app_version: String,
+    /// The instance this copy of the app is connected to, as `https://<host>/api`.
+    pub api_base: String,
+    /// The Access audience of that instance.
+    pub access_aud: String,
+}
+
+impl std::fmt::Debug for UpdatePlan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The bundle is not printed: it is large, and it is not secret.
+        f.debug_struct("UpdatePlan")
+            .field("account_id", &self.account_id)
+            .field("bundle_bytes", &self.bundle.len())
+            .field("app_version", &self.app_version)
+            .field("api_base", &self.api_base)
+            .field("access_aud", &self.access_aud)
+            .finish()
+    }
+}
+
+/// An update that [`check_update`] found safe to apply. [`apply_update`] refuses it if the backend has changed since.
+/// Only the desktop app applies updates, so its fields are not all read in the web build.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub struct ReadyUpdate {
+    account_id: String,
+    bundle: Vec<u8>,
+    app_version: String,
+    /// The deployed D1 database the pending migrations run on.
+    database_id: String,
+    /// The migration tag the backend is deployed at (None when it has none yet).
+    tag: Option<String>,
+    /// The names of the migrations still to run, in order.
+    pending: Vec<&'static str>,
+    /// The Durable Object migration to send with the first upload, if one is due.
+    migration: Option<Value>,
+    /// Plain sentences for each thing the update permanently deletes. Empty when nothing is deleted.
+    deletes: Vec<String>,
+}
+
+impl ReadyUpdate {
+    /// What the update permanently deletes, one sentence each. Empty when nothing is deleted.
+    pub fn deletes(&self) -> &[String] {
+        &self.deletes
+    }
+}
+
+impl std::fmt::Debug for ReadyUpdate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The bundle is left out, as in UpdatePlan.
+        f.debug_struct("ReadyUpdate")
+            .field("account_id", &self.account_id)
+            .field("app_version", &self.app_version)
+            .field("database_id", &self.database_id)
+            .field("tag", &self.tag)
+            .field("pending", &self.pending)
+            .field("deletes", &self.deletes)
+            .finish_non_exhaustive()
+    }
+}
+
+fn account(account_id: &str, rest: &str) -> String {
+    format!("/accounts/{account_id}{rest}")
 }
 
 /// Splits drizzle's migration into statements, dropping blank and comment-only chunks.
@@ -157,14 +274,14 @@ pub fn split_statements(sql: &str) -> Vec<String> {
 
 fn run_sql(
     cf: &dyn Cloudflare,
-    plan: &Plan,
+    account_id: &str,
     database_id: &str,
     sql: &str,
     step: &'static str,
 ) -> Result<Value, ProvisionError> {
     cf.call(
         CfMethod::Post,
-        &account(plan, &format!("/d1/database/{database_id}/query")),
+        &account(account_id, &format!("/d1/database/{database_id}/query")),
         Body::Json(json!({ "sql": sql })),
     )
     .map_err(|error| ProvisionError::Api { step, error })
@@ -185,102 +302,221 @@ fn ledger_names(answer: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Brings the database up to the newest migration. An empty database gets every migration. A database that has tables
-/// but no ledger predates the ledger, so it already has the first migration: that one is recorded, not re-run. Every
-/// other unrecorded migration runs once, in list order, and is recorded after it succeeds.
-fn apply_migrations(
+/// What the database's ledger says, read without writing: the names recorded as applied, and whether the database has
+/// any table besides the ledger.
+struct Ledger {
+    applied: Vec<String>,
+    has_tables: bool,
+}
+
+impl Ledger {
+    /// A database with tables but no ledger rows predates the ledger, so it already has the first migration. That one is
+    /// recorded, not re-run.
+    fn predates_ledger(&self) -> bool {
+        self.has_tables && self.applied.is_empty()
+    }
+
+    /// The migrations still to run, in list order.
+    fn pending(&self) -> Vec<(&'static str, &'static str)> {
+        let predates = self.predates_ledger();
+        MIGRATIONS
+            .iter()
+            .enumerate()
+            .filter(|(index, (name, _))| {
+                !(predates && *index == 0)
+                    && !self.applied.iter().any(|done| done.as_str() == *name)
+            })
+            .map(|(_, migration)| *migration)
+            .collect()
+    }
+}
+
+/// Reads the ledger with SELECT queries only. The ledger table is looked for first, and its names are read only when it
+/// exists, so a check never creates it.
+fn read_ledger(
     cf: &dyn Cloudflare,
-    plan: &Plan,
+    account_id: &str,
     database_id: &str,
-) -> Result<(), ProvisionError> {
-    run_sql(
+    step: &'static str,
+) -> Result<Ledger, ProvisionError> {
+    let exists = run_sql(
         cf,
-        plan,
+        account_id,
         database_id,
-        &format!("CREATE TABLE IF NOT EXISTS {LEDGER} (name TEXT PRIMARY KEY NOT NULL)"),
-        "preparing the schema",
+        &format!(
+            "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = '{LEDGER}'"
+        ),
+        step,
     )?;
+    let applied = if row_count(&exists) > 0 {
+        ledger_names(&run_sql(
+            cf,
+            account_id,
+            database_id,
+            &format!("SELECT name FROM {LEDGER}"),
+            step,
+        )?)
+    } else {
+        Vec::new()
+    };
     let tables = run_sql(
         cf,
-        plan,
+        account_id,
         database_id,
         &format!(
             "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name <> '{LEDGER}'"
         ),
-        "checking the schema",
+        step,
     )?;
-    let mut applied = ledger_names(&run_sql(
+    Ok(Ledger {
+        applied,
+        has_tables: row_count(&tables) > 0,
+    })
+}
+
+/// Runs the migrations the ledger says are pending, and records each one after it succeeds. Creates the ledger first.
+#[cfg(not(target_arch = "wasm32"))]
+fn migrate(
+    cf: &dyn Cloudflare,
+    account_id: &str,
+    database_id: &str,
+    ledger: &Ledger,
+) -> Result<(), ProvisionError> {
+    run_sql(
         cf,
-        plan,
+        account_id,
         database_id,
-        &format!("SELECT name FROM {LEDGER}"),
-        "checking the schema",
-    )?);
-    if row_count(&tables) > 0 && applied.is_empty() {
-        let (first, _) = MIGRATIONS[0];
+        &format!("CREATE TABLE IF NOT EXISTS {LEDGER} (name TEXT PRIMARY KEY NOT NULL)"),
+        "preparing the schema",
+    )?;
+    if ledger.predates_ledger() {
         run_sql(
             cf,
-            plan,
+            account_id,
             database_id,
-            &format!("INSERT INTO {LEDGER} (name) VALUES ('{first}')"),
+            &record_sql(MIGRATIONS[0].0),
             "recording the schema",
         )?;
-        applied.push(first.to_owned());
     }
-    for (name, sql) in MIGRATIONS {
-        if applied.iter().any(|done| done.as_str() == *name) {
-            continue;
-        }
-        for statement in split_statements(sql) {
-            run_sql(cf, plan, database_id, &statement, "applying the schema")?;
-        }
-        run_sql(
-            cf,
-            plan,
-            database_id,
-            &format!("INSERT INTO {LEDGER} (name) VALUES ('{name}')"),
-            "recording the schema",
-        )?;
+    for (name, sql) in ledger.pending() {
+        // One call per migration, with its ledger row last: Cloudflare runs the statements as one batch, so a lost
+        // connection between calls cannot leave a migration half recorded.
+        let mut batch = split_statements(sql);
+        batch.push(record_sql(name));
+        let batch: Vec<&str> = batch
+            .iter()
+            .map(|statement| statement.trim().trim_end_matches(';'))
+            .collect();
+        let sql = format!("{};", batch.join(";\n"));
+        run_sql(cf, account_id, database_id, &sql, "applying the schema")?;
     }
     Ok(())
 }
 
-/// The bindings the Worker needs. `policy_aud` is empty until the Access application exists, and a Worker with an
-/// empty audience refuses every request, by design.
-pub fn bindings(plan: &Plan, database_id: &str, policy_aud: &str, team_domain: &str) -> Value {
-    json!([
-        { "type": "d1", "name": "DB", "id": database_id },
-        { "type": "r2_bucket", "name": "PERSONAL_BLOB", "bucket_name": NAME },
-        { "type": "durable_object_namespace", "name": "MAILBOX", "class_name": "MailboxDO" },
-        { "type": "send_email", "name": "EMAIL" },
-        { "type": "plain_text", "name": "POLICY_AUD", "text": policy_aud },
-        { "type": "plain_text", "name": "TEAM_DOMAIN", "text": team_domain },
-        { "type": "plain_text", "name": "DOMAINS", "text": "" },
-        { "type": "json", "name": "EMAIL_ADDRESSES", "json": [] },
-        { "type": "secret_text", "name": "PERSONAL_OWNER_ID", "text": plan.owner_email },
-    ])
+/// The statement that records a migration as applied.
+#[cfg(not(target_arch = "wasm32"))]
+fn record_sql(name: &str) -> String {
+    format!("INSERT INTO {LEDGER} (name) VALUES ('{name}')")
 }
 
-/// The metadata of a Worker upload: the main module, the compatibility date, the bindings and the Durable Object
-/// migration that creates `MailboxDO`.
-pub fn worker_metadata(bindings: Value) -> Value {
-    json!({
+/// Brings the database up to the newest migration. Used by setup.
+#[cfg(not(target_arch = "wasm32"))]
+fn apply_migrations(
+    cf: &dyn Cloudflare,
+    account_id: &str,
+    database_id: &str,
+) -> Result<(), ProvisionError> {
+    let ledger = read_ledger(cf, account_id, database_id, "checking the schema")?;
+    migrate(cf, account_id, database_id, &ledger)
+}
+
+/// The bindings the Worker needs. `policy_aud` is empty until the Access application exists, and a Worker with an
+/// empty audience refuses every request, by design. `stamp` is written only by the last upload of a setup or update, once
+/// everything it vouches for has succeeded.
+pub fn bindings(
+    plan: &Plan,
+    database_id: &str,
+    policy_aud: &str,
+    team_domain: &str,
+    stamp: Option<&Stamp>,
+) -> Value {
+    let sending = if plan.sending_enabled.unwrap_or(false) {
+        "true"
+    } else {
+        "false"
+    };
+    let domains = plan.mail_domains.as_deref().unwrap_or_default().join(",");
+    let mut list = vec![
+        json!({ "type": "d1", "name": "DB", "id": database_id }),
+        json!({ "type": "r2_bucket", "name": "PERSONAL_BLOB", "bucket_name": NAME }),
+        json!({ "type": "r2_bucket", "name": "MAIL_BLOB", "bucket_name": NAME }),
+        json!({ "type": "durable_object_namespace", "name": "INBOX", "class_name": "InboxDO" }),
+        json!({ "type": "durable_object_namespace", "name": "MAIL_EVENTS", "class_name": "MailEventsDO" }),
+        json!({ "type": "send_email", "name": "EMAIL" }),
+        json!({ "type": "plain_text", "name": "POLICY_AUD", "text": policy_aud }),
+        json!({ "type": "plain_text", "name": "TEAM_DOMAIN", "text": team_domain }),
+        json!({ "type": "plain_text", "name": "DOMAINS", "text": domains }),
+        json!({ "type": "plain_text", "name": "SENDING_ENABLED", "text": sending }),
+        json!({ "type": "secret_text", "name": "PERSONAL_OWNER_ID", "text": plan.owner_email }),
+    ];
+    if let Some(stamp) = stamp {
+        list.push(
+            json!({ "type": "plain_text", "name": "BACKEND_VERSION", "text": stamp.version }),
+        );
+        list.push(json!({ "type": "plain_text", "name": "BACKEND_BUILD", "text": stamp.build }));
+    }
+    Value::Array(list)
+}
+
+/// The metadata of a Worker upload: the main module, the compatibility date, the bindings, the Durable Object migration
+/// when one is due, and the declared Durable Object classes.
+pub fn worker_metadata(bindings: Value, migrations: Option<Value>) -> Value {
+    let mut metadata = json!({
         "main_module": MODULE_NAME,
         "compatibility_date": "2026-10-01",
         "bindings": bindings,
-        "migrations": { "new_tag": "v1", "new_sqlite_classes": ["MailboxDO"] },
         // Every provisioned Durable Object class must be declared, or the upload is refused.
-        "exports": { "MailboxDO": { "type": "durable-object", "storage": "sqlite" } },
+        "exports": {
+            "InboxDO": { "type": "durable-object", "storage": "sqlite" },
+            "MailEventsDO": { "type": "durable-object", "storage": "sqlite" },
+        },
         "observability": { "enabled": true },
-    })
+    });
+    if let Some(migrations) = migrations {
+        metadata["migrations"] = migrations;
+    }
+    metadata
+}
+
+/// The Durable Object migration to send, given the migration tag the Worker is deployed at (None when it has none yet).
+/// A new Worker creates both mail classes. A v1 Worker deletes `MailboxDO` and creates them. A v2 Worker needs nothing.
+pub fn migration_metadata(tag: Option<&str>) -> Result<Option<Value>, CfError> {
+    match tag {
+        None => Ok(Some(json!({
+            "new_tag": "v2",
+            "new_sqlite_classes": ["InboxDO", "MailEventsDO"],
+        }))),
+        Some("v1") => Ok(Some(json!({
+            "old_tag": "v1",
+            "new_tag": "v2",
+            "steps": [
+                { "deleted_classes": ["MailboxDO"] },
+                { "new_sqlite_classes": ["InboxDO", "MailEventsDO"] },
+            ],
+        }))),
+        Some("v2") => Ok(None),
+        Some(other) => Err(CfError::Shape(format!("unknown migration tag {other}"))),
+    }
 }
 
 /// Runs the setup against `cf`. Returns where the backend answers and the values the app stores.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, ProvisionError> {
     let api = |step: &'static str| move |error: CfError| ProvisionError::Api { step, error };
+    let account_id = plan.account_id.as_str();
 
     // 1. D1 database: reuse by name, otherwise create.
-    let database_id = match find_by_name(cf, &account(plan, "/d1/database"), NAME)
+    let database_id = match find_by_name(cf, &account(account_id, "/d1/database"), NAME)
         .map_err(api("finding the database"))?
     {
         Some(id) => id,
@@ -288,7 +524,7 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
             let created = cf
                 .call(
                     CfMethod::Post,
-                    &account(plan, "/d1/database"),
+                    &account(account_id, "/d1/database"),
                     Body::Json(json!({ "name": NAME })),
                 )
                 .map_err(api("creating the database"))?;
@@ -297,16 +533,20 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
     };
 
     // 2. Schema: every migration not yet recorded in the ledger, in list order.
-    apply_migrations(cf, plan, &database_id)?;
+    apply_migrations(cf, account_id, &database_id)?;
 
     // 3. R2 bucket: reuse by name, otherwise create.
     let buckets = cf
-        .call(CfMethod::Get, &account(plan, "/r2/buckets"), Body::None)
+        .call(
+            CfMethod::Get,
+            &account(account_id, "/r2/buckets"),
+            Body::None,
+        )
         .map_err(api("finding the storage bucket"))?;
     if !has_bucket(&buckets, NAME) {
         cf.call(
             CfMethod::Post,
-            &account(plan, "/r2/buckets"),
+            &account(account_id, "/r2/buckets"),
             Body::Json(json!({ "name": NAME })),
         )
         .map_err(api("creating the storage bucket"))?;
@@ -316,7 +556,7 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
     let subdomain = cf
         .call(
             CfMethod::Get,
-            &account(plan, "/workers/subdomain"),
+            &account(account_id, "/workers/subdomain"),
             Body::None,
         )
         .map_err(api("reading the workers.dev subdomain"))?;
@@ -324,16 +564,27 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
         string_at(&subdomain, &["subdomain"]).map_err(|_| ProvisionError::NoWorkersSubdomain)?;
     let host = format!("{NAME}.{subdomain}.workers.dev");
 
-    // 5. Worker, first upload: without an audience yet, so every request is refused until step 8. A Worker that
-    // already exists keeps its Durable Object class, so the migration is sent only for a new Worker.
-    let existed = worker_exists(cf, plan).map_err(api("finding the backend"))?;
-    let first = bindings(plan, &database_id, "", "");
-    upload_worker(cf, plan, first, !existed).map_err(api("uploading the backend"))?;
+    // 5. Worker, first upload: without an audience yet, so every request is refused until step 9. The Durable Object
+    // migration follows the tag the Worker is deployed at, and is sent once: the second upload is only an update. The mail
+    // values the plan leaves out come from the deployed Worker, so the uploads keep them. No stamp yet.
+    let deployed = deployed_settings(cf, account_id).map_err(api("finding the backend"))?;
+    let resolved = with_deployed_mail(plan, &deployed);
+    let plan = &resolved;
+    let migrations = migration_metadata(deployed.migration_tag.as_deref())
+        .map_err(api("choosing the backend's migration"))?;
+    upload_worker(
+        cf,
+        account_id,
+        &plan.bundle,
+        bindings(plan, &database_id, "", "", None),
+        migrations,
+    )
+    .map_err(api("uploading the backend"))?;
 
     // 6. Turn on the workers.dev route for it.
     cf.call(
         CfMethod::Post,
-        &account(plan, &format!("/workers/scripts/{NAME}/subdomain")),
+        &account(account_id, &format!("/workers/scripts/{NAME}/subdomain")),
         Body::Json(json!({ "enabled": true, "previews_enabled": false })),
     )
     .map_err(api("turning on the workers.dev route"))?;
@@ -342,7 +593,7 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
     let org = cf
         .call(
             CfMethod::Get,
-            &account(plan, "/access/organizations"),
+            &account(account_id, "/access/organizations"),
             Body::None,
         )
         .map_err(api("reading the Zero Trust team"))?;
@@ -350,51 +601,57 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
         string_at(&org, &["auth_domain"]).map_err(|_| ProvisionError::NoAccessOrganisation)?;
 
     // Reuse the application for this address when it exists; otherwise create it.
-    let access_aud =
-        match find_access_app(cf, plan, &host).map_err(api("finding the Access application"))? {
-            Some(aud) => aud,
-            None => {
-                let app = cf
-                    .call(
-                        CfMethod::Post,
-                        &account(plan, "/access/apps"),
-                        Body::Json(json!({
-                            "name": NAME,
-                            "domain": host,
-                            "type": "self_hosted",
-                            "session_duration": "24h",
-                            "policies": [{
-                                "name": "owner only",
-                                "decision": "allow",
-                                "precedence": 1,
-                                "include": [{ "email": { "email": plan.owner_email } }],
-                                "exclude": [],
-                                "require": [],
-                            }],
-                        })),
-                    )
-                    .map_err(api("creating the Access application"))?;
-                string_at(&app, &["aud"]).map_err(api("creating the Access application"))?
-            }
-        };
+    let access_aud = match find_access_app(cf, account_id, &host)
+        .map_err(api("finding the Access application"))?
+    {
+        Some(aud) => aud,
+        None => {
+            let app = cf
+                .call(
+                    CfMethod::Post,
+                    &account(account_id, "/access/apps"),
+                    Body::Json(json!({
+                        "name": NAME,
+                        "domain": host,
+                        "type": "self_hosted",
+                        "session_duration": "24h",
+                        "policies": [{
+                            "name": "owner only",
+                            "decision": "allow",
+                            "precedence": 1,
+                            "include": [{ "email": { "email": plan.owner_email } }],
+                            "exclude": [],
+                            "require": [],
+                        }],
+                    })),
+                )
+                .map_err(api("creating the Access application"))?;
+            string_at(&app, &["aud"]).map_err(api("creating the Access application"))?
+        }
+    };
 
-    // 8. Worker, second upload: now with the audience and team, so the owner's sign-in is accepted.
+    // 8. Cron schedules: the whole list is replaced, so running setup again also updates an existing Worker. This comes
+    // before the stamp, so the stamp is written only once the schedules are in place.
+    set_crons(cf, account_id).map_err(api("scheduling the backend's jobs"))?;
+
+    // 9. Worker, second upload: now with the audience and team, so the owner's sign-in is accepted. This upload carries
+    // the version stamp, because everything the stamp vouches for has succeeded.
+    let stamp = Stamp {
+        version: plan.app_version.clone(),
+        build: build_id(&plan.bundle),
+    };
     let second = bindings(
         plan,
         &database_id,
         &access_aud,
         &format!("https://{team_domain}"),
+        Some(&stamp),
     );
-    upload_worker(cf, plan, second, !existed).map_err(api("setting the backend's sign-in"))?;
+    upload_worker(cf, account_id, &plan.bundle, second, None)
+        .map_err(api("setting the backend's sign-in"))?;
 
-    // 9. Cron schedules: the whole list is replaced, so running setup again also updates an existing Worker.
-    let schedules: Vec<Value> = CRONS.iter().map(|cron| json!({ "cron": cron })).collect();
-    cf.call(
-        CfMethod::Put,
-        &account(plan, &format!("/workers/scripts/{NAME}/schedules")),
-        Body::Json(Value::Array(schedules)),
-    )
-    .map_err(api("scheduling the backend's jobs"))?;
+    // 10. Mail: route each mail domain to the Worker. Receiving works on every plan; sending needs `sending_enabled`.
+    route_mail(cf, plan.mail_domains.as_deref().unwrap_or_default())?;
 
     Ok(Provisioned {
         api_base: format!("https://{host}/api"),
@@ -404,42 +661,558 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
     })
 }
 
-fn upload_worker(
-    cf: &dyn Cloudflare,
-    plan: &Plan,
-    bindings: Value,
-    new_worker: bool,
-) -> Result<(), CfError> {
-    let mut metadata = worker_metadata(bindings);
-    if !new_worker {
-        // The Durable Object class already exists on this Worker; repeating its migration is an error.
-        metadata.as_object_mut().map(|m| m.remove("migrations"));
-    }
+/// The Worker's cron schedules, set as one list.
+#[cfg(not(target_arch = "wasm32"))]
+fn set_crons(cf: &dyn Cloudflare, account_id: &str) -> Result<(), CfError> {
+    let schedules: Vec<Value> = CRONS.iter().map(|cron| json!({ "cron": cron })).collect();
     cf.call(
         CfMethod::Put,
-        &account(plan, &format!("/workers/scripts/{NAME}")),
+        &account(account_id, &format!("/workers/scripts/{NAME}/schedules")),
+        Body::Json(Value::Array(schedules)),
+    )
+    .map(|_| ())
+}
+
+/// Routes the mail of each domain to the Worker. The domain must be a zone on the account. Turning on Email Routing adds
+/// the domain's MX and SPF records, and a zone that already has it is left as it is. The catch-all rule sends every
+/// address on the domain to the Worker.
+#[cfg(not(target_arch = "wasm32"))]
+fn route_mail(cf: &dyn Cloudflare, domains: &[String]) -> Result<(), ProvisionError> {
+    // `domains` is the resolved list from the plan (see `with_deployed_mail`), so it is never None here.
+    for domain in domains {
+        let zone = find_by_name(cf, &format!("/zones?name={domain}"), domain).map_err(|error| {
+            ProvisionError::Api {
+                step: "finding the mail domain",
+                error,
+            }
+        })?;
+        let Some(zone_id) = zone else {
+            return Err(ProvisionError::NoZoneForDomain {
+                domain: domain.clone(),
+            });
+        };
+        match cf.call(
+            CfMethod::Post,
+            &format!("/zones/{zone_id}/email/routing/enable"),
+            Body::None,
+        ) {
+            Ok(_) => {}
+            Err(CfError::Api { message, .. }) if message.to_lowercase().contains("already") => {}
+            Err(error) => {
+                return Err(ProvisionError::Api {
+                    step: "turning on mail routing",
+                    error,
+                });
+            }
+        }
+        cf.call(
+            CfMethod::Put,
+            &format!("/zones/{zone_id}/email/routing/rules/catch_all"),
+            Body::Json(json!({
+                "enabled": true,
+                "matchers": [{ "type": "all" }],
+                "actions": [{ "type": "worker", "value": [NAME] }],
+            })),
+        )
+        .map_err(|error| ProvisionError::Api {
+            step: "routing the mail to the backend",
+            error,
+        })?;
+    }
+    Ok(())
+}
+
+/// Uploads the Worker with its bindings and, when one is due, its Durable Object migration.
+#[cfg(not(target_arch = "wasm32"))]
+fn upload_worker(
+    cf: &dyn Cloudflare,
+    account_id: &str,
+    bundle: &[u8],
+    bindings: Value,
+    migrations: Option<Value>,
+) -> Result<(), CfError> {
+    // Without `strict`, Cloudflare silently drops an inherited binding it cannot find. That would lose the owner's id.
+    let inherits = bindings
+        .as_array()
+        .is_some_and(|list| list.iter().any(|b| b["type"] == "inherit"));
+    let query = if inherits {
+        "?bindings_inherit=strict"
+    } else {
+        ""
+    };
+    let metadata = worker_metadata(bindings, migrations);
+    cf.call(
+        CfMethod::Put,
+        &account(account_id, &format!("/workers/scripts/{NAME}{query}")),
         Body::WorkerUpload {
             metadata,
-            module: plan.bundle.clone(),
+            module: bundle.to_vec(),
         },
     )
     .map(|_| ())
 }
 
-/// Whether the Worker already exists on the account.
-fn worker_exists(cf: &dyn Cloudflare, plan: &Plan) -> Result<bool, CfError> {
+/// The version and build a backend is stamped with, as a stable id of this build. It depends on the bundle and on what the
+/// backend is made of (the migrations, the cron schedules and the Worker's shape), so the same input always gives the same
+/// id. It does not depend on the owner or on the app version.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn build_id(bundle: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+
+    let mut hasher = Sha256::new();
+    // Each part is written with its length first, so two different sets of parts cannot give the same bytes.
+    let mut part = |bytes: &[u8]| {
+        hasher.update((bytes.len() as u64).to_be_bytes());
+        hasher.update(bytes);
+    };
+    part(bundle);
+    for (name, sql) in MIGRATIONS {
+        part(name.as_bytes());
+        // A Windows checkout has CRLF line endings. The id must not change with them.
+        part(sql.replace("\r\n", "\n").as_bytes());
+    }
+    for cron in CRONS {
+        part(cron.as_bytes());
+    }
+    let shape = worker_metadata(bindings(&placeholder_plan(), "", "", "", None), None);
+    part(shape.to_string().as_bytes());
+    let migration = migration_metadata(None)
+        .ok()
+        .flatten()
+        .map(|m| m.to_string())
+        .unwrap_or_default();
+    part(migration.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// A plan with fixed, empty values. Used where only the shape of the Worker matters, never for a real account.
+#[cfg(not(target_arch = "wasm32"))]
+fn placeholder_plan() -> Plan {
+    Plan {
+        account_id: String::new(),
+        owner_email: String::new(),
+        bundle: Vec::new(),
+        sending_enabled: Some(false),
+        mail_domains: Some(Vec::new()),
+        app_version: String::new(),
+    }
+}
+
+/// The bindings an update sends: `base` (what [`bindings`] gives for the new code), with the values the deployed Worker
+/// holds kept where the update must not change them. Deployed bindings the new code does not read are dropped.
+pub fn update_bindings(base: Value, deployed: &[Value]) -> Value {
+    let base = base.as_array().cloned().unwrap_or_default();
+    let kept: Vec<Value> = base
+        .into_iter()
+        .map(|mut binding| {
+            let name = binding["name"].as_str().unwrap_or_default().to_owned();
+            let kind = binding["type"].as_str().unwrap_or_default().to_owned();
+            // Cloudflare never returns a secret's value, so the stored one is inherited.
+            if name == "PERSONAL_OWNER_ID" {
+                return json!({ "type": "inherit", "name": "PERSONAL_OWNER_ID" });
+            }
+            // The stamp is the new code's, so the update writes it.
+            if name == "BACKEND_VERSION" || name == "BACKEND_BUILD" {
+                return binding;
+            }
+            let Some(same) = deployed
+                .iter()
+                .find(|d| d["name"] == name.as_str() && d["type"] == kind.as_str())
+            else {
+                return binding;
+            };
+            match kind.as_str() {
+                "plain_text" => copy_field(&mut binding, same, "text"),
+                "json" => copy_field(&mut binding, same, "json"),
+                "d1" => {
+                    // Cloudflare returns the id as `id` or as `database_id`; the update sends `id`.
+                    if let Some(id) = same.get("id").or_else(|| same.get("database_id")) {
+                        binding["id"] = id.clone();
+                    }
+                }
+                "r2_bucket" => copy_field(&mut binding, same, "bucket_name"),
+                // Durable Object namespaces, send_email and everything else: the new code's value.
+                _ => {}
+            }
+            binding
+        })
+        .collect();
+    Value::Array(kept)
+}
+
+/// Copies `key` from the deployed binding into `target`, when the deployed binding has it.
+fn copy_field(target: &mut Value, source: &Value, key: &str) {
+    if let Some(value) = source.get(key) {
+        target[key] = value.clone();
+    }
+}
+
+/// The bindings an update builds on: the new code's, with the owner and mail values left to the deployed Worker.
+#[cfg(not(target_arch = "wasm32"))]
+fn update_base(database_id: &str, stamp: Option<&Stamp>) -> Value {
+    bindings(&placeholder_plan(), database_id, "", "", stamp)
+}
+
+/// Whether `a` is a newer version than `b`. Both are read as major.minor.patch numbers. A missing or unreadable part is 0,
+/// and anything after a '-' or '+' is ignored.
+pub fn version_is_newer(a: &str, b: &str) -> bool {
+    version_parts(a) > version_parts(b)
+}
+
+fn version_parts(version: &str) -> [u64; 3] {
+    let core = version.split(['-', '+']).next().unwrap_or("");
+    let mut parts = [0u64; 3];
+    for (slot, part) in parts.iter_mut().zip(core.split('.')) {
+        *slot = part.trim().parse().unwrap_or(0);
+    }
+    parts
+}
+
+/// Whether the deployed backend was written by a newer app than `app_version`.
+fn runs_newer(settings: &Value, app_version: &str) -> bool {
+    binding_text(settings, "BACKEND_VERSION")
+        .is_some_and(|deployed| version_is_newer(&deployed, app_version))
+}
+
+/// Checks an update against the deployed backend, with reads only. The backend must be the one the app is connected to,
+/// it must not be newer than the app, and the update lists what it permanently deletes. Nothing is written.
+pub fn check_update(cf: &dyn Cloudflare, plan: UpdatePlan) -> Result<ReadyUpdate, ProvisionError> {
+    let api = |step: &'static str| move |error: CfError| ProvisionError::Api { step, error };
+    let account_id = plan.account_id.clone();
+
+    // The address the app is connected to must be this account's backend, with the same sign-in audience.
+    let subdomain = cf
+        .call(
+            CfMethod::Get,
+            &account(&account_id, "/workers/subdomain"),
+            Body::None,
+        )
+        .map_err(api("reading the workers.dev subdomain"))?;
+    let Ok(subdomain) = string_at(&subdomain, &["subdomain"]) else {
+        return Err(ProvisionError::WrongBackend);
+    };
+    let host = format!("{NAME}.{subdomain}.workers.dev");
+    if format!("https://{host}/api") != plan.api_base.trim_end_matches('/') {
+        return Err(ProvisionError::WrongBackend);
+    }
+    let aud =
+        find_access_app(cf, &account_id, &host).map_err(api("finding the Access application"))?;
+    if aud.as_deref() != Some(plan.access_aud.as_str()) {
+        return Err(ProvisionError::WrongBackend);
+    }
+
+    // The deployed settings: the migration tag, the database the migrations run on, and the version the backend runs.
+    let settings = read_settings(cf, &account_id)
+        .map_err(api("reading the backend's settings"))?
+        .ok_or(ProvisionError::WrongBackend)?;
+    let (_, database_id) =
+        deployed_backend(&settings).map_err(api("reading the backend's settings"))?;
+    if runs_newer(&settings, &plan.app_version) {
+        return Err(ProvisionError::NewerBackend);
+    }
+
+    // What the update does to the data: the Durable Object migration, and the pending SQL migrations.
+    let tag = deployed_tag(cf, &account_id, &settings)
+        .map_err(api("reading the backend's migration tag"))?;
+    let ledger = read_ledger(cf, &account_id, &database_id, "checking the schema")?;
+    let pending = ledger.pending();
+    let migration =
+        migration_metadata(tag.as_deref()).map_err(api("choosing the backend's migration"))?;
+
+    let mut deletes = Vec::new();
+    if let Some(migration) = &migration {
+        deleted_class_sentences(migration, &mut deletes);
+    }
+    for (name, sql) in &pending {
+        if is_destructive(sql) {
+            deletes.push(format!(
+                "The database migration {name} deletes data: it drops a table or column, deletes rows, or truncates a table."
+            ));
+        }
+    }
+
+    Ok(ReadyUpdate {
+        account_id,
+        bundle: plan.bundle,
+        app_version: plan.app_version,
+        database_id,
+        tag,
+        pending: pending.iter().map(|(name, _)| *name).collect(),
+        migration,
+        deletes,
+    })
+}
+
+/// Applies an update that [`check_update`] found. It first re-reads the deployed migration tag, database and pending
+/// migrations, and refuses before any write if one of them differs. Then it migrates the database, uploads the Worker
+/// with the Durable Object migration, the version and an empty build, sets the cron schedules, and uploads the Worker again with the full stamp.
+/// Access, the workers.dev route, the bucket and the mail routing are not touched.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn apply_update(cf: &dyn Cloudflare, ready: &ReadyUpdate) -> Result<(), ProvisionError> {
+    let api = |step: &'static str| move |error: CfError| ProvisionError::Api { step, error };
+    let account_id = ready.account_id.as_str();
+
+    // Nothing is written unless the backend is still the one check_update found.
+    let settings = read_settings(cf, account_id)
+        .map_err(api("reading the backend's settings"))?
+        .ok_or(ProvisionError::BackendChanged)?;
+    let (bindings, database_id) =
+        deployed_backend(&settings).map_err(api("reading the backend's settings"))?;
+    let tag = deployed_tag(cf, account_id, &settings)
+        .map_err(api("reading the backend's migration tag"))?;
+    if tag != ready.tag || database_id != ready.database_id {
+        return Err(ProvisionError::BackendChanged);
+    }
+    if runs_newer(&settings, &ready.app_version) {
+        return Err(ProvisionError::NewerBackend);
+    }
+    let ledger = read_ledger(cf, account_id, &database_id, "checking the schema")?;
+    let pending: Vec<&'static str> = ledger.pending().iter().map(|(name, _)| *name).collect();
+    if pending != ready.pending {
+        return Err(ProvisionError::BackendChanged);
+    }
+
+    // 1. The pending migrations, on the deployed database.
+    migrate(cf, account_id, &database_id, &ledger)?;
+
+    // 2. The Worker with the Durable Object migration. The version goes on now, so an older app never offers to take a
+    // half-updated backend back. The build stays empty until the schedules are set, so this app offers the update again.
+    let unfinished = Stamp {
+        version: ready.app_version.clone(),
+        build: String::new(),
+    };
+    upload_worker(
+        cf,
+        account_id,
+        &ready.bundle,
+        update_bindings(update_base(&database_id, Some(&unfinished)), &bindings),
+        ready.migration.clone(),
+    )
+    .map_err(api("uploading the backend"))?;
+
+    // 3. The cron schedules.
+    set_crons(cf, account_id).map_err(api("scheduling the backend's jobs"))?;
+
+    // 4. The Worker again, with the full stamp, once everything it vouches for has succeeded.
+    let stamp = Stamp {
+        version: ready.app_version.clone(),
+        build: build_id(&ready.bundle),
+    };
+    upload_worker(
+        cf,
+        account_id,
+        &ready.bundle,
+        update_bindings(update_base(&database_id, Some(&stamp)), &bindings),
+        None,
+    )
+    .map_err(api("setting the backend's version"))?;
+    Ok(())
+}
+
+/// One sentence for each Durable Object class a migration deletes, at any depth in it.
+fn deleted_class_sentences(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                if key.as_str() == "deleted_classes" {
+                    for class in child
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                    {
+                        out.push(format!(
+                            "Everything stored in the Durable Object class {class} is permanently deleted."
+                        ));
+                    }
+                }
+                deleted_class_sentences(child, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                deleted_class_sentences(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether a migration has a statement that drops a table or column, deletes rows or truncates a table. Comments are
+/// ignored, and the words may be spread over any whitespace.
+fn is_destructive(sql: &str) -> bool {
+    let code: Vec<&str> = sql
+        .lines()
+        .map(|line| line.split("--").next().unwrap_or(""))
+        .collect();
+    let words: Vec<String> = code
+        .join(" ")
+        .split_whitespace()
+        .map(|word| {
+            word.trim_matches(|c: char| !c.is_alphanumeric() && c != '_')
+                .to_ascii_lowercase()
+        })
+        .collect();
+    words.windows(2).any(|pair| {
+        (pair[0] == "drop" && (pair[1] == "table" || pair[1] == "column"))
+            || (pair[0] == "delete" && pair[1] == "from")
+    }) || words.iter().any(|word| word == "truncate")
+}
+
+/// What the Worker is deployed with: its migration tag, and the mail values in its plain-text bindings. Every field is None
+/// when the Worker does not exist yet, or does not have it.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Default, PartialEq)]
+struct Deployed {
+    migration_tag: Option<String>,
+    sending_enabled: Option<bool>,
+    mail_domains: Option<Vec<String>>,
+}
+
+/// Reads what the Worker is deployed with, for setup.
+#[cfg(not(target_arch = "wasm32"))]
+fn deployed_settings(cf: &dyn Cloudflare, account_id: &str) -> Result<Deployed, CfError> {
+    let Some(result) = read_settings(cf, account_id)? else {
+        return Ok(Deployed::default());
+    };
+    Ok(Deployed {
+        migration_tag: deployed_tag(cf, account_id, &result)?,
+        sending_enabled: binding_text(&result, "SENDING_ENABLED").map(|t| t == "true"),
+        mail_domains: binding_text(&result, "DOMAINS").map(|t| {
+            t.split(',')
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .map(str::to_owned)
+                .collect()
+        }),
+    })
+}
+
+/// The Worker's settings, the `result` of `GET .../settings`. None when the Worker does not exist.
+fn read_settings(cf: &dyn Cloudflare, account_id: &str) -> Result<Option<Value>, CfError> {
     match cf.call(
         CfMethod::Get,
-        &account(plan, &format!("/workers/scripts/{NAME}")),
+        &account(account_id, &format!("/workers/scripts/{NAME}/settings")),
         Body::None,
     ) {
-        Ok(_) => Ok(true),
-        Err(CfError::Api { status: 404, .. }) => Ok(false),
-        Err(e) => Err(e),
+        Ok(answer) => Ok(Some(answer.get("result").cloned().unwrap_or(Value::Null))),
+        Err(CfError::Api { status: 404, .. }) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The migration tag an existing Worker is deployed at (None when it has none). Only the scripts list is documented to
+/// carry it. A Worker with Durable Objects but no tag is an error: treated as new, it would hide what a migration deletes.
+fn deployed_tag(
+    cf: &dyn Cloudflare,
+    account_id: &str,
+    settings: &Value,
+) -> Result<Option<String>, CfError> {
+    let list = cf.call(
+        CfMethod::Get,
+        &account(account_id, "/workers/scripts"),
+        Body::None,
+    )?;
+    let script = list
+        .get("result")
+        .and_then(Value::as_array)
+        .and_then(|scripts| scripts.iter().find(|script| script["id"] == NAME))
+        .ok_or_else(|| CfError::Shape("the backend is not in the list of Workers".to_owned()))?;
+    let tag = script
+        .get("migration_tag")
+        .and_then(Value::as_str)
+        .filter(|tag| !tag.is_empty())
+        .map(str::to_owned);
+    let has_objects = settings
+        .get("bindings")
+        .and_then(Value::as_array)
+        .is_some_and(|list| list.iter().any(|b| b["type"] == "durable_object_namespace"));
+    if tag.is_none() && has_objects {
+        return Err(CfError::Shape(
+            "the backend has Durable Objects but no migration tag".to_owned(),
+        ));
+    }
+    Ok(tag)
+}
+
+/// The bindings of a deployed Worker, and the id of its D1 database. An update keeps these values, so a missing one is an
+/// error: the update would otherwise drop it, or lock the owner out.
+fn deployed_backend(result: &Value) -> Result<(Vec<Value>, String), CfError> {
+    let bindings = result
+        .get("bindings")
+        .and_then(Value::as_array)
+        .cloned()
+        .ok_or_else(|| {
+            CfError::Shape(
+                "the backend's settings have no bindings, so nothing can be kept".to_owned(),
+            )
+        })?;
+    let database_id = bindings
+        .iter()
+        .find(|b| b["name"] == "DB" && b["type"] == "d1")
+        .and_then(|b| b.get("id").or_else(|| b.get("database_id")))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            CfError::Shape("the backend has no D1 database binding with an id".to_owned())
+        })?;
+    if !bindings.iter().any(|b| b["name"] == "PERSONAL_OWNER_ID") {
+        return Err(CfError::Shape(
+            "the backend has no PERSONAL_OWNER_ID binding".to_owned(),
+        ));
+    }
+    // The update copies these two. A blank or differently typed one would upload an empty value and refuse every sign-in.
+    for name in ["POLICY_AUD", "TEAM_DOMAIN"] {
+        let has_value = bindings.iter().any(|b| {
+            b["name"] == name
+                && b["type"] == "plain_text"
+                && b["text"].as_str().is_some_and(|text| !text.is_empty())
+        });
+        if !has_value {
+            return Err(CfError::Shape(format!("the backend has no {name} value")));
+        }
+    }
+    Ok((bindings, database_id))
+}
+
+/// The text of the binding called `name` in a Worker's settings, if it has one.
+fn binding_text(result: &Value, name: &str) -> Option<String> {
+    result
+        .get("bindings")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|b| b.get("name").and_then(Value::as_str) == Some(name))
+        .and_then(|b| b.get("text"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// The plan with each mail value it leaves out (None) filled in: from the deployed Worker when it has one, otherwise off
+/// (false, and no domains). A value the plan gives is kept as it is.
+#[cfg(not(target_arch = "wasm32"))]
+fn with_deployed_mail(plan: &Plan, deployed: &Deployed) -> Plan {
+    Plan {
+        sending_enabled: Some(
+            plan.sending_enabled
+                .or(deployed.sending_enabled)
+                .unwrap_or(false),
+        ),
+        mail_domains: Some(
+            plan.mail_domains
+                .clone()
+                .or_else(|| deployed.mail_domains.clone())
+                .unwrap_or_default(),
+        ),
+        ..plan.clone()
     }
 }
 
 /// Whether the account already has an R2 bucket with this name.
+#[cfg(not(target_arch = "wasm32"))]
 fn has_bucket(answer: &Value, name: &str) -> bool {
     answer
         .get("result")
@@ -455,10 +1228,14 @@ fn has_bucket(answer: &Value, name: &str) -> bool {
 /// The audience of the Access application for this address, if one exists.
 fn find_access_app(
     cf: &dyn Cloudflare,
-    plan: &Plan,
+    account_id: &str,
     host: &str,
 ) -> Result<Option<String>, CfError> {
-    let list = cf.call(CfMethod::Get, &account(plan, "/access/apps"), Body::None)?;
+    let list = cf.call(
+        CfMethod::Get,
+        &account(account_id, "/access/apps"),
+        Body::None,
+    )?;
     let apps = list
         .get("result")
         .and_then(Value::as_array)
@@ -473,6 +1250,7 @@ fn find_access_app(
 }
 
 /// The id of the item named `name` in a list endpoint, if there is one.
+#[cfg(not(target_arch = "wasm32"))]
 fn find_by_name(cf: &dyn Cloudflare, path: &str, name: &str) -> Result<Option<String>, CfError> {
     let list = cf.call(CfMethod::Get, path, Body::None)?;
     let items = list
@@ -552,10 +1330,24 @@ mod tests {
         existing_app_aud: Option<&'static str>,
         /// Migrations already recorded in the ledger.
         applied_names: Vec<&'static str>,
-        /// Every statement that is not a read, in order.
+        /// Whether the ledger table exists, even with no rows.
+        has_ledger: bool,
+        /// Every statement that is not a read, in order. The ledger's own CREATE TABLE is included.
         statements: RefCell<Vec<String>>,
         /// The body of each schedules call, in order.
         schedules: RefCell<Vec<Value>>,
+        /// Whether the schedules call fails.
+        fail_schedules: bool,
+        /// Whether the account has a zone for the mail domain asked about.
+        zone_exists: bool,
+        /// The body of each catch-all routing rule sent, in order.
+        routing_bodies: RefCell<Vec<Value>>,
+        /// The migration tag the existing Worker is deployed at, if any.
+        migration_tag: Option<&'static str>,
+        /// The metadata of each Worker upload, in order.
+        uploads: RefCell<Vec<Value>>,
+        /// The bindings the existing Worker is deployed with (its settings list), if any.
+        deployed_bindings: Vec<Value>,
     }
 
     impl Fake {
@@ -570,8 +1362,15 @@ mod tests {
                 db_exists: false,
                 existing_app_aud: None,
                 applied_names: Vec::new(),
+                has_ledger: false,
                 statements: RefCell::new(Vec::new()),
                 schedules: RefCell::new(Vec::new()),
+                fail_schedules: false,
+                zone_exists: true,
+                routing_bodies: RefCell::new(Vec::new()),
+                migration_tag: None,
+                uploads: RefCell::new(Vec::new()),
+                deployed_bindings: Vec::new(),
             }
         }
     }
@@ -585,6 +1384,13 @@ mod tests {
                 (CfMethod::Put, p) if p.ends_with("/schedules") => {
                     if let Body::Json(list) = &body {
                         self.schedules.borrow_mut().push(list.clone());
+                    }
+                    if self.fail_schedules {
+                        return Err(CfError::Api {
+                            status: 500,
+                            code: None,
+                            message: "schedules failed".to_owned(),
+                        });
                     }
                     json!({ "result": {} })
                 }
@@ -604,8 +1410,11 @@ mod tests {
                         Body::Json(v) => v["sql"].as_str().unwrap_or("").to_owned(),
                         _ => String::new(),
                     };
-                    if sql.starts_with("SELECT count") {
+                    if sql.contains("name <> ") {
                         let n = if self.schema_empty { 0 } else { 5 };
+                        json!({ "result": [{ "results": [{ "n": n }] }] })
+                    } else if sql.starts_with("SELECT count") {
+                        let n = u64::from(self.has_ledger || !self.applied_names.is_empty());
                         json!({ "result": [{ "results": [{ "n": n }] }] })
                     } else if sql.starts_with("SELECT name") {
                         let rows: Vec<Value> = self
@@ -627,6 +1436,7 @@ mod tests {
                     if let Body::WorkerUpload { metadata, module } = &body {
                         assert!(!module.is_empty(), "the bundle is uploaded");
                         assert_eq!(metadata["main_module"], MODULE_NAME);
+                        self.uploads.borrow_mut().push(metadata.clone());
                     }
                     json!({ "result": {} })
                 }
@@ -646,17 +1456,6 @@ mod tests {
                     };
                     json!({ "result": { "buckets": buckets } })
                 }
-                (CfMethod::Get, p) if p.ends_with(&format!("/workers/scripts/{NAME}")) => {
-                    if self.worker_exists {
-                        json!({ "result": {} })
-                    } else {
-                        return Err(CfError::Api {
-                            status: 404,
-                            code: Some(10007),
-                            message: "not found".to_owned(),
-                        });
-                    }
-                }
                 (CfMethod::Get, p) if p.ends_with("/access/apps") => {
                     let apps = match self.existing_app_aud {
                         Some(aud) => {
@@ -665,6 +1464,42 @@ mod tests {
                         None => json!([]),
                     };
                     json!({ "result": apps })
+                }
+                (CfMethod::Get, p) if p.ends_with("/settings") => {
+                    if !self.worker_exists {
+                        return Err(CfError::Api {
+                            status: 404,
+                            code: Some(10007),
+                            message: "not found".to_owned(),
+                        });
+                    }
+                    json!({ "result": { "bindings": self.deployed_bindings } })
+                }
+                // Only the list carries the migration tag, as in Cloudflare's documentation.
+                (CfMethod::Get, p) if p.ends_with("/workers/scripts") => {
+                    let mut script = json!({ "id": NAME });
+                    if let Some(tag) = self.migration_tag {
+                        script["migration_tag"] = json!(tag);
+                    }
+                    json!({ "result": [script] })
+                }
+                (CfMethod::Get, p) if p.starts_with("/zones?name=") => {
+                    let zones = if self.zone_exists {
+                        let name = p.trim_start_matches("/zones?name=");
+                        json!([{ "id": "zone-1", "name": name }])
+                    } else {
+                        json!([])
+                    };
+                    json!({ "result": zones })
+                }
+                (CfMethod::Post, p) if p.ends_with("/email/routing/enable") => {
+                    json!({ "result": {} })
+                }
+                (CfMethod::Put, p) if p.ends_with("/email/routing/rules/catch_all") => {
+                    if let Body::Json(rule) = &body {
+                        self.routing_bodies.borrow_mut().push(rule.clone());
+                    }
+                    json!({ "result": {} })
                 }
                 other => panic!("unexpected call {other:?}"),
             };
@@ -677,7 +1512,96 @@ mod tests {
             account_id: "acct".to_owned(),
             owner_email: "owner@example.com".to_owned(),
             bundle: b"export default {};".to_vec(),
+            sending_enabled: Some(false),
+            mail_domains: Some(Vec::new()),
+            app_version: "0.1.0".to_owned(),
         }
+    }
+
+    /// The bindings of the Worker's upload `index` (0 is the first upload, before the audience exists).
+    fn upload_bindings(fake: &Fake, index: usize) -> Vec<Value> {
+        fake.uploads.borrow()[index]["bindings"]
+            .as_array()
+            .cloned()
+            .expect("the upload has bindings")
+    }
+
+    /// The text of the binding called `name` in a list of bindings.
+    fn text_of(bindings: &[Value], name: &str) -> String {
+        bindings
+            .iter()
+            .find(|b| b["name"] == name)
+            .and_then(|b| b["text"].as_str())
+            .expect("the binding has text")
+            .to_owned()
+    }
+
+    /// The binding called `name` in a list of bindings.
+    fn binding_named(bindings: &[Value], name: &str) -> Value {
+        bindings
+            .iter()
+            .find(|b| b["name"] == name)
+            .cloned()
+            .expect("the binding is there")
+    }
+
+    fn deployed_mail() -> Vec<Value> {
+        vec![
+            json!({ "type": "plain_text", "name": "SENDING_ENABLED", "text": "true" }),
+            json!({ "type": "plain_text", "name": "DOMAINS", "text": "example.com,example.org" }),
+        ]
+    }
+
+    fn all_names() -> Vec<&'static str> {
+        MIGRATIONS.iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The bindings of a Worker deployed by setup, at `version`.
+    fn deployed_backend_bindings(version: &str) -> Vec<Value> {
+        vec![
+            json!({ "type": "d1", "name": "DB", "id": "db-1" }),
+            json!({ "type": "r2_bucket", "name": "PERSONAL_BLOB", "bucket_name": NAME }),
+            json!({ "type": "durable_object_namespace", "name": "INBOX", "class_name": "InboxDO" }),
+            json!({ "type": "secret_text", "name": "PERSONAL_OWNER_ID" }),
+            json!({ "type": "plain_text", "name": "POLICY_AUD", "text": "aud-123" }),
+            json!({ "type": "plain_text", "name": "TEAM_DOMAIN", "text": "https://team.cloudflareaccess.com" }),
+            json!({ "type": "plain_text", "name": "DOMAINS", "text": "example.com,example.org" }),
+            json!({ "type": "plain_text", "name": "SENDING_ENABLED", "text": "true" }),
+            json!({ "type": "plain_text", "name": "BACKEND_VERSION", "text": version }),
+        ]
+    }
+
+    /// A deployed backend at `tag`, with the given migrations applied, reachable at the update plan's address.
+    fn deployed(tag: &'static str, applied: Vec<&'static str>) -> Fake {
+        Fake {
+            worker_exists: true,
+            schema_empty: false,
+            has_ledger: true,
+            applied_names: applied,
+            migration_tag: Some(tag),
+            existing_app_aud: Some("aud-123"),
+            deployed_bindings: deployed_backend_bindings("0.1.0"),
+            ..Fake::new()
+        }
+    }
+
+    fn update_plan() -> UpdatePlan {
+        UpdatePlan {
+            account_id: "acct".to_owned(),
+            bundle: b"new bundle".to_vec(),
+            app_version: "0.1.0".to_owned(),
+            api_base: "https://rimelight-personal.owner.workers.dev/api".to_owned(),
+            access_aud: "aud-123".to_owned(),
+        }
+    }
+
+    /// Whether any call so far was a write: a PUT, a PATCH, or a POST that is not a SQL query.
+    fn wrote(fake: &Fake) -> bool {
+        fake.calls.borrow().iter().any(|(m, p)| match m {
+            CfMethod::Put | CfMethod::Patch => true,
+            CfMethod::Post => !p.ends_with("/query"),
+            CfMethod::Get => false,
+        })
     }
 
     #[test]
@@ -713,20 +1637,169 @@ mod tests {
             provision(&fake, &plan()).expect("provisioned");
             assert_eq!(
                 *fake.schedules.borrow(),
-                [json!([{ "cron": "0 3 * * *" }, { "cron": "*/15 * * * *" }])]
+                [json!([
+                    { "cron": "0 3 * * *" },
+                    { "cron": "*/15 * * * *" },
+                    { "cron": "*/5 * * * *" },
+                ])]
             );
         }
     }
 
     #[test]
-    fn a_database_with_every_migration_recorded_runs_no_schema_statements() {
+    fn the_schedules_are_put_once_between_the_uploads_and_before_the_mail_routing() {
+        let fake = Fake::new();
+        let plan = Plan {
+            mail_domains: Some(vec!["example.com".to_owned()]),
+            ..plan()
+        };
+        provision(&fake, &plan).expect("provisioned");
+        let calls = fake.calls.borrow();
+        let position = |method: CfMethod, path: &str| {
+            calls
+                .iter()
+                .position(|(m, p)| *m == method && p.as_str() == path)
+                .expect("the call is made")
+        };
+        let schedules = position(
+            CfMethod::Put,
+            &format!("/accounts/acct/workers/scripts/{NAME}/schedules"),
+        );
+        let first_upload = calls
+            .iter()
+            .position(|(m, p)| {
+                *m == CfMethod::Put && p.ends_with(&format!("/workers/scripts/{NAME}"))
+            })
+            .expect("the first upload is made");
+        let second_upload = calls
+            .iter()
+            .rposition(|(m, p)| {
+                *m == CfMethod::Put && p.ends_with(&format!("/workers/scripts/{NAME}"))
+            })
+            .expect("the second upload is made");
+        let routing = position(CfMethod::Post, "/zones/zone-1/email/routing/enable");
+        assert!(first_upload < schedules && schedules < second_upload && second_upload < routing);
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|(_, p)| p.ends_with("/schedules"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn only_the_last_upload_carries_the_stamp() {
+        let fake = Fake::new();
+        provision(&fake, &plan()).expect("provisioned");
+        assert_eq!(fake.uploads.borrow().len(), 2);
+        let first = upload_bindings(&fake, 0);
+        assert!(!first.iter().any(|b| b["name"] == "BACKEND_VERSION"));
+        assert!(!first.iter().any(|b| b["name"] == "BACKEND_BUILD"));
+        let second = upload_bindings(&fake, 1);
+        assert_eq!(text_of(&second, "BACKEND_VERSION"), "0.1.0");
+        assert_eq!(
+            text_of(&second, "BACKEND_BUILD"),
+            build_id(b"export default {};")
+        );
+    }
+
+    #[test]
+    fn if_the_schedules_call_fails_no_upload_carries_the_stamp() {
+        let fake = Fake {
+            fail_schedules: true,
+            ..Fake::new()
+        };
+        let err = provision(&fake, &plan()).err();
+        assert!(matches!(
+            err,
+            Some(ProvisionError::Api {
+                step: "scheduling the backend's jobs",
+                ..
+            })
+        ));
+        assert_eq!(
+            fake.uploads.borrow().len(),
+            1,
+            "only the first upload happened"
+        );
+        assert!(
+            !upload_bindings(&fake, 0)
+                .iter()
+                .any(|b| b["name"] == "BACKEND_VERSION")
+        );
+    }
+
+    #[test]
+    fn a_plan_without_mail_settings_keeps_the_deployed_ones() {
+        let fake = Fake {
+            worker_exists: true,
+            deployed_bindings: deployed_mail(),
+            ..Fake::new()
+        };
+        let plan = Plan {
+            sending_enabled: None,
+            mail_domains: None,
+            ..plan()
+        };
+        provision(&fake, &plan).expect("provisioned");
+        for index in 0..2 {
+            let bindings = upload_bindings(&fake, index);
+            assert_eq!(text_of(&bindings, "SENDING_ENABLED"), "true");
+            assert_eq!(text_of(&bindings, "DOMAINS"), "example.com,example.org");
+        }
+        // The deployed domains are routed too, so a re-run keeps the mail working.
+        assert_eq!(fake.routing_bodies.borrow().len(), 2);
+    }
+
+    #[test]
+    fn explicit_mail_settings_win_over_the_deployed_ones() {
+        let fake = Fake {
+            worker_exists: true,
+            deployed_bindings: deployed_mail(),
+            ..Fake::new()
+        };
+        let plan = Plan {
+            sending_enabled: Some(false),
+            mail_domains: Some(vec!["example.net".to_owned()]),
+            ..plan()
+        };
+        provision(&fake, &plan).expect("provisioned");
+        let bindings = upload_bindings(&fake, 1);
+        assert_eq!(text_of(&bindings, "SENDING_ENABLED"), "false");
+        assert_eq!(text_of(&bindings, "DOMAINS"), "example.net");
+    }
+
+    #[test]
+    fn a_fresh_account_without_mail_settings_is_off_with_no_domains() {
+        let fake = Fake::new();
+        let plan = Plan {
+            sending_enabled: None,
+            mail_domains: None,
+            ..plan()
+        };
+        provision(&fake, &plan).expect("provisioned");
+        let bindings = upload_bindings(&fake, 0);
+        assert_eq!(text_of(&bindings, "SENDING_ENABLED"), "false");
+        assert_eq!(text_of(&bindings, "DOMAINS"), "");
+        assert!(fake.routing_bodies.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_database_with_every_migration_recorded_runs_no_migration_statements() {
         let fake = Fake {
             schema_empty: false,
-            applied_names: MIGRATIONS.iter().map(|(name, _)| *name).collect(),
+            applied_names: all_names(),
             ..Fake::new()
         };
         provision(&fake, &plan()).expect("provisioned");
-        assert!(fake.statements.borrow().is_empty());
+        assert!(
+            fake.statements
+                .borrow()
+                .iter()
+                .all(|s| s.starts_with("CREATE TABLE IF NOT EXISTS personal_migrations")),
+            "only the ledger is prepared"
+        );
     }
 
     #[test]
@@ -775,6 +1848,28 @@ mod tests {
     }
 
     #[test]
+    fn the_mail_migration_runs_after_the_others_and_is_recorded() {
+        let fake = Fake::new();
+        provision(&fake, &plan()).expect("provisioned");
+        let statements = fake.statements.borrow();
+        let notifications = statements
+            .iter()
+            .position(|s| s.contains("CREATE TABLE `notifications`"))
+            .expect("the notifications migration runs");
+        let mail = statements
+            .iter()
+            .position(|s| s.contains("CREATE TABLE `mail_inboxes`"))
+            .expect("the mail migration runs");
+        assert!(notifications < mail);
+        assert!(
+            statements
+                .iter()
+                .any(|s| s.contains("VALUES ('0002_mail')")),
+            "the mail migration is recorded"
+        );
+    }
+
+    #[test]
     fn an_existing_instance_is_reused_not_created_again() {
         let fake = Fake {
             schema_empty: false,
@@ -782,6 +1877,7 @@ mod tests {
             worker_exists: true,
             db_exists: true,
             existing_app_aud: Some("aud-existing"),
+            migration_tag: Some("v2"),
             ..Fake::new()
         };
         let out = provision(&fake, &plan()).expect("provisioned");
@@ -808,31 +1904,6 @@ mod tests {
     }
 
     #[test]
-    fn an_existing_worker_is_uploaded_without_its_migration() {
-        struct Recorder(RefCell<Vec<Value>>);
-        impl Cloudflare for Recorder {
-            fn call(&self, _: CfMethod, _: &str, body: Body) -> Result<Value, CfError> {
-                if let Body::WorkerUpload { metadata, .. } = body {
-                    self.0.borrow_mut().push(metadata);
-                }
-                Ok(json!({ "result": {} }))
-            }
-        }
-        let rec = Recorder(RefCell::new(Vec::new()));
-        upload_worker(&rec, &plan(), json!([]), false).expect("uploaded");
-        upload_worker(&rec, &plan(), json!([]), true).expect("uploaded");
-        let uploads = rec.0.borrow();
-        assert!(
-            uploads[0].get("migrations").is_none(),
-            "existing Worker: no migration"
-        );
-        assert!(
-            uploads[1].get("migrations").is_some(),
-            "new Worker: migration creates MailboxDO"
-        );
-    }
-
-    #[test]
     fn a_missing_team_stops_with_the_dashboard_step() {
         let fake = Fake {
             org: None,
@@ -854,21 +1925,195 @@ mod tests {
 
     #[test]
     fn bindings_carry_the_owner_as_a_secret_and_the_audience() {
-        let value = bindings(&plan(), "db-1", "aud-123", "https://team.example");
-        let by_name = |name: &str| {
-            value
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|b| b["name"] == name)
-                .cloned()
-                .unwrap()
-        };
+        let value = bindings(&plan(), "db-1", "aud-123", "https://team.example", None);
+        let list = value.as_array().unwrap();
+        let by_name = |name: &str| list.iter().find(|b| b["name"] == name).cloned().unwrap();
         assert_eq!(by_name("PERSONAL_OWNER_ID")["type"], "secret_text");
         assert_eq!(by_name("PERSONAL_OWNER_ID")["text"], "owner@example.com");
         assert_eq!(by_name("POLICY_AUD")["text"], "aud-123");
         assert_eq!(by_name("DB")["id"], "db-1");
-        assert_eq!(by_name("MAILBOX")["class_name"], "MailboxDO");
+        assert!(!list.iter().any(|b| b["name"] == "BACKEND_VERSION"));
+    }
+
+    #[test]
+    fn bindings_carry_the_mail_classes_blob_and_sending_flag() {
+        let plan = Plan {
+            sending_enabled: Some(true),
+            mail_domains: Some(vec!["example.com".to_owned()]),
+            ..plan()
+        };
+        let value = bindings(&plan, "db-1", "aud-123", "https://team.example", None);
+        let list = value.as_array().unwrap();
+        let names: Vec<&str> = list.iter().filter_map(|b| b["name"].as_str()).collect();
+        for name in [
+            "INBOX",
+            "MAIL_EVENTS",
+            "MAIL_BLOB",
+            "SENDING_ENABLED",
+            "EMAIL",
+        ] {
+            assert!(names.contains(&name), "{name} is bound");
+        }
+        assert!(!names.contains(&"MAILBOX"), "no MAILBOX binding");
+        assert!(
+            !names.contains(&"EMAIL_ADDRESSES"),
+            "no EMAIL_ADDRESSES binding"
+        );
+        let by_name = |name: &str| list.iter().find(|b| b["name"] == name).cloned().unwrap();
+        assert_eq!(by_name("INBOX")["class_name"], "InboxDO");
+        assert_eq!(by_name("MAIL_EVENTS")["class_name"], "MailEventsDO");
+        assert_eq!(by_name("MAIL_BLOB")["bucket_name"], NAME);
+        assert_eq!(by_name("SENDING_ENABLED")["text"], "true");
+        assert_eq!(by_name("DOMAINS")["text"], "example.com");
+    }
+
+    #[test]
+    fn a_stamp_adds_the_version_and_build_bindings() {
+        let stamp = Stamp {
+            version: "0.2.0".to_owned(),
+            build: "abc".to_owned(),
+        };
+        let value = bindings(&plan(), "db-1", "aud", "team", Some(&stamp));
+        let list = value.as_array().unwrap();
+        assert_eq!(binding_named(list, "BACKEND_VERSION")["text"], "0.2.0");
+        assert_eq!(binding_named(list, "BACKEND_BUILD")["text"], "abc");
+    }
+
+    #[test]
+    fn metadata_declares_both_classes_and_carries_only_the_given_migration() {
+        let without = worker_metadata(json!([]), None);
+        assert!(without.get("migrations").is_none());
+        assert!(without["exports"].get("InboxDO").is_some());
+        assert!(without["exports"].get("MailEventsDO").is_some());
+        assert!(without["exports"].get("MailboxDO").is_none());
+        let with = worker_metadata(json!([]), Some(json!({ "new_tag": "v2" })));
+        assert_eq!(with["migrations"]["new_tag"], "v2");
+    }
+
+    #[test]
+    fn the_migration_depends_on_the_deployed_tag() {
+        assert_eq!(
+            migration_metadata(None),
+            Ok(Some(json!({
+                "new_tag": "v2",
+                "new_sqlite_classes": ["InboxDO", "MailEventsDO"],
+            })))
+        );
+        assert_eq!(
+            migration_metadata(Some("v1")),
+            Ok(Some(json!({
+                "old_tag": "v1",
+                "new_tag": "v2",
+                "steps": [
+                    { "deleted_classes": ["MailboxDO"] },
+                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO"] },
+                ],
+            })))
+        );
+        assert_eq!(migration_metadata(Some("v2")), Ok(None));
+        assert!(migration_metadata(Some("v9")).is_err());
+    }
+
+    #[test]
+    fn a_new_worker_is_created_with_the_mail_classes() {
+        let fake = Fake::new();
+        provision(&fake, &plan()).expect("provisioned");
+        let uploads = fake.uploads.borrow();
+        assert_eq!(
+            uploads[0]["migrations"],
+            json!({ "new_tag": "v2", "new_sqlite_classes": ["InboxDO", "MailEventsDO"] })
+        );
+        assert!(
+            uploads[1].get("migrations").is_none(),
+            "the second upload is an update"
+        );
+    }
+
+    #[test]
+    fn a_v1_worker_deletes_mailbox_and_creates_the_mail_classes() {
+        let fake = Fake {
+            worker_exists: true,
+            migration_tag: Some("v1"),
+            ..Fake::new()
+        };
+        provision(&fake, &plan()).expect("provisioned");
+        let uploads = fake.uploads.borrow();
+        assert_eq!(
+            uploads[0]["migrations"],
+            json!({
+                "old_tag": "v1",
+                "new_tag": "v2",
+                "steps": [
+                    { "deleted_classes": ["MailboxDO"] },
+                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO"] },
+                ],
+            })
+        );
+        assert!(uploads[1].get("migrations").is_none());
+    }
+
+    #[test]
+    fn a_v2_worker_is_uploaded_without_any_migration() {
+        let fake = Fake {
+            worker_exists: true,
+            migration_tag: Some("v2"),
+            ..Fake::new()
+        };
+        provision(&fake, &plan()).expect("provisioned");
+        let uploads = fake.uploads.borrow();
+        assert!(uploads[0].get("migrations").is_none());
+        assert!(uploads[1].get("migrations").is_none());
+    }
+
+    #[test]
+    fn a_mail_domain_is_routed_to_the_worker() {
+        let fake = Fake::new();
+        let plan = Plan {
+            mail_domains: Some(vec!["example.com".to_owned()]),
+            ..plan()
+        };
+        provision(&fake, &plan).expect("provisioned");
+        let calls = fake.calls.borrow();
+        for (method, path) in [
+            (CfMethod::Get, "/zones?name=example.com"),
+            (CfMethod::Post, "/zones/zone-1/email/routing/enable"),
+            (CfMethod::Put, "/zones/zone-1/email/routing/rules/catch_all"),
+        ] {
+            assert!(
+                calls
+                    .iter()
+                    .any(|(m, p)| *m == method && p.as_str() == path),
+                "{path} is called"
+            );
+        }
+        let rules = fake.routing_bodies.borrow();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(
+            rules[0],
+            json!({
+                "enabled": true,
+                "matchers": [{ "type": "all" }],
+                "actions": [{ "type": "worker", "value": [NAME] }],
+            })
+        );
+    }
+
+    #[test]
+    fn a_mail_domain_missing_from_the_account_stops_with_its_name() {
+        let fake = Fake {
+            zone_exists: false,
+            ..Fake::new()
+        };
+        let plan = Plan {
+            mail_domains: Some(vec!["example.com".to_owned()]),
+            ..plan()
+        };
+        assert_eq!(
+            provision(&fake, &plan),
+            Err(ProvisionError::NoZoneForDomain {
+                domain: "example.com".to_owned()
+            })
+        );
     }
 
     #[test]
@@ -880,5 +2125,274 @@ mod tests {
         assert!(text.contains("name=\"fetch.js\""));
         assert!(text.contains("console.log(1)"));
         assert!(text.ends_with(&format!("--{boundary}--\r\n")));
+    }
+
+    #[test]
+    fn version_is_newer_compares_numbers_not_text() {
+        assert!(version_is_newer("0.1.10", "0.1.9"));
+        assert!(!version_is_newer("0.1.9", "0.1.10"));
+        assert!(!version_is_newer("0.1.9", "0.1.9"), "equal is not newer");
+        assert!(version_is_newer("1.0.0", "0.9.9"));
+        assert!(version_is_newer("0.2", "0.1.5"), "a missing part is 0");
+        assert!(
+            !version_is_newer("0.1.0-beta", "0.1.0"),
+            "the suffix is ignored"
+        );
+    }
+
+    #[test]
+    fn build_id_follows_the_bundle_and_is_stable() {
+        let a = build_id(b"one");
+        assert_eq!(a, build_id(b"one"));
+        assert_ne!(a, build_id(b"two"));
+        assert_eq!(a.len(), 64);
+        assert!(
+            a.chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+        );
+    }
+
+    #[test]
+    fn destructive_statements_are_found_whatever_the_spacing() {
+        assert!(is_destructive("DELETE\n   FROM `x`"));
+        assert!(is_destructive("alter table x\tdrop\ncolumn y"));
+        assert!(is_destructive("TRUNCATE x"));
+        assert!(!is_destructive(
+            "CREATE TABLE a (id int) -- drop table in a comment"
+        ));
+    }
+
+    #[test]
+    fn update_keeps_the_deployed_values_and_inherits_the_owner() {
+        let fake = deployed("v2", all_names());
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        apply_update(&fake, &ready).expect("applied");
+        assert_eq!(
+            fake.uploads.borrow().len(),
+            2,
+            "two uploads, the stamp in the second"
+        );
+        for index in 0..2 {
+            let bindings = upload_bindings(&fake, index);
+            assert_eq!(text_of(&bindings, "DOMAINS"), "example.com,example.org");
+            assert_eq!(text_of(&bindings, "SENDING_ENABLED"), "true");
+            assert_eq!(text_of(&bindings, "POLICY_AUD"), "aud-123");
+            assert_eq!(
+                text_of(&bindings, "TEAM_DOMAIN"),
+                "https://team.cloudflareaccess.com"
+            );
+            assert_eq!(binding_named(&bindings, "DB")["id"], "db-1");
+            assert_eq!(
+                binding_named(&bindings, "PERSONAL_BLOB")["bucket_name"],
+                NAME
+            );
+            assert_eq!(
+                binding_named(&bindings, "PERSONAL_OWNER_ID")["type"],
+                "inherit"
+            );
+        }
+        let first = upload_bindings(&fake, 0);
+        assert_eq!(text_of(&first, "BACKEND_VERSION"), "0.1.0");
+        assert_eq!(text_of(&first, "BACKEND_BUILD"), "", "not finished yet");
+        let second = upload_bindings(&fake, 1);
+        assert_eq!(text_of(&second, "BACKEND_VERSION"), "0.1.0");
+        assert_eq!(text_of(&second, "BACKEND_BUILD"), build_id(b"new bundle"));
+        let strict = fake
+            .calls
+            .borrow()
+            .iter()
+            .filter(|(m, p)| *m == CfMethod::Put && p.ends_with("?bindings_inherit=strict"))
+            .count();
+        assert_eq!(strict, 2, "a missing owner id fails both uploads");
+    }
+
+    #[test]
+    fn an_update_that_fails_at_the_schedules_is_left_unfinished() {
+        let fake = Fake {
+            fail_schedules: true,
+            ..deployed("v2", all_names())
+        };
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        assert!(apply_update(&fake, &ready).is_err());
+        assert_eq!(fake.uploads.borrow().len(), 1);
+        assert_eq!(text_of(&upload_bindings(&fake, 0), "BACKEND_BUILD"), "");
+    }
+
+    #[test]
+    fn durable_objects_without_a_migration_tag_stop_the_update() {
+        let fake = Fake {
+            migration_tag: None,
+            ..deployed("v2", all_names())
+        };
+        assert!(check_update(&fake, update_plan()).is_err());
+        assert!(!wrote(&fake));
+    }
+
+    #[test]
+    fn a_blank_sign_in_value_stops_the_update() {
+        for name in ["POLICY_AUD", "TEAM_DOMAIN"] {
+            let mut fake = deployed("v2", all_names());
+            for binding in &mut fake.deployed_bindings {
+                if binding["name"] == name {
+                    binding["text"] = json!("");
+                }
+            }
+            assert!(check_update(&fake, update_plan()).is_err());
+            assert!(!wrote(&fake));
+        }
+    }
+
+    #[test]
+    fn apply_refuses_when_a_newer_app_updated_the_backend_meanwhile() {
+        let ready = check_update(&deployed("v2", all_names()), update_plan()).expect("checked");
+        let after = Fake {
+            deployed_bindings: deployed_backend_bindings("0.2.0"),
+            ..deployed("v2", all_names())
+        };
+        assert_eq!(
+            apply_update(&after, &ready).err(),
+            Some(ProvisionError::NewerBackend)
+        );
+        assert!(!wrote(&after));
+        assert!(after.statements.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_migration_and_its_ledger_row_run_in_one_call() {
+        let fake = deployed("v2", vec!["0000_personal_backend"]);
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        apply_update(&fake, &ready).expect("applied");
+        assert!(fake.statements.borrow().iter().any(|sql| {
+            sql.contains("CREATE TABLE `notifications`")
+                && sql.contains("VALUES ('0001_notifications')")
+        }));
+    }
+
+    #[test]
+    fn update_from_v1_sends_the_mailbox_deletion_once() {
+        let fake = deployed("v1", all_names());
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        assert!(
+            ready
+                .deletes()
+                .iter()
+                .any(|sentence| sentence.contains("MailboxDO"))
+        );
+        assert!(ready.migration.is_some());
+        apply_update(&fake, &ready).expect("applied");
+        let uploads = fake.uploads.borrow();
+        assert_eq!(uploads[0]["migrations"]["old_tag"], "v1");
+        assert!(uploads[1].get("migrations").is_none());
+    }
+
+    #[test]
+    fn update_from_v2_deletes_nothing() {
+        let fake = deployed("v2", all_names());
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        assert!(ready.deletes().is_empty());
+    }
+
+    #[test]
+    fn a_pending_destructive_migration_is_listed_by_name() {
+        // 0001 and 0002 only create tables, so nothing is listed while 0000 is applied.
+        let fake = deployed("v2", vec!["0000_personal_backend"]);
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        assert!(ready.deletes().is_empty());
+        // On a fresh database 0000 is pending, and it drops tables, so it is listed by name.
+        let fresh = Fake {
+            schema_empty: true,
+            ..deployed("v2", vec![])
+        };
+        let ready = check_update(&fresh, update_plan()).expect("checked");
+        assert!(
+            ready
+                .deletes()
+                .iter()
+                .any(|sentence| sentence.contains("0000_personal_backend"))
+        );
+    }
+
+    #[test]
+    fn check_update_makes_no_writes() {
+        let fake = deployed("v1", vec!["0000_personal_backend"]);
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        assert!(!wrote(&fake), "the check only reads");
+        assert!(fake.statements.borrow().is_empty());
+        assert!(fake.uploads.borrow().is_empty());
+        assert!(!ready.deletes().is_empty());
+    }
+
+    #[test]
+    fn a_wrong_account_makes_no_non_read_call() {
+        let fake = Fake {
+            subdomain: "someone-else",
+            ..deployed("v2", all_names())
+        };
+        assert_eq!(
+            check_update(&fake, update_plan()).err(),
+            Some(ProvisionError::WrongBackend)
+        );
+        assert!(!wrote(&fake));
+    }
+
+    #[test]
+    fn a_wrong_audience_makes_no_non_read_call() {
+        let fake = Fake {
+            existing_app_aud: Some("aud-other"),
+            ..deployed("v2", all_names())
+        };
+        assert_eq!(
+            check_update(&fake, update_plan()).err(),
+            Some(ProvisionError::WrongBackend)
+        );
+        assert!(!wrote(&fake));
+    }
+
+    #[test]
+    fn a_newer_backend_is_refused() {
+        let fake = Fake {
+            deployed_bindings: deployed_backend_bindings("0.2.0"),
+            ..deployed("v2", all_names())
+        };
+        assert_eq!(
+            check_update(&fake, update_plan()).err(),
+            Some(ProvisionError::NewerBackend)
+        );
+        assert!(!wrote(&fake));
+    }
+
+    #[test]
+    fn apply_refuses_when_the_tag_has_changed() {
+        let before = deployed("v1", all_names());
+        let ready = check_update(&before, update_plan()).expect("checked");
+        let after = deployed("v2", all_names());
+        assert_eq!(
+            apply_update(&after, &ready).err(),
+            Some(ProvisionError::BackendChanged)
+        );
+        assert!(after.uploads.borrow().is_empty());
+        assert!(after.statements.borrow().is_empty());
+    }
+
+    #[test]
+    fn apply_refuses_when_the_pending_migrations_have_changed() {
+        let before = deployed("v2", vec!["0000_personal_backend"]);
+        let ready = check_update(&before, update_plan()).expect("checked");
+        let after = deployed("v2", all_names());
+        assert_eq!(
+            apply_update(&after, &ready).err(),
+            Some(ProvisionError::BackendChanged)
+        );
+        assert!(after.uploads.borrow().is_empty());
+    }
+
+    #[test]
+    fn update_bindings_drops_what_the_new_code_does_not_read() {
+        let base = json!([{ "type": "plain_text", "name": "BACKEND_VERSION", "text": "0.2.0" }]);
+        let deployed = vec![json!({ "type": "plain_text", "name": "OLD_FLAG", "text": "x" })];
+        assert_eq!(
+            update_bindings(base, &deployed),
+            json!([{ "type": "plain_text", "name": "BACKEND_VERSION", "text": "0.2.0" }])
+        );
     }
 }

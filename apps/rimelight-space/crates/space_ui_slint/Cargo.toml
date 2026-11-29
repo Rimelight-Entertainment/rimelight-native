@@ -5,14 +5,8 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# Generated Slint code (decision 0013). Same lint set as space_ui: unsafe is denied and allowed on the generated
-# module only, since Slint's generated vtable code needs it (decision 0007, S1).
-[lints.rust]
-future_incompatible = { level = "deny", priority = -1 }
-unsafe_code = "deny"
-
-[lints.clippy]
-all = { level = "warn", priority = -1 }
+[lints]
+workspace = true
 
 [dependencies]
 slint = { workspace = true }
@@ -33,6 +27,8 @@ rimelight_editor = { workspace = true }
 
 [build-dependencies]
 slint-build = { workspace = true }
+# build.rs maps the `mail_ui` library path (the shared Mail page's markup).
+mail_ui = { workspace = true }
 # The Content area (CMS.6): library path `space_area_content`, and the shared block editor's markup (`rimelight_editor`).
 space_area_content = { path = "../../areas/content" }
 rimelight_editor = { workspace = true }

@@ -1,4 +1,5 @@
 // Company > Locations. The company's offices, sites and remote hubs as a table (name, kind, city, country, timezone). Everyone
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // can read the list. Admins also see New and can open a row to edit it, in a form dialog over the page; Delete there asks for
 // a confirmation first. The data and actions come from crates/areas/company/src/locations.rs through the `LocationsState` global.
 // The page reports `opened` from its `init`, so the list loads whenever its route becomes active.
@@ -49,8 +50,8 @@ export global LocationsState {
 
 export component LocationsPage inherits Rectangle {
     // The window the form dialog covers (its popup is clipped to it). The shell passes its size.
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     background: transparent;
     vertical-stretch: 1;

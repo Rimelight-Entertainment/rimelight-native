@@ -7,14 +7,8 @@ publish.workspace = true
 repository.workspace = true
 description = "Rimelight OS calls shared by Rimelight Media and Rimelight Space: Win32 window, shell and capture calls, and Android JNI calls, behind a portable API."
 
-# Lints are spelled out, not inherited: the workspace forbids unsafe code, this crate denies it and allows it only on the
-# audited modules `win32` and `android` (each with a SAFETY comment on every unsafe block and an audit note at the top).
-[lints.rust]
-future_incompatible = { level = "deny", priority = -1 }
-unsafe_code = "deny"
-
-[lints.clippy]
-all = { level = "warn", priority = -1 }
+[lints]
+workspace = true
 
 [dependencies]
 # The window handle a native web view is attached to (Windows). Same major version as wry and Slint use.
@@ -31,6 +25,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_System_Power",
+    "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
@@ -49,6 +44,8 @@ windows = { version = "0.62", features = [
     "Media_Ocr",
     "Storage",
     "Storage_Streams",
+    "Data_Xml_Dom",
+    "UI_Notifications",
     "Win32_Foundation",
     "Win32_Media_MediaFoundation",
     "Win32_System_Com",
@@ -82,4 +79,7 @@ web-sys = { version = "0.3", features = [
     "HtmlIFrameElement",
     "CssStyleDeclaration",
     "Node",
+    "Notification",
+    "NotificationOptions",
+    "NotificationPermission",
 ] }

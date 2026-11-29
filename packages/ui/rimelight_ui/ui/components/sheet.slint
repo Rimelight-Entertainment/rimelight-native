@@ -14,7 +14,7 @@
 //
 // Dismissal, focus and the close control are the same as Dialog: `dismissible: false` blocks Escape and a scrim click;
 // the close control is an IconButton with a caller-supplied label.
-import { TooltipHub } from "tooltip.slint";
+import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "../icons.slint";
@@ -35,9 +35,10 @@ export component Sheet inherits Rectangle {
     // Accessible name of the close control (it shows an icon).
     in property <string> close-label: "Close";
     in property <[DialogAction]> actions: [];
-    // Size of the window the sheet covers. The popup is clipped to the window (see dialog.slint).
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    // Size of the window the sheet covers. The popup is clipped to the window (see dialog.slint). Defaults to the window
+    // size from TooltipBounds, which the window root MUST set. Pass host-width and host-height to override it.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     callback opened();
     callback closed();

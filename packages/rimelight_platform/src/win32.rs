@@ -34,6 +34,8 @@
 //! - `set_window_alpha`, `set_always_on_bottom`, `set_owner`, `read_long`, `write_long`: GetWindowLongPtrW,
 //!   SetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowPos on a window handle, with GetLastError to tell a 0 result
 //!   from a failure.
+//! - `register_app_user_model_id`: RegCreateKeyExW and RegSetValueExW on HKEY_CURRENT_USER with NUL-terminated wide strings
+//!   that outlive the calls; the key handle is closed once, after the value is written.
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -1220,6 +1222,49 @@ pub fn set_always_on_bottom(hwnd: isize, on: bool) -> Result<(), String> {
 /// Makes `owner` (0 = none) the owner window, so `hwnd` stays above it (GWLP_HWNDPARENT).
 pub fn set_owner(hwnd: isize, owner: isize) -> Result<(), String> {
     write_long(hwnd, GWLP_HWNDPARENT, owner)
+}
+
+/// Registers `app_id` for this user, so Windows shows its toasts under `display_name`: the values DisplayName (and nothing
+/// else) under HKCU\Software\Classes\AppUserModelId\<app_id>. Per user, no administrator rights. Writes the same value every
+/// time, so it is safe to call on each start. `app_id` must be the id the app's shortcut uses (Velopack: `velopack.<PackId>`),
+/// otherwise the registration names a different app.
+pub fn register_app_user_model_id(app_id: &str, display_name: &str) -> Result<(), String> {
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
+        RegCreateKeyExW, RegSetValueExW,
+    };
+    if app_id.is_empty() || app_id.contains(['\\', '/']) {
+        return Err(format!("{app_id:?} is not a valid app id"));
+    }
+    let subkey = wide(&format!("Software\\Classes\\AppUserModelId\\{app_id}"));
+    let name = wide("DisplayName");
+    let value = wide(display_name);
+    // SAFETY: the key path, value name and value are NUL-terminated and outlive the calls; the byte count includes the
+    // terminator; the key handle is written to a local and closed once after RegSetValueExW.
+    unsafe {
+        let mut key: HKEY = std::ptr::null_mut();
+        let status = RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            std::ptr::null(),
+            &mut key,
+            std::ptr::null_mut(),
+        );
+        if status != 0 {
+            return Err(format!("the registry key could not be opened (error {status})"));
+        }
+        let bytes = (value.len() * std::mem::size_of::<u16>()) as u32;
+        let status = RegSetValueExW(key, name.as_ptr(), 0, REG_SZ, value.as_ptr().cast(), bytes);
+        RegCloseKey(key);
+        if status != 0 {
+            return Err(format!("DisplayName could not be written (error {status})"));
+        }
+    }
+    Ok(())
 }
 
 /// The message for a failed call, with the Win32 error code that was set.

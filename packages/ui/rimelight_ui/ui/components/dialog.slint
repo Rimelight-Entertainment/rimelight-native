@@ -19,7 +19,7 @@
 //
 // Accessibility. Slint 1.18.1 has no dialog role. The panel is `region` labelled with the title (the closest landmark,
 // as Popover). The close control is an IconButton with a caller-supplied label (`close-label`, not text).
-import { TooltipHub } from "tooltip.slint";
+import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "../icons.slint";
@@ -49,9 +49,10 @@ export component Dialog inherits Rectangle {
     // Footer actions, drawn right-aligned in order. Empty draws no footer.
     in property <[DialogAction]> actions: [];
     // Size of the window the dialog covers. The popup is clipped to the window, so a size at least as large as the window
-    // covers all of it; the default is larger than any window.
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    // covers all of it. The default is the window size from TooltipBounds, which the window root MUST set (tooltips and all
+    // overlays use it). Pass host-width and host-height to override it.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     callback opened();
     callback closed();
@@ -63,6 +64,10 @@ export component Dialog inherits Rectangle {
     // Where focus is at the two ends of the trap: `keys-focused` is the first stop, `end-focused` the last (tests read them).
     out property <bool> keys-focused: false;
     out property <bool> end-focused: false;
+    // True while the panel lies inside the window (tests read it). Set from inside the popup, where the panel is
+    // (Slint does not expose popup elements to the outside). Compared with the window size from TooltipBounds, not
+    // host-width, so a 10000px default still fails it.
+    out property <bool> panel-in-host: false;
     // Incremented on each open: moves focus to `keys` once the popup is shown.
     property <int> focus-request: 0;
 
@@ -191,6 +196,24 @@ export component Dialog inherits Rectangle {
                 accessible-role: region;
                 accessible-label: root.title;
 
+                // Keeps panel-in-host current whenever the panel moves or resizes.
+                changed x => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+                changed y => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+                changed width => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+                changed height => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+
                 // Absorbs presses on the panel, so they do not reach the scrim.
                 TouchArea {
                     x: 0px;
@@ -284,8 +307,9 @@ export component ConfirmDialog inherits Rectangle {
     // true draws the Confirm action as a danger button (a destructive action).
     in property <bool> danger: false;
     in property <bool> dismissible: true;
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    // Defaults to the window size from TooltipBounds (see Dialog). Pass them to override.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     callback confirmed();
     callback cancelled();

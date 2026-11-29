@@ -62,6 +62,27 @@ space_area_admin::wire_admin!(
     AdminTypesTagsState,
     TypeRow,
     AreaRow,
+    AdminMailInboxRow,
+    AdminMailAliasRow,
+    AdminMailTeamPick,
+    AdminMailState,
+);
+
+// Home > Mail window glue (`/mail`): the shared Mail page's rows, state and events (`packages/mail_ui`, through space_area_home).
+space_area_home::wire_mail!(
+    AppWindow,
+    MailState,
+    MailInboxRow,
+    MailFolderRow,
+    MailThreadRow,
+    MailAttachmentRow,
+    MailMessageRow,
+    MailComposeData,
+    MailLabelRow,
+    SelectOption,
+    MailContactRow,
+    MailInviteData,
+    MailEventDraft,
 );
 
 // Home area window glue: the Dashboard's Assigned to me and Recent canvases cards (`space_area_home`).

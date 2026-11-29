@@ -10,12 +10,15 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak as RcWeak};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use rimelight_personal_core::{ApiClient, InstanceConfig, Notification, UserSettingsPatch};
+use rimelight_personal_core::provision::version_is_newer;
+use rimelight_personal_core::{
+    ApiClient, BackendMeta, InstanceConfig, Notification, UserSettingsPatch,
+};
 use rimelight_personal_feature_focus::Stretch;
 use rimelight_personal_feature_todos::{QuickTodoController, QuickTodoView};
 use rimelight_personal_nav::{Domain, Link, crumbs, domain_for_route, parse, title_for};
@@ -1162,7 +1165,6 @@ impl Shell {
             "/todos" => self.todos.activate(),
             "/notes" => self.notes.activate(),
             "/habits" => self.habits.activate(),
-            "/inbox" => self.inbox.activate(),
             "/projects" => self.projects.activate(),
             "/storage" => self.storage.activate(),
             "/notebooks" => self.notebooks.activate(),
@@ -1192,6 +1194,7 @@ impl Shell {
     /// are handled by the menu itself.
     fn open_add_form(&self, item: &str) {
         match item {
+            "email" => self.inbox.compose_new(),
             "note" => self.notes.open_quick(),
             "notebook" => self.notebooks.open_create(),
             "transaction" => self.finances.open_form("expense"),
@@ -1311,6 +1314,7 @@ fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
         group(
             "Home",
             &[
+                ("email", "New Email", "mail"),
                 ("note", "New Note", "notebook-pen"),
                 ("notebook", "Notebook", "notebook"),
                 ("todo", "To-do", "square-check"),
@@ -1684,14 +1688,112 @@ pub struct About {
     pub check: Option<Arc<dyn Fn() -> String + Send + Sync>>,
 }
 
+/// The backend update the desktop app offers after sign-in: this app's version, the build of the Worker bundled with it, and the
+/// job that updates the backend. `run` blocks, so the shell calls it on a worker thread. Its first argument reports the step; its
+/// second asks the owner to confirm the permanent deletions (the list) and returns true only on an explicit yes.
+pub struct BackendUpdate {
+    pub version: String,
+    pub build: String,
+    pub run: Arc<BackendJob>,
+}
+
+/// The job that updates the backend: see [`BackendUpdate`].
+pub type BackendJob = dyn Fn(&dyn Fn(BackendStep), &dyn Fn(&[String]) -> bool) -> Result<BackendOutcome, String>
+    + Send
+    + Sync;
+
+/// The steps a backend update reports: signing in, checking the backend, updating it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendStep {
+    SignIn,
+    Checking,
+    Updating,
+}
+
+/// How a backend update ended: updated, or stopped at the confirmation (nothing was changed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendOutcome {
+    Updated,
+    Cancelled,
+}
+
+/// The backend this app's version needs, as a release. A deployed backend older than this makes the update required: the overlay
+/// has no Later and cannot be dismissed. Raise it to the release that first needs a newer backend.
+const MIN_BACKEND: &str = "0.0.0";
+
+/// How an update is offered: optional (Later hides it until the app restarts) or required (it cannot be dismissed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Offer {
+    Optional,
+    Required,
+}
+
+/// Whether to offer the backend update, from what the backend reports and what this app ships with. The offer needs a different
+/// build, and a deployed version that is not newer than this app (so an older copy never offers a downgrade). A deployed version
+/// that is not reported counts as "0.0.0".
+fn backend_offer(
+    deployed: Option<&str>,
+    deployed_build: Option<&str>,
+    bundled_build: &str,
+    app: &str,
+) -> Option<Offer> {
+    if deployed_build == Some(bundled_build) {
+        return None;
+    }
+    let deployed = deployed.unwrap_or("0.0.0");
+    if version_is_newer(deployed, app) {
+        return None;
+    }
+    Some(if version_is_newer(MIN_BACKEND, deployed) {
+        Offer::Required
+    } else {
+        Offer::Optional
+    })
+}
+
+/// The overlay's stages (about.slint's BackendUpdateOverlay `stage`).
+const STAGE_PROMPT: i32 = 0;
+const STAGE_BUSY: i32 = 1;
+const STAGE_CONFIRM: i32 = 2;
+const STAGE_FAILED: i32 = 3;
+const STAGE_DONE: i32 = 4;
+const STAGE_CANCELLED: i32 = 5;
+
+/// The backend update's shared state: the window, the update, the flags, and the answer the confirmation waits for. The check
+/// (UI thread), the overlay's callbacks and the worker thread all reach it.
+struct BackendFlow {
+    ui: slint::Weak<AppWindow>,
+    update: BackendUpdate,
+    /// Set by Later: an optional offer stays hidden until the app restarts (a reload does not bring it back).
+    later: AtomicBool,
+    /// True while the job runs. Only one run at a time.
+    running: AtomicBool,
+    /// The sender the confirmation's worker thread waits on. Delete and update send true, Cancel sends false.
+    answer: Mutex<Option<mpsc::Sender<bool>>>,
+}
+
+impl BackendFlow {
+    fn new(ui: slint::Weak<AppWindow>, update: BackendUpdate) -> Self {
+        Self {
+            ui,
+            update,
+            later: AtomicBool::new(false),
+            running: AtomicBool::new(false),
+            answer: Mutex::new(None),
+        }
+    }
+}
+
 /// Opens the shell window at `start` (a route, checked with `canonical`) with the theme `mode`, and runs the event loop until
 /// the window closes. Used by the desktop app and the web app. The API and the Access application are `instance`; requests
 /// carry the signed-in session's bearer token. The workspaces are saved in the app's own data folder and restored at start.
+/// `backend` is the backend update the desktop app offers after sign-in (None: the web app, or no bundled backend).
 pub fn run(
     start: &str,
     mode: Mode,
     instance: InstanceConfig,
     about: About,
+    backend: Option<BackendUpdate>,
 ) -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     ui.set_rail_items(ModelRc::new(VecModel::from(rail_items(&ui))));
@@ -1873,7 +1975,13 @@ pub fn run(
                 }
             },
         ),
-        inbox: inbox::Inbox::new(&ui, api.clone()),
+        // The mail page's live socket starts here, with the app, and reads the session the API client uses.
+        inbox: inbox::Inbox::new(
+            &ui,
+            api.clone(),
+            auth.session.clone(),
+            instance.api_base.clone(),
+        ),
         #[cfg(not(target_arch = "wasm32"))]
         music: music::Music::new(
             &ui,
@@ -1895,14 +2003,23 @@ pub fn run(
         #[cfg(not(target_arch = "wasm32"))]
         _drops: drops,
     });
+    // The backend update (desktop, saved settings): its overlay and callbacks. None leaves the overlay unused.
+    let backend = backend.map(|update| Arc::new(BackendFlow::new(ui.as_weak(), update)));
+    if let Some(flow) = &backend {
+        wire_backend(&ui, flow, api.clone(), mode.clone());
+    }
     // After sign-in, the person, their saved settings and the notifications load, and the page the user is on loads its data again
     // (the first load happened before the sign-in).
     {
         let shell = shell.clone();
         let (weak, api, mode) = (ui.as_weak(), api.clone(), mode.clone());
+        let backend = backend.clone();
         ui.global::<Session>().on_reload_page(move || {
             load_account(&weak, &api, &mode);
             load_notices(&weak, &api);
+            if let Some(flow) = &backend {
+                check_backend(flow, &api);
+            }
             let route = shell.ui.get_route().to_string();
             shell.navigate(&route);
         });
@@ -1911,6 +2028,9 @@ pub fn run(
     if signed_in(&ui) {
         load_account(&ui.as_weak(), &api, &mode);
         load_notices(&ui.as_weak(), &api);
+        if let Some(flow) = &backend {
+            check_backend(flow, &api);
+        }
     }
 
     // The bell: the list is read each time the panel opens, and every minute while signed in. Its rows: a click marks the row read and
@@ -2423,6 +2543,7 @@ pub fn run(
         let quick = quick_todo.clone();
         ui.on_fab_picked(move |id| {
             let route = match id.as_str() {
+                "email" => "/inbox",
                 "note" => "/notes",
                 "notebook" => "/notebooks",
                 "transaction" => "/finances/transactions",
@@ -2537,9 +2658,180 @@ fn wire_about(ui: &AppWindow, about: About) {
     });
 }
 
+/// Asks the backend what it runs and offers the update when it differs. A failed read does nothing: no prompt on a network error.
+fn check_backend(flow: &Arc<BackendFlow>, api: &ApiClient) {
+    let flow = flow.clone();
+    api.backend_meta(move |result| {
+        let Ok(meta) = result else { return };
+        let weak = flow.ui.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| offer_backend(&flow, &ui, meta));
+    });
+}
+
+/// Shows the offer on the UI thread, unless the overlay is already open, an update runs, or the optional offer was put off.
+fn offer_backend(flow: &BackendFlow, ui: &AppWindow, meta: BackendMeta) {
+    if ui.get_backend_open() || flow.running.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(offer) = backend_offer(
+        meta.version.as_deref(),
+        meta.build.as_deref(),
+        &flow.update.build,
+        &flow.update.version,
+    ) else {
+        return;
+    };
+    if offer == Offer::Optional && flow.later.load(Ordering::SeqCst) {
+        return;
+    }
+    ui.set_backend_mandatory(offer == Offer::Required);
+    ui.set_backend_stage(STAGE_PROMPT);
+    ui.set_backend_open(true);
+}
+
+/// The overlay's callbacks: Update backend, Try again, Later, the confirmation's answers, and Close (which reloads the account
+/// and the notices, as Reload does, without checking for an update again).
+fn wire_backend(
+    ui: &AppWindow,
+    flow: &Arc<BackendFlow>,
+    api: Arc<ApiClient>,
+    mode: Arc<Mutex<Mode>>,
+) {
+    {
+        let flow = flow.clone();
+        ui.on_backend_update_clicked(move || start_backend_run(&flow));
+    }
+    {
+        let flow = flow.clone();
+        ui.on_backend_retry_clicked(move || start_backend_run(&flow));
+    }
+    {
+        let flow = flow.clone();
+        ui.on_backend_later_clicked(move || {
+            flow.later.store(true, Ordering::SeqCst);
+            if let Some(ui) = flow.ui.upgrade() {
+                ui.set_backend_open(false);
+            }
+        });
+    }
+    {
+        let flow = flow.clone();
+        ui.on_backend_delete_clicked(move || answer_confirm(&flow, true));
+    }
+    {
+        let flow = flow.clone();
+        ui.on_backend_cancel_clicked(move || answer_confirm(&flow, false));
+    }
+    {
+        let flow = flow.clone();
+        ui.on_backend_close_clicked(move || {
+            if let Some(ui) = flow.ui.upgrade() {
+                ui.set_backend_open(false);
+            }
+            load_account(&flow.ui, &api, &mode);
+            load_notices(&flow.ui, &api);
+        });
+    }
+}
+
+/// Starts the job on a worker thread (one at a time). The overlay shows each step, asks the confirmation through the window, and
+/// ends in done, cancelled or failed.
+fn start_backend_run(flow: &Arc<BackendFlow>) {
+    if flow.running.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(ui) = flow.ui.upgrade() {
+        ui.set_backend_step(0);
+        ui.set_backend_stage(STAGE_BUSY);
+        ui.set_backend_open(true);
+    }
+    let flow = flow.clone();
+    std::thread::spawn(move || {
+        let progress = |step: BackendStep| {
+            let _ = flow
+                .ui
+                .upgrade_in_event_loop(move |ui| show_backend_step(&ui, step));
+        };
+        let confirm = |deletes: &[String]| -> bool {
+            let (tx, rx) = mpsc::channel::<bool>();
+            *flow.answer.lock().unwrap_or_else(|p| p.into_inner()) = Some(tx);
+            let lines = deletes.join("\n");
+            let _ = flow
+                .ui
+                .upgrade_in_event_loop(move |ui| show_backend_confirm(&ui, &lines));
+            // A closed channel (the window went away) counts as No.
+            rx.recv().unwrap_or(false)
+        };
+        let result = (flow.update.run)(&progress, &confirm);
+        flow.running.store(false, Ordering::SeqCst);
+        let _ = flow
+            .ui
+            .upgrade_in_event_loop(move |ui| show_backend_result(&ui, result));
+    });
+}
+
+/// Delete and update (true) or Cancel (false) answers the confirmation the worker thread waits on.
+fn answer_confirm(flow: &BackendFlow, yes: bool) {
+    let waiting = flow.answer.lock().unwrap_or_else(|p| p.into_inner()).take();
+    if let Some(waiting) = waiting {
+        let _ = waiting.send(yes);
+    }
+}
+
+fn show_backend_step(ui: &AppWindow, step: BackendStep) {
+    ui.set_backend_step(match step {
+        BackendStep::SignIn => 0,
+        BackendStep::Checking => 1,
+        BackendStep::Updating => 2,
+    });
+    ui.set_backend_stage(STAGE_BUSY);
+}
+
+fn show_backend_confirm(ui: &AppWindow, lines: &str) {
+    ui.set_backend_deletions(lines.into());
+    ui.set_backend_stage(STAGE_CONFIRM);
+}
+
+fn show_backend_result(ui: &AppWindow, result: Result<BackendOutcome, String>) {
+    match result {
+        Ok(BackendOutcome::Updated) => ui.set_backend_stage(STAGE_DONE),
+        Ok(BackendOutcome::Cancelled) => ui.set_backend_stage(STAGE_CANCELLED),
+        Err(detail) => {
+            ui.set_backend_detail(detail.as_str().into());
+            ui.set_backend_stage(STAGE_FAILED);
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn backend_offer_needs_a_different_build_that_is_not_newer_than_the_app() {
+        assert_eq!(
+            backend_offer(Some("0.1.0"), Some("old"), "new", "0.1.0"),
+            Some(Offer::Optional)
+        );
+        assert_eq!(
+            backend_offer(Some("0.1.0"), Some("new"), "new", "0.1.0"),
+            None
+        );
+        // A backend newer than this app is never offered: an older copy must not downgrade it.
+        assert_eq!(
+            backend_offer(Some("0.2.0"), Some("old"), "new", "0.1.0"),
+            None
+        );
+        // A backend that reports no version counts as 0.0.0; no build reported differs from the bundled one.
+        assert_eq!(
+            backend_offer(None, None, "new", "0.1.0"),
+            Some(Offer::Optional)
+        );
+        assert_eq!(
+            backend_offer(Some("0.1.0"), None, "new", "0.1.0"),
+            Some(Offer::Optional)
+        );
+    }
 
     /// The rail has one item per domain, the first domain opens Overview and the last opens Assets. The palette has the web's
     /// 21 entries.

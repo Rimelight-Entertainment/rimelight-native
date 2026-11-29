@@ -23,6 +23,7 @@ pub fn web_main() {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             check: None,
         },
+        None,
     )
     .expect("the Rimelight Personal shell failed to run");
 }

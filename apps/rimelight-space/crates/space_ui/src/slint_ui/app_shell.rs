@@ -1129,6 +1129,10 @@ pub fn build_with_store(
     let admin_users = users::wire(&ui, data.clone());
     let admin_org = organisation::wire(&ui, data.clone());
     let admin_roles = roles::wire(&ui, data.clone());
+    // Home > Mail (`/mail`): the shared Mail page. Its session hooks are installed here for the session driver and the
+    // quick action's "New Email".
+    let mail = space_area_home::mail::wire(&ui, data.clone());
+    space_area_home::mail::install(mail);
     types_tags::wire(&ui, data.clone());
     space_area_management::settings::wire(&ui, data.clone());
     space_area_management::members::wire(&ui, data.clone());
@@ -2876,6 +2880,13 @@ fn wire_quick_action(ui: &AppWindow) -> Rc<RefCell<Option<String>>> {
             && let Some(ui) = weak.upgrade()
         {
             ui.invoke_new_issue_requested();
+        }
+        // "New Email" goes to /mail and opens a blank compose once. The Mail page waits for a session when there is none.
+        if id == "new_mail"
+            && let Some(ui) = weak.upgrade()
+        {
+            ui.invoke_navigate_requested("/mail".into());
+            space_area_home::mail::compose_new_requested();
         }
         *record.borrow_mut() = Some(id.to_string());
     });

@@ -12,14 +12,15 @@ use std::sync::{Arc, Mutex};
 use rimelight_personal_core::SessionStore;
 use rimelight_personal_core::cf_oauth;
 use rimelight_personal_core::cloudflare_api::{BearerCloudflare, only_account, user_email};
-use rimelight_personal_core::provision::{Plan, provision};
+use rimelight_personal_core::provision::{Plan, UpdatePlan, apply_update, check_update, provision};
 use rimelight_personal_core::settings::{self, Settings};
 use rimelight_personal_core::{InstanceConfig, signin::open_system_browser};
+use rimelight_personal_ui_slint::shell::{BackendOutcome, BackendStep};
 
 use crate::windows_ui::SetupWindow;
 
 /// Where the Worker bundle is, next to the installed app. Set-up reads it from there.
-fn bundle_path() -> PathBuf {
+pub(crate) fn bundle_path() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("worker").join("fetch.js")))
@@ -44,6 +45,11 @@ pub fn run() -> Result<InstanceConfig, String> {
                 "Opening the Cloudflare sign-in page. Sign in and approve access in your browser."
                     .into(),
             );
+            let (sending_enabled, mail_domains) = mail_values(
+                ui.get_sending_choice(),
+                ui.get_mail_domain().as_str(),
+                ui.get_turn_off_domains(),
+            );
 
             let weak = weak.clone();
             let finished = finished.clone();
@@ -53,7 +59,7 @@ pub fn run() -> Result<InstanceConfig, String> {
                     let message = message.to_owned();
                     let _ = weak.upgrade_in_event_loop(move |ui| ui.set_status(message.into()));
                 };
-                match set_up(&bundle_path(), &progress) {
+                match set_up(&bundle_path(), mail_domains, sending_enabled, &progress) {
                     Ok(saved) => match settings::save(&path, &saved) {
                         Ok(()) => {
                             // A sign-in kept from before this set-up belongs to another instance: sign in again.
@@ -101,8 +107,149 @@ fn fail(weak: &slint::Weak<SetupWindow>, message: String) {
     });
 }
 
+/// The mail domains the owner typed: separated by commas or spaces, lower-cased. Empty for no mail.
+fn parse_domains(text: &str) -> Vec<String> {
+    text.split(|c: char| c == ',' || c.is_whitespace())
+        .map(|domain| domain.trim().to_lowercase())
+        .filter(|domain| !domain.is_empty())
+        .collect()
+}
+
+/// The sending choice in the window: keep what the deployed Worker has, turn sending on, or turn it off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SendingChoice {
+    Keep,
+    On,
+    Off,
+}
+
+impl SendingChoice {
+    /// The combo box's index: 0 keeps the current setting, 1 is on, 2 is off. Any other index keeps it too.
+    fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::On,
+            2 => Self::Off,
+            _ => Self::Keep,
+        }
+    }
+
+    /// The `sending_enabled` value of the plan: None keeps the deployed Worker's setting.
+    fn plan_value(self) -> Option<bool> {
+        match self {
+            Self::Keep => None,
+            Self::On => Some(true),
+            Self::Off => Some(false),
+        }
+    }
+}
+
+/// The mail values the set-up sends, from the window. `sending_index` is the sending choice's index. The domains:
+/// turning them off sends an empty list (the app's domain list is cleared); typed domains replace the list; empty text
+/// sends no value, so the deployed Worker keeps its domains.
+fn mail_values(
+    sending_index: i32,
+    domains_text: &str,
+    turn_off_domains: bool,
+) -> (Option<bool>, Option<Vec<String>>) {
+    let mail_domains = if turn_off_domains {
+        Some(Vec::new())
+    } else {
+        Some(parse_domains(domains_text)).filter(|d| !d.is_empty())
+    };
+    (
+        SendingChoice::from_index(sending_index).plan_value(),
+        mail_domains,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_choice_keeps_the_sending_setting() {
+        assert_eq!(SendingChoice::from_index(0).plan_value(), None);
+        assert_eq!(SendingChoice::from_index(-1).plan_value(), None);
+        assert_eq!(SendingChoice::from_index(7).plan_value(), None);
+    }
+
+    #[test]
+    fn on_and_off_send_their_value() {
+        assert_eq!(SendingChoice::from_index(1).plan_value(), Some(true));
+        assert_eq!(SendingChoice::from_index(2).plan_value(), Some(false));
+    }
+
+    #[test]
+    fn an_empty_domain_field_keeps_the_domains() {
+        assert_eq!(mail_values(0, "", false), (None, None));
+        assert_eq!(mail_values(0, "  , ", false), (None, None));
+    }
+
+    #[test]
+    fn typed_domains_replace_the_list_lower_cased() {
+        assert_eq!(
+            mail_values(1, "Example.com, example.org", false),
+            (
+                Some(true),
+                Some(vec!["example.com".to_owned(), "example.org".to_owned()])
+            )
+        );
+    }
+
+    #[test]
+    fn turning_off_the_domains_sends_an_empty_list_whatever_the_field_says() {
+        assert_eq!(mail_values(2, "", true), (Some(false), Some(Vec::new())));
+        assert_eq!(
+            mail_values(0, "example.com", true),
+            (None, Some(Vec::new()))
+        );
+    }
+}
+
+/// Updates the backend the saved settings point at, to the Worker bundle this app ships with. Signs in to Cloudflare (one browser
+/// sign-in), checks the backend, asks the owner to confirm the permanent deletions when there are any, then applies the update.
+/// Settings and the keychain sign-in are not touched. Runs on a worker thread: it blocks on the browser and the network.
+pub(crate) fn update_backend(
+    bundle: &[u8],
+    instance: &InstanceConfig,
+    progress: &dyn Fn(BackendStep),
+    confirm: &dyn Fn(&[String]) -> bool,
+) -> Result<BackendOutcome, String> {
+    progress(BackendStep::SignIn);
+    let session = cf_oauth::sign_in(open_system_browser).map_err(|e| e.to_string())?;
+    let cf = BearerCloudflare::new(session.token);
+    // The account the backend was set up in: the only one this sign-in can see.
+    let account_id = only_account(&cf).map_err(|e| e.to_string())?;
+
+    progress(BackendStep::Checking);
+    let ready = check_update(
+        &cf,
+        UpdatePlan {
+            account_id,
+            bundle: bundle.to_vec(),
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            api_base: instance.api_base.clone(),
+            access_aud: instance.access_aud.clone(),
+        },
+    )
+    .map_err(|e| e.to_string())?;
+
+    if !ready.deletes().is_empty() && !confirm(ready.deletes()) {
+        return Ok(BackendOutcome::Cancelled);
+    }
+
+    progress(BackendStep::Updating);
+    apply_update(&cf, &ready).map_err(|e| e.to_string())?;
+    Ok(BackendOutcome::Updated)
+}
+
 /// Signs in, sets up the backend in the account, and returns the settings to save. `progress` gets a line per step.
-fn set_up(bundle: &Path, progress: &dyn Fn(&str)) -> Result<Settings, String> {
+fn set_up(
+    bundle: &Path,
+    mail_domains: Option<Vec<String>>,
+    sending_enabled: Option<bool>,
+    progress: &dyn Fn(&str),
+) -> Result<Settings, String> {
     let bundle = std::fs::read(bundle).map_err(|_| {
         format!(
             "The Worker bundle is missing ({}). Reinstall Rimelight Personal.",
@@ -121,6 +268,9 @@ fn set_up(bundle: &Path, progress: &dyn Fn(&str)) -> Result<Settings, String> {
         account_id,
         owner_email: email,
         bundle,
+        sending_enabled,
+        mail_domains,
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
     };
     let out = provision(&cf, &plan).map_err(|e| e.to_string())?;
     progress("Saving the connection.");

@@ -4,9 +4,12 @@
 //!   owner), the Win+Shift+S hook, the start lock, Recycle Bin, known folders, print, Share and text recognition.
 //! - `android` (Android only): open a URL, read the activity's intent data and save a download, through JNI.
 //! - `webview` (every target): a native web view over a rectangle of the window, for web-only content blocks.
+//! - `notification` (every target): OS notifications. WinRT toasts on Windows, the browser's Notification on wasm32, and an
+//!   `Err` naming the gap on Android, macOS and Linux.
 //!
 //! Every function at the crate root works on every target. Where the OS has no such call the answer is empty
 //! (`None`, `false`, an empty list) or an `Err` naming the platform, so callers need no `cfg` of their own.
+//! [`focus_window`] is the one exception: it exists on Windows only, where the Slint window can be reached through winit.
 //!
 //! Unsafe code is denied crate-wide. It is allowed only in `win32` and `android`, and each unsafe block there has a
 //! `// SAFETY:` comment (the audit notes at the top of those modules list them).
@@ -21,6 +24,28 @@ pub mod android;
 
 /// Native web views over a rectangle of the window (every target; see the module docs).
 pub mod webview;
+
+/// OS notifications (every target; see the module docs for the app ids, threads and the closed-app limits).
+pub mod notification;
+
+pub use notification::{
+    OsNotification, request_notification_permission, show_notification,
+};
+
+/// Registers `app_id` for this user so Windows shows its notifications under `display_name` (Windows: a per-user registry
+/// entry, safe to call on every start). Call it once at start-up in an app that runs from `cargo run` as well as from
+/// its installed shortcut. Other targets: `Err`, since they have no such registration.
+pub fn register_app_user_model_id(app_id: &str, display_name: &str) -> Result<(), String> {
+    imp::register_app_user_model_id(app_id, display_name)
+}
+
+/// Brings the window to the front and gives it focus (Windows only: through winit, which Windows may refuse while another
+/// app is in front). Not on other targets: the Slint window is not reachable through winit there, so the call is missing.
+#[cfg(windows)]
+pub fn focus_window(window: &slint::Window) {
+    use slint::winit_030::WinitWindowAccessor as _;
+    let _ = window.with_winit_window(|winit| winit.focus_window());
+}
 
 #[cfg(windows)]
 mod dialogs;
@@ -381,6 +406,9 @@ mod portable {
     }
     pub fn set_owner(_: isize, _: isize) -> Result<(), String> {
         Err(format!("window owner: {WINDOWS_ONLY}"))
+    }
+    pub fn register_app_user_model_id(_: &str, _: &str) -> Result<(), String> {
+        Err(format!("app id registration: {WINDOWS_ONLY}"))
     }
 
     /// Grabs nothing: `new` is always `None`, so no grabber exists on this target.

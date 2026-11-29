@@ -31,6 +31,9 @@ fn main() {
         account_id: account_id.clone(),
         owner_email: owner.clone(),
         bundle: fs::read(bundle_path).expect("read the worker bundle"),
+        sending_enabled: None,
+        mail_domains: None,
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
     };
     let cf = BearerCloudflare::new(session.token);
 

@@ -257,6 +257,8 @@ fn post(weak: &Weak<AppWindow>, update: Update) {
 fn apply(ui: &AppWindow, update: Update) {
     match update {
         Update::SignedOut(problem) => {
+            // Mail drops its session and clears the page, so one person's mail never shows for another (Home > Mail).
+            space_area_home::mail::session_ended();
             let text = problem.map(|p| sign_in_error_text(&p)).unwrap_or_default();
             ui.set_sign_in_error(text.into());
             ui.set_session_phase(SessionPhase::SignedOut);
@@ -276,6 +278,8 @@ fn apply(ui: &AppWindow, update: Update) {
             ui.set_user_email(email.into());
             ui.set_sign_in_error("".into());
             ui.set_session_phase(SessionPhase::SignedIn);
+            // A new session for Mail (after any previous one has ended): the mailbox loads, and the list refreshes each minute.
+            space_area_home::mail::session_started();
             reload_pages(ui);
         }
         Update::Online(online) => {

@@ -89,6 +89,16 @@ fn main() -> ExitCode {
         }
         update::watch();
     }
+    // Windows shows the app's toasts only for a registered app id. Installed copies have it from the shortcut, and a
+    // `cargo run` copy registers it here, once per start. A failure is logged and never stops the app.
+    #[cfg(windows)]
+    if let Err(reason) = rimelight_platform::register_app_user_model_id(
+        // The same id as `space_area_home::mail::NOTIFICATION_APP_ID` (this crate does not depend on the home area).
+        "velopack.RimelightSpace",
+        "Rimelight Space",
+    ) {
+        eprintln!("{TOOL}: notifications may not show: {reason}");
+    }
     let store: Rc<dyn Store> = match FileStore::in_app_data(APP_FOLDER) {
         Some(store) => Rc::new(store),
         None => {

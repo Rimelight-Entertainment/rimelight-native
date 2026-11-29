@@ -111,6 +111,7 @@ fn reference() -> Reference {
         ],
         seats: vec![],
         budgets: vec![],
+        is_admin: true,
     }
 }
 

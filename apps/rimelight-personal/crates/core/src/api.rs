@@ -205,6 +205,18 @@ impl ApiClient {
         self.send(Request::get(self.url("/me")), decode_me, on_done);
     }
 
+    /// `GET /api/meta`: the backend's version and build, as the setup stamped them. Used to decide whether an update is due.
+    pub fn backend_meta(
+        &self,
+        on_done: impl FnOnce(Result<BackendMeta, ApiError>) + Send + 'static,
+    ) {
+        self.send(
+            Request::get(self.url("/meta")),
+            decode_backend_meta,
+            on_done,
+        );
+    }
+
     /// `GET /api/notifications`: the newest notifications and the unread count.
     pub fn notifications(
         &self,
@@ -382,6 +394,50 @@ impl ApiClient {
         });
     }
 
+    /// A request with any method and body, sent with the session token like every other call. `done` gets the status
+    /// and the body of any HTTP answer, so the caller reads error bodies itself (the mail page does). `path` is relative
+    /// to the API root. `content_type` is set when given.
+    pub fn raw(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: Option<&str>,
+        body: Vec<u8>,
+        on_done: impl FnOnce(Result<(u16, Vec<u8>), ApiError>) + Send + 'static,
+    ) {
+        let method = match Method::parse(method) {
+            Ok(method) => method,
+            Err(e) => {
+                on_done(Err(ApiError::Transport(e)));
+                return;
+            }
+        };
+        let mut request = Request::new(method, self.url(path), Headers::new(&[]));
+        if let Some(content_type) = content_type {
+            request.headers.insert("Content-Type", content_type);
+        }
+        request.body = body;
+        if let Some(source) = self.bearer.as_ref() {
+            match source.credential() {
+                Some(credential) => request
+                    .headers
+                    .headers
+                    .push((credential.name, credential.value)),
+                None => {
+                    on_done(Err(ApiError::Status {
+                        code: 401,
+                        body: "no sign-in token in this session; sign in again".to_owned(),
+                    }));
+                    return;
+                }
+            }
+        }
+        ehttp::fetch(request, move |result| match result {
+            Err(e) => on_done(Err(ApiError::Transport(e))),
+            Ok(resp) => on_done(Ok((resp.status, resp.bytes))),
+        });
+    }
+
     pub(crate) fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
     }
@@ -470,6 +526,20 @@ pub struct Me {
 }
 
 fn decode_user_settings(bytes: &[u8]) -> Result<UserSettings, ApiError> {
+    serde_json::from_slice(bytes).map_err(|e| ApiError::Decode(e.to_string()))
+}
+
+/// The backend's release, from `GET /api/meta`. A backend from before the stamp answers without these fields, so both are
+/// None.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct BackendMeta {
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub build: Option<String>,
+}
+
+fn decode_backend_meta(bytes: &[u8]) -> Result<BackendMeta, ApiError> {
     serde_json::from_slice(bytes).map_err(|e| ApiError::Decode(e.to_string()))
 }
 

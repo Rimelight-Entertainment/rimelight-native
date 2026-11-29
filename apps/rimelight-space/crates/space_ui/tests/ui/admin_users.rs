@@ -2,8 +2,10 @@
 //! window with results injected through the page's handle (no session).
 
 use slint::{ComponentHandle as _, Model};
+use space_area_admin::Reference;
+use space_client::error::ClientError;
 use space_page_kit::calendar::{self, Date};
-use space_proto::people::{Page, Profile};
+use space_proto::people::{MailInbox, Page, Profile};
 use space_ui::slint_ui::{AdminUsersState, app_shell};
 use space_ui::theme::ThemeMode;
 
@@ -155,4 +157,231 @@ pub fn users_edit_opens_a_modal_for_the_picked_person() {
     assert_eq!(state.get_rows().row_count(), 1);
     state.set_detail_open(false);
     assert!(!state.get_detail_open());
+}
+
+const ADA_INBOX: &str = "a1000000-0000-4000-8000-000000000002";
+const SUPPORT_INBOX: &str = "a1000000-0000-4000-8000-000000000003";
+const SALES_INBOX: &str = "a1000000-0000-4000-8000-000000000004";
+
+fn mail_inbox(
+    id: &str,
+    address: &str,
+    kind: &str,
+    user: Option<&str>,
+    archived: bool,
+) -> MailInbox {
+    MailInbox {
+        id: id.to_string(),
+        address: address.to_string(),
+        display_name: "Inbox".to_string(),
+        kind: kind.to_string(),
+        user_id: user.map(str::to_string),
+        user_name: None,
+        team_ids: Vec::new(),
+        archived_at: archived.then(|| "2026-01-01T00:00:00Z".to_string()),
+    }
+}
+
+pub fn users_delete_offers_the_other_active_inboxes_as_the_forward() {
+    crate::support::init();
+    let app = app_shell::build(USERS, ThemeMode::Light).expect("window builds");
+    let state = app.ui.global::<AdminUsersState>();
+    let generation = app.admin_users.generation();
+    app.admin_users.deliver(
+        generation,
+        Ok(Some((
+            Page {
+                items: vec![profile(ADA, "Ada Lovelace", None)],
+                next_cursor: None,
+            },
+            Reference { is_admin: true, ..Default::default() },
+        ))),
+    );
+    state.invoke_select(ADA.into());
+    // Delete opens the dialog with the mail inboxes still loading.
+    state.invoke_delete_request();
+    assert!(state.get_delete_open());
+    assert!(state.get_delete_loading());
+    let request = app.admin_users.delete_generation().expect("the dialog's request");
+    app.admin_users.deliver_delete_inboxes(
+        request,
+        Ok(vec![
+            mail_inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), false),
+            mail_inbox(SUPPORT_INBOX, "support@rimelight.com", "shared", None, false),
+        ]),
+    );
+    // Ada has an active inbox, so the picker lists the other active inbox only.
+    assert!(!state.get_delete_loading());
+    assert!(state.get_delete_needs_forward());
+    assert!(!state.get_delete_no_target());
+    assert_eq!(state.get_delete_options().row_count(), 1);
+    assert_eq!(
+        state.get_delete_options().row_data(0).expect("option 0").value.as_str(),
+        SUPPORT_INBOX
+    );
+}
+
+pub fn users_delete_with_no_other_inbox_asks_for_a_shared_inbox_first() {
+    crate::support::init();
+    let app = app_shell::build(USERS, ThemeMode::Light).expect("window builds");
+    let state = app.ui.global::<AdminUsersState>();
+    let generation = app.admin_users.generation();
+    app.admin_users.deliver(
+        generation,
+        Ok(Some((
+            Page {
+                items: vec![profile(ADA, "Ada Lovelace", None)],
+                next_cursor: None,
+            },
+            Reference { is_admin: true, ..Default::default() },
+        ))),
+    );
+    state.invoke_select(ADA.into());
+    state.invoke_delete_request();
+    let request = app.admin_users.delete_generation().expect("the dialog's request");
+    // The only other inbox is archived, so there is no target: the dialog says so and offers no picker.
+    app.admin_users.deliver_delete_inboxes(
+        request,
+        Ok(vec![
+            mail_inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), false),
+            mail_inbox(SALES_INBOX, "sales@rimelight.com", "shared", None, true),
+        ]),
+    );
+    assert!(state.get_delete_no_target());
+    assert!(!state.get_delete_needs_forward());
+    assert_eq!(state.get_delete_options().row_count(), 0);
+}
+
+pub fn users_delete_without_an_active_inbox_needs_no_forward() {
+    crate::support::init();
+    let app = app_shell::build(USERS, ThemeMode::Light).expect("window builds");
+    let state = app.ui.global::<AdminUsersState>();
+    let generation = app.admin_users.generation();
+    app.admin_users.deliver(
+        generation,
+        Ok(Some((
+            Page {
+                items: vec![profile(ADA, "Ada Lovelace", None)],
+                next_cursor: None,
+            },
+            Reference { is_admin: true, ..Default::default() },
+        ))),
+    );
+    state.invoke_select(ADA.into());
+    state.invoke_delete_request();
+    let request = app.admin_users.delete_generation().expect("the dialog's request");
+    // Her own inbox is archived: nothing is forwarded and no id is sent, so the dialog offers no picker and no block.
+    app.admin_users.deliver_delete_inboxes(
+        request,
+        Ok(vec![mail_inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), true)]),
+    );
+    assert!(!state.get_delete_loading());
+    assert!(!state.get_delete_needs_forward());
+    assert!(!state.get_delete_no_target());
+    assert_eq!(state.get_delete_load_error(), "");
+}
+
+pub fn users_delete_load_failure_is_shown_with_retry() {
+    crate::support::init();
+    let app = app_shell::build(USERS, ThemeMode::Light).expect("window builds");
+    let state = app.ui.global::<AdminUsersState>();
+    let generation = app.admin_users.generation();
+    app.admin_users.deliver(
+        generation,
+        Ok(Some((
+            Page {
+                items: vec![profile(ADA, "Ada Lovelace", None)],
+                next_cursor: None,
+            },
+            Reference { is_admin: true, ..Default::default() },
+        ))),
+    );
+    state.invoke_select(ADA.into());
+    state.invoke_delete_request();
+    let request = app.admin_users.delete_generation().expect("the dialog's request");
+    app.admin_users.deliver_delete_inboxes(
+        request,
+        Err(ClientError::Network("refused".to_string())),
+    );
+    // The error is shown and Delete stays disabled (the dialog enables it only with no load error).
+    assert!(!state.get_delete_loading());
+    assert_ne!(state.get_delete_load_error(), "");
+    assert!(!state.get_delete_needs_forward());
+}
+
+pub fn users_delete_stale_replies_are_dropped() {
+    crate::support::init();
+    let app = app_shell::build(USERS, ThemeMode::Light).expect("window builds");
+    let state = app.ui.global::<AdminUsersState>();
+    let generation = app.admin_users.generation();
+    app.admin_users.deliver(
+        generation,
+        Ok(Some((
+            Page {
+                items: vec![profile(ADA, "Ada Lovelace", None)],
+                next_cursor: None,
+            },
+            Reference { is_admin: true, ..Default::default() },
+        ))),
+    );
+    let forwardable = || {
+        vec![
+            mail_inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), false),
+            mail_inbox(SUPPORT_INBOX, "support@rimelight.com", "shared", None, false),
+        ]
+    };
+    state.invoke_select(ADA.into());
+    state.invoke_delete_request();
+    let first = app.admin_users.delete_generation().expect("the first request");
+
+    // The dialog closes: its late reply is dropped.
+    state.set_delete_open(false);
+    state.invoke_delete_closed();
+    assert_eq!(app.admin_users.delete_generation(), None);
+    app.admin_users.deliver_delete_inboxes(first, Ok(forwardable()));
+    assert!(!state.get_delete_needs_forward(), "a reply for a closed dialog is dropped");
+    assert!(state.get_delete_loading(), "nothing was applied to the closed dialog");
+
+    // The dialog is opened again: the first request's reply does not apply to the second.
+    state.invoke_delete_request();
+    let second = app.admin_users.delete_generation().expect("the second request");
+    assert_ne!(first, second);
+    app.admin_users.deliver_delete_inboxes(first, Ok(forwardable()));
+    assert!(!state.get_delete_needs_forward(), "a reply for a replaced dialog is dropped");
+    app.admin_users.deliver_delete_inboxes(second, Ok(forwardable()));
+    assert!(state.get_delete_needs_forward());
+}
+
+pub fn users_delete_retry_drops_the_earlier_reply() {
+    crate::support::init();
+    let app = app_shell::build(USERS, ThemeMode::Light).expect("window builds");
+    let state = app.ui.global::<AdminUsersState>();
+    let generation = app.admin_users.generation();
+    app.admin_users.deliver(
+        generation,
+        Ok(Some((
+            Page {
+                items: vec![profile(ADA, "Ada Lovelace", None)],
+                next_cursor: None,
+            },
+            Reference { is_admin: true, ..Default::default() },
+        ))),
+    );
+    state.invoke_select(ADA.into());
+    state.invoke_delete_request();
+    let first = app.admin_users.delete_generation().expect("the first request");
+    // Retry sends a new load. The first load's late failure is dropped: the dialog is still loading.
+    state.invoke_delete_retry();
+    let second = app.admin_users.delete_generation().expect("the retry");
+    assert_ne!(first, second);
+    app.admin_users
+        .deliver_delete_inboxes(first, Err(ClientError::Network("refused".to_string())));
+    assert!(state.get_delete_loading());
+    assert_eq!(state.get_delete_load_error(), "");
+    app.admin_users.deliver_delete_inboxes(
+        second,
+        Ok(vec![mail_inbox(SUPPORT_INBOX, "support@rimelight.com", "shared", None, false)]),
+    );
+    assert!(!state.get_delete_loading());
+    assert!(!state.get_delete_needs_forward(), "Ada has no active inbox of her own");
 }

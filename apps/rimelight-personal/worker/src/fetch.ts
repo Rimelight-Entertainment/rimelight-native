@@ -1,39 +1,69 @@
 import { Hono } from "hono";
 import api from "#api/server";
-import { receiveEmail } from "#workers/inbox";
-import type { Env as InboxEnv } from "#workers/inbox/types";
+import { handleEmail, runScheduled, type MailEnv } from "@rimelight/mail";
 import { runTrashCleanup } from "#tasks/cleanup";
 import { runNotificationProducers } from "#tasks/notifications";
 import { ownerId } from "#api/lib/owner";
+import { allInboxIds, personalMailHost } from "./mail";
 
-export { MailboxDO } from "./workers/inbox/durableObject/index";
+export { InboxDO, MailEventsDO } from "@rimelight/mail";
 
-/** The inbox worker reads its mailbox bucket as `BUCKET`; here that is the personal R2 bucket. */
-const inboxEnv = (env: Env): InboxEnv =>
-  ({ ...env, BUCKET: (env as any).PERSONAL_BLOB }) as unknown as InboxEnv;
+/** The mail module reads these bindings from the worker's env. */
+const mailEnv = (env: Env): MailEnv => ({
+  MAIL_BLOB: env.MAIL_BLOB,
+  INBOX: env.INBOX,
+  MAIL_EVENTS: env.MAIL_EVENTS,
+  EMAIL: env.EMAIL,
+  SENDING_ENABLED: env.SENDING_ENABLED,
+});
 
-/** The cron schedules in `cloudflare.config.ts` and `wrangler.bundle.jsonc`. Each one runs one job. */
-export const CRON_TRASH_CLEANUP = "0 3 * * *";
-export const CRON_NOTIFICATIONS = "*/15 * * * *";
+/** The cron schedules in `cloudflare.config.ts`, `wrangler.bundle.jsonc` and `crates/core/src/provision.rs`. */
+const CRON_TRASH_CLEANUP = "0 3 * * *";
+const CRON_NOTIFICATIONS = "*/15 * * * *";
+const CRON_MAIL = "*/5 * * * *";
 
-export const scheduled = async (controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
+/** Runs one job. A failure is logged here, so it does not stop the other jobs of the same event. */
+async function runJob(name: string, job: () => Promise<unknown>): Promise<void> {
+  try {
+    await job();
+  } catch (e) {
+    console.error(`[${name}] failed:`, (e as Error).message, (e as Error).stack);
+  }
+}
+
+/** Each schedule runs its own job. The handler reads the bindings from its `env` argument, like a request does. */
+const scheduled = (controller: ScheduledController, env: Env, ctx: ExecutionContext): void => {
   if (!env.DB) return;
   if (controller.cron === CRON_TRASH_CLEANUP) {
-    ctx.waitUntil(runTrashCleanup(env.DB));
+    ctx.waitUntil(
+      runJob("Cleanup Cron", async () => {
+        const result = await runTrashCleanup(env.DB);
+        if (!result.success) throw new Error(result.error ?? "trash clean-up failed");
+      }),
+    );
     return;
   }
   if (controller.cron === CRON_NOTIFICATIONS) {
     ctx.waitUntil(
-      runNotificationProducers(env.DB, ownerId()).then((result) => {
-        if (result.error) console.error("[Notifications] run finished with errors:", result.error);
+      runJob("Notifications", async () => {
+        const result = await runNotificationProducers(env.DB, ownerId());
+        if (result.error) throw new Error(result.error);
+      }),
+    );
+    return;
+  }
+  if (controller.cron === CRON_MAIL) {
+    ctx.waitUntil(
+      runJob("Mail", async () => {
+        await runScheduled(mailEnv(env), personalMailHost(env), await allInboxIds(), Date.now());
       }),
     );
   }
 };
 
-export const email = async (event: { raw: ReadableStream; rawSize: number }, env: Env) => {
+const email = async (message: ForwardableEmailMessage, env: Env): Promise<void> => {
   try {
-    await receiveEmail(event, inboxEnv(env));
+    await handleEmail(message, mailEnv(env), personalMailHost(env));
   } catch (e) {
     console.error("Failed to process incoming email:", (e as Error).message, (e as Error).stack);
     throw e;
@@ -44,4 +74,10 @@ const app = new Hono<{ Bindings: Env }>();
 app.route("/api", api);
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 
-export default app;
+// The one entry point: Cloudflare calls fetch, scheduled and email on this default object. The Durable Object classes
+// are the only other exports.
+export default {
+  fetch: (request: Request, env: Env, ctx: ExecutionContext) => app.fetch(request, env, ctx),
+  scheduled,
+  email,
+} satisfies ExportedHandler<Env>;

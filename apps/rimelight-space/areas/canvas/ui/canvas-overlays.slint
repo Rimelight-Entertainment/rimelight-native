@@ -1,4 +1,5 @@
 // Canvas overlays (CV.7 to CV.13). Each component reads CanvasState and is placed by the canvas page. The layers without input
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // (grid, peers, crop) draw only; the avatars, hierarchy, slideshow and dialogs take their own input and call CanvasState.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -545,8 +546,8 @@ export component CanvasSlideshow inherits Rectangle {
 // CanvasState.assets-open). Delete unused is disabled while assets-busy. Closing it calls assets-close.
 export component CanvasAssetsDialog inherits Rectangle {
     in property <bool> shown;
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     background: transparent;
     width: 0px;
@@ -670,8 +671,8 @@ export component CanvasAssetsDialog inherits Rectangle {
 // handle); Cancel or Escape closes it (windows-close). `shown` opens and closes it.
 export component CanvasWindowPicker inherits Rectangle {
     in property <bool> shown;
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     background: transparent;
     width: 0px;

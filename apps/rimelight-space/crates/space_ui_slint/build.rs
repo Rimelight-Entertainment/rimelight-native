@@ -54,6 +54,9 @@ fn main() {
             // By path, not through the crate: the canvas crate links FFmpeg, whose DLLs a build script cannot load.
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../areas/canvas/ui"),
         ),
+        // The shared Mail page (packages/mail_ui): `@mail_ui/mail.slint`. Every Space app compiles this crate, so the
+        // desktop, web, Android and gallery builds all get it from here.
+        ("mail_ui".to_string(), PathBuf::from(mail_ui::UI_DIR)),
     ]));
     slint_build::compile_with_config("../space_ui/ui/main.slint", config)
         .expect("slint: ui/main.slint failed to compile");

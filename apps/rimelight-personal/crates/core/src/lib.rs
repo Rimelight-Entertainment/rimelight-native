@@ -12,7 +12,6 @@ pub mod finance;
 pub mod habits;
 pub mod health;
 pub mod housing;
-pub mod inbox;
 pub mod instance;
 pub mod local_date;
 pub mod music;
@@ -37,7 +36,7 @@ pub mod web_session;
 
 pub use api::{ApiClient, ApiError};
 pub use api::{BearerSource, HeaderToken};
-pub use api::{Me, UserSettings, UserSettingsPatch};
+pub use api::{BackendMeta, Me, UserSettings, UserSettingsPatch};
 pub use auth::{ACCESS_HEADER, Auth, AuthError, MemoryStore, SessionStore};
 pub use finance::{Account, Bill, FinanceData};
 pub use habits::{HabitAction, HabitData};

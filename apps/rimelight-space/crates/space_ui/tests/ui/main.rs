@@ -56,6 +56,10 @@ const TESTS: &[(&str, fn())] = &[
         app_shell::app_shell_palette_about_and_theme_work_headless,
     ),
     (
+        "app_shell::new_email_opens_mail_and_sign_out_clears_it",
+        app_shell::new_email_opens_mail_and_sign_out_clears_it,
+    ),
+    (
         "back_forward::back_forward_buttons_and_shortcuts",
         back_forward::back_forward_buttons_and_shortcuts,
     ),
@@ -630,6 +634,30 @@ const TESTS: &[(&str, fn())] = &[
     (
         "admin_users::users_edit_opens_a_modal_for_the_picked_person",
         admin_users::users_edit_opens_a_modal_for_the_picked_person,
+    ),
+    (
+        "admin_users::users_delete_offers_the_other_active_inboxes_as_the_forward",
+        admin_users::users_delete_offers_the_other_active_inboxes_as_the_forward,
+    ),
+    (
+        "admin_users::users_delete_with_no_other_inbox_asks_for_a_shared_inbox_first",
+        admin_users::users_delete_with_no_other_inbox_asks_for_a_shared_inbox_first,
+    ),
+    (
+        "admin_users::users_delete_without_an_active_inbox_needs_no_forward",
+        admin_users::users_delete_without_an_active_inbox_needs_no_forward,
+    ),
+    (
+        "admin_users::users_delete_load_failure_is_shown_with_retry",
+        admin_users::users_delete_load_failure_is_shown_with_retry,
+    ),
+    (
+        "admin_users::users_delete_stale_replies_are_dropped",
+        admin_users::users_delete_stale_replies_are_dropped,
+    ),
+    (
+        "admin_users::users_delete_retry_drops_the_earlier_reply",
+        admin_users::users_delete_retry_drops_the_earlier_reply,
     ),
     (
         "admin::admin_users_states_and_the_admin_gate",

@@ -12,6 +12,7 @@
 pub use space_page_kit;
 pub use space_proto;
 
+pub mod mail;
 pub mod organisation;
 pub mod roles;
 pub mod types_tags;
@@ -30,6 +31,8 @@ pub const USERS_ROUTE: &str = "/admin/users";
 pub const ORGANISATION_ROUTE: &str = "/admin/organisation";
 /// The route of Admin > Roles.
 pub const ROLES_ROUTE: &str = "/admin/roles";
+/// The route of Admin > Mail domains and routing (the "Mail domains and routing" entry of the nav manifest).
+pub const MAIL_ROUTE: &str = "/admin/mail";
 
 /// The lists the admin pages choose from: departments, teams, positions, and every active person (for heads, leads, managers).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -42,6 +45,8 @@ pub struct Reference {
     pub seats: Vec<Seat>,
     /// Each team's budget (admin and HR).
     pub budgets: Vec<TeamBudget>,
+    /// The caller holds the admin role. Set by the users page's load (only an admin may delete a person).
+    pub is_admin: bool,
 }
 
 /// Loads the reference lists for the admin pages. Runs on a worker.
@@ -53,6 +58,7 @@ pub async fn fetch_reference(api: &ApiClient, token: &str) -> Result<Reference, 
         people: api.org_tree(token).await?,
         seats: api.admin_seats(token).await?,
         budgets: api.team_budgets(token).await?,
+        is_admin: false,
     })
 }
 
@@ -76,7 +82,8 @@ macro_rules! wire_admin {
     (
         $AppWindow:ident, $PageLoadState:ident, $SelectOption:ident, $TableColumn:ident, $TableRow:ident, $CalendarDay:ident,
         $AdminRow:ident, $AdminOrgState:ident, $AdminUserRow:ident, $AdminUsersState:ident, $AdminRolesState:ident,
-        $RolePerson:ident, $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident $(,)?
+        $RolePerson:ident, $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident,
+        $AdminMailInboxRow:ident, $AdminMailAliasRow:ident, $AdminMailTeamPick:ident, $AdminMailState:ident $(,)?
     ) => {
         /// The generated-type helpers of the admin glue.
         pub mod admin_glue {
@@ -158,6 +165,140 @@ macro_rules! wire_admin {
                 if self.get_dept_state() != $PageLoadState::Loading {
                     self.invoke_dept_retry();
                 }
+            }
+        }
+
+        impl $crate::mail::MailWindow for $AppWindow {
+            fn show_state(&self, state: $crate::space_page_kit::load::LoadState) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_state(admin_glue::load_state(state));
+            }
+            fn show_denied(&self, denied: bool) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_denied(denied);
+            }
+            fn show_error(&self, text: &str) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_error(text.into());
+            }
+            fn show_inboxes(&self, rows: Vec<$crate::mail::InboxRowView>) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_inboxes(admin_glue::model(
+                    rows.into_iter()
+                        .map(|r| $AdminMailInboxRow {
+                            id: r.id.into(),
+                            address: r.address.into(),
+                            summary: r.summary.into(),
+                            archived: r.archived,
+                        })
+                        .collect(),
+                ));
+            }
+            fn show_aliases(&self, rows: Vec<$crate::mail::AliasRowView>) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_aliases(admin_glue::model(
+                    rows.into_iter()
+                        .map(|r| $AdminMailAliasRow {
+                            id: r.id.into(),
+                            address: r.address.into(),
+                            target: r.target.into(),
+                        })
+                        .collect(),
+                ));
+            }
+            fn show_targets(&self, targets: Vec<$crate::space_page_kit::picker::Choice>) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_targets(admin_glue::options(targets));
+            }
+            fn show_team_picks(&self, teams: Vec<$crate::mail::TeamPick>) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_team_picks(admin_glue::model(
+                    teams
+                        .into_iter()
+                        .map(|t| $AdminMailTeamPick {
+                            id: t.id.into(),
+                            name: t.name.into(),
+                            on: t.on,
+                        })
+                        .collect(),
+                ));
+            }
+            fn show_saving(&self, on: bool) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_saving(on);
+            }
+            fn show_form(&self, form: $crate::mail::FormView) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_form_address(form.address.into());
+                g.set_form_name(form.name.into());
+                g.set_form_target(form.target.into());
+                g.set_form_shared(form.shared);
+                g.set_form_archived(form.archived);
+                g.set_form_owner(form.owner.into());
+            }
+            fn show_dialog_error(&self, text: &str) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_dialog_error(text.into());
+            }
+            fn show_dialog(&self, dialog: $crate::mail::MailDialog) {
+                use $crate::mail::MailDialog;
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.set_create_inbox_open(dialog == MailDialog::CreateInbox);
+                g.set_edit_inbox_open(dialog == MailDialog::EditInbox);
+                g.set_create_alias_open(dialog == MailDialog::CreateAlias);
+                g.set_edit_alias_open(dialog == MailDialog::EditAlias);
+            }
+            fn form(&self) -> $crate::mail::MailForm {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                $crate::mail::MailForm {
+                    address: g.get_form_address().to_string(),
+                    name: g.get_form_name().to_string(),
+                    target: g.get_form_target().to_string(),
+                }
+            }
+            fn on_opened(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_opened(move || f());
+            }
+            fn on_retry(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_retry(move || f());
+            }
+            fn on_new_inbox(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_new_inbox(move || f());
+            }
+            fn on_pick_inbox(&self, f: impl Fn(String) + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_pick_inbox(move |id| f(id.to_string()));
+            }
+            fn on_new_alias(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_new_alias(move || f());
+            }
+            fn on_pick_alias(&self, f: impl Fn(String) + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_pick_alias(move |id| f(id.to_string()));
+            }
+            fn on_submit(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_submit(move || f());
+            }
+            fn on_archive(&self, f: impl Fn(bool) + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_archive(move |on| f(on));
+            }
+            fn on_toggle_team(&self, f: impl Fn(String) + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_toggle_team(move |id| f(id.to_string()));
+            }
+            fn on_delete_alias(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_delete_alias(move || f());
+            }
+            fn on_dialog_closed(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
+                g.on_dialog_closed(move || f());
             }
         }
 
@@ -425,9 +566,45 @@ macro_rules! wire_admin {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
                 g.on_set_role(move |role, grant| f(role.to_string(), grant));
             }
-            fn on_delete(&self, f: impl Fn() + 'static) {
+            fn show_can_delete(&self, on: bool) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
-                g.on_delete(move || f());
+                g.set_can_delete(on);
+            }
+            fn show_delete_open(&self, on: bool) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.set_delete_open(on);
+            }
+            fn show_delete_forward(&self, value: &str) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.set_delete_forward(value.into());
+            }
+            fn show_delete(&self, panel: $crate::users::DeletePanel) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.set_delete_loading(panel.loading);
+                g.set_delete_load_error(panel.load_error.into());
+                g.set_delete_needs_forward(panel.needs_forward);
+                g.set_delete_no_target(panel.no_target);
+                g.set_delete_options(admin_glue::options(panel.options));
+            }
+            fn show_delete_error(&self, text: &str) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.set_delete_error(text.into());
+            }
+            fn on_delete_request(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.on_delete_request(move || f());
+            }
+            fn on_delete_retry(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.on_delete_retry(move || f());
+            }
+            fn on_delete_closed(&self, f: impl Fn() + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.on_delete_closed(move || f());
+            }
+            fn on_delete(&self, f: impl Fn(String) + 'static) {
+                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
+                g.on_delete(move |forward| f(forward.to_string()));
             }
             fn on_add_pick(&self, f: impl Fn(i32) + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);

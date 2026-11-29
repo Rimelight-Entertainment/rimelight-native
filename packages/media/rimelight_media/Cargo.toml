@@ -7,11 +7,8 @@ publish.workspace = true
 repository.workspace = true
 description = "Video and audio: probe, poster frames, and a player with sound, subtitles, speed and trimming (FFmpeg and cpal on Windows)"
 
-# Not `[lints] workspace = true`: the workspace forbids unsafe code, and this crate needs it in one audited function
-# (engine::bitmap_sub::read, FFmpeg's subtitle rectangles). The rest of the workspace lint set is the same.
-[lints.rust]
-future_incompatible = { level = "deny", priority = -1 }
-unsafe_code = "deny"
+[lints]
+workspace = true
 
 # Optional: frames are stored as `slint::SharedPixelBuffer<Rgba8Pixel>` (no copy into a Vec, and `Image::from_rgba8`
 # takes them as they are). Same version as the workspace. Compiles on every platform.

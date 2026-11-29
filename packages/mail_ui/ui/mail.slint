@@ -1,0 +1,2754 @@
+// Mail page, shared by Rimelight Space and Rimelight Personal. The page reads everything from the `MailState` global, which the
+// Rust side (src/) fills and drives through its callbacks. The page reports `opened` from its `init`, so the mailbox loads
+// whenever its route becomes active.
+//
+// Layout. Three panes when the page is 900px or wider: the nav (inboxes and folders, 220px), the thread list (340px) and the
+// reader (the rest). Between 600px and 900px there are two panes: the nav and the list, with the reader replacing the list
+// while a thread is open (a Back button returns to the list). Below 600px there is one pane: the inbox and folder controls
+// sit above the list, and the reader replaces the list while a thread is open.
+//
+// Full-page states. "loading", "error" (with Retry) and "unavailable" replace the whole page.
+//
+// Dialogs. `MailDialogs` holds the compose, create-inbox, delete-confirmation and settings dialogs. Place it ONCE, at the
+// root of the window, not inside a page: MailPage can appear in several tiles, and the dialogs would then open twice. Each
+// dialog stays in the tree and follows its MailState flag (see MailDialogs).
+//
+// Page lifecycle. MailPage's init calls opened() only. It resets no state, so a second page that appears does not disturb
+// the first. A dialog left open while the window changes page stays open, because it lives at the window root; Rust clears
+// the flag to close it.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { ErrorState } from "@rimelight_ui/components/error-state.slint";
+import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Badge, BadgeTone } from "@rimelight_ui/components/badge.slint";
+import { Divider } from "@rimelight_ui/components/divider.slint";
+import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Slider } from "@rimelight_ui/components/slider.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+
+// One inbox in the nav. `kind` is "named" for an inbox the user made (the only kind that can be deleted).
+export struct MailInboxRow {
+    id: string,
+    name: string,
+    address: string,
+    kind: string,
+    selected: bool,
+}
+
+// One folder in the nav. `icon` is a key the page maps to an icon: inbox, sent, drafts, starred, archive, trash, spam. Any
+// other key draws the plain folder icon.
+export struct MailFolderRow {
+    id: string,
+    label: string,
+    icon: string,
+    selected: bool,
+}
+
+// One conversation in the thread list. `count` is the number of messages; it shows as a badge when above 1.
+export struct MailThreadRow {
+    id: string,
+    sender: string,
+    subject: string,
+    snippet: string,
+    date: string,
+    unread: bool,
+    count: int,
+    selected: bool,
+}
+
+// One attachment of a message. `message-id` is the id of the message the attachment belongs to.
+export struct MailAttachmentRow {
+    id: string,
+    message-id: string,
+    name: string,
+    size: string,
+}
+
+// One message of the open thread. `recipients` is the joined "To" list.
+export struct MailMessageRow {
+    id: string,
+    sender: string,
+    address: string,
+    recipients: string,
+    date: string,
+    body: string,
+    starred: bool,
+    attachments: [MailAttachmentRow],
+    // The addresses the message was delivered to (used to make an inbox from a catch-all).
+    delivered-to: [string],
+    // True when the message could not be fully processed; the original can be downloaded.
+    incomplete: bool,
+}
+
+// The compose dialog's draft. `from-index` is the index into MailState.sender-options.
+export struct MailComposeData {
+    from-index: int,
+    to: string,
+    cc: string,
+    bcc: string,
+    subject: string,
+    body: string,
+    error: string,
+    sending: bool,
+}
+
+// One contact. `saved` is false for an address that is only suggested from mail.
+export struct MailContactRow {
+    address: string,
+    name: string,
+    saved: bool,
+}
+
+// The invitation in an open message. An empty message-id means there is no invitation.
+export struct MailInviteData {
+    message-id: string,
+    title: string,
+    when: string,
+    location: string,
+    description: string,
+    organizer: string,
+    attendees: string,
+    recurrence: string,
+    // "", accepted, tentative or declined: the reply the user has sent.
+    status: string,
+    cancelled: bool,
+    can-reply: bool,
+    note: string,
+    sending: bool,
+}
+
+// The New event draft. start and end are "YYYY-MM-DD HH:MM" in local time.
+export struct MailEventDraft {
+    title: string,
+    start: string,
+    end: string,
+    location: string,
+    description: string,
+    to: string,
+    error: string,
+    sending: bool,
+}
+
+// The attachment preview. kind is "", image, text, audio, video or unsupported. picture holds the image (for an image, or
+// the frame of a video). position-ms and duration-ms apply to audio and video; volume is 0 to 1.
+export struct MailPreviewData {
+    kind: string,
+    title: string,
+    text: string,
+    picture: image,
+    loading: bool,
+    error: string,
+    playing: bool,
+    position-ms: int,
+    duration-ms: int,
+    volume: float,
+}
+
+// One label. `applied` says whether it is on the open thread; `selected` whether it is the active list filter.
+export struct MailLabelRow {
+    name: string,
+    color: color,
+    selected: bool,
+    applied: bool,
+}
+
+// The mail page's state, set by the Rust side. Strings for the state: "loading", "ready", "error" or "unavailable".
+export global MailState {
+    in-out property <string> state: "loading";
+    in-out property <string> error;
+    // An inline notice shown above the panes (for example "Draft saved"). Empty hides it.
+    in-out property <string> notice;
+    // false hides Send in the compose dialog and shows the Workers Paid notice there.
+    in-out property <bool> can-send: false;
+    // false hides the New inbox action and the delete action.
+    in-out property <bool> can-create: false;
+    in-out property <[MailInboxRow]> inboxes;
+    in-out property <[MailFolderRow]> folders;
+    // The kind of the selected inbox: "named", "catchall", or another kind Rust sets ("" when none is selected).
+    in-out property <string> selected-inbox-kind;
+    // The id of the selected folder (for example "scheduled").
+    in-out property <string> selected-folder-id;
+    in-out property <[MailThreadRow]> threads;
+    in-out property <bool> threads-loading: false;
+    // The search text (two-way with the search field).
+    in-out property <string> search;
+    // The open thread's id, or empty when no thread is open.
+    in-out property <string> thread-id;
+    in-out property <string> thread-subject;
+    in-out property <[MailMessageRow]> messages;
+    in-out property <bool> thread-loading: false;
+    in-out property <bool> compose-open: false;
+    in-out property <MailComposeData> compose;
+    // The From choices. Each value is the sender's address; Rust fills this list.
+    in-out property <[SelectOption]> sender-options;
+    in-out property <bool> create-open: false;
+    in-out property <string> create-address;
+    in-out property <string> create-name;
+    in-out property <string> create-error;
+    in-out property <bool> creating: false;
+    in-out property <bool> confirm-delete-open: false;
+    // More threads can be loaded (shows the Load more row).
+    in-out property <bool> has-more: false;
+    in-out property <[MailAttachmentRow]> compose-attachments;
+    in-out property <bool> compose-uploading: false;
+    in-out property <bool> settings-open: false;
+    in-out property <bool> settings-saving: false;
+    in-out property <string> settings-error;
+    in-out property <string> signature-text;
+    in-out property <[MailLabelRow]> labels;
+    // Blocked senders: an exact address, or "@domain".
+    in-out property <[string]> blocks;
+    // Recipient suggestions for the address field being edited: "to", "cc", "bcc", or "" for none. Five are shown at most.
+    in-out property <[MailContactRow]> suggestions;
+    in-out property <string> suggestions-field;
+    in-out property <bool> contacts-open: false;
+    in-out property <[MailContactRow]> contacts;
+    in-out property <string> contacts-search;
+    in-out property <string> contacts-error;
+    // An empty message-id means there is no invitation.
+    in-out property <MailInviteData> invite;
+    in-out property <bool> event-open: false;
+    in-out property <MailEventDraft> event;
+    in-out property <bool> preview-open: false;
+    in-out property <MailPreviewData> preview;
+    // Make an inbox from a delivered-to address of the catch-all inbox.
+    in-out property <bool> promote-open: false;
+    in-out property <string> promote-address;
+    in-out property <string> promote-name;
+    in-out property <string> promote-error;
+    in-out property <bool> promoting: false;
+
+    callback opened();
+    callback retry();
+    callback inbox-picked(string);
+    callback folder-picked(string);
+    callback search-changed(string);
+    callback thread-picked(string);
+    callback thread-closed();
+    callback thread-archived();
+    callback thread-trashed();
+    callback star-toggled(string, bool);
+    // true replies to all recipients.
+    callback reply(bool);
+    callback forward();
+    callback attachment-opened(string, string);
+    callback compose-new();
+    callback compose-closed();
+    callback compose-send();
+    callback compose-save();
+    callback create-new();
+    callback create-closed();
+    callback create-submit();
+    callback delete-inbox();
+    callback delete-cancelled();
+    callback delete-confirmed();
+    callback notice-dismissed();
+    callback load-more();
+    callback refresh();
+    callback compose-attach();
+    callback compose-attachment-removed(string);
+    // The send time as local date-time text, "YYYY-MM-DD HH:MM".
+    callback compose-schedule(string);
+    // A preset send time: 0 is tomorrow at 09:00, 1 is next Monday at 09:00 (local time). Rust computes the time.
+    callback compose-schedule-preset(int);
+    callback schedule-cancelled(string);
+    callback settings-requested();
+    callback settings-closed();
+    callback signature-saved(string);
+    callback label-added(string, string);
+    callback label-deleted(string);
+    callback block-added(string);
+    callback block-deleted(string);
+    callback label-toggled(string);
+    callback label-picked(string);
+    callback compose-from-changed(int);
+    // A field's text changed: the field ("to", "cc" or "bcc") and its full text. Rust answers with suggestions.
+    callback recipient-edited(string, string);
+    // A suggestion was pressed: the field and the chosen address.
+    callback suggestion-picked(string, string);
+    callback contacts-requested();
+    callback contacts-closed();
+    callback contacts-search-changed(string);
+    // Saves a contact: the address and the name.
+    callback contact-saved(string, string);
+    callback contact-deleted(string);
+    // Adds the sender of a message to the contacts. Argument: the message id.
+    callback sender-saved(string);
+    // Argument: the message id, then "accepted", "tentative" or "declined".
+    callback invite-replied(string, string);
+    callback invite-downloaded(string);
+    callback event-requested();
+    callback event-closed();
+    callback event-sent();
+    // Arguments: the message id, then the attachment id.
+    callback attachment-previewed(string, string);
+    callback preview-closed();
+    callback preview-saved();
+    callback preview-play-toggled();
+    callback preview-seeked(int);
+    callback preview-volume-changed(float);
+    callback promote-requested(string);
+    callback promote-closed();
+    callback promote-submitted();
+    // Downloads the original email of a message. Argument: the message id.
+    callback original-downloaded(string);
+    // Processes an incomplete message again. Argument: the message id. Rust: MailController::reprocess(&str).
+    callback message-reprocess(string);
+    // A formatting button in the compose body. The first argument is the format: "bold", "italic", "link" or "list". The
+    // second and third are the body's selection anchor and caret (UTF-8 byte offsets, from Textarea's anchor-offset and
+    // cursor-offset). Rust reads the body, applies the format, sets compose.body and the selection below, then requests
+    // the selection (see compose-select-request). What each format does, so both apps match:
+    //   bold:   wraps the selection in **. With no selection it inserts **** with the caret between the pair.
+    //   italic: wraps the selection in *. With no selection it inserts ** with the caret between.
+    //   link:   the selection becomes [selection](https://) with "https://" selected. With no selection the text is
+    //           "link text". The selection is the URL, so the user can type it.
+    //   list:   puts "- " at the start of each line that the selection touches. With no selection, the caret's line.
+    callback compose-format(string, int, int);
+    // The selection to restore in the body: compose-select-start is the anchor and compose-select-end the caret, in UTF-8
+    // bytes of compose.body. Set by Rust with each format change.
+    in-out property <int> compose-select-start: 0;
+    in-out property <int> compose-select-end: 0;
+    // Rust increments this after it sets the body and the selection. The compose dialog then focuses the body and restores
+    // the selection.
+    in-out property <int> compose-select-request: 0;
+}
+
+// The icon for a folder key (see MailFolderRow.icon).
+export global MailFolderIcons {
+    public pure function icon(name: string) -> image {
+        if name == "inbox" {
+            return Icons.inbox;
+        }
+        if name == "sent" {
+            return Icons.send;
+        }
+        if name == "drafts" {
+            return Icons.file-pen;
+        }
+        if name == "starred" {
+            return Icons.star;
+        }
+        if name == "archive" {
+            return Icons.boxes;
+        }
+        if name == "trash" {
+            return Icons.trash;
+        }
+        if name == "scheduled" {
+            return Icons.clock;
+        }
+        if name == "spam" {
+            return Icons.ban;
+        }
+        return Icons.folder;
+    }
+}
+
+export component MailPage inherits Rectangle {
+    background: transparent;
+
+    // Breakpoints (see the header). The nav is 220px and the thread list 340px when they are shown.
+    property <length> nav-width: 220px;
+    property <length> list-width: 340px;
+    property <bool> compact: root.width < 600px;
+    property <bool> medium: root.width < 900px;
+    property <bool> thread-open: MailState.thread-id != "";
+    property <bool> nav-shown: !root.compact;
+    property <bool> list-shown: !root.medium || !root.thread-open;
+    property <bool> reader-shown: !root.medium || root.thread-open;
+    // Whether the reader's label menu is open.
+    property <bool> labels-menu-open: false;
+
+    init => {
+        MailState.opened();
+    }
+
+    // Full-page states. Each one fills the page.
+    if MailState.state == "loading" : VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+            Spinner {
+                size: SpinnerSize.lg;
+            }
+        }
+        Text {
+            text: "Loading mail";
+            horizontal-alignment: center;
+            color: Tokens.text-muted;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            font-weight: Type.body.weight;
+        }
+    }
+
+    if MailState.state == "error" : VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: Tokens.space-4;
+        alignment: center;
+
+        ErrorState {
+            icon: Icons.triangle-alert;
+            title: "Mail could not be loaded";
+            description: "Check your connection, then try again.";
+            retry-label: "Retry";
+            details: MailState.error;
+            retry => {
+                MailState.retry();
+            }
+        }
+    }
+
+    if MailState.state == "unavailable" : VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: Tokens.space-4;
+        alignment: center;
+
+        EmptyState {
+            icon: Icons.mail;
+            title: "Mail is unavailable";
+            description: MailState.error;
+        }
+    }
+
+    // The ready page: a notice, then the panes.
+    if MailState.state == "ready" : VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        spacing: Tokens.space-2;
+
+        if MailState.notice != "" : Banner {
+            tone: BannerTone.info;
+            title: MailState.notice;
+            dismiss-label: "Dismiss";
+            dismiss-clicked => {
+                MailState.notice-dismissed();
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            // Nav: Compose, the inboxes (with New inbox and delete), then the folders. Two panes and up only.
+            if root.nav-shown : VerticalLayout {
+                horizontal-stretch: 0;
+                width: root.nav-width;
+                padding: Tokens.space-3;
+                spacing: Tokens.space-2;
+                alignment: start;
+
+                Button {
+                    text: "Compose";
+                    accessible-name: "Compose new message";
+                    variant: ButtonVariant.primary;
+                    full-width: true;
+                    leading-icon: Icons.pencil;
+                    clicked => {
+                        MailState.compose-new();
+                    }
+                }
+                Button {
+                    text: "New event";
+                    accessible-name: "New event";
+                    variant: ButtonVariant.ghost;
+                    full-width: true;
+                    leading-icon: Icons.calendar-plus;
+                    clicked => {
+                        MailState.event-requested();
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: "Inboxes";
+                        color: Tokens.text-muted;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                    }
+                    IconButton {
+                        icon: Icons.users-round;
+                        label: "Contacts";
+                        tooltip: "Contacts";
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        clicked => {
+                            MailState.contacts-requested();
+                        }
+                    }
+                    IconButton {
+                        icon: Icons.settings;
+                        label: "Mail settings";
+                        tooltip: "Mail settings";
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        clicked => {
+                            MailState.settings-requested();
+                        }
+                    }
+                }
+                for inbox[index] in MailState.inboxes : Rectangle {
+                    height: 52px;
+                    border-radius: Tokens.radius-r6;
+                    background: inbox.selected ? Tokens.status-info-surface : (inbox-touch.has-hover ? Tokens.surface-hover : transparent);
+
+                    inbox-touch := TouchArea {
+                        accessible-role: button;
+                        accessible-label: inbox.name + ", " + inbox.address;
+                        clicked => {
+                            MailState.inbox-picked(inbox.id);
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: Tokens.space-3;
+                        padding-right: Tokens.space-3;
+
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+
+                            Text {
+                                text: inbox.name;
+                                color: Tokens.text-primary;
+                                overflow: elide;
+                                font-family: Type.body-strong.family;
+                                font-size: Type.body-strong.size;
+                                font-weight: Type.body-strong.weight;
+                            }
+                            Text {
+                                text: inbox.address;
+                                color: Tokens.text-muted;
+                                overflow: elide;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: Type.caption.weight;
+                            }
+                        }
+                    }
+                }
+                if MailState.can-create : Button {
+                    text: "New inbox";
+                    accessible-name: "New inbox";
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.sm;
+                    leading-icon: Icons.plus;
+                    clicked => {
+                        MailState.create-new();
+                    }
+                }
+                if MailState.can-create && MailState.selected-inbox-kind == "named" : Button {
+                    text: "Delete inbox";
+                    accessible-name: "Delete the selected inbox";
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.sm;
+                    leading-icon: Icons.trash;
+                    clicked => {
+                        MailState.delete-inbox();
+                    }
+                }
+
+                Divider {}
+
+                Text {
+                    text: "Folders";
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+                for folder in MailState.folders : Rectangle {
+                    height: 36px;
+                    border-radius: Tokens.radius-r6;
+                    background: folder.selected ? Tokens.status-info-surface : (folder-touch.has-hover ? Tokens.surface-hover : transparent);
+
+                    folder-touch := TouchArea {
+                        accessible-role: button;
+                        accessible-label: folder.label;
+                        clicked => {
+                            MailState.folder-picked(folder.id);
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: Tokens.space-3;
+                        padding-right: Tokens.space-3;
+                        spacing: Tokens.space-2;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: MailFolderIcons.icon(folder.icon);
+                                colorize: folder.selected ? Tokens.text-primary : Tokens.text-muted;
+                                width: Tokens.icon-small;
+                                height: Tokens.icon-small;
+                            }
+                        }
+                        Text {
+                            text: folder.label;
+                            color: folder.selected ? Tokens.text-primary : Tokens.text-muted;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
+                        }
+                    }
+                }
+                Text {
+                    text: "Labels";
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+                for tag in MailState.labels : Rectangle {
+                    height: 36px;
+                    border-radius: Tokens.radius-r6;
+                    background: tag.selected ? Tokens.status-info-surface : (tag-touch.has-hover ? Tokens.surface-hover : transparent);
+
+                    tag-touch := TouchArea {
+                        accessible-role: button;
+                        accessible-label: "Filter by label " + tag.name;
+                        clicked => {
+                            MailState.label-picked(tag.name);
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: Tokens.space-3;
+                        padding-right: Tokens.space-3;
+                        spacing: Tokens.space-2;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: Tokens.size-badge-dot;
+                                height: Tokens.size-badge-dot;
+                                border-radius: Tokens.radius-pill;
+                                background: tag.color;
+                            }
+                        }
+                        Text {
+                            text: tag.name;
+                            color: tag.selected ? Tokens.text-primary : Tokens.text-muted;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
+                        }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: transparent;
+                }
+            }
+
+            if root.nav-shown : Divider {
+                vertical: true;
+            }
+
+            // Thread list. In the compact layout the inbox and folder controls sit above it.
+            if root.list-shown : VerticalLayout {
+                horizontal-stretch: root.reader-shown ? 0 : 1;
+                preferred-width: root.list-width;
+                padding: Tokens.space-3;
+                spacing: Tokens.space-2;
+
+                if root.compact : VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    Button {
+                        text: "Compose";
+                        accessible-name: "Compose new message";
+                        variant: ButtonVariant.primary;
+                        full-width: true;
+                        leading-icon: Icons.pencil;
+                        clicked => {
+                            MailState.compose-new();
+                        }
+                    }
+                    Button {
+                        text: "New event";
+                        accessible-name: "New event";
+                        variant: ButtonVariant.ghost;
+                        full-width: true;
+                        leading-icon: Icons.calendar-plus;
+                        clicked => {
+                            MailState.event-requested();
+                        }
+                    }
+                    Flickable {
+                        height: 36px;
+                        viewport-width: chips.preferred-width;
+                        viewport-height: 36px;
+
+                        chips := HorizontalLayout {
+                            height: 36px;
+                            spacing: Tokens.space-2;
+
+                            for inbox in MailState.inboxes : Button {
+                                text: inbox.name;
+                                accessible-name: inbox.name;
+                                size: ButtonSize.sm;
+                                elide: true;
+                                variant: inbox.selected ? ButtonVariant.primary : ButtonVariant.secondary;
+                                clicked => {
+                                    MailState.inbox-picked(inbox.id);
+                                }
+                            }
+                            for folder in MailState.folders : Button {
+                                text: folder.label;
+                                accessible-name: folder.label;
+                                size: ButtonSize.sm;
+                                elide: true;
+                                leading-icon: MailFolderIcons.icon(folder.icon);
+                                variant: folder.selected ? ButtonVariant.primary : ButtonVariant.ghost;
+                                clicked => {
+                                    MailState.folder-picked(folder.id);
+                                }
+                            }
+                            for tag in MailState.labels : Button {
+                                text: tag.name;
+                                accessible-name: "Filter by label " + tag.name;
+                                size: ButtonSize.sm;
+                                elide: true;
+                                variant: tag.selected ? ButtonVariant.primary : ButtonVariant.ghost;
+                                clicked => {
+                                    MailState.label-picked(tag.name);
+                                }
+                            }
+                            IconButton {
+                                icon: Icons.users-round;
+                                label: "Contacts";
+                                tooltip: "Contacts";
+                                variant: ButtonVariant.ghost;
+                                size: ButtonSize.sm;
+                                clicked => {
+                                    MailState.contacts-requested();
+                                }
+                            }
+                            IconButton {
+                                icon: Icons.settings;
+                                label: "Mail settings";
+                                tooltip: "Mail settings";
+                                variant: ButtonVariant.ghost;
+                                size: ButtonSize.sm;
+                                clicked => {
+                                    MailState.settings-requested();
+                                }
+                            }
+                            if MailState.can-create : Button {
+                                text: "New inbox";
+                                accessible-name: "New inbox";
+                                size: ButtonSize.sm;
+                                variant: ButtonVariant.ghost;
+                                leading-icon: Icons.plus;
+                                clicked => {
+                                    MailState.create-new();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    IconButton {
+                        icon: Icons.rotate-cw;
+                        label: "Refresh mail";
+                        tooltip: "Refresh";
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            MailState.refresh();
+                        }
+                    }
+                    SearchField {
+                        horizontal-stretch: 1;
+                        text <=> MailState.search;
+                        placeholder: "Search mail";
+                    accessible-name: "Search mail";
+                    changed(text) => {
+                        MailState.search-changed(text);
+                    }
+                    }
+                }
+
+                if MailState.threads-loading && MailState.threads.length == 0 : VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        alignment: center;
+                        Spinner {
+                            size: SpinnerSize.md;
+                        }
+                    }
+                }
+
+                if !MailState.threads-loading && MailState.threads.length == 0 : EmptyState {
+                    vertical-stretch: 1;
+                    icon: Icons.inbox;
+                    title: "No conversations";
+                    description: MailState.search != "" ? "No mail matches this search." : "Nothing in this folder yet.";
+                }
+
+                if MailState.threads.length > 0 : ScrollArea {
+                    vertical-stretch: 1;
+                    accessible-name: "Conversations";
+
+                    VerticalLayout {
+                        alignment: start;
+
+                        for thread in MailState.threads : VerticalLayout {
+                            spacing: 0px;
+                            Rectangle {
+                            height: 72px;
+                            background: thread.selected ? Tokens.status-info-surface : (thread-touch.has-hover ? Tokens.surface-raised : transparent);
+
+                            thread-touch := TouchArea {
+                                accessible-role: button;
+                                accessible-label: thread.sender + ", " + thread.subject;
+                                clicked => {
+                                    MailState.thread-picked(thread.id);
+                                }
+                            }
+                            // The divider under each row.
+                            Rectangle {
+                                x: 0px;
+                                y: parent.height - 1px;
+                                width: parent.width;
+                                height: 1px;
+                                background: Tokens.border-subtle;
+                            }
+                            VerticalLayout {
+                                padding-left: Tokens.space-3;
+                                padding-right: Tokens.space-3;
+                                padding-top: Tokens.space-2;
+                                padding-bottom: Tokens.space-2;
+                                spacing: 0px;
+
+                                HorizontalLayout {
+                                    spacing: Tokens.space-2;
+
+                                    // The unread dot, kept in its slot so the sender lines up on read rows too.
+                                    VerticalLayout {
+                                        width: Tokens.size-badge-dot;
+                                        alignment: center;
+
+                                        if thread.unread : Rectangle {
+                                            width: Tokens.size-badge-dot;
+                                            height: Tokens.size-badge-dot;
+                                            border-radius: Tokens.radius-pill;
+                                            background: Tokens.accent-fill;
+                                        }
+                                    }
+                                    Text {
+                                        text: thread.sender;
+                                        color: Tokens.text-primary;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        font-family: thread.unread ? Type.body-strong.family : Type.body.family;
+                                        font-size: thread.unread ? Type.body-strong.size : Type.body.size;
+                                        font-weight: thread.unread ? Type.body-strong.weight : Type.body.weight;
+                                    }
+                                    Text {
+                                        text: thread.date;
+                                        color: Tokens.text-muted;
+                                        overflow: elide;
+                                        font-family: Type.caption.family;
+                                        font-size: Type.caption.size;
+                                        font-weight: Type.caption.weight;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: Tokens.space-2;
+
+                                    Text {
+                                        text: thread.subject;
+                                        color: Tokens.text-primary;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        font-family: thread.unread ? Type.body-strong.family : Type.body.family;
+                                        font-size: thread.unread ? Type.body-strong.size : Type.body.size;
+                                        font-weight: thread.unread ? Type.body-strong.weight : Type.body.weight;
+                                    }
+                                    if thread.count > 1 : Badge {
+                                        count: thread.count;
+                                        tone: BadgeTone.neutral;
+                                        accessible-name: "\{thread.count} messages";
+                                    }
+                                }
+                                Text {
+                                    text: thread.snippet;
+                                    color: Tokens.text-muted;
+                                    overflow: elide;
+                                    font-family: Type.caption.family;
+                                    font-size: Type.caption.size;
+                                    font-weight: Type.caption.weight;
+                                }
+                            }
+                        }
+                            if MailState.selected-folder-id == "scheduled" : HorizontalLayout {
+                                alignment: end;
+                                padding-right: Tokens.space-3;
+                                height: 36px;
+
+                                Button {
+                                    text: "Cancel schedule";
+                                    accessible-name: "Cancel schedule for " + thread.subject;
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.sm;
+                                    clicked => {
+                                        MailState.schedule-cancelled(thread.id);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if MailState.has-more : Button {
+                    text: "Load more";
+                    accessible-name: "Load more conversations";
+                    variant: ButtonVariant.secondary;
+                    size: ButtonSize.sm;
+                    clicked => {
+                        MailState.load-more();
+                    }
+                }
+            }
+
+            if root.list-shown && root.reader-shown : Divider {
+                vertical: true;
+            }
+
+            // Reader. With no thread open it shows an empty state (two panes and up).
+            if root.reader-shown : VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                padding-left: Tokens.space-4;
+                padding-right: Tokens.space-4;
+                padding-top: Tokens.space-3;
+                padding-bottom: Tokens.space-3;
+                spacing: Tokens.space-3;
+
+                if root.medium : HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: "Back";
+                        accessible-name: "Back to conversations";
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        leading-icon: Icons.chevron-left;
+                        clicked => {
+                            MailState.thread-closed();
+                        }
+                    }
+                }
+
+                if MailState.thread-id == "" : EmptyState {
+                    vertical-stretch: 1;
+                    icon: Icons.mail;
+                    title: "No conversation open";
+                    description: "Choose a conversation from the list to read it here.";
+                }
+
+                if MailState.thread-id != "" : VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: MailState.thread-subject;
+                        color: Tokens.text-primary;
+                        overflow: elide;
+                        font-family: Type.subheading.family;
+                        font-size: Type.subheading.size;
+                        font-weight: Type.subheading.weight;
+                        accessible-role: text;
+                        accessible-label: MailState.thread-subject;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.space-1;
+
+                        IconButton {
+                            icon: Icons.message-square-reply;
+                            label: "Reply";
+                            tooltip: "Reply";
+                            variant: ButtonVariant.ghost;
+                            clicked => {
+                                MailState.reply(false);
+                            }
+                        }
+                        IconButton {
+                            icon: Icons.messages-square;
+                            label: "Reply all";
+                            tooltip: "Reply all";
+                            variant: ButtonVariant.ghost;
+                            clicked => {
+                                MailState.reply(true);
+                            }
+                        }
+                        IconButton {
+                            icon: Icons.arrow-right;
+                            label: "Forward";
+                            tooltip: "Forward";
+                            variant: ButtonVariant.ghost;
+                            clicked => {
+                                MailState.forward();
+                            }
+                        }
+                        IconButton {
+                            icon: Icons.boxes;
+                            label: "Archive";
+                            tooltip: "Archive";
+                            variant: ButtonVariant.ghost;
+                            clicked => {
+                                MailState.thread-archived();
+                            }
+                        }
+                        IconButton {
+                            icon: Icons.trash;
+                            label: "Move to trash";
+                            tooltip: "Move to trash";
+                            variant: ButtonVariant.ghost;
+                            clicked => {
+                                MailState.thread-trashed();
+                            }
+                        }
+                    }
+                    Divider {}
+
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+
+                        Button {
+                            text: root.labels-menu-open ? "Hide labels" : "Labels";
+                            accessible-name: root.labels-menu-open ? "Hide labels menu" : "Show labels menu";
+                            variant: ButtonVariant.ghost;
+                            size: ButtonSize.sm;
+                            leading-icon: Icons.tag;
+                            clicked => {
+                                root.labels-menu-open = !root.labels-menu-open;
+                            }
+                        }
+                    }
+                    if root.labels-menu-open : VerticalLayout {
+                        spacing: Tokens.space-1;
+                        alignment: start;
+
+                        if MailState.labels.length == 0 : Text {
+                            text: "No labels yet. Add them in mail settings.";
+                            color: Tokens.text-muted;
+                            wrap: word-wrap;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.caption.weight;
+                        }
+                        for tag in MailState.labels : Button {
+                            text: tag.name;
+                            accessible-name: (tag.applied ? "Remove label " : "Add label ") + tag.name;
+                            variant: tag.applied ? ButtonVariant.primary : ButtonVariant.secondary;
+                            size: ButtonSize.sm;
+                            leading-icon: Icons.tag;
+                            clicked => {
+                                MailState.label-toggled(tag.name);
+                            }
+                        }
+                    }
+
+                    if MailState.thread-loading : HorizontalLayout {
+                        alignment: center;
+                        Spinner {
+                            size: SpinnerSize.md;
+                        }
+                    }
+
+                    ScrollArea {
+                        vertical-stretch: 1;
+                        accessible-name: "Messages";
+
+                        VerticalLayout {
+                            alignment: start;
+                            spacing: Tokens.space-4;
+
+                            for message in MailState.messages : VerticalLayout {
+                                spacing: Tokens.space-2;
+
+                                // The notice stacks: the text, then the actions on their own row. Two actions do not fit beside
+                                // each other at 360px, so Try again sits under the text, and Download original stays in the
+                                // actions row below, which holds two buttons and fits at 360px.
+                                if message.incomplete : VerticalLayout {
+                                    spacing: Tokens.space-2;
+
+                                    Banner {
+                                        tone: BannerTone.warning;
+                                        title: "This email couldn't be fully processed. You can download the original.";
+                                    }
+                                    HorizontalLayout {
+                                        alignment: start;
+
+                                        Button {
+                                            text: "Try again";
+                                            accessible-name: "Try processing this email again";
+                                            variant: ButtonVariant.secondary;
+                                            size: ButtonSize.sm;
+                                            leading-icon: Icons.rotate-cw;
+                                            clicked => {
+                                                MailState.message-reprocess(message.id);
+                                            }
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: Tokens.space-2;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        spacing: 0px;
+
+                                        Text {
+                                            text: message.sender;
+                                            color: Tokens.text-primary;
+                                            overflow: elide;
+                                            font-family: Type.body-strong.family;
+                                            font-size: Type.body-strong.size;
+                                            font-weight: Type.body-strong.weight;
+                                        }
+                                        Text {
+                                            text: message.address;
+                                            color: Tokens.text-muted;
+                                            overflow: elide;
+                                            font-family: Type.caption.family;
+                                            font-size: Type.caption.size;
+                                            font-weight: Type.caption.weight;
+                                        }
+                                        Text {
+                                            text: "To " + message.recipients;
+                                            color: Tokens.text-muted;
+                                            overflow: elide;
+                                            font-family: Type.caption.family;
+                                            font-size: Type.caption.size;
+                                            font-weight: Type.caption.weight;
+                                        }
+                                    }
+                                    Text {
+                                        text: message.date;
+                                        color: Tokens.text-muted;
+                                        overflow: elide;
+                                        vertical-alignment: top;
+                                        font-family: Type.caption.family;
+                                        font-size: Type.caption.size;
+                                        font-weight: Type.caption.weight;
+                                    }
+                                    IconButton {
+                                        icon: Icons.star;
+                                        label: message.starred ? "Unstar message" : "Star message";
+                                        tooltip: message.starred ? "Unstar" : "Star";
+                                        variant: ButtonVariant.ghost;
+                                        clicked => {
+                                            MailState.star-toggled(message.id, !message.starred);
+                                        }
+                                    }
+                                }
+                                if MailState.invite.message-id == message.id : Rectangle {
+                                    background: Tokens.surface-raised;
+                                    border-radius: Tokens.radius-r8;
+                                    border-width: 1px;
+                                    border-color: Tokens.border-subtle;
+
+                                    VerticalLayout {
+                                        padding: Tokens.space-3;
+                                        spacing: Tokens.space-2;
+                                        alignment: start;
+
+                                        Text {
+                                            text: "Invitation: " + MailState.invite.title + (MailState.invite.cancelled ? " (cancelled)" : "");
+                                            color: Tokens.text-primary;
+                                            wrap: word-wrap;
+                                            font-family: Type.body-strong.family;
+                                            font-size: Type.body-strong.size;
+                                            font-weight: Type.body-strong.weight;
+                                        }
+                                        if MailState.invite.cancelled : Text {
+                                            text: "This event was cancelled.";
+                                            color: Tokens.status-danger-text-on-surface;
+                                            wrap: word-wrap;
+                                            font-family: Type.caption.family;
+                                            font-size: Type.caption.size;
+                                            font-weight: Type.caption.weight;
+                                        }
+                                        if MailState.invite.when != "" : Text {
+                                            text: "When: " + MailState.invite.when;
+                                            color: Tokens.text-primary;
+                                            wrap: word-wrap;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            font-weight: Type.body.weight;
+                                        }
+                                        if MailState.invite.location != "" : Text {
+                                            text: "Where: " + MailState.invite.location;
+                                            color: Tokens.text-primary;
+                                            wrap: word-wrap;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            font-weight: Type.body.weight;
+                                        }
+                                        if MailState.invite.organizer != "" : Text {
+                                            text: "Organizer: " + MailState.invite.organizer;
+                                            color: Tokens.text-primary;
+                                            wrap: word-wrap;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            font-weight: Type.body.weight;
+                                        }
+                                        if MailState.invite.attendees != "" : Text {
+                                            text: "Attendees: " + MailState.invite.attendees;
+                                            color: Tokens.text-primary;
+                                            wrap: word-wrap;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            font-weight: Type.body.weight;
+                                        }
+                                        if MailState.invite.recurrence != "" : Text {
+                                            text: "Repeats: " + MailState.invite.recurrence;
+                                            color: Tokens.text-primary;
+                                            wrap: word-wrap;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            font-weight: Type.body.weight;
+                                        }
+                                        if MailState.invite.description != "" : Text {
+                                            text: MailState.invite.description;
+                                            color: Tokens.text-muted;
+                                            wrap: word-wrap;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            font-weight: Type.body.weight;
+                                        }
+                                        if MailState.invite.note != "" : Text {
+                                            text: MailState.invite.note;
+                                            color: Tokens.text-muted;
+                                            wrap: word-wrap;
+                                            font-family: Type.caption.family;
+                                            font-size: Type.caption.size;
+                                            font-weight: Type.caption.weight;
+                                        }
+                                        Text {
+                                            text: "Your reply: " + (MailState.invite.status == "" ? "not answered" : MailState.invite.status);
+                                            color: Tokens.text-muted;
+                                            wrap: word-wrap;
+                                            font-family: Type.caption.family;
+                                            font-size: Type.caption.size;
+                                            font-weight: Type.caption.weight;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: Tokens.space-2;
+                                            alignment: start;
+
+                                            Button {
+                                                text: "Accept";
+                                                accessible-name: "Accept invitation";
+                                                variant: MailState.invite.status == "accepted" ? ButtonVariant.primary : ButtonVariant.secondary;
+                                                size: ButtonSize.sm;
+                                                enabled: MailState.invite.can-reply && !MailState.invite.sending;
+                                                clicked => {
+                                                    MailState.invite-replied(MailState.invite.message-id, "accepted");
+                                                }
+                                            }
+                                            Button {
+                                                text: "Maybe";
+                                                accessible-name: "Reply maybe, tentative";
+                                                variant: MailState.invite.status == "tentative" ? ButtonVariant.primary : ButtonVariant.secondary;
+                                                size: ButtonSize.sm;
+                                                enabled: MailState.invite.can-reply && !MailState.invite.sending;
+                                                clicked => {
+                                                    MailState.invite-replied(MailState.invite.message-id, "tentative");
+                                                }
+                                            }
+                                            Button {
+                                                text: "Decline";
+                                                accessible-name: "Decline invitation";
+                                                variant: MailState.invite.status == "declined" ? ButtonVariant.primary : ButtonVariant.secondary;
+                                                size: ButtonSize.sm;
+                                                enabled: MailState.invite.can-reply && !MailState.invite.sending;
+                                                clicked => {
+                                                    MailState.invite-replied(MailState.invite.message-id, "declined");
+                                                }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            alignment: start;
+
+                                            Button {
+                                                text: "Download .ics";
+                                                accessible-name: "Download calendar file for this invitation";
+                                                variant: ButtonVariant.ghost;
+                                                size: ButtonSize.sm;
+                                                leading-icon: Icons.download;
+                                                clicked => {
+                                                    MailState.invite-downloaded(MailState.invite.message-id);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: message.body;
+                                    color: Tokens.text-primary;
+                                    wrap: word-wrap;
+                                    font-family: Type.body.family;
+                                    font-size: Type.body.size;
+                                    font-weight: Type.body.weight;
+                                }
+                                HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    alignment: start;
+
+                                    Button {
+                                        text: "Add to contacts";
+                                        accessible-name: "Add sender of this message to contacts";
+                                        variant: ButtonVariant.ghost;
+                                        size: ButtonSize.sm;
+                                        leading-icon: Icons.user-plus;
+                                        clicked => {
+                                            MailState.sender-saved(message.id);
+                                        }
+                                    }
+                                    Button {
+                                        text: "Download original";
+                                        accessible-name: "Download the original email of this message";
+                                        variant: ButtonVariant.ghost;
+                                        size: ButtonSize.sm;
+                                        leading-icon: Icons.download;
+                                        clicked => {
+                                            MailState.original-downloaded(message.id);
+                                        }
+                                    }
+                                }
+                                if MailState.can-create && MailState.selected-inbox-kind == "catchall" : HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    alignment: start;
+
+                                    for address in message.delivered-to : Button {
+                                        text: "Make \{address} an inbox";
+                                        accessible-name: "Make " + address + " an inbox";
+                                        variant: ButtonVariant.ghost;
+                                        size: ButtonSize.sm;
+                                        elide: true;
+                                        max-width: 280px;
+                                        leading-icon: Icons.plus;
+                                        clicked => {
+                                            MailState.promote-requested(address);
+                                        }
+                                    }
+                                }
+                                if message.attachments.length > 0 : HorizontalLayout {
+                                    spacing: Tokens.space-2;
+                                    alignment: start;
+
+                                    for attachment in message.attachments : Rectangle {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        max-width: 220px;
+                                        height: 104px;
+                                        border-radius: Tokens.radius-r6;
+                                        border-width: 1px;
+                                        border-color: Tokens.border-subtle;
+                                        background: Tokens.surface-raised;
+
+                                        VerticalLayout {
+                                            padding: Tokens.space-2;
+                                            spacing: Tokens.space-1;
+                                            alignment: start;
+
+                                            HorizontalLayout {
+                                                spacing: Tokens.space-2;
+
+                                                Image {
+                                                    source: Icons.paperclip;
+                                                    colorize: Tokens.text-muted;
+                                                    width: Tokens.icon-small;
+                                                    height: Tokens.icon-small;
+                                                    vertical-alignment: center;
+                                                }
+                                                Text {
+                                                    text: attachment.name;
+                                                    color: Tokens.text-primary;
+                                                    overflow: elide;
+                                                    vertical-alignment: center;
+                                                    horizontal-stretch: 1;
+                                                    min-width: 0px;
+                                                    font-family: Type.body-strong.family;
+                                                    font-size: Type.body-strong.size;
+                                                    font-weight: Type.body-strong.weight;
+                                                }
+                                            }
+                                            Text {
+                                                text: attachment.size;
+                                                color: Tokens.text-muted;
+                                                overflow: elide;
+                                                font-family: Type.caption.family;
+                                                font-size: Type.caption.size;
+                                                font-weight: Type.caption.weight;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: Tokens.space-1;
+                                                alignment: start;
+
+                                                Button {
+                                                    text: "Preview";
+                                                    accessible-name: "Preview " + attachment.name;
+                                                    variant: ButtonVariant.ghost;
+                                                    size: ButtonSize.sm;
+                                                    leading-icon: Icons.eye;
+                                                    clicked => {
+                                                        MailState.attachment-previewed(attachment.message-id, attachment.id);
+                                                    }
+                                                }
+                                                Button {
+                                                    text: "Save";
+                                                    accessible-name: "Save " + attachment.name;
+                                                    variant: ButtonVariant.ghost;
+                                                    size: ButtonSize.sm;
+                                                    leading-icon: Icons.download;
+                                                    clicked => {
+                                                        MailState.attachment-opened(attachment.message-id, attachment.id);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Divider {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+}
+
+// Recipient suggestions for one address field (To, Cc or Bcc), shown inline under that field while it is being edited. At
+// most five rows. Pressing a row calls suggestion-picked. The rows are plain elements, not a popup.
+component MailSuggestions inherits VerticalLayout {
+    in property <string> field;
+    spacing: Tokens.space-1;
+    alignment: start;
+
+    if MailState.suggestions-field == root.field && MailState.suggestions.length > 0 : VerticalLayout {
+        spacing: Tokens.space-1;
+        alignment: start;
+
+        for suggestion in MailState.suggestions : Rectangle {
+            height: 40px;
+            border-radius: Tokens.radius-r6;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+            background: suggestion-touch.has-hover ? Tokens.surface-hover : Tokens.surface-raised;
+
+            suggestion-touch := TouchArea {
+                accessible-role: button;
+                accessible-label: "Add " + suggestion.address + " to " + root.field;
+                clicked => {
+                    MailState.suggestion-picked(root.field, suggestion.address);
+                }
+            }
+            HorizontalLayout {
+                padding-left: Tokens.space-3;
+                padding-right: Tokens.space-3;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Text {
+                        text: suggestion.name != "" ? suggestion.name + " <" + suggestion.address + ">" : suggestion.address;
+                        color: Tokens.text-primary;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The mail dialogs: compose, create inbox, delete confirmation, mail settings, contacts, new event and attachment preview.
+// Place MailDialogs once, at the root of the window (not inside a page). Each dialog is always in the tree and follows its
+// MailState flag:
+// - a flag set to true opens its dialog (also on creation, when the flag is already true);
+// - a flag set to false closes it;
+// - the user closing a dialog (or confirming or cancelling it) clears the flag and calls the matching callback once.
+//   A close that Rust starts clears nothing, because the flag is already false, so no callback runs and nothing loops.
+//
+// Sizing. A Dialog's panel is as tall as its content, with no cap. So every dialog with a long body puts that body in a
+// ScrollArea whose height is capped by dialog-body-max, and keeps its actions in a footer below the scroll area, where they
+// stay visible. The panel is: padding (2 x space-6), the header row, the description (allowed three lines), the body, the
+// footer, a gap (space-4) between those four rows, a 1px border top and bottom, and a margin (space-4) above and below. The
+// body gets what is left of the window height (TooltipBounds.height). It never goes below zero.
+export component MailDialogs inherits Rectangle {
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+
+    // The window height the dialogs fit in. Falls back to a large value when the window has not set TooltipBounds.
+    // The window's height, from TooltipBounds (the window root sets it). Until it is set this is 0 and the bodies are 0 tall;
+    // the bodies follow it as soon as it changes.
+    property <length> window-height: TooltipBounds.height;
+    // Everything in a dialog panel except its body.
+    // The header row allows two lines of title (the preview title is a file name, and may wrap).
+    property <length> dialog-chrome: 2 * Tokens.space-6 + max(Tokens.size-control-md, 2 * Type.heading.line-height)
+        + 3 * Type.body.line-height + 3 * Tokens.space-4 + Tokens.size-control-lg + 2 * Tokens.space-4 + 2px;
+    // The most a dialog body may be tall. Every body is min(its preferred height, this).
+    property <length> dialog-body-max: max(0px, root.window-height - root.dialog-chrome);
+
+    // Each flag, read locally so that one `changed` handler per flag can open or close its dialog.
+    property <bool> compose-shown: MailState.compose-open;
+    property <bool> create-shown: MailState.create-open;
+    property <bool> delete-shown: MailState.confirm-delete-open;
+    property <bool> settings-shown: MailState.settings-open;
+    property <bool> contacts-shown: MailState.contacts-open;
+    property <bool> event-shown: MailState.event-open;
+    property <bool> preview-shown: MailState.preview-open;
+    property <bool> promote-shown: MailState.promote-open;
+    // The sender the draft is sent from, as the From select's value. Follows the draft's from-index.
+    property <string> sender-value: (MailState.compose.from-index >= 0 && MailState.compose.from-index < MailState.sender-options.length)
+        ? MailState.sender-options[MailState.compose.from-index].value
+        : "";
+    property <string> from-value: "";
+    // Send later: whether the row is shown, and the typed time.
+    property <bool> schedule-shown: false;
+    property <string> schedule-text: "";
+    // Settings drafts: a new label's name and colour (an index into swatch-hex), and a new blocked sender.
+    property <string> new-label-name: "";
+    property <int> new-label-swatch: 0;
+    property <string> new-block: "";
+    // Contacts drafts.
+    property <string> contact-name-draft: "";
+    property <string> contact-address-draft: "";
+    property <[color]> swatch-colors: [#2563EB, #16A34A, #DC2626, #D97706, #7C3AED, #0891B2, #DB2777, #6B7280];
+    property <[string]> swatch-hex: ["#2563EB", "#16A34A", "#DC2626", "#D97706", "#7C3AED", "#0891B2", "#DB2777", "#6B7280"];
+
+    init => {
+        root.from-value = root.sender-value;
+        if root.compose-shown {
+            compose-dlg.open();
+        }
+        if root.create-shown {
+            create-dlg.open();
+        }
+        if root.delete-shown {
+            delete-dlg.open();
+        }
+        if root.settings-shown {
+            settings-dlg.open();
+        }
+        if root.contacts-shown {
+            contacts-dlg.open();
+        }
+        if root.event-shown {
+            event-dlg.open();
+        }
+        if root.preview-shown {
+            preview-dlg.open();
+        }
+        if root.promote-shown {
+            promote-dlg.open();
+        }
+    }
+
+    changed compose-shown => {
+        if root.compose-shown {
+            compose-dlg.open();
+        } else {
+            compose-dlg.close();
+        }
+    }
+    changed create-shown => {
+        if root.create-shown {
+            create-dlg.open();
+        } else {
+            create-dlg.close();
+        }
+    }
+    changed delete-shown => {
+        if root.delete-shown {
+            delete-dlg.open();
+        } else {
+            delete-dlg.close();
+        }
+    }
+    changed settings-shown => {
+        if root.settings-shown {
+            settings-dlg.open();
+        } else {
+            settings-dlg.close();
+        }
+    }
+    changed contacts-shown => {
+        if root.contacts-shown {
+            contacts-dlg.open();
+        } else {
+            contacts-dlg.close();
+        }
+    }
+    changed event-shown => {
+        if root.event-shown {
+            event-dlg.open();
+        } else {
+            event-dlg.close();
+        }
+    }
+    changed promote-shown => {
+        if root.promote-shown {
+            promote-dlg.open();
+        } else {
+            promote-dlg.close();
+        }
+    }
+    changed preview-shown => {
+        if root.preview-shown {
+            preview-dlg.open();
+        } else {
+            preview-dlg.close();
+        }
+    }
+    changed sender-value => {
+        root.from-value = root.sender-value;
+    }
+
+    // ----- Compose -----
+    compose-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "New message";
+        size: DialogSize.lg;
+        close-label: "Close compose";
+        closed => {
+            if MailState.compose-open {
+                MailState.compose-open = false;
+                MailState.compose-closed();
+            }
+        }
+
+        ScrollArea {
+            height: min(compose-body.preferred-height, root.dialog-body-max);
+            accessible-name: "New message";
+
+            compose-body := VerticalLayout {
+                height: compose-body.preferred-height;
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                if !MailState.can-send : Banner {
+                    tone: BannerTone.warning;
+                    title: "Sending needs Cloudflare Workers Paid";
+                    description: "Drafts can still be saved and sent later, once sending is set up.";
+                }
+                if MailState.compose.error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: "Could not send or schedule";
+                    description: MailState.compose.error;
+                }
+                Field {
+                    label: "From";
+                    from-select := Select {
+                        value <=> root.from-value;
+                        options: MailState.sender-options;
+                        accessible-name: "From";
+                        changed(v) => {
+                            MailState.compose-from-changed(from-select.selected-index);
+                        }
+                    }
+                }
+                Field {
+                    label: "To";
+                    required: true;
+                    Input {
+                        text <=> MailState.compose.to;
+                        placeholder: "name@example.com";
+                        accessible-name: "To";
+                        changed(v) => {
+                            MailState.recipient-edited("to", v);
+                        }
+                    }
+                }
+                MailSuggestions {
+                    field: "to";
+                }
+                Field {
+                    label: "Cc";
+                    Input {
+                        text <=> MailState.compose.cc;
+                        accessible-name: "Cc";
+                        changed(v) => {
+                            MailState.recipient-edited("cc", v);
+                        }
+                    }
+                }
+                MailSuggestions {
+                    field: "cc";
+                }
+                Field {
+                    label: "Bcc";
+                    Input {
+                        text <=> MailState.compose.bcc;
+                        accessible-name: "Bcc";
+                        changed(v) => {
+                            MailState.recipient-edited("bcc", v);
+                        }
+                    }
+                }
+                MailSuggestions {
+                    field: "bcc";
+                }
+                Field {
+                    label: "Subject";
+                    Input {
+                        text <=> MailState.compose.subject;
+                        accessible-name: "Subject";
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Tokens.space-1;
+                    alignment: start;
+
+                    Button {
+                        text: "B";
+                        accessible-name: "Bold";
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        clicked => {
+                            MailState.compose-format("bold", body-field.anchor-offset, body-field.cursor-offset);
+                        }
+                    }
+                    Button {
+                        text: "I";
+                        accessible-name: "Italic";
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        clicked => {
+                            MailState.compose-format("italic", body-field.anchor-offset, body-field.cursor-offset);
+                        }
+                    }
+                    Button {
+                        text: "Link";
+                        accessible-name: "Insert link";
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        clicked => {
+                            MailState.compose-format("link", body-field.anchor-offset, body-field.cursor-offset);
+                        }
+                    }
+                    Button {
+                        text: "List";
+                        accessible-name: "Insert list item";
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        clicked => {
+                            MailState.compose-format("list", body-field.anchor-offset, body-field.cursor-offset);
+                        }
+                    }
+                }
+                Field {
+                    label: "Message";
+                    body-field := Textarea {
+                        text <=> MailState.compose.body;
+                        rows: 8;
+                        max-rows: 14;
+                        accessible-name: "Message";
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    Button {
+                        text: "Attach file";
+                        accessible-name: "Attach file";
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.sm;
+                        leading-icon: Icons.paperclip;
+                        enabled: !MailState.compose-uploading;
+                        clicked => {
+                            MailState.compose-attach();
+                        }
+                    }
+                    if MailState.compose-uploading : HorizontalLayout {
+                        spacing: Tokens.space-2;
+
+                        Spinner {
+                            size: SpinnerSize.sm;
+                        }
+                        Text {
+                            text: "Uploading";
+                            color: Tokens.text-muted;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.caption.weight;
+                        }
+                    }
+                }
+                if MailState.compose-attachments.length > 0 : VerticalLayout {
+                    spacing: Tokens.space-1;
+                    alignment: start;
+
+                    for att in MailState.compose-attachments : Rectangle {
+                        height: 36px;
+                        border-radius: Tokens.radius-r6;
+                        border-width: 1px;
+                        border-color: Tokens.border-subtle;
+                        background: Tokens.surface-raised;
+
+                        HorizontalLayout {
+                            padding-left: Tokens.space-3;
+                            padding-right: Tokens.space-1;
+                            spacing: Tokens.space-2;
+
+                            Text {
+                                text: att.name + " (" + att.size + ")";
+                                color: Tokens.text-primary;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                font-family: Type.body.family;
+                                font-size: Type.body.size;
+                                font-weight: Type.body.weight;
+                            }
+                            IconButton {
+                                icon: Icons.x;
+                                label: "Remove attachment " + att.name;
+                                tooltip: "Remove";
+                                variant: ButtonVariant.ghost;
+                                size: ButtonSize.sm;
+                                clicked => {
+                                    MailState.compose-attachment-removed(att.id);
+                                }
+                            }
+                        }
+                    }
+                }
+                if MailState.can-send : HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: root.schedule-shown ? "Hide send later" : "Send later";
+                        accessible-name: root.schedule-shown ? "Hide send later" : "Send later";
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.sm;
+                        enabled: !MailState.compose-uploading && !MailState.compose.sending;
+                        clicked => {
+                            root.schedule-shown = !root.schedule-shown;
+                        }
+                    }
+                }
+                if root.schedule-shown && MailState.can-send : VerticalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    Text {
+                        text: "Pick a preset, or type the time in the format YYYY-MM-DD HH:MM, local time.";
+                        color: Tokens.text-muted;
+                        wrap: word-wrap;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+
+                        Button {
+                            text: "Tomorrow 09:00";
+                            accessible-name: "Send tomorrow at 09:00";
+                            variant: ButtonVariant.secondary;
+                            size: ButtonSize.sm;
+                            enabled: !MailState.compose-uploading && !MailState.compose.sending;
+                            clicked => {
+                                MailState.compose-schedule-preset(0);
+                            }
+                        }
+                        Button {
+                            text: "Next Monday 09:00";
+                            accessible-name: "Send next Monday at 09:00";
+                            variant: ButtonVariant.secondary;
+                            size: ButtonSize.sm;
+                            enabled: !MailState.compose-uploading && !MailState.compose.sending;
+                            clicked => {
+                                MailState.compose-schedule-preset(1);
+                            }
+                        }
+                    }
+                    Field {
+                        label: "Send at (YYYY-MM-DD HH:MM, local time)";
+                        Input {
+                            text <=> root.schedule-text;
+                            placeholder: "2026-12-01 09:00";
+                            accessible-name: "Send at date and time";
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+
+                        Button {
+                            text: "Schedule send";
+                            accessible-name: "Schedule send";
+                            variant: ButtonVariant.secondary;
+                            enabled: !MailState.compose-uploading && !MailState.compose.sending && root.schedule-text != "";
+                            clicked => {
+                                MailState.compose-schedule(root.schedule-text);
+                            }
+                        }
+                    }
+                }
+                // Restores the body's selection after a format button runs. It sits in the popup next to the body and has
+                // no size or layout effect.
+                sel-watch := Rectangle {
+                    width: 0px;
+                    height: 0px;
+                    property <int> request: MailState.compose-select-request;
+
+                    changed request => {
+                        body-field.focus-field();
+                        body-field.select-range(MailState.compose-select-start, MailState.compose-select-end);
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: Tokens.space-2;
+
+            Button {
+                text: "Save draft";
+                accessible-name: "Save draft";
+                variant: ButtonVariant.secondary;
+                enabled: !MailState.compose.sending;
+                clicked => {
+                    MailState.compose-save();
+                }
+            }
+            if MailState.can-send : Button {
+                text: "Send";
+                accessible-name: "Send message";
+                variant: ButtonVariant.primary;
+                enabled: !MailState.compose.sending && !MailState.compose-uploading;
+                loading: MailState.compose.sending;
+                clicked => {
+                    MailState.compose-send();
+                }
+            }
+        }
+    }
+
+    // ----- New inbox -----
+    create-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "New inbox";
+        description: "Mail sent to this address lands in its own inbox.";
+        size: DialogSize.md;
+        close-label: "Close new inbox";
+        closed => {
+            if MailState.create-open {
+                MailState.create-open = false;
+                MailState.create-closed();
+            }
+        }
+
+        ScrollArea {
+            height: min(create-body.preferred-height, root.dialog-body-max);
+            accessible-name: "New inbox";
+
+            create-body := VerticalLayout {
+                height: create-body.preferred-height;
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                if MailState.create-error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: "Could not create this inbox";
+                    description: MailState.create-error;
+                }
+                Field {
+                    label: "Address";
+                    required: true;
+                    Input {
+                        text <=> MailState.create-address;
+                        placeholder: "support@example.com";
+                        accessible-name: "Inbox address";
+                    }
+                }
+                Field {
+                    label: "Display name";
+                    required: true;
+                    Input {
+                        text <=> MailState.create-name;
+                        accessible-name: "Inbox display name";
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+
+            Button {
+                text: "Create inbox";
+                accessible-name: "Create inbox";
+                variant: ButtonVariant.primary;
+                enabled: !MailState.creating;
+                loading: MailState.creating;
+                clicked => {
+                    MailState.create-submit();
+                }
+            }
+        }
+    }
+
+    // ----- Delete inbox -----
+    delete-dlg := ConfirmDialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "Delete this inbox?";
+        message: "New mail to this address will go to your catch-all inbox. Mail already stored here will no longer be shown.";
+        confirm-label: "Delete inbox";
+        cancel-label: "Cancel";
+        danger: true;
+        confirmed => {
+            if MailState.confirm-delete-open {
+                MailState.confirm-delete-open = false;
+                MailState.delete-confirmed();
+            }
+        }
+        cancelled => {
+            if MailState.confirm-delete-open {
+                MailState.confirm-delete-open = false;
+                MailState.delete-cancelled();
+            }
+        }
+    }
+
+    // ----- Mail settings: signature, labels, blocked senders. Each section has its own action, so the body is the dialog. -----
+    settings-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "Mail settings";
+        description: "Your signature, labels and blocked senders.";
+        size: DialogSize.lg;
+        close-label: "Close mail settings";
+        closed => {
+            if MailState.settings-open {
+                MailState.settings-open = false;
+                MailState.settings-closed();
+            }
+        }
+
+        ScrollArea {
+            height: min(settings-body.preferred-height, root.dialog-body-max);
+            accessible-name: "Mail settings";
+
+            settings-body := VerticalLayout {
+                height: settings-body.preferred-height;
+                spacing: Tokens.space-4;
+                alignment: start;
+
+                if MailState.settings-error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: "Could not save";
+                    description: MailState.settings-error;
+                }
+
+                Text {
+                    text: "Signature";
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Textarea {
+                    text <=> MailState.signature-text;
+                    rows: 4;
+                    max-rows: 8;
+                    placeholder: "Added to the end of new messages";
+                    accessible-name: "Signature";
+                }
+                HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: "Save signature";
+                        accessible-name: "Save signature";
+                        variant: ButtonVariant.primary;
+                        enabled: !MailState.settings-saving;
+                        loading: MailState.settings-saving;
+                        clicked => {
+                            MailState.signature-saved(MailState.signature-text);
+                        }
+                    }
+                }
+
+                Divider {}
+
+                Text {
+                    text: "Labels";
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                for tag in MailState.labels : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Rectangle {
+                        width: Tokens.size-badge-dot;
+                        height: Tokens.size-badge-dot;
+                        border-radius: Tokens.radius-pill;
+                        background: tag.color;
+                    }
+                    Text {
+                        text: tag.name;
+                        color: Tokens.text-primary;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    IconButton {
+                        icon: Icons.trash;
+                        label: "Delete label " + tag.name;
+                        tooltip: "Delete label";
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            MailState.label-deleted(tag.name);
+                        }
+                    }
+                }
+                Field {
+                    label: "Label name";
+                    Input {
+                        text <=> root.new-label-name;
+                        placeholder: "Label name";
+                        accessible-name: "New label name";
+                    }
+                }
+                Text {
+                    text: "Colour";
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    for swatch[index] in root.swatch-colors : Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: Tokens.radius-pill;
+                        background: swatch;
+                        border-width: root.new-label-swatch == index ? 2px : 1px;
+                        border-color: root.new-label-swatch == index ? Tokens.text-primary : Tokens.border-subtle;
+
+                        swatch-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Label colour " + root.swatch-hex[index];
+                            clicked => {
+                                root.new-label-swatch = index;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: "Add label";
+                        accessible-name: "Add label";
+                        variant: ButtonVariant.secondary;
+                        enabled: !MailState.settings-saving;
+                        clicked => {
+                            MailState.label-added(root.new-label-name, root.swatch-hex[root.new-label-swatch]);
+                        }
+                    }
+                }
+
+                Divider {}
+
+                Text {
+                    text: "Blocked senders";
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Text {
+                    text: "Block an exact address (name@example.com) or a whole domain (@example.com).";
+                    color: Tokens.text-muted;
+                    wrap: word-wrap;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+                for blocked in MailState.blocks : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: blocked;
+                        color: Tokens.text-primary;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    IconButton {
+                        icon: Icons.x;
+                        label: "Unblock " + blocked;
+                        tooltip: "Unblock";
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            MailState.block-deleted(blocked);
+                        }
+                    }
+                }
+                Field {
+                    label: "Block";
+                    Input {
+                        text <=> root.new-block;
+                        placeholder: "name@example.com or @example.com";
+                        accessible-name: "Address or domain to block";
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: "Block sender";
+                        accessible-name: "Block sender";
+                        variant: ButtonVariant.secondary;
+                        enabled: !MailState.settings-saving;
+                        clicked => {
+                            MailState.block-added(root.new-block);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ----- Contacts: search, the list (press a row to edit it, the bin to delete), and the add or edit form -----
+    contacts-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "Contacts";
+        description: "Saved contacts appear as suggestions when you address mail.";
+        size: DialogSize.lg;
+        close-label: "Close contacts";
+        closed => {
+            if MailState.contacts-open {
+                MailState.contacts-open = false;
+                MailState.contacts-closed();
+            }
+        }
+
+        ScrollArea {
+            height: min(contacts-body.preferred-height, root.dialog-body-max);
+            accessible-name: "Contacts";
+
+            contacts-body := VerticalLayout {
+                height: contacts-body.preferred-height;
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                if MailState.contacts-error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: "Could not update contacts";
+                    description: MailState.contacts-error;
+                }
+                SearchField {
+                    text <=> MailState.contacts-search;
+                    placeholder: "Search contacts";
+                    accessible-name: "Search contacts";
+                    changed(t) => {
+                        MailState.contacts-search-changed(t);
+                    }
+                }
+                for contact[index] in MailState.contacts : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        height: 48px;
+                        border-radius: Tokens.radius-r6;
+                        background: contact-touch.has-hover ? Tokens.surface-hover : transparent;
+
+                        contact-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: "Edit contact " + contact.address;
+                            clicked => {
+                                root.contact-name-draft = contact.name;
+                                root.contact-address-draft = contact.address;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            padding-left: Tokens.space-3;
+                            padding-right: Tokens.space-3;
+
+                            Text {
+                                text: contact.name != "" ? contact.name : contact.address;
+                                color: Tokens.text-primary;
+                                overflow: elide;
+                                font-family: Type.body-strong.family;
+                                font-size: Type.body-strong.size;
+                                font-weight: Type.body-strong.weight;
+                            }
+                            Text {
+                                text: contact.saved ? contact.address : contact.address + " (suggested)";
+                                color: Tokens.text-muted;
+                                overflow: elide;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: Type.caption.weight;
+                            }
+                        }
+                    }
+                    IconButton {
+                        icon: Icons.trash;
+                        label: "Delete contact " + contact.address;
+                        tooltip: "Delete contact";
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            MailState.contact-deleted(contact.address);
+                        }
+                    }
+                }
+
+                Divider {}
+
+                Text {
+                    text: "Add or edit a contact";
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Field {
+                    label: "Name";
+                    Input {
+                        text <=> root.contact-name-draft;
+                        placeholder: "Name";
+                        accessible-name: "Contact name";
+                    }
+                }
+                Field {
+                    label: "Email address";
+                    required: true;
+                    Input {
+                        text <=> root.contact-address-draft;
+                        placeholder: "name@example.com";
+                        accessible-name: "Contact email address";
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+
+            Button {
+                text: "Save contact";
+                accessible-name: "Save contact";
+                variant: ButtonVariant.primary;
+                clicked => {
+                    MailState.contact-saved(root.contact-address-draft, root.contact-name-draft);
+                }
+            }
+        }
+    }
+
+    // ----- New event: local "YYYY-MM-DD HH:MM" fields. Send only when sending is set up. -----
+    event-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "New event";
+        size: DialogSize.lg;
+        close-label: "Close new event";
+        closed => {
+            if MailState.event-open {
+                MailState.event-open = false;
+                MailState.event-closed();
+            }
+        }
+
+        ScrollArea {
+            height: min(event-body.preferred-height, root.dialog-body-max);
+            accessible-name: "New event";
+
+            event-body := VerticalLayout {
+                height: event-body.preferred-height;
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                if !MailState.can-send : Banner {
+                    tone: BannerTone.warning;
+                    title: "Sending needs Cloudflare Workers Paid";
+                    description: "Events can still be drafted here, but invitations cannot be sent yet.";
+                }
+                if MailState.event.error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: "Could not send the invitation";
+                    description: MailState.event.error;
+                }
+                Field {
+                    label: "Title";
+                    required: true;
+                    Input {
+                        text <=> MailState.event.title;
+                        accessible-name: "Event title";
+                    }
+                }
+                Field {
+                    label: "Starts (YYYY-MM-DD HH:MM)";
+                    required: true;
+                    Input {
+                        text <=> MailState.event.start;
+                        placeholder: "2026-12-01 09:00";
+                        accessible-name: "Start, YYYY-MM-DD HH:MM";
+                    }
+                }
+                Field {
+                    label: "Ends (YYYY-MM-DD HH:MM)";
+                    required: true;
+                    Input {
+                        text <=> MailState.event.end;
+                        placeholder: "2026-12-01 10:00";
+                        accessible-name: "End, YYYY-MM-DD HH:MM";
+                    }
+                }
+                Text {
+                    text: "Use local time in the format YYYY-MM-DD HH:MM.";
+                    color: Tokens.text-muted;
+                    wrap: word-wrap;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+                Field {
+                    label: "Location";
+                    Input {
+                        text <=> MailState.event.location;
+                        accessible-name: "Location";
+                    }
+                }
+                Field {
+                    label: "Description";
+                    Textarea {
+                        text <=> MailState.event.description;
+                        rows: 4;
+                        max-rows: 8;
+                        accessible-name: "Description";
+                    }
+                }
+                Field {
+                    label: "Invite";
+                    Input {
+                        text <=> MailState.event.to;
+                        placeholder: "name@example.com, another@example.com";
+                        accessible-name: "Invite addresses";
+                    }
+                }
+            }
+        }
+        if MailState.can-send : HorizontalLayout {
+            alignment: end;
+
+            Button {
+                text: "Send invitation";
+                accessible-name: "Send invitation";
+                variant: ButtonVariant.primary;
+                enabled: !MailState.event.sending;
+                loading: MailState.event.sending;
+                clicked => {
+                    MailState.event-sent();
+                }
+            }
+        }
+    }
+
+    // ----- Attachment preview: images fitted to the space, text scrolls, audio and video have play, seek and volume
+    // controls, and Save is always in the footer. -----
+    preview-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: MailState.preview.title;
+        size: DialogSize.lg;
+        close-label: "Close preview";
+        closed => {
+            if MailState.preview-open {
+                MailState.preview-open = false;
+                MailState.preview-closed();
+            }
+        }
+
+        ScrollArea {
+            height: min(preview-body.preferred-height, root.dialog-body-max);
+            accessible-name: "Preview";
+
+            preview-body := VerticalLayout {
+                height: preview-body.preferred-height;
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                if MailState.preview.loading : HorizontalLayout {
+                    alignment: center;
+                    spacing: Tokens.space-2;
+
+                    Spinner {
+                        size: SpinnerSize.md;
+                    }
+                    Text {
+                        text: "Loading preview";
+                        color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                }
+                if !MailState.preview.loading && MailState.preview.error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: "Could not show this file";
+                    description: MailState.preview.error;
+                }
+                if !MailState.preview.loading && MailState.preview.error == "" && MailState.preview.kind == "image" : Image {
+                    source: MailState.preview.picture;
+                    accessible-role: image;
+                    accessible-label: MailState.preview.title;
+                    image-fit: contain;
+                    height: min(320px, root.dialog-body-max);
+                }
+                if !MailState.preview.loading && MailState.preview.error == "" && MailState.preview.kind == "text" : Text {
+                    text: MailState.preview.text;
+                    color: Tokens.text-primary;
+                    wrap: word-wrap;
+                    font-family: Type.code.family;
+                    font-size: Type.code.size;
+                }
+                if !MailState.preview.loading && MailState.preview.error == "" && (MailState.preview.kind == "audio" || MailState.preview.kind == "video") : VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    if MailState.preview.kind == "video" && MailState.preview.picture.width > 0 : Image {
+                        source: MailState.preview.picture;
+                        accessible-role: image;
+                        accessible-label: MailState.preview.title;
+                        image-fit: contain;
+                        height: min(240px, root.dialog-body-max);
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+
+                        Button {
+                            text: MailState.preview.playing ? "Pause" : "Play";
+                            accessible-name: MailState.preview.playing ? "Pause" : "Play";
+                            variant: ButtonVariant.primary;
+                            size: ButtonSize.md;
+                            clicked => {
+                                MailState.preview-play-toggled();
+                            }
+                        }
+                        // Controlled: the value follows playback and is never written back. `released` fires only when the
+                        // person ends a drag, so playback updates never seek.
+                        Slider {
+                            horizontal-stretch: 1;
+                            accessible-name: "Seek";
+                            controlled: true;
+                            minimum: 0;
+                            maximum: MailState.preview.duration-ms;
+                            value: MailState.preview.position-ms;
+                            released(ms) => {
+                                MailState.preview-seeked(ms);
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+
+                        Text {
+                            text: "Volume";
+                            color: Tokens.text-muted;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.caption.weight;
+                            vertical-alignment: center;
+                        }
+                        Slider {
+                            horizontal-stretch: 1;
+                            accessible-name: "Volume";
+                            controlled: true;
+                            minimum: 0;
+                            maximum: 1;
+                            value: MailState.preview.volume;
+                            released(v) => {
+                                MailState.preview-volume-changed(v);
+                            }
+                        }
+                    }
+                }
+                if !MailState.preview.loading && MailState.preview.error == "" && (MailState.preview.kind == "" || MailState.preview.kind == "unsupported") : EmptyState {
+                    icon: Icons.file-text;
+                    title: "No preview for this file";
+                    description: "Save the file to open it on this device.";
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+
+            Button {
+                text: "Save";
+                accessible-name: "Save attachment";
+                variant: ButtonVariant.secondary;
+                leading-icon: Icons.download;
+                clicked => {
+                    MailState.preview-saved();
+                }
+            }
+        }
+    }
+
+    // ----- Make an inbox from a delivered-to address (catch-all inbox only) -----
+    promote-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "Make an inbox";
+        size: DialogSize.md;
+        close-label: "Close make an inbox";
+        closed => {
+            if MailState.promote-open {
+                MailState.promote-open = false;
+                MailState.promote-closed();
+            }
+        }
+
+        ScrollArea {
+            height: min(promote-body.preferred-height, root.dialog-body-max);
+            accessible-name: "Make an inbox";
+
+            promote-body := VerticalLayout {
+                height: promote-body.preferred-height;
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                Text {
+                    text: "New mail to this address will go to its own inbox. Mail already received stays in the catch-all.";
+                    color: Tokens.text-muted;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                if MailState.promote-error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: "Could not make this an inbox";
+                    description: MailState.promote-error;
+                }
+                Field {
+                    label: "Address";
+                    Input {
+                        text: MailState.promote-address;
+                        read-only: true;
+                        accessible-name: "Address";
+                    }
+                }
+                Field {
+                    label: "Display name";
+                    Input {
+                        text <=> MailState.promote-name;
+                        accessible-name: "Inbox display name";
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+
+            Button {
+                text: "Make inbox";
+                accessible-name: "Make inbox";
+                variant: ButtonVariant.primary;
+                enabled: !MailState.promoting;
+                loading: MailState.promoting;
+                clicked => {
+                    MailState.promote-submitted();
+                }
+            }
+        }
+    }
+}

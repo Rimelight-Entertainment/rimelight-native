@@ -14,4 +14,20 @@ slint = { workspace = true }
 space_client = { path = "../../crates/space_client" }
 space_proto = { path = "../../crates/space_proto" }
 space_page_kit = { path = "../../crates/space_page_kit" }
+# Home > Mail (`/mail`): the shared Mail controller (packages/mail_ui). Its transport and view mapping are in src/mail.rs.
+mail_ui = { workspace = true }
+# OS notifications for new mail (a click opens the thread): the shared platform crate.
+rimelight_platform = { workspace = true }
+# Local time for a scheduled send (native; the web uses the browser's Date).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Draft ids are random UUIDs (a clash would overwrite a saved draft). On wasm the randomness comes from the browser.
+uuid = { version = "1", features = ["v4"] }
+
+# The native file dialogs (attaching a file, saving a download): desktop only, as in the projects area.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
+rfd = "0.15"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+uuid = { version = "1", features = ["v4", "js"] }
 # The issue route (`/p/:key/issues/:id`) is owned by the Projects area.

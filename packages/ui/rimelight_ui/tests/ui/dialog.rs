@@ -164,6 +164,21 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
 
     // ConfirmDialog runs in the same process: the testing backend is installed once per process.
     confirm_dialog_fires_once_and_cancel_does_not_confirm();
+    default_host_size_keeps_the_panel_in_the_window();
+}
+
+// A Dialog with no host-width in a window that sets TooltipBounds: the default is the window size, so the panel is
+// centred inside the window. (A 10000px default put it off screen.)
+fn default_host_size_keeps_the_panel_in_the_window() {
+    let ui = DefaultSizeForm::new().expect("create the default-size form");
+    ui.show().expect("show the default-size form");
+    ui.invoke_open_dlg();
+    settle();
+    assert!(ui.get_open(), "the dialog opens");
+    assert!(
+        ui.get_panel_inside(),
+        "the panel lies inside the window when host-width is not passed"
+    );
 }
 
 fn confirm_dialog_fires_once_and_cancel_does_not_confirm() {

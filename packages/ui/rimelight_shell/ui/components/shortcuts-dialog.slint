@@ -1,4 +1,5 @@
 // Shortcuts dialog (IA section 9, owner direction 2026-11-12). The list of keyboard shortcuts, grouped as Navigation,
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // Create and Panes. Each row is an action, its key chips (Kbd) and, for a shortcut that is not built yet, a Planned tag.
 // Opened by the status bar Shortcuts button and by "?" in AppShell; not on a phone (OQ29). Built on the Dialog, so it
 // closes on Escape and its close button, and focus returns to the opener.
@@ -102,8 +103,8 @@ export component ShortcutsDialog inherits Rectangle {
     // True on macOS: Cmd and Option replace Ctrl and Alt in the key chips (set from the window).
     in property <bool> mac-keys: false;
     // Size of the window the dialog covers (see Dialog).
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // True while the dialog is shown.
     out property <bool> is-open: dlg.is-open;

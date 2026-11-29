@@ -26,7 +26,7 @@ pub struct QuickCategory {
 const PERSONAL: &[QuickItem] = &[
     QuickItem {
         id: "new_mail",
-        label: "New Mail",
+        label: "New Email",
     },
     QuickItem {
         id: "new_event",
@@ -110,7 +110,7 @@ mod tests {
             .iter()
             .map(|i| i.label)
             .collect();
-        assert_eq!(titles, ["New Mail", "New Event", "New Task", "New Note"]);
+        assert_eq!(titles, ["New Email", "New Event", "New Task", "New Note"]);
     }
 
     #[test]

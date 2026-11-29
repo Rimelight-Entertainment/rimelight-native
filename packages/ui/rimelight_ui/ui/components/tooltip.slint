@@ -24,7 +24,9 @@ import { Kbd } from "kbd.slint";
 
 export enum TooltipPlacement { top, bottom }
 
-// The window size, for the tooltip clamp. The window root (AppShell) copies its own width and height here.
+// The window size, for the tooltip clamp and the overlay defaults (Dialog, ConfirmDialog, Sheet, ImageViewer, ToastStack
+// host-width and host-height). Every window root that shows a tooltip or an overlay MUST set it: copy its own width and
+// height here in its init and changed width/height handlers. Without it the overlays have no size and do not show.
 export global TooltipBounds {
     in-out property <length> width: 0px;
     in-out property <length> height: 0px;

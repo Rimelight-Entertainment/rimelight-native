@@ -1,21 +1,26 @@
 // The set-up window: shown once, on a copy that is not set up yet. It uses the system palette, like the update window, because
 // it runs before the app shell exists. Rust (src/setup_window.rs) runs the sign-in and the set-up in a worker thread and
 // writes the progress into the properties below.
-import { Button, Palette, ProgressIndicator } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator } from "std-widgets.slint";
 
 export component SetupWindow inherits Window {
     icon: @image-url("../../../assets/logo/logo_color.svg");
     in property <string> status: "Sign in to Cloudflare. The backend is set up in your own Cloudflare account.";
     in property <bool> busy: false;
     in property <bool> failed: false;
+    // The mail domain the owner types (empty keeps the current domains), the sending choice (0 keep current, 1 on, 2 off),
+    // and whether to clear the app's domain list.
+    in-out property <string> mail-domain: "";
+    in-out property <int> sending-choice: 0;
+    in-out property <bool> turn-off-domains: false;
     callback start();
     callback quit();
 
     title: "Rimelight Personal setup";
-    preferred-width: 480px;
-    preferred-height: 200px;
-    min-width: 480px;
-    min-height: 200px;
+    preferred-width: 560px;
+    preferred-height: 430px;
+    min-width: 560px;
+    min-height: 430px;
     background: Palette.background;
 
     VerticalLayout {
@@ -34,6 +39,43 @@ export component SetupWindow inherits Window {
             wrap: word-wrap;
             font-size: 13px;
             color: root.failed ? #d14343 : Palette.foreground;
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+
+            Text {
+                text: "Mail domains (optional; empty keeps the current domains, separated by commas)";
+                font-size: 13px;
+                color: Palette.foreground;
+            }
+            LineEdit {
+                text <=> root.mail-domain;
+                enabled: !root.busy;
+                height: 30px;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+
+            Text {
+                text: "Sending mail (needs a Workers Paid account; receiving is free)";
+                font-size: 13px;
+                color: Palette.foreground;
+            }
+            ComboBox {
+                model: ["Keep current setting (off on a new install)", "On: my account is on Workers Paid", "Off"];
+                current-index <=> root.sending-choice;
+                enabled: !root.busy;
+                height: 30px;
+            }
+        }
+
+        CheckBox {
+            text: "Turn off mail domains (clears the app's domain list; Email Routing in Cloudflare is not disabled)";
+            checked <=> root.turn-off-domains;
+            enabled: !root.busy;
         }
 
         // A thin line while busy, and no space at all otherwise.

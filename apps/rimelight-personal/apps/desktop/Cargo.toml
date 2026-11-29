@@ -10,14 +10,8 @@ publish.workspace = true
 name = "personal_desktop"
 path = "src/main.rs"
 
-# unsafe_code is denied here instead of forbidden (the workspace setting): Slint's generated code for the update window
-# contains unsafe vtable statics. Only the generated module allows it (src/update.rs). Keep the rest equal to the root lints.
-[lints.rust]
-future_incompatible = { level = "deny", priority = -1 }
-unsafe_code = "deny"
-
-[lints.clippy]
-all = { level = "warn", priority = -1 }
+[lints]
+workspace = true
 
 [dependencies]
 # The app shell (Slint, sign-in, feature pages) and the route manifest for the --route check.
@@ -35,5 +29,4 @@ slint.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 slint-build.workspace = true
-# The app icon and version information inside the exe (app.rc), compiled with the Windows SDK's rc.exe.
 embed-resource = "3"

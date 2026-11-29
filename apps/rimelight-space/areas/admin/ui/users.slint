@@ -1,4 +1,5 @@
 // Admin > Users (SP.3e). The people list (search, paging, deactivated people included), a form to add a person, and a detail
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // panel to change position, department, team, manager and start date, to deactivate or reactivate, to grant or revoke the
 // admin and HR roles, and to delete the person. The data and the actions come from src/users.rs through the `AdminUsersState`
 // global. The page reports `opened` from its `init`, so the list loads whenever its route becomes active.
@@ -16,7 +17,7 @@ import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.sl
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 
 // One person in the list. `status` is "Active" or "Deactivated"; `roles` is the role names joined ("Admin, HR") or empty.
@@ -86,6 +87,20 @@ export global AdminUsersState {
     in-out property <string> created-name;
     in-out property <string> created-email;
     in-out property <string> created-password;
+    // The delete dialog. `delete-open` opens it. The mail inboxes load when it opens: `delete-loading` while they are on
+    // their way, `delete-load-error` when they failed (Delete is then disabled and Retry shows). `delete-needs-forward`
+    // shows the "Forward new mail to" picker (`delete-options`, value `delete-forward`). `delete-no-target` says there is no
+    // other active inbox to forward to. `delete-error` is the delete's own error.
+    in-out property <bool> delete-open;
+    in-out property <bool> delete-loading;
+    in-out property <string> delete-load-error;
+    in-out property <bool> delete-needs-forward;
+    in-out property <bool> delete-no-target;
+    in-out property <[SelectOption]> delete-options;
+    in-out property <string> delete-forward;
+    in-out property <string> delete-error;
+    // True for an admin only. The Delete user button is shown only then (the server refuses everyone else).
+    in-out property <bool> can-delete;
 
     callback add-pick(int);
     callback add-month-step(int);
@@ -100,13 +115,17 @@ export global AdminUsersState {
     callback save();
     callback set-active(bool);
     callback set-role(string, bool);
-    callback delete();
+    callback delete-request();
+    callback delete-retry();
+    callback delete-closed();
+    // The confirm action. The argument is the forwarding inbox's id, or "" when the person has none.
+    callback delete(string);
 }
 
 export component AdminUsersPage inherits Rectangle {
     // The window the dialogs cover (their popups are clipped to it). The shell passes its size.
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // The add and detail dialogs stay in the tree and follow these flags. Removing an open Dialog from the tree does not
     // close its popup, so a flag that Rust clears (after an add or a delete) has to call close().
@@ -124,6 +143,22 @@ export component AdminUsersPage inherits Rectangle {
             detail-dlg.open();
         } else {
             detail-dlg.close();
+        }
+    }
+    property <bool> created-shown: !AdminUsersState.denied && AdminUsersState.created-open;
+    changed created-shown => {
+        if (root.created-shown) {
+            created-dlg.open();
+        } else {
+            created-dlg.close();
+        }
+    }
+    property <bool> delete-shown: !AdminUsersState.denied && AdminUsersState.delete-open;
+    changed delete-shown => {
+        if (root.delete-shown) {
+            delete-dlg.open();
+        } else {
+            delete-dlg.close();
         }
     }
 
@@ -451,7 +486,7 @@ export component AdminUsersPage inherits Rectangle {
     }
 
     // Shown after a person is added: their temporary password, once. Done closes it and clears the password.
-    if AdminUsersState.created-open : created-dlg := Dialog {
+    created-dlg := Dialog {
         x: 0px;
         y: 0px;
         width: 0px;
@@ -462,9 +497,6 @@ export component AdminUsersPage inherits Rectangle {
         close-label: "Close user added";
         host-width: root.host-width;
         host-height: root.host-height;
-        init => {
-            self.open();
-        }
         closed => {
             AdminUsersState.created-open = false;
             AdminUsersState.created-password = "";
@@ -637,28 +669,115 @@ export component AdminUsersPage inherits Rectangle {
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 alignment: start;
-                Button {
+                if AdminUsersState.can-delete : Button {
                     text: "Delete user";
                     accessible-name: "Delete person";
                     variant: ButtonVariant.danger;
                     clicked => {
-                        confirm-delete.open();
+                        AdminUsersState.delete-request();
                     }
                 }
             }
         }
     }
 
-    // Asks before a person is deleted. It is a root child, so its popup is not nested in the detail modal.
-    confirm-delete := ConfirmDialog {
+    // Asks before a person is deleted, and where their new mail goes when they have an active mail inbox. It is a root
+    // child, so its popup is not nested in the detail modal. It is always in the tree; `delete-shown` opens and closes it.
+    delete-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
         title: "Delete this person?";
-        message: "Their account and sign-in are removed. You can add them again with the same email.";
-        confirm-label: "Delete";
-        danger: true;
+        description: "Their account and sign-in are removed. You can add them again with the same email.";
+        size: DialogSize.md;
+        close-label: "Close delete";
         host-width: root.host-width;
         host-height: root.host-height;
-        confirmed => {
-            AdminUsersState.delete();
+        closed => {
+            AdminUsersState.delete-open = false;
+            AdminUsersState.delete-closed();
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if AdminUsersState.delete-loading : Text {
+                text: "Loading mail inboxes...";
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+            if AdminUsersState.delete-load-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Mail inboxes could not be loaded";
+                description: AdminUsersState.delete-load-error;
+            }
+            if AdminUsersState.delete-load-error != "" : HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Retry";
+                    accessible-name: "Retry loading mail inboxes";
+                    variant: ButtonVariant.secondary;
+                    clicked => {
+                        AdminUsersState.delete-retry();
+                    }
+                }
+            }
+            if AdminUsersState.delete-no-target : Banner {
+                tone: BannerTone.warning;
+                title: "No other inbox to forward mail to";
+                description: "This person has a mail inbox. Create a shared inbox first, then delete them.";
+            }
+            if AdminUsersState.delete-needs-forward : Text {
+                text: "Their mail inbox is archived, so their old mail is kept there. Choose the inbox that their new mail goes to.";
+                wrap: word-wrap;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+            if AdminUsersState.delete-needs-forward : Field {
+                label: "Forward new mail to";
+                required: true;
+                Select {
+                    value <=> AdminUsersState.delete-forward;
+                    options: AdminUsersState.delete-options;
+                    accessible-name: "Forward new mail to";
+                }
+            }
+            if AdminUsersState.delete-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Could not delete";
+                description: AdminUsersState.delete-error;
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Delete user";
+                    accessible-name: "Delete person";
+                    variant: ButtonVariant.danger;
+                    enabled: !AdminUsersState.delete-loading
+                        && AdminUsersState.delete-load-error == ""
+                        && !AdminUsersState.delete-no-target
+                        && (!AdminUsersState.delete-needs-forward || AdminUsersState.delete-forward != "");
+                    clicked => {
+                        AdminUsersState.delete(AdminUsersState.delete-forward);
+                    }
+                }
+                Button {
+                    text: "Cancel";
+                    accessible-name: "Cancel delete";
+                    variant: ButtonVariant.secondary;
+                    clicked => {
+                        delete-dlg.close();
+                    }
+                }
+            }
         }
     }
 }

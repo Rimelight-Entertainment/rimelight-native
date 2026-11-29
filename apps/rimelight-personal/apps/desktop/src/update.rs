@@ -27,10 +27,7 @@ const FEED_URL: &str = "https://rimelight.com/v1/apps/personal/releases/win";
 fn updater() -> Option<Arc<Updater>> {
     let url = std::env::var(FEED_ENV).unwrap_or_else(|_| FEED_URL.to_owned());
     let feed = Feed::Http { url };
-    Updater::new(Config {
-        feed,
-    })
-    .map(Arc::new)
+    Updater::new(Config { feed }).map(Arc::new)
 }
 
 /// Runs before the app shell opens. `true` when the app should start.

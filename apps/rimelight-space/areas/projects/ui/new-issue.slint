@@ -1,4 +1,5 @@
 // New issue dialog (S1.5c). YouTrack-style: a large summary, a description and attachments on the left; the field panel
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // on the right (Project, Type, State, Priority, Assignee, Sprint, Due date, Area). The markup holds no logic: Rust
 // (src/pages/projects/new_issue.rs) fills the properties, answers the callbacks and sends the create.
 //
@@ -35,8 +36,8 @@ component PanelField inherits VerticalLayout {
 
 export component NewIssueDialog inherits Rectangle {
     // The window the dialog covers (its popup is clipped to it).
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // The form. `in-out` values are read by Rust when Create is pressed.
     in property <[SelectOption]> project-options;

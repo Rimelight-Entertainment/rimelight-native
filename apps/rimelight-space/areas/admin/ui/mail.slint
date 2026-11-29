@@ -1,0 +1,615 @@
+// Admin > Mail domains and routing (`/admin/mail`). Two sections: the shared inboxes (with the teams that read each one, and
+// archiving), and the aliases (an address that delivers into an active inbox). The data and the actions come from
+// src/mail.rs through the `AdminMailState` global. The page reports `opened` from its `init`, so it loads whenever its route
+// becomes active. Only admins see it.
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
+import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+
+// One inbox row. `summary` is the kind, display name, owner or teams, and status.
+export struct AdminMailInboxRow {
+    id: string,
+    address: string,
+    summary: string,
+    archived: bool,
+}
+
+// One alias row: its address and the address of the inbox it delivers into.
+export struct AdminMailAliasRow {
+    id: string,
+    address: string,
+    target: string,
+}
+
+// One team checkbox of the inbox dialogs.
+export struct AdminMailTeamPick {
+    id: string,
+    name: string,
+    on: bool,
+}
+
+// The page's state, set by src/mail.rs. The `form-*` fields belong to whichever dialog is open. `dialog-error` is that
+// dialog's error. `saving` disables the dialogs' buttons while a write is on its way.
+export global AdminMailState {
+    in-out property <PageLoadState> state: PageLoadState.loading;
+    in-out property <string> error;
+    // True when the caller is not an admin. Nothing else is shown then.
+    in-out property <bool> denied;
+    in-out property <[AdminMailInboxRow]> inboxes;
+    in-out property <[AdminMailAliasRow]> aliases;
+    in-out property <[SelectOption]> targets;
+    in-out property <[AdminMailTeamPick]> team-picks;
+    in-out property <bool> saving;
+    in-out property <bool> create-inbox-open;
+    in-out property <bool> edit-inbox-open;
+    in-out property <bool> create-alias-open;
+    in-out property <bool> edit-alias-open;
+    in-out property <string> dialog-error;
+    in-out property <string> form-address;
+    in-out property <string> form-name;
+    in-out property <string> form-target;
+    in-out property <bool> form-shared;
+    in-out property <bool> form-archived;
+    in-out property <string> form-owner;
+
+    callback opened();
+    callback retry();
+    callback new-inbox();
+    callback pick-inbox(string);
+    callback new-alias();
+    callback pick-alias(string);
+    // Saves the open dialog: creates, renames or moves, by which dialog is open.
+    callback submit();
+    callback archive(bool);
+    callback toggle-team(string);
+    callback delete-alias();
+    callback dialog-closed();
+}
+
+export component AdminMailPage inherits Rectangle {
+    // The window the dialogs cover (their popups are clipped to it). The shell passes its size.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    // The dialogs stay in the tree and follow these flags (see users.slint: a Dialog is never inside an `if`).
+    property <bool> create-inbox-shown: !AdminMailState.denied && AdminMailState.create-inbox-open;
+    property <bool> edit-inbox-shown: !AdminMailState.denied && AdminMailState.edit-inbox-open;
+    property <bool> create-alias-shown: !AdminMailState.denied && AdminMailState.create-alias-open;
+    property <bool> edit-alias-shown: !AdminMailState.denied && AdminMailState.edit-alias-open;
+    changed create-inbox-shown => {
+        if (root.create-inbox-shown) {
+            create-inbox-dlg.open();
+        } else {
+            create-inbox-dlg.close();
+        }
+    }
+    changed edit-inbox-shown => {
+        if (root.edit-inbox-shown) {
+            edit-inbox-dlg.open();
+        } else {
+            edit-inbox-dlg.close();
+        }
+    }
+    changed create-alias-shown => {
+        if (root.create-alias-shown) {
+            create-alias-dlg.open();
+        } else {
+            create-alias-dlg.close();
+        }
+    }
+    changed edit-alias-shown => {
+        if (root.edit-alias-shown) {
+            edit-alias-dlg.open();
+        } else {
+            edit-alias-dlg.close();
+        }
+    }
+
+    background: transparent;
+    init => {
+        AdminMailState.opened();
+    }
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
+
+        if AdminMailState.denied : EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.shield;
+            title: "You need the admin role";
+            description: "Mail domains and routing are managed by admins. Ask an admin to give you the role.";
+        }
+
+        if !AdminMailState.denied && AdminMailState.state != PageLoadState.loaded : PageState {
+            vertical-stretch: 1;
+            state: AdminMailState.state;
+            icon: Icons.mail;
+            empty-title: "No mail to show";
+            empty-description: "Mail domains and routing could not be shown.";
+            error-description: "Mail domains and routing could not be loaded.";
+            error-details: AdminMailState.error;
+            retry => {
+                AdminMailState.retry();
+            }
+        }
+
+        if !AdminMailState.denied && AdminMailState.state == PageLoadState.loaded : ScrollArea {
+            vertical-stretch: 1;
+            accessible-name: "Mail inboxes and aliases";
+
+            VerticalLayout {
+                spacing: Tokens.space-5;
+                alignment: start;
+
+                // Inboxes: a header with its action, then one row per inbox. A row opens its dialog.
+                VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: "Inboxes";
+                        color: Tokens.text-primary;
+                        font-family: Type.heading.family;
+                        font-size: Type.heading.size;
+                        font-weight: Type.heading.weight;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "New shared inbox";
+                            accessible-name: "New shared inbox";
+                            leading-icon: Icons.mail;
+                            variant: ButtonVariant.primary;
+                            clicked => {
+                                AdminMailState.new-inbox();
+                            }
+                        }
+                    }
+                    if AdminMailState.inboxes.length == 0 : Text {
+                        text: "No inboxes yet. Create a shared inbox, or add a person and their inbox is made for them.";
+                        wrap: word-wrap;
+                        color: Tokens.text-muted;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                    }
+                    for inbox in AdminMailState.inboxes : Rectangle {
+                        height: 52px;
+                        border-radius: Tokens.radius-r6;
+                        background: inbox-touch.has-hover ? Tokens.surface-raised : transparent;
+
+                        inbox-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: inbox.address + ", " + inbox.summary;
+                            clicked => {
+                                AdminMailState.pick-inbox(inbox.id);
+                            }
+                        }
+                        VerticalLayout {
+                            padding-left: Tokens.space-3;
+                            padding-right: Tokens.space-3;
+                            alignment: center;
+
+                            Text {
+                                text: inbox.address;
+                                overflow: elide;
+                                color: inbox.archived ? Tokens.text-muted : Tokens.text-primary;
+                                font-family: Type.body-strong.family;
+                                font-size: Type.body-strong.size;
+                                font-weight: Type.body-strong.weight;
+                            }
+                            Text {
+                                text: inbox.summary;
+                                overflow: elide;
+                                color: Tokens.text-muted;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: Type.caption.weight;
+                            }
+                        }
+                    }
+                }
+
+                // Aliases: a header with its action, then one row per alias. A row opens its dialog.
+                VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: "Aliases";
+                        color: Tokens.text-primary;
+                        font-family: Type.heading.family;
+                        font-size: Type.heading.size;
+                        font-weight: Type.heading.weight;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "New alias";
+                            accessible-name: "New alias";
+                            leading-icon: Icons.at-sign;
+                            variant: ButtonVariant.secondary;
+                            clicked => {
+                                AdminMailState.new-alias();
+                            }
+                        }
+                    }
+                    if AdminMailState.aliases.length == 0 : Text {
+                        text: "No aliases yet.";
+                        color: Tokens.text-muted;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                    }
+                    for alias in AdminMailState.aliases : Rectangle {
+                        height: 52px;
+                        border-radius: Tokens.radius-r6;
+                        background: alias-touch.has-hover ? Tokens.surface-raised : transparent;
+
+                        alias-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: alias.address + " delivers to " + alias.target;
+                            clicked => {
+                                AdminMailState.pick-alias(alias.id);
+                            }
+                        }
+                        VerticalLayout {
+                            padding-left: Tokens.space-3;
+                            padding-right: Tokens.space-3;
+                            alignment: center;
+
+                            Text {
+                                text: alias.address;
+                                overflow: elide;
+                                color: Tokens.text-primary;
+                                font-family: Type.body-strong.family;
+                                font-size: Type.body-strong.size;
+                                font-weight: Type.body-strong.weight;
+                            }
+                            Text {
+                                text: "Delivers to " + alias.target;
+                                overflow: elide;
+                                color: Tokens.text-muted;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: Type.caption.weight;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The dialogs are zero-sized in the page. Each popup covers the window.
+    // New shared inbox: an address on the company domain, a display name, and the teams that read it.
+    create-inbox-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "New shared inbox";
+        description: "Mail to this address reaches the teams you pick. Its address must end in rimelight.com.";
+        size: DialogSize.lg;
+        close-label: "Close new shared inbox";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        closed => {
+            AdminMailState.create-inbox-open = false;
+            AdminMailState.dialog-closed();
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if AdminMailState.dialog-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Could not save";
+                description: AdminMailState.dialog-error;
+            }
+            Field {
+                label: "Address";
+                required: true;
+                Input {
+                    text <=> AdminMailState.form-address;
+                    accessible-name: "Inbox address";
+                }
+            }
+            Field {
+                label: "Display name";
+                required: true;
+                Input {
+                    text <=> AdminMailState.form-name;
+                    accessible-name: "Inbox display name";
+                }
+            }
+            Field {
+                label: "Teams";
+                VerticalLayout {
+                    spacing: Tokens.space-1;
+                    alignment: start;
+                    for pick in AdminMailState.team-picks : Checkbox {
+                        text: pick.name;
+                        accessible-name: "Team " + pick.name;
+                        check-state: pick.on ? CheckState.checked : CheckState.unchecked;
+                        changed(on) => {
+                            AdminMailState.toggle-team(pick.id);
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Create inbox";
+                    accessible-name: "Create shared inbox";
+                    variant: ButtonVariant.primary;
+                    enabled: !AdminMailState.saving;
+                    loading: AdminMailState.saving;
+                    clicked => {
+                        AdminMailState.submit();
+                    }
+                }
+            }
+        }
+    }
+
+    // An inbox: its display name, and for a shared inbox its teams and archiving. A user's inbox has only its name here:
+    // the API refuses its teams and its archiving.
+    edit-inbox-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "Inbox";
+        description: AdminMailState.form-address;
+        size: DialogSize.lg;
+        close-label: "Close inbox";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        closed => {
+            AdminMailState.edit-inbox-open = false;
+            AdminMailState.dialog-closed();
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if AdminMailState.dialog-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Could not save";
+                description: AdminMailState.dialog-error;
+            }
+            if !AdminMailState.form-shared : Text {
+                text: "Owner: " + AdminMailState.form-owner + ". A person's inbox is archived when they are removed, so only its name can change here.";
+                wrap: word-wrap;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+            Field {
+                label: "Address";
+                Input {
+                    text: AdminMailState.form-address;
+                    read-only: true;
+                    accessible-name: "Inbox address";
+                }
+            }
+            Field {
+                label: "Display name";
+                required: true;
+                Input {
+                    text <=> AdminMailState.form-name;
+                    accessible-name: "Inbox display name";
+                }
+            }
+            if AdminMailState.form-shared : Field {
+                label: "Teams";
+                VerticalLayout {
+                    spacing: Tokens.space-1;
+                    alignment: start;
+                    for pick in AdminMailState.team-picks : Checkbox {
+                        text: pick.name;
+                        accessible-name: "Team " + pick.name;
+                        check-state: pick.on ? CheckState.checked : CheckState.unchecked;
+                        changed(on) => {
+                            AdminMailState.toggle-team(pick.id);
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Save inbox";
+                    accessible-name: "Save inbox";
+                    variant: ButtonVariant.primary;
+                    enabled: !AdminMailState.saving;
+                    loading: AdminMailState.saving;
+                    clicked => {
+                        AdminMailState.submit();
+                    }
+                }
+            }
+            if AdminMailState.form-shared && !AdminMailState.form-archived : HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Archive inbox";
+                    accessible-name: "Archive shared inbox";
+                    variant: ButtonVariant.danger;
+                    enabled: !AdminMailState.saving;
+                    clicked => {
+                        AdminMailState.archive(true);
+                    }
+                }
+            }
+            if AdminMailState.form-shared && AdminMailState.form-archived : HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Unarchive inbox";
+                    accessible-name: "Unarchive shared inbox";
+                    variant: ButtonVariant.secondary;
+                    enabled: !AdminMailState.saving;
+                    clicked => {
+                        AdminMailState.archive(false);
+                    }
+                }
+            }
+        }
+    }
+
+    // New alias: an address on the company domain, and the active inbox it delivers into.
+    create-alias-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "New alias";
+        description: "An alias takes mail for one address and delivers it into an active inbox.";
+        size: DialogSize.md;
+        close-label: "Close new alias";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        closed => {
+            AdminMailState.create-alias-open = false;
+            AdminMailState.dialog-closed();
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if AdminMailState.dialog-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Could not save";
+                description: AdminMailState.dialog-error;
+            }
+            Field {
+                label: "Address";
+                required: true;
+                Input {
+                    text <=> AdminMailState.form-address;
+                    accessible-name: "Alias address";
+                }
+            }
+            Field {
+                label: "Delivers to";
+                required: true;
+                Select {
+                    value <=> AdminMailState.form-target;
+                    options: AdminMailState.targets;
+                    placeholder: "Choose an active inbox";
+                    accessible-name: "Delivers to";
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Create alias";
+                    accessible-name: "Create alias";
+                    variant: ButtonVariant.primary;
+                    enabled: !AdminMailState.saving;
+                    loading: AdminMailState.saving;
+                    clicked => {
+                        AdminMailState.submit();
+                    }
+                }
+            }
+        }
+    }
+
+    // An alias: move it to another active inbox, or delete it (after a confirmation).
+    edit-alias-dlg := Dialog {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        title: "Alias";
+        description: AdminMailState.form-address;
+        size: DialogSize.md;
+        close-label: "Close alias";
+        host-width: root.host-width;
+        host-height: root.host-height;
+        closed => {
+            AdminMailState.edit-alias-open = false;
+            AdminMailState.dialog-closed();
+        }
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if AdminMailState.dialog-error != "" : Banner {
+                tone: BannerTone.danger;
+                title: "Could not save";
+                description: AdminMailState.dialog-error;
+            }
+            Field {
+                label: "Delivers to";
+                required: true;
+                Select {
+                    value <=> AdminMailState.form-target;
+                    options: AdminMailState.targets;
+                    placeholder: "Choose an active inbox";
+                    accessible-name: "Delivers to";
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                Button {
+                    text: "Save alias";
+                    accessible-name: "Save alias";
+                    variant: ButtonVariant.primary;
+                    enabled: !AdminMailState.saving;
+                    loading: AdminMailState.saving;
+                    clicked => {
+                        AdminMailState.submit();
+                    }
+                }
+                Button {
+                    text: "Delete alias";
+                    accessible-name: "Delete alias";
+                    variant: ButtonVariant.danger;
+                    enabled: !AdminMailState.saving;
+                    clicked => {
+                        alias-confirm.open();
+                    }
+                }
+            }
+        }
+    }
+
+    // Asks before an alias is deleted. A root child, so its popup is not nested in the alias dialog.
+    alias-confirm := ConfirmDialog {
+        title: "Delete this alias?";
+        message: "Mail to this address stops being delivered. You can add it again.";
+        confirm-label: "Delete";
+        danger: true;
+        host-width: root.host-width;
+        host-height: root.host-height;
+        confirmed => {
+            AdminMailState.delete-alias();
+        }
+    }
+}

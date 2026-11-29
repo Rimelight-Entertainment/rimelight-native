@@ -1,9 +1,9 @@
 [package]
 name = "media_desktop"
 version = "0.3.3"
-edition = "2024"
-license = "MIT"
-publish = false
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "Rimelight Media: pictures, video, music, screenshots and screen recording in one small app"
 default-run = "rimelight-media"
 
@@ -11,11 +11,8 @@ default-run = "rimelight-media"
 name = "rimelight-media"
 path = "src/main.rs"
 
-# Same rule as rimelight-space: no unsafe code, except the audited modules that talk to Windows (src/capture/camera.rs; the Win32 calls are in rimelight_platform)
-# and the code Slint generates (src/ui.rs). The picture subtitles and HEIF unsafe code is in rimelight-rs (now packages/).
-[lints.rust]
-future_incompatible = { level = "deny", priority = -1 }
-unsafe_code = "deny"
+[lints]
+workspace = true
 
 [dependencies]
 rimelight_ui_kit = { workspace = true }
@@ -89,10 +86,6 @@ windows = { version = "0.62", features = [
 
 [build-dependencies]
 slint-build = { workspace = true }
-# build.rs passes their UI_DIR folders to the Slint compiler as the library paths rimelight_design and rimelight_ui.
 rimelight_design = { workspace = true }
 rimelight_ui = { workspace = true }
-# The app icon inside the exe (shortcuts, taskbar, Explorer), compiled with the Windows SDK's rc.exe.
 embed-resource = "3"
-
-# profiles and [patch] are now in the root workspace Cargo.toml.

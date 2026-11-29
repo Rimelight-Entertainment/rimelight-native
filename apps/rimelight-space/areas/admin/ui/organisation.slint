@@ -1,4 +1,5 @@
 // Admin > Organisation (SP.3e). Five tabs: Departments, Teams, Positions, Seats and Budgets. Each tab lists its rows. "New" and a
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // row's edit action open the form as a modal dialog over the page (the same Dialog as the create-project dialog); Cancel, Escape
 // and the close control close it, and a save or delete that succeeds closes it too. The form creates or saves the selected item,
 // and Delete removes it (the server refuses with 409 and a message while the item is in use, shown in the dialog). The data and
@@ -84,8 +85,8 @@ export global AdminOrgState {
 
 export component AdminOrganisationPage inherits Rectangle {
     // The window the form dialog covers (its popup is clipped to it). The shell passes its size.
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     background: transparent;
     vertical-stretch: 1;

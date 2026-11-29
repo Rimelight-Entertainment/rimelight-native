@@ -1,4 +1,5 @@
 // Project > Members (`/p/:key/members`). The project's team as a table: a Name and a Roles column, a role Select per row and a
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // remove action per row. A person is added from the organisation in a dialog (Add people), with a picker, a role and Add. A
 // project admin may change the roles; anyone else sees the list read-only. The data and the actions come from
 // crates/areas/management/src/members.rs through the `ProjectMembersState` global.
@@ -58,8 +59,8 @@ export global ProjectMembersState {
 
 export component ProjectMembersPage inherits Rectangle {
     // The size of the window the add dialog covers (the shell passes it).
-    in property <length> host-width: 10000px;
-    in property <length> host-height: 10000px;
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // Fixed column widths of the team table. The header and every row use the same ones.
     property <length> name-width: 340px;

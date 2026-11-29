@@ -1,6 +1,7 @@
 // Test markup for tests/ui/dialog.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 export component DialogForm inherits Window {
     width: 800px;
@@ -72,6 +73,34 @@ export component DialogForm inherits Window {
             text: "Second";
             accessible-name: "Second";
         }
+    }
+}
+
+// A window that sets TooltipBounds, as every window root must, and a Dialog that passes no host-width: its panel must
+// still lie inside the window (the default is the window size).
+export component DefaultSizeForm inherits Window {
+    width: 800px;
+    height: 600px;
+
+    init => {
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+    }
+    changed width => { TooltipBounds.width = root.width; }
+    changed height => { TooltipBounds.height = root.height; }
+
+    out property <bool> open: dlg.is-open;
+    out property <bool> panel-inside: dlg.panel-in-host;
+
+    public function open-dlg() { dlg.open(); }
+
+    dlg := Dialog {
+        title: "Delete file?";
+        description: "This cannot be undone.";
+        size: DialogSize.md;
+        actions: [
+            { text: "Cancel", variant: ButtonVariant.secondary },
+        ];
     }
 }
 

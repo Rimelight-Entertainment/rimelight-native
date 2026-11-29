@@ -161,6 +161,87 @@ pub struct AdminCreatedUser {
     pub temporary_password: String,
 }
 
+/// Body of `DELETE /v1/admin/users/{id}`. `forward_inbox_id` is required when the person has an active user inbox (the
+/// active inbox their new mail goes to) and is left out otherwise, so the field is omitted rather than sent as null.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminDeleteUser {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forward_inbox_id: Option<String>,
+}
+
+/// A mail inbox (Admin > Mail). `kind` is `user` (a person's own inbox: `user_id` and `user_name` are set, `team_ids` is
+/// empty) or `shared`. `archived_at` is `None` while the inbox is active.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailInbox {
+    pub id: String,
+    pub address: String,
+    pub display_name: String,
+    pub kind: String,
+    pub user_id: Option<String>,
+    pub user_name: Option<String>,
+    pub team_ids: Vec<String>,
+    pub archived_at: Option<String>,
+}
+
+/// Reply of `GET /v1/admin/mail/inboxes`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailInboxList {
+    pub inboxes: Vec<MailInbox>,
+}
+
+/// An alias: an address that delivers into the inbox `inbox_id` (`inbox_address` is that inbox's address).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailAlias {
+    pub id: String,
+    pub address: String,
+    pub inbox_id: String,
+    pub inbox_address: String,
+}
+
+/// Reply of `GET /v1/admin/mail/aliases`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailAliasList {
+    pub aliases: Vec<MailAlias>,
+}
+
+/// Body of `POST /v1/admin/mail/inboxes`: a new shared inbox on the company domain.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailInboxCreate {
+    pub address: String,
+    pub display_name: String,
+    pub team_ids: Vec<String>,
+}
+
+/// Body of `PATCH /v1/admin/mail/inboxes/{id}`. An absent field is unchanged. `team_ids` is for shared inboxes only, and
+/// `archived` cannot change a person's inbox (the server refuses both).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailInboxUpdate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_ids: Option<Vec<String>>,
+}
+
+/// Body of `POST /v1/admin/mail/aliases`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailAliasCreate {
+    pub address: String,
+    pub inbox_id: String,
+}
+
+/// Body of `PATCH /v1/admin/mail/aliases/{id}`: moves the alias to another active inbox.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailAliasMove {
+    pub inbox_id: String,
+}
+
 /// A department in the org tree. `member_count` counts non-deleted people in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Department {

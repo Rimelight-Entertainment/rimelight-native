@@ -294,6 +294,145 @@ impl ApiClient {
     }
 }
 
+/// The boundary of the multipart upload body. Fixed, since it is only used for the one file part.
+const MAIL_BOUNDARY: &str = "rimelight-mail-upload";
+
+/// The mail API's root on the Space backend. The Mail page's paths (`/inboxes`, ...) are relative to it.
+fn mail_path(path: &str) -> String {
+    format!("/v1/mail{path}")
+}
+
+impl ApiClient {
+    /// A JSON request to the mail API (`path` such as `/inboxes`). `body` is sent as JSON when it is `Some`. An empty
+    /// reply reads as `null`. Errors carry the server's `error` code (see [`ClientError::Api`]).
+    pub async fn mail_json(
+        &self,
+        token: &str,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<serde_json::Value, MailCallError> {
+        let request = HttpRequest {
+            method,
+            url: format!("{}{}", self.base_url, mail_path(path)),
+            bearer: Some(token.to_string()),
+            json_body: body,
+            raw_body: None,
+        };
+        let reply = self.mail_send(request).await?;
+        mail_value(&reply.body)
+    }
+
+    /// Sends a mail request. A non-2xx reply becomes [`MailCallError::Server`] with the server's JSON body kept, so the
+    /// Mail page can show the details. A 401 is the session ending.
+    async fn mail_send(&self, request: HttpRequest) -> Result<HttpResponse, MailCallError> {
+        let response = self
+            .transport
+            .send(request)
+            .await
+            .map_err(MailCallError::Client)?;
+        match response.status {
+            200..=299 => Ok(response),
+            401 => Err(MailCallError::Client(ClientError::Unauthorized)),
+            status => {
+                let details: serde_json::Value =
+                    serde_json::from_str(&response.body).unwrap_or(serde_json::Value::Null);
+                let error = details
+                    .get("error")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("http_error")
+                    .to_string();
+                let message = details
+                    .get("message")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("HTTP {status}"));
+                Err(MailCallError::Server {
+                    status,
+                    error,
+                    message,
+                    details,
+                })
+            }
+        }
+    }
+
+    /// A multipart `POST` of one file to the mail API, in the form field `file` (the server reads that name). The reply is
+    /// the stored attachment as JSON.
+    pub async fn mail_upload(
+        &self,
+        token: &str,
+        path: &str,
+        filename: &str,
+        mime: &str,
+        bytes: Vec<u8>,
+    ) -> Result<serde_json::Value, MailCallError> {
+        let request = HttpRequest {
+            method: Method::Post,
+            url: format!("{}{}", self.base_url, mail_path(path)),
+            bearer: Some(token.to_string()),
+            json_body: None,
+            raw_body: Some(RawBody {
+                content_type: format!("multipart/form-data; boundary={MAIL_BOUNDARY}"),
+                bytes: multipart_file(filename, mime, &bytes),
+                file_name: None,
+            }),
+        };
+        let reply = self.mail_send(request).await?;
+        mail_value(&reply.body)
+    }
+
+    /// A binary `GET` of the mail API, such as an attachment. The reply is the raw bytes.
+    pub async fn mail_download(&self, token: &str, path: &str) -> Result<Vec<u8>, MailCallError> {
+        let request = HttpRequest {
+            method: Method::Get,
+            url: format!("{}{}", self.base_url, mail_path(path)),
+            bearer: Some(token.to_string()),
+            json_body: None,
+            raw_body: None,
+        };
+        Ok(self.mail_send(request).await?.bytes)
+    }
+}
+
+/// A failed mail call. `Server` keeps the server's whole JSON body in `details`.
+#[derive(Debug)]
+pub enum MailCallError {
+    Client(ClientError),
+    Server {
+        status: u16,
+        error: String,
+        message: String,
+        details: serde_json::Value,
+    },
+}
+
+/// A mail reply's JSON, or `null` for an empty body.
+fn mail_value(body: &str) -> Result<serde_json::Value, MailCallError> {
+    if body.trim().is_empty() {
+        return Ok(serde_json::Value::Null);
+    }
+    serde_json::from_str(body)
+        .map_err(|e| MailCallError::Client(ClientError::Protocol(e.to_string())))
+}
+
+/// A multipart body with one file part named `file`. Quotes and line breaks are removed from the file name, so the
+/// header cannot be broken.
+fn multipart_file(filename: &str, mime: &str, bytes: &[u8]) -> Vec<u8> {
+    let name: String = filename
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\r' | '\n'))
+        .collect();
+    let head = format!(
+        "--{MAIL_BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n"
+    );
+    let mut body = Vec::with_capacity(head.len() + bytes.len() + 64);
+    body.extend_from_slice(head.as_bytes());
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{MAIL_BOUNDARY}--\r\n").as_bytes());
+    body
+}
+
 /// Maps HTTP status to the client error model. 401 becomes `Unauthorized`.
 fn check(response: HttpResponse) -> Result<HttpResponse, ClientError> {
     match response.status {
@@ -506,6 +645,37 @@ mod tests {
         let (api, _) = client(vec![Err(ClientError::Network("refused".to_string()))]);
         let result = pollster::block_on(api.me("t"));
         assert_eq!(result, Err(ClientError::Network("refused".to_string())));
+    }
+
+    #[test]
+    fn mail_calls_use_the_mail_root_and_upload_one_multipart_file() {
+        let (api, transport) = client(vec![
+            json_response(200, r#"{"inboxes":[]}"#),
+            json_response(201, r#"{"id":"att_1"}"#),
+        ]);
+        let value =
+            pollster::block_on(api.mail_json("tok", Method::Get, "/inboxes", None)).expect("json");
+        assert_eq!(value["inboxes"], serde_json::json!([]));
+        let stored = pollster::block_on(api.mail_upload(
+            "tok",
+            "/inboxes/i1/attachments",
+            "a\"b.txt",
+            "text/plain",
+            b"hi".to_vec(),
+        ))
+        .expect("upload");
+        assert_eq!(stored["id"], "att_1");
+
+        let sent = transport.requests();
+        assert_eq!(sent[0].url, "http://localhost:8787/v1/mail/inboxes");
+        assert_eq!(sent[0].bearer.as_deref(), Some("tok"));
+        let raw = sent[1].raw_body.as_ref().expect("a multipart body");
+        assert_eq!(sent[1].method, Method::Post);
+        assert!(raw.content_type.starts_with("multipart/form-data; boundary="));
+        let text = String::from_utf8_lossy(&raw.bytes);
+        // The quote in the name is dropped so the header stays intact; the file part is named `file`.
+        assert!(text.contains("name=\"file\"; filename=\"ab.txt\""));
+        assert!(text.contains("\r\n\r\nhi\r\n"));
     }
 
     #[test]

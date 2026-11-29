@@ -639,9 +639,10 @@ fn build_preview(bytes: &[u8], kind: MediaKind, name: &str, id: &str) -> Result<
     }
 }
 
-/// The length of a media file in milliseconds. `probe` reads video; audio falls back to opening a player.
+/// The length of a media file in milliseconds. `probe_media` reads video and sound-only files; the fallback opens a
+/// player with sound off, which fails for a sound-only file, so it only adds the player's error text.
 fn duration_of(path: &Path) -> Result<u64, String> {
-    match rimelight_media::probe(path) {
+    match rimelight_media::probe_media(path) {
         Ok(info) => Ok(info.duration_ms),
         Err(_) => Player::open(
             path,

@@ -1288,6 +1288,11 @@ impl Player {
         self.shared.audio_on.load(Relaxed)
     }
 
+    /// True when the file has a video stream (decoded frames). Sound-only files have none.
+    pub fn has_video(&self) -> bool {
+        self.shared.video_idx.is_some()
+    }
+
     pub fn seek(&self, ms: u64) {
         let sh = &self.shared;
         let ms = ms.min(sh.duration_ms.max(1));

@@ -37,37 +37,11 @@ export const migrations: string[] = [
     delivered_to_json TEXT,
     from_text TEXT NOT NULL DEFAULT '',
     to_text TEXT NOT NULL DEFAULT '',
-    body TEXT NOT NULL DEFAULT '',
-    -- Parse state of inbound mail: 'pending' or 'failed' while parsing, NULL once parsed or for sent mail.
-    processing TEXT,
-    parse_attempts INTEGER NOT NULL DEFAULT 0,
-    parse_next_at INTEGER,
-    parse_error TEXT,
-    -- Dedupe key of an inbound delivery: 'mid:<Message-ID>', or a header digest when there is no Message-ID.
-    delivery_key TEXT,
-    -- User keys to notify about this message, read from MailHost.watchers when it arrived.
-    watcher_keys_json TEXT NOT NULL DEFAULT '[]',
-    -- Attachment blob keys planned by the current parse attempt, released if the message is deleted.
-    pending_blobs_json TEXT NOT NULL DEFAULT '[]',
-    -- 1 until the "changed" event for a parse is sent.
-    changed_pending INTEGER NOT NULL DEFAULT 0,
-    -- 1 once the one-time "message" notification has been claimed.
-    notified INTEGER NOT NULL DEFAULT 0
+    body TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX messages_thread ON messages(thread_id, date);
   CREATE INDEX messages_folder ON messages(folder, date);
   CREATE INDEX messages_message_id ON messages(message_id);
-  CREATE INDEX messages_parse ON messages(processing, parse_next_at);
-  CREATE INDEX messages_delivery ON messages(delivery_key);
-
-  -- Blob written for an inbound delivery before its placeholder exists. A retry of the same delivery,
-  -- or a sweep, deletes what is left over. Removed once the placeholder references the blob.
-  CREATE TABLE blob_intents (
-    r2_key TEXT PRIMARY KEY,
-    delivery_key TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-  );
-  CREATE INDEX blob_intents_delivery ON blob_intents(delivery_key);
 
   CREATE TABLE threads (
     thread_id TEXT PRIMARY KEY,

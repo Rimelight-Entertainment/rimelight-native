@@ -39,6 +39,10 @@ pub mod chat_sidebar;
 // App shell (S9.4): the window apps/desktop opens, its wiring and the toast timer (src/slint_ui/app_shell.rs).
 pub mod app_shell;
 
+// Attachment previews for Home > Mail (src/slint_ui/attachment_preview.rs). Desktop only: the player is not on web or Android.
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub mod attachment_preview;
+
 // Top-level workspaces (planned feature B) and their text persistence (src/slint_ui/workspace.rs). Always compiled.
 pub mod workspace;
 

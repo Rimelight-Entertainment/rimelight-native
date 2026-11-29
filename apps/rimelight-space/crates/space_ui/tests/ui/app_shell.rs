@@ -7,8 +7,8 @@
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model as _, ModelRc, SharedString, VecModel};
 use space_nav::Area;
-use space_ui::slint_ui::{MailInboxRow, MailState, app_shell};
 use space_ui::slint_ui::shell::sidebar_entries;
+use space_ui::slint_ui::{MailInboxRow, MailState, app_shell};
 use space_ui::theme::ThemeMode;
 
 /// One key press and release, as an OS key event would deliver them.

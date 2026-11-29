@@ -42,15 +42,31 @@ const TOOL: &str = "space_desktop";
 /// The Rimelight Space API. `RIMELIGHT_API_URL` overrides it (for a local or staging backend).
 const DEFAULT_API_URL: &str = "https://rimelight.com";
 
+/// "Keep running in the tray" when the window closes: on unless `%LOCALAPPDATA%\Rimelight Space\tray.txt` says `off`.
+fn tray_setting() -> bool {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return true;
+    };
+    let path = std::path::PathBuf::from(local)
+        .join("Rimelight Space")
+        .join("tray.txt");
+    std::fs::read_to_string(path).map_or(true, |text| text.trim() != "off")
+}
+
 fn main() -> ExitCode {
     // First, before anything else: the Velopack install, update and uninstall hooks run here and exit the process.
     #[cfg(windows)]
     update::init();
     let mut route: Option<String> = None;
     let mut mode = ThemeMode::System;
+    let mut background = false;
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let mut args = raw.iter();
     while let Some(flag) = args.next() {
+        if flag == "--background" {
+            background = true;
+            continue;
+        }
         let Some(value) = args.next() else {
             eprintln!("{TOOL}: {flag} needs a value");
             return ExitCode::from(2);
@@ -106,6 +122,7 @@ fn main() -> ExitCode {
             Rc::new(MemoryStore::default())
         }
     };
+    app_shell::set_tray_setting(tray_setting());
     let app = match app_shell::build_with_store(
         route.as_deref(),
         mode,
@@ -119,6 +136,31 @@ fn main() -> ExitCode {
         }
     };
     // The window opens on the loading phase; the session driver checks the stored session and sets the next phase.
+    // One running copy: a later start shows this window and exits. Hidden in the tray, the window is still the one copy.
+    #[cfg(windows)]
+    let _instance = {
+        let weak = app.ui.as_weak();
+        match rimelight_platform::acquire_single_instance(
+            "RimelightSpace",
+            !background,
+            move || {
+                let weak = weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        let _ = ui.show();
+                        rimelight_platform::focus_window(ui.window());
+                    }
+                });
+            },
+        ) {
+            Ok(Some(guard)) => Some(guard),
+            Ok(None) => return ExitCode::SUCCESS,
+            Err(reason) => {
+                eprintln!("{TOOL}: single instance: {reason}");
+                None
+            }
+        }
+    };
     app.ui.set_session_phase(SessionPhase::Loading);
     // Files dragged over or dropped on the window go to the canvas page (CV.7). Winit sends one DroppedFile per file, so
     // each dropped file is added on its own call.
@@ -147,7 +189,7 @@ fn main() -> ExitCode {
     // Kept until the loop ends: dropping it stops the periodic server check.
     let _session = session_driver::attach(&app, api, sessions);
     rimelight_platform::center_window(&app.ui);
-    match app_shell::run_built(&app) {
+    match app_shell::run_built(&app, !background) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{TOOL}: {e}");

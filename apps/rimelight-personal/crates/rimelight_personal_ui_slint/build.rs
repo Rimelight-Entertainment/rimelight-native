@@ -40,7 +40,8 @@ fn main() {
         ("projects", rimelight_personal_feature_projects::UI_DIR),
         ("finances", rimelight_personal_feature_finances::UI_DIR),
         ("housing", rimelight_personal_feature_housing::UI_DIR),
-        ("health", rimelight_personal_feature_health::UI_DIR),        ("storage", rimelight_personal_feature_storage::UI_DIR),
+        ("health", rimelight_personal_feature_health::UI_DIR),
+        ("storage", rimelight_personal_feature_storage::UI_DIR),
     ];
     for (page, dir) in features {
         println!("cargo::rerun-if-changed={dir}");

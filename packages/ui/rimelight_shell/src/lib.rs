@@ -26,6 +26,7 @@ pub mod routes;
 pub mod tabs;
 pub mod tile_drop;
 pub mod tiles;
+pub mod window_close;
 pub mod workspace;
 
 pub use routes::Routes;

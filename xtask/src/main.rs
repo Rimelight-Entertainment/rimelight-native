@@ -42,4 +42,3 @@ pub(crate) fn run_step(label: &str, program: &str, args: &[&str]) -> ExitCode {
         }
     }
 }
-

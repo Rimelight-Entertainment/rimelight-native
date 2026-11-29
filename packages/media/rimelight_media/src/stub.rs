@@ -9,6 +9,11 @@ pub fn probe(_path: &Path) -> Result<MediaInfo, MediaError> {
     Err(MediaError::Unsupported)
 }
 
+/// Reads a file with a picture or sound only. Always `Unsupported` on this platform.
+pub fn probe_media(_path: &Path) -> Result<MediaInfo, MediaError> {
+    Err(MediaError::Unsupported)
+}
+
 /// One frame at `fraction` of the video. Always `Unsupported` on this platform.
 pub fn poster(_path: &Path, _fraction: f64, _max_side: u32) -> Result<Rgba, MediaError> {
     Err(MediaError::Unsupported)
@@ -77,6 +82,11 @@ impl Player {
 
     /// True when the file has sound and it is played through a device.
     pub fn has_audio(&self) -> bool {
+        match self.never {}
+    }
+
+    /// True when the file has a picture.
+    pub fn has_video(&self) -> bool {
         match self.never {}
     }
 

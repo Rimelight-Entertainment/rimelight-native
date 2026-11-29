@@ -53,6 +53,9 @@ export global SettingsState {
     callback timezone-picked(string);
     // The key ("tasks", "inbox" or "digest") and the new value.
     callback notify-changed(string, bool);
+    // Web only: true shows the "Turn on notifications" button. The browser asks for permission from that click.
+    in property <bool> show-notification-permission: false;
+    callback notification-permission-requested();
 }
 
 export component SettingsRoute inherits VerticalLayout {
@@ -155,6 +158,17 @@ export component SettingsRoute inherits VerticalLayout {
                     detail: @tr("A digest of the week, on Sunday.");
                     checked: SettingsState.notify-digest;
                     changed(on) => { SettingsState.notify-changed("digest", on); }
+                }
+                if SettingsState.show-notification-permission : HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: @tr("Turn on notifications");
+                        accessible-name: @tr("Turn on notifications");
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.md;
+                        clicked => { SettingsState.notification-permission-requested(); }
+                    }
                 }
             }
 

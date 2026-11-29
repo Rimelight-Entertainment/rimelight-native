@@ -303,8 +303,6 @@ export global MailState {
     callback promote-submitted();
     // Downloads the original email of a message. Argument: the message id.
     callback original-downloaded(string);
-    // Processes an incomplete message again. Argument: the message id. Rust: MailController::reprocess(&str).
-    callback message-reprocess(string);
     // A formatting button in the compose body. The first argument is the format: "bold", "italic", "link" or "list". The
     // second and third are the body's selection anchor and caret (UTF-8 byte offsets, from Textarea's anchor-offset and
     // cursor-offset). Rust reads the body, applies the format, sets compose.body and the selection below, then requests
@@ -713,8 +711,8 @@ export component MailPage inherits Rectangle {
                     }
                     Flickable {
                         height: 36px;
-                        viewport-width: chips.preferred-width;
-                        viewport-height: 36px;
+                        content-width: chips.preferred-width;
+                        content-height: 36px;
 
                         chips := HorizontalLayout {
                             height: 36px;
@@ -1113,31 +1111,6 @@ export component MailPage inherits Rectangle {
                             for message in MailState.messages : VerticalLayout {
                                 spacing: Tokens.space-2;
 
-                                // The notice stacks: the text, then the actions on their own row. Two actions do not fit beside
-                                // each other at 360px, so Try again sits under the text, and Download original stays in the
-                                // actions row below, which holds two buttons and fits at 360px.
-                                if message.incomplete : VerticalLayout {
-                                    spacing: Tokens.space-2;
-
-                                    Banner {
-                                        tone: BannerTone.warning;
-                                        title: "This email couldn't be fully processed. You can download the original.";
-                                    }
-                                    HorizontalLayout {
-                                        alignment: start;
-
-                                        Button {
-                                            text: "Try again";
-                                            accessible-name: "Try processing this email again";
-                                            variant: ButtonVariant.secondary;
-                                            size: ButtonSize.sm;
-                                            leading-icon: Icons.rotate-cw;
-                                            clicked => {
-                                                MailState.message-reprocess(message.id);
-                                            }
-                                        }
-                                    }
-                                }
                                 HorizontalLayout {
                                     spacing: Tokens.space-2;
 

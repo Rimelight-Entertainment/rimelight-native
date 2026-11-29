@@ -39,6 +39,7 @@ use crate::slint_ui::{
 };
 use crate::theme::ThemeMode;
 use rimelight_shell::tabs::{PageTab, StripMenu, TabMenuRow, action, reopen_shortcut, rule};
+use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_ui_kit::toast::{Record, Toast, ToastQueue, Tone, sync_model, take_announced};
 use space_area_admin::{organisation, roles, types_tags, users};
 use space_area_canvas::list::{self as canvas_list, CanvasList};
@@ -1071,10 +1072,92 @@ fn rename_workspace(ui: &AppWindow, tabs: &Tabs, index: usize, name: &str) {
     }
 }
 
-/// Runs the event loop of a window built with [`build_with_store`], until the window closes. The desktop app uses it after it
-/// has attached the session driver (SA.4).
-pub fn run_built(app: &App) -> Result<(), slint::PlatformError> {
-    app.ui.run()
+thread_local! {
+    /// "Keep running in the tray" (the desktop app sets it, on by default). Read when the window is built.
+    static TRAY_SETTING: Cell<bool> = const { Cell::new(false) };
+    /// The tray icon was created (Windows). Slint does not report a failed icon; see the rimelight_shell tray notes.
+    static TRAY_LIVE: Cell<bool> = const { Cell::new(false) };
+    /// A real quit (the tray's Quit): the close quits instead of hiding.
+    static QUITTING: Cell<bool> = const { Cell::new(false) };
+    /// The first-close message shows once per run.
+    static TRAY_NOTICE: Cell<bool> = const { Cell::new(false) };
+    /// The tray icon, kept for the life of the app.
+    static TRAY: RefCell<Option<crate::slint_ui::SpaceTray>> = const { RefCell::new(None) };
+}
+
+/// Sets whether closing the main window keeps the app in the tray. The desktop app calls it before [`build_with_store`].
+pub fn set_tray_setting(on: bool) {
+    TRAY_SETTING.with(|s| s.set(on));
+}
+
+fn close_inputs() -> CloseInputs {
+    CloseInputs {
+        tray_setting: TRAY_SETTING.with(Cell::get),
+        tray_available: TRAY_LIVE.with(Cell::get),
+        quitting: QUITTING.with(Cell::get),
+        main_window: true,
+    }
+}
+
+/// The first close into the tray says the app is still running (once per run).
+fn tray_notice() {
+    if TRAY_NOTICE.with(|n| n.replace(true)) {
+        return;
+    }
+    rimelight_ui_kit::toast::announce(
+        Tone::Info,
+        "Rimelight Space is still running in the system tray. Choose Quit there to close it.",
+    );
+}
+
+fn show_main(ui: &AppWindow) {
+    let _ = ui.show();
+    #[cfg(windows)]
+    rimelight_platform::focus_window(ui.window());
+}
+
+/// Creates the tray icon when the setting is on: Open, New Email and Quit. `flush` saves the workspaces before a real quit.
+/// Windows only in effect: elsewhere the tray component has no icon, so the window keeps closing as before.
+fn start_tray(ui: &AppWindow, flush: impl Fn() + 'static) {
+    if !cfg!(windows) || !TRAY_SETTING.with(Cell::get) {
+        return;
+    }
+    let Ok(tray) = crate::slint_ui::SpaceTray::new() else {
+        return;
+    };
+    let open_weak = ui.as_weak();
+    tray.on_open_requested(move || {
+        if let Some(ui) = open_weak.upgrade() {
+            show_main(&ui);
+        }
+    });
+    let mail_weak = ui.as_weak();
+    tray.on_new_email_requested(move || {
+        if let Some(ui) = mail_weak.upgrade() {
+            show_main(&ui);
+            ui.invoke_navigate_requested("/mail".into());
+            space_area_home::mail::compose_new_requested();
+        }
+    });
+    tray.on_quit_requested(move || {
+        flush();
+        QUITTING.with(|q| q.set(true));
+        let _ = slint::quit_event_loop();
+    });
+    if tray.show().is_ok() {
+        TRAY_LIVE.with(|t| t.set(true));
+        TRAY.with(|t| *t.borrow_mut() = Some(tray));
+    }
+}
+
+/// Runs the event loop of a window built with [`build_with_store`]. It keeps running with the window hidden, and ends only
+/// on a real quit. `show` false starts hidden in the tray (`--background`); with no tray the window always shows, so the
+/// app is never left running with nothing to reach.
+pub fn run_built(app: &App, show: bool) -> Result<(), slint::PlatformError> {
+    if show || !TRAY_LIVE.with(Cell::get) {
+        app.ui.show()?;
+    }
+    slint::run_event_loop_until_quit()
 }
 
 /// Opens the shell with `mode`, the workspaces loaded from `store`, and runs the event loop until the window closes. `start` is
@@ -1133,6 +1216,16 @@ pub fn build_with_store(
     // quick action's "New Email".
     let mail = space_area_home::mail::wire(&ui, data.clone());
     space_area_home::mail::install(mail);
+    // Attachment previews (desktop): downloads go through the Home session.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    crate::slint_ui::attachment_preview::install(
+        &ui,
+        std::rc::Rc::new(
+            |message_id: &str, id: &str, done: space_area_home::mail::AttachmentDone| {
+                space_area_home::mail::download_attachment(message_id, id, done)
+            },
+        ),
+    );
     types_tags::wire(&ui, data.clone());
     space_area_management::settings::wire(&ui, data.clone());
     space_area_management::members::wire(&ui, data.clone());
@@ -1225,13 +1318,27 @@ pub fn build_with_store(
     wire_toasts(&ui, queue.clone(), toasts.clone());
     let last_quick_pick = wire_quick_action(&ui);
 
-    // The exit save: closing the window saves the workspaces at once, then the window hides as it did before.
+    // The exit save: closing the window saves the workspaces at once. Then the close decision (rimelight_shell): the window
+    // hides into the tray, or the app quits.
     let exit_tabs = Rc::downgrade(&open);
     ui.window().on_close_requested(move || {
         if let Some(tabs) = exit_tabs.upgrade() {
             tabs.flush();
         }
+        match close_action(close_inputs()) {
+            CloseAction::HideToTray => tray_notice(),
+            CloseAction::Quit => {
+                let _ = slint::quit_event_loop();
+            }
+            CloseAction::CloseWindow => {}
+        }
         CloseRequestResponse::HideWindow
+    });
+    let tray_tabs = Rc::downgrade(&open);
+    start_tray(&ui, move || {
+        if let Some(tabs) = tray_tabs.upgrade() {
+            tabs.flush();
+        }
     });
 
     let timer = Timer::default();

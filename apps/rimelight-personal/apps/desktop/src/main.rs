@@ -49,7 +49,10 @@ fn main() -> ExitCode {
         update::init();
         set_log_file();
         // Notifications from a `cargo run` copy carry the installed shortcut's app id. A failure is only logged.
-        if let Err(e) = rimelight_platform::register_app_user_model_id("velopack.RimelightPersonal", "Rimelight Personal") {
+        if let Err(e) = rimelight_platform::register_app_user_model_id(
+            "velopack.RimelightPersonal",
+            "Rimelight Personal",
+        ) {
             rimelight_platform::log_line(&format!("app id registration failed: {e}"));
         }
     }
@@ -74,8 +77,13 @@ fn main() -> ExitCode {
 
     let mut route = link_route.unwrap_or_else(|| "/".to_owned());
     let mut mode = Mode::System;
+    let mut background = false;
     let mut args = raw.iter();
     while let Some(flag) = args.next() {
+        if flag == "--background" {
+            background = true;
+            continue;
+        }
         let Some(value) = args.next() else {
             eprintln!("{TOOL}: {flag} needs a value");
             return ExitCode::from(2);
@@ -132,6 +140,12 @@ fn main() -> ExitCode {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         check: about_check(),
     };
+    rimelight_personal_ui_slint::shell::set_desktop_window(
+        rimelight_personal_ui_slint::shell::DesktopWindow {
+            tray: tray_setting(),
+            start_hidden: background,
+        },
+    );
     match rimelight_personal_ui_slint::shell::run(&route, mode, instance, about, backend) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -286,6 +300,24 @@ fn run_setup(args: &[String]) -> ExitCode {
     }
     println!("Set up. This copy now connects to {}", saved.api_base);
     ExitCode::SUCCESS
+}
+
+/// "Keep running in the tray" when the window closes: on unless `%LOCALAPPDATA%\Rimelight Personal\tray.txt` says `off`.
+#[cfg(windows)]
+fn tray_setting() -> bool {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return true;
+    };
+    let path = std::path::PathBuf::from(local)
+        .join("Rimelight Personal")
+        .join("tray.txt");
+    std::fs::read_to_string(path).map_or(true, |text| text.trim() != "off")
+}
+
+/// Off Windows there is no tray: the window closes and the app quits, as before.
+#[cfg(not(windows))]
+fn tray_setting() -> bool {
+    false
 }
 
 /// Sends the log lines (`rimelight_platform::log_line`) to `%LOCALAPPDATA%\rimelight-personal\desktop.log`. Without the folder, the

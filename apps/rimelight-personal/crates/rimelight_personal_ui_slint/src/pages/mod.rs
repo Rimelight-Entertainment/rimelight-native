@@ -9,6 +9,7 @@ pub mod habits;
 pub mod health;
 pub mod housing;
 pub mod inbox;
+pub mod mail_preview;
 pub mod music;
 pub mod notebooks;
 pub mod notes;

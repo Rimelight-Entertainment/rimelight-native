@@ -61,6 +61,7 @@ import { Icons } from "@rimelight_ui/icons.slint";
 export { Icons } from "@rimelight_ui/icons.slint";
 
 // Re-exports for the Rust side (crate::generated). Every type the glue names must be listed here.
+import { ShellTray } from "@rimelight_shell/components/tray.slint";
 export { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 export { SidebarItem, SidebarKind, SidebarStatus, SidebarLeading } from "@rimelight_shell/components/sidebar.slint";
 export { RailItem } from "@rimelight_shell/components/rail.slint";
@@ -1386,4 +1387,18 @@ export component AppWindow inherits Window {
             forced-open: root.tip-shown;
         }
     }
+}
+
+// The desktop tray icon (Windows): the shared ShellTray with the app logo and name. The Rust side creates it.
+export component PersonalTray inherits ShellTray {
+    tray-icon: @image-url("../../../assets/logo/logo_color.svg");
+    app-name: "Rimelight Personal";
+
+    // Rust sees only callbacks declared here, not the inherited ones.
+    callback open-requested();
+    callback new-email-requested();
+    callback quit-requested();
+    open => { root.open-requested(); }
+    new-email => { root.new-email-requested(); }
+    quit => { root.quit-requested(); }
 }

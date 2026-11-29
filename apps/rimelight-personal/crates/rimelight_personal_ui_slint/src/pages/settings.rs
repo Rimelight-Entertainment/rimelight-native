@@ -138,6 +138,12 @@ impl Settings {
             }
         });
 
+        // Web only: the browser asks for notification permission from this click. Desktop shows no button.
+        state.set_show_notification_permission(cfg!(target_arch = "wasm32"));
+        state.on_notification_permission_requested(
+            rimelight_platform::request_notification_permission,
+        );
+
         Self { ui: weak, api }
     }
 

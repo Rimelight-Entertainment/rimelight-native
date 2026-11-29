@@ -28,7 +28,6 @@ use std::time::Duration;
 
 /// The update an [`Outcome::Ready`] carries (velopack's type, re-exported so apps need no direct velopack dependency).
 pub use velopack::UpdateInfo;
-use velopack::download::download_url_as_string;
 use velopack::sources::{AutoSource, FileSource, GithubSource, HttpSource};
 use velopack::{UpdateCheck, UpdateManager, VelopackApp};
 

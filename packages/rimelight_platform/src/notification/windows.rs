@@ -14,7 +14,9 @@ use windows::UI::Notifications::{
 };
 use windows::core::{HSTRING, IInspectable, Ref};
 
-use super::{BODY_MAX_CHARS, Callback, OsNotification, TITLE_MAX_CHARS, clean_text, tag_for, toast_xml};
+use super::{
+    BODY_MAX_CHARS, Callback, OsNotification, TITLE_MAX_CHARS, clean_text, tag_for, toast_xml,
+};
 
 /// The most toasts this crate keeps handlers for. Past it the oldest is let go: it may still be on screen, but its click
 /// is no longer delivered.
@@ -96,8 +98,8 @@ pub fn show(app_id: &str, notification: &OsNotification, on_click: Callback) -> 
     );
     toast.Failed(&failed).map_err(e)?;
 
-    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
-        .map_err(e)?;
+    let notifier =
+        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id)).map_err(e)?;
     notifier.Show(&toast).map_err(e)?;
 
     let mut list = live();

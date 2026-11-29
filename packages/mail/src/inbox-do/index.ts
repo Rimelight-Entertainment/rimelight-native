@@ -5,7 +5,6 @@ import type {
   AuthVerdict,
   Draft,
   DraftClaim,
-  FaultPoint,
   MailEnv,
   Signature,
   StoredMessage,
@@ -13,54 +12,13 @@ import type {
   ThreadSummary,
 } from "../types.ts";
 import {
-  InjectedCutoff,
-  MAX_PARSE_ATTEMPTS,
   MAX_SEND_ATTEMPTS,
-  PARSE_BACKOFF_MS,
   RATE_LIMIT_BASE_BACKOFF_MS,
   RATE_LIMIT_MAX_AGE_MS,
   RATE_LIMIT_MAX_BACKOFF_MS,
 } from "../types.ts";
-import { makeSnippet, parseMime } from "../inbound/parse.ts";
-import { notifyChanged } from "../events/index.ts";
-import { deleteBlobs } from "../outbound/index.ts";
 import { migrations } from "./schema.ts";
 import { normalizeSubject, pickThreadId } from "./threading.ts";
-
-/** Everything the inbound path knows about a new message before its bodies are parsed. */
-export interface PlaceholderInput extends Omit<StoredMessage, "id" | "threadId" | "folder" | "processing"> {
-  /** Dedupe key of the delivery: "mid:<Message-ID>", or a header digest when there is no Message-ID. */
-  deliveryKey: string;
-  /** User keys to notify about this message, from MailHost.watchers when it arrived. */
-  watcherKeys: string[];
-}
-
-export interface PlaceholderResult {
-  message: StoredMessage;
-  /** True when this inbox already had the delivery. The envelope address was added to that message. */
-  duplicate: boolean;
-  /** Blob keys nothing references. The caller deletes them, then calls forgetBlobs with the same keys. */
-  staleKeys: string[];
-}
-
-/** The bodies and attachments a parse run writes to the message. */
-interface ParsedBodies {
-  textBody: string | undefined;
-  htmlBody: string | undefined;
-  snippet: string;
-  to: Address[];
-  cc: Address[];
-  bcc: Address[];
-  replyTo: Address[] | undefined;
-  attachments: AttachmentMeta[];
-  calendar: boolean;
-}
-
-type FaultAction = "throw" | "delete" | "patch";
-
-function unique(keys: string[]): string[] {
-  return [...new Set(keys)];
-}
 
 type Row = Record<string, SqlStorageValue>;
 
@@ -127,7 +85,6 @@ function toMessage(r: Row): StoredMessage {
     spamReason: (r["spam_reason"] as string | null) ?? undefined,
     calendar: r["calendar"] === null ? undefined : r["calendar"] === 1,
     deliveredTo: r["delivered_to_json"] === null ? undefined : parseJson<string[]>(r["delivered_to_json"], []),
-    processing: (r["processing"] as "pending" | "failed" | null) ?? undefined,
   };
 }
 
@@ -161,7 +118,6 @@ function fromMessage(m: StoredMessage): Row {
     spam_reason: m.spamReason ?? null,
     calendar: m.calendar === undefined ? null : m.calendar ? 1 : 0,
     delivered_to_json: m.deliveredTo ? toJson(m.deliveredTo) : null,
-    processing: m.processing ?? null,
     from_text: addressText([m.from]),
     to_text: addressText(m.to),
     body: searchBody(m),
@@ -195,9 +151,6 @@ function keysOf(attachmentsJson: string): string[] {
 
 export class InboxDO extends DurableObject<MailEnv> {
   private readonly sql: SqlStorage;
-  /** Test-only faults, armed through testArmFault. Empty in production. */
-  private readonly faults = new Map<FaultPoint, { action: FaultAction; times: number }>();
-
   constructor(ctx: DurableObjectState, env: MailEnv) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -300,347 +253,6 @@ export class InboxDO extends DurableObject<MailEnv> {
     const merged = [...new Set([...(current.deliveredTo ?? []), ...(addresses ?? [])])];
     this.sql.exec(`UPDATE messages SET delivered_to_json = ? WHERE id = ?`, toJson(merged), id);
     return { ...current, deliveredTo: merged };
-  }
-
-  // ---------------------------------------------------------------------------------------------
-  // Inbound delivery. handleEmail calls these, in this order: recordInboundDuplicate for each inbox,
-  // reserveBlob before each raw write, storePlaceholder for each new inbox, claimNotify before onStored.
-  // ---------------------------------------------------------------------------------------------
-
-  private inboundByDelivery(deliveryKey: string): StoredMessage | null {
-    const row = this.all(`SELECT * FROM messages WHERE delivery_key = ? AND folder != 'sent' LIMIT 1`, deliveryKey)[0];
-    return row ? toMessage(row) : null;
-  }
-
-  private intentKeys(deliveryKey: string): string[] {
-    return this.all(`SELECT r2_key FROM blob_intents WHERE delivery_key = ?`, deliveryKey).map((r) => r["r2_key"] as string);
-  }
-
-  /**
-   * The first step for an inbox. If it already holds the delivery, records the envelope address and
-   * returns that message, so the caller writes no copy. Returns null when the delivery is new here.
-   */
-  async recordInboundDuplicate(deliveryKey: string, address: string): Promise<StoredMessage | null> {
-    const existing = this.inboundByDelivery(deliveryKey);
-    if (!existing) return null;
-    const message = this.addDeliveredTo(existing.id, [address]) ?? existing;
-    await this.scheduleNext();
-    return message;
-  }
-
-  /** Records that a blob is about to be written for a delivery. Leftovers from a cut-short run are cleaned up later. */
-  reserveBlob(r2Key: string, deliveryKey: string): void {
-    this.sql.exec(
-      `INSERT OR REPLACE INTO blob_intents (r2_key, delivery_key, created_at) VALUES (?, ?, ?)`,
-      r2Key,
-      deliveryKey,
-      Date.now(),
-    );
-  }
-
-  /** Forgets blob intents, after the caller has deleted those blobs from R2. */
-  forgetBlobs(r2Keys: string[]): void {
-    this.ctx.storage.transactionSync(() => {
-      for (const key of r2Keys) this.sql.exec(`DELETE FROM blob_intents WHERE r2_key = ?`, key);
-    });
-  }
-
-  /**
-   * Stores the placeholder of a new inbound message in one transaction, and makes sure the parse alarm
-   * is set before it returns. When the inbox already holds the delivery, records the envelope address
-   * instead and returns the existing message. Either way, the blobs nothing references come back in
-   * staleKeys, including this call's own raw copy when it was not needed.
-   */
-  async storePlaceholder(input: PlaceholderInput): Promise<PlaceholderResult> {
-    const { deliveryKey, watcherKeys, ...fields } = input;
-    const existing = this.inboundByDelivery(deliveryKey);
-    if (existing) {
-      const message = this.addDeliveredTo(existing.id, fields.deliveredTo) ?? existing;
-      const others = this.intentKeys(deliveryKey).filter((k) => k !== existing.rawR2Key);
-      await this.scheduleNext();
-      return { message, duplicate: true, staleKeys: unique([fields.rawR2Key, ...others]) };
-    }
-
-    const spamReason = this.isBlocked(fields.from.address) ? "blocklist" : fields.spamReason;
-    const folder: SystemFolder = spamReason ? "spam" : "inbox";
-    const threadId = pickThreadId(
-      { inReplyTo: fields.inReplyTo, references: fields.references },
-      (messageId) => this.all<{ thread_id: string }>(`SELECT thread_id FROM messages WHERE message_id = ? LIMIT 1`, messageId)[0]?.["thread_id"],
-    );
-    const message: StoredMessage = {
-      ...fields,
-      id: crypto.randomUUID(),
-      threadId,
-      folder,
-      spamReason,
-      processing: "pending",
-    };
-
-    this.ctx.storage.transactionSync(() => {
-      this.touchThread(threadId, message.subject, message.date);
-      const cols = {
-        ...fromMessage(message),
-        delivery_key: deliveryKey,
-        watcher_keys_json: toJson(watcherKeys),
-        parse_attempts: 0,
-        parse_next_at: Date.now(),
-        notified: 0,
-      };
-      const names = Object.keys(cols);
-      this.sql.exec(`INSERT INTO messages (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`, ...Object.values(cols));
-      // The placeholder now references its raw copy, so the intent for it is done.
-      this.sql.exec(`DELETE FROM blob_intents WHERE r2_key = ?`, fields.rawR2Key);
-    });
-    await this.scheduleNext();
-    return { message, duplicate: false, staleKeys: this.intentKeys(deliveryKey) };
-  }
-
-  /** Claims the one-time "message" notification. True for exactly one caller, so a retry never notifies twice. */
-  claimNotify(id: string): boolean {
-    const cursor = this.sql.exec(`UPDATE messages SET notified = 1 WHERE id = ? AND notified = 0`, id);
-    return cursor.rowsWritten > 0;
-  }
-
-  // ---------------------------------------------------------------------------------------------
-  // Parse alarm. One message per run. Each run saves its attempt and retry time before any parse work,
-  // so a run that dies (even on a CPU cutoff) leaves a retry scheduled. Events are flushed from a stored flag.
-  // ---------------------------------------------------------------------------------------------
-
-  override async alarm(): Promise<void> {
-    await this.flushChanged();
-    const due = this.nextDueParse(Date.now());
-    if (due !== null) await this.parseOne(due);
-    await this.flushChanged();
-    await this.scheduleNext();
-  }
-
-  /** Sets the alarm for the next due parse, or for now when a "changed" event is waiting. Clears it when there is no work. */
-  private async scheduleNext(): Promise<void> {
-    const now = Date.now();
-    const pending = this.all(`SELECT MIN(COALESCE(parse_next_at, 0)) AS t FROM messages WHERE processing = 'pending'`)[0]?.["t"];
-    const changed = this.all(`SELECT 1 AS hit FROM messages WHERE changed_pending = 1 LIMIT 1`).length > 0;
-    let at: number | null = typeof pending === "number" ? pending : null;
-    if (changed) at = now;
-    if (at === null) {
-      await this.ctx.storage.deleteAlarm();
-      return;
-    }
-    await this.ctx.storage.setAlarm(Math.max(at, now));
-  }
-
-  /** The pending message due soonest. A message that used up its attempts is marked failed and not returned. */
-  private nextDueParse(now: number): string | null {
-    const row = this.all(
-      `SELECT id, parse_attempts FROM messages
-       WHERE processing = 'pending' AND COALESCE(parse_next_at, 0) <= ?
-       ORDER BY COALESCE(parse_next_at, 0) ASC, received_at ASC
-       LIMIT 1`,
-      now,
-    )[0];
-    if (!row) return null;
-    const id = row["id"] as string;
-    if ((row["parse_attempts"] as number) >= MAX_PARSE_ATTEMPTS) {
-      this.markFailed(id, "parse_attempts_exhausted");
-      return null;
-    }
-    return id;
-  }
-
-  private markFailed(id: string, error: string): void {
-    this.sql.exec(
-      `UPDATE messages SET processing = 'failed', parse_next_at = NULL, parse_error = ? WHERE id = ? AND processing = 'pending'`,
-      error,
-      id,
-    );
-  }
-
-  /** Counts this attempt and sets its retry time, in one transaction. Null when the message is no longer pending. */
-  private saveAttempt(id: string): number | null {
-    return this.ctx.storage.transactionSync((): number | null => {
-      const row = this.all(`SELECT parse_attempts FROM messages WHERE id = ? AND processing = 'pending'`, id)[0];
-      if (!row) return null;
-      const attempts = (row["parse_attempts"] as number) + 1;
-      const retryAt = Date.now() + (PARSE_BACKOFF_MS[attempts - 1] ?? 0);
-      this.sql.exec(`UPDATE messages SET parse_attempts = ?, parse_next_at = ?, parse_error = NULL WHERE id = ?`, attempts, retryAt, id);
-      return attempts;
-    });
-  }
-
-  /**
-   * Parses one message: reads the raw copy, plans and writes its attachments under keys fixed by the
-   * message id (a retry overwrites them), then updates the message in one transaction. If the message
-   * was deleted meanwhile, nothing is restored and the attachments written here are removed.
-   */
-  private async parseOne(id: string): Promise<void> {
-    const attempts = this.saveAttempt(id);
-    if (attempts === null) return;
-    await this.scheduleNext();
-    await this.hit("after_attempt_saved", id);
-
-    const written: string[] = [];
-    try {
-      const row = this.all(`SELECT inbox_id, raw_r2_key FROM messages WHERE id = ?`, id)[0];
-      if (!row) return;
-      const inboxId = row["inbox_id"] as string;
-      const obj = await this.env.MAIL_BLOB.get(row["raw_r2_key"] as string);
-      if (!obj) throw new Error("raw_missing");
-      const parsed = await parseMime(await obj.arrayBuffer());
-
-      const attachments: AttachmentMeta[] = parsed.attachments.map((att, index) => ({
-        id: `${id}-${index}`,
-        filename: att.filename,
-        mimeType: att.mimeType,
-        size: att.size,
-        contentId: att.contentId,
-        r2Key: `att/${inboxId}/${id}-${index}`,
-      }));
-      if (!this.planBlobs(id, attachments.map((a) => a.r2Key))) return;
-      for (const [index, att] of parsed.attachments.entries()) {
-        const meta = attachments[index]!;
-        await this.env.MAIL_BLOB.put(meta.r2Key, att.content, { httpMetadata: { contentType: att.mimeType } });
-        written.push(meta.r2Key);
-        if (index === 0) await this.hit("during_attachment_writes", id);
-      }
-
-      await this.hit("before_final_tx", id);
-      const outcome = this.finishParse(id, {
-        textBody: parsed.text,
-        htmlBody: parsed.html,
-        snippet: makeSnippet(parsed.text, parsed.html),
-        to: parsed.to,
-        cc: parsed.cc,
-        bcc: parsed.bcc,
-        replyTo: parsed.replyTo,
-        attachments,
-        calendar: parsed.calendar,
-      });
-      if (outcome === "gone") {
-        await deleteBlobs(this.env, written);
-        return;
-      }
-      await this.scheduleNext();
-      await this.hit("after_final_tx", id);
-    } catch (err) {
-      if (err instanceof InjectedCutoff) throw err;
-      console.error("parse_failed", id, err);
-      this.recordParseError(id, err);
-    }
-  }
-
-  /** Records the attempt's planned blob keys, so a delete can release them. False when the message is gone. */
-  private planBlobs(id: string, keys: string[]): boolean {
-    const cursor = this.sql.exec(`UPDATE messages SET pending_blobs_json = ? WHERE id = ?`, toJson(keys), id);
-    return cursor.rowsWritten > 0;
-  }
-
-  /**
-   * The final step of a parse. Only parse fields are written: read, starred, folder, labels, deliveredTo
-   * and the threading stay as they are now. Returns "gone" when the message was deleted during parsing.
-   */
-  private finishParse(id: string, parsed: ParsedBodies): "ok" | "gone" {
-    return this.ctx.storage.transactionSync((): "ok" | "gone" => {
-      const row = this.all(`SELECT * FROM messages WHERE id = ?`, id)[0];
-      if (!row) return "gone";
-      const current = toMessage(row);
-      const body = searchBody({ ...current, textBody: parsed.textBody, htmlBody: parsed.htmlBody });
-      this.sql.exec(
-        `UPDATE messages SET text_body = ?, html_body = ?, body = ?, snippet = ?,
-           to_json = ?, cc_json = ?, bcc_json = ?, reply_to_json = ?, to_text = ?,
-           attachments_json = ?, calendar = ?,
-           processing = NULL, parse_next_at = NULL, parse_error = NULL,
-           pending_blobs_json = '[]', changed_pending = 1
-         WHERE id = ?`,
-        parsed.textBody ?? null,
-        parsed.htmlBody ?? null,
-        body,
-        parsed.snippet,
-        toJson(parsed.to),
-        toJson(parsed.cc),
-        toJson(parsed.bcc),
-        parsed.replyTo ? toJson(parsed.replyTo) : null,
-        addressText(parsed.to),
-        toJson(parsed.attachments),
-        parsed.calendar ? 1 : 0,
-        id,
-      );
-      return "ok";
-    });
-  }
-
-  /** Counts a failed attempt. Only a pending message is touched, so a parsed one is never marked failed. */
-  private recordParseError(id: string, err: unknown): void {
-    const error = (err instanceof Error ? err.message : "parse_failed").slice(0, 200);
-    this.ctx.storage.transactionSync(() => {
-      const row = this.all(`SELECT parse_attempts FROM messages WHERE id = ? AND processing = 'pending'`, id)[0];
-      if (!row) return;
-      this.sql.exec(`UPDATE messages SET parse_error = ? WHERE id = ?`, error, id);
-      if ((row["parse_attempts"] as number) >= MAX_PARSE_ATTEMPTS) this.markFailed(id, error);
-    });
-  }
-
-  /** Sends the "changed" events for parsed messages that have not been announced yet. */
-  private async flushChanged(): Promise<void> {
-    const rows = this.all(`SELECT id, inbox_id, watcher_keys_json FROM messages WHERE changed_pending = 1`);
-    if (rows.length === 0) return;
-    const keys = new Set<string>();
-    for (const row of rows) for (const key of parseJson<string[]>(row["watcher_keys_json"], [])) keys.add(key);
-    await notifyChanged(this.env, [...keys], rows[0]!["inbox_id"] as string);
-    // Cleared only for the rows announced above, so a parse that finished during the send is not lost.
-    const ids = rows.map((r) => r["id"] as string);
-    this.sql.exec(`UPDATE messages SET changed_pending = 0 WHERE id IN (${ids.map(() => "?").join(", ")})`, ...ids);
-  }
-
-  /** Runs a test fault if one is armed at this point. Each fault is armed by a test only. */
-  private async hit(point: FaultPoint, id: string): Promise<void> {
-    const fault = this.faults.get(point);
-    if (!fault) return;
-    fault.times -= 1;
-    if (fault.times <= 0) this.faults.delete(point);
-    if (fault.action === "throw") throw new InjectedCutoff(point);
-    if (fault.action === "delete") await deleteBlobs(this.env, this.deleteForever([id]));
-    else this.updateMessages([id], { read: true, starred: true, folder: "archive", addLabels: ["kept"] });
-  }
-
-  private requireTestHooks(): void {
-    if (this.env.MAIL_TEST_HOOKS !== "1") throw new Error("test hooks are disabled");
-  }
-
-  /**
-   * Test only. Arms a fault at a parse point: "throw" cuts the run short, "delete" deletes the message
-   * during the run, "patch" changes its read, starred, folder and labels. Refused without MAIL_TEST_HOOKS.
-   */
-  testArmFault(point: FaultPoint, action: FaultAction, times = 1): void {
-    this.requireTestHooks();
-    this.faults.set(point, { action, times });
-  }
-
-  /** Test only. Makes every pending message due now, so a test does not wait out a backoff. */
-  async testMakeDue(): Promise<void> {
-    this.requireTestHooks();
-    this.sql.exec(`UPDATE messages SET parse_next_at = 0 WHERE processing = 'pending'`);
-    await this.scheduleNext();
-  }
-
-  /**
-   * Retries a failed message once. Safe to call twice: a message already pending is left as it is.
-   * Returns "missing", "not_failed" (already parsed), "pending" (no change) or "requeued".
-   */
-  async requeueParse(id: string): Promise<"missing" | "not_failed" | "pending" | "requeued"> {
-    const result = this.ctx.storage.transactionSync((): "missing" | "not_failed" | "pending" | "requeued" => {
-      const row = this.all(`SELECT processing FROM messages WHERE id = ?`, id)[0];
-      if (!row) return "missing";
-      const processing = row["processing"] as string | null;
-      if (processing === "pending") return "pending";
-      if (processing === null) return "not_failed";
-      this.sql.exec(
-        `UPDATE messages SET processing = 'pending', parse_attempts = 0, parse_next_at = ?, parse_error = NULL WHERE id = ?`,
-        Date.now(),
-        id,
-      );
-      return "requeued";
-    });
-    await this.scheduleNext();
-    return result;
   }
 
   /** Store a message the user sent. Forced into "sent" and read; the blocklist does not apply. */
@@ -767,13 +379,13 @@ export class InboxDO extends DurableObject<MailEnv> {
     return this.ctx.storage.transactionSync(() => {
       const candidates: string[] = [];
       for (const id of ids) {
-        const row = this.all<{ thread_id: string; raw_r2_key: string; attachments_json: string; pending_blobs_json: string }>(
-          `SELECT thread_id, raw_r2_key, attachments_json, pending_blobs_json FROM messages WHERE id = ?`,
+        const row = this.all<{ thread_id: string; raw_r2_key: string; attachments_json: string }>(
+          `SELECT thread_id, raw_r2_key, attachments_json FROM messages WHERE id = ?`,
           id,
         )[0];
         if (!row) continue;
         // Blobs a parse run planned or wrote but has not yet attached are released too.
-        candidates.push(row["raw_r2_key"], ...keysOf(row["attachments_json"]), ...parseJson<string[]>(row["pending_blobs_json"], []));
+        candidates.push(row["raw_r2_key"], ...keysOf(row["attachments_json"]));
         this.sql.exec(`DELETE FROM messages WHERE id = ?`, id);
         this.refreshThread(row["thread_id"]);
       }

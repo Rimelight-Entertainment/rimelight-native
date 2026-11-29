@@ -400,7 +400,7 @@ impl<W: MailWindow> Page<W> {
         let name = form.name.trim().to_string();
         let target = form.target.trim().to_lowercase();
         match dialog {
-            MailDialog::None => return,
+            MailDialog::None => (),
             MailDialog::CreateInbox => {
                 if let Some(problem) = address_problem(&form.address) {
                     ui.show_dialog_error(problem);
@@ -904,7 +904,10 @@ mod tests {
             "Shared · Support · Gameplay · Active"
         );
         let archived = inbox("i2", "old@rimelight.com", "shared", true);
-        assert_eq!(inbox_summary(&archived, &teams), "Shared · Support · Archived");
+        assert_eq!(
+            inbox_summary(&archived, &teams),
+            "Shared · Support · Archived"
+        );
     }
 
     #[test]

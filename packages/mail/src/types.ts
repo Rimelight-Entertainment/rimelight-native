@@ -51,12 +51,6 @@ export interface StoredMessage {
   calendar?: boolean | undefined;
   /** Lower-cased envelope recipients this inbound message was delivered to. Unset for sent mail. */
   deliveredTo?: string[] | undefined;
-  /**
-   * Inbound mail is stored from its headers first ("pending"), then its bodies and attachments are
-   * parsed in a later run. "failed" means parsing used up its attempts; the headers still show and the
-   * raw .eml can be downloaded. Unset once parsed, and always unset for sent mail.
-   */
-  processing?: "pending" | "failed" | undefined;
 }
 
 export interface ThreadSummary {
@@ -101,11 +95,6 @@ export interface MailEnv {
   MAIL_EVENTS?: DurableObjectNamespace | undefined;
   EMAIL?: SendEmail | undefined;
   SENDING_ENABLED?: string | undefined;
-  /**
-   * Set to "1" only in the test configuration. Enables the test-only fault injection on InboxDO.
-   * Production configuration never sets it, so the hooks refuse to run there.
-   */
-  MAIL_TEST_HOOKS?: string | undefined;
 }
 
 /** Each app implements this to map recipients to inboxes and to authorize. */
@@ -118,58 +107,21 @@ export interface MailHost {
   allowsSendAs?(inboxId: InboxId, address: string): Promise<boolean>;
   /**
    * Optional. User keys that should hear about an inbox: the "message" notification and the "changed"
-   * event after a message is parsed. Read once, when the message arrives, and stored with it.
+   * event after a change.
    */
   watchers?(inboxId: InboxId): Promise<string[]>;
   /**
-   * Called once per new message, after its placeholder is stored, for push/notifications. Never for spam.
+   * Called once per new message, after it is stored, for push/notifications. Never for spam.
    * A throw is logged and does not affect acceptance.
    */
   onStored?(inboxId: InboxId, message: StoredMessage): Promise<void>;
 }
-
-/** Parse attempts for an inbound message before it is marked "failed". */
-export const MAX_PARSE_ATTEMPTS = 5;
-
-/**
- * Wait after each parse attempt before the next, indexed by attempts so far. Attempt 1 starts at once;
- * after attempt 5 nothing waits, and the message is marked failed when next picked.
- */
-export const PARSE_BACKOFF_MS: readonly number[] = [10_000, 60_000, 300_000, 900_000];
-
-/** Longest Message-ID kept (RFC 5322 line limit). */
-export const MAX_MESSAGE_ID_LENGTH = 998;
-/** Header values longer than this are cut before anything reads them. */
-export const MAX_HEADER_CHARS = 2048;
-/** Longest single address kept on a placeholder. */
-export const MAX_ADDRESS_CHARS = 320;
-/** Addresses kept per header (To, Cc) on a placeholder. */
-export const MAX_PLACEHOLDER_ADDRESSES = 50;
-/** References kept on a placeholder: the most recent ones, which are the closest ancestors. */
-export const MAX_PLACEHOLDER_REFERENCES = 20;
 
 /** Rate-limited sends wait this long before the first retry; each further limit doubles it, up to the max. */
 export const RATE_LIMIT_BASE_BACKOFF_MS = 60_000;
 export const RATE_LIMIT_MAX_BACKOFF_MS = 30 * 60_000;
 /** A draft rate-limited for longer than this from its first limit is given up. */
 export const RATE_LIMIT_MAX_AGE_MS = 24 * 60 * 60_000;
-
-/** The points of the inbound and parse path where a test can cut the run short. */
-export type FaultPoint =
-  | "after_raw_put"
-  | "after_first_placeholder"
-  | "after_attempt_saved"
-  | "during_attachment_writes"
-  | "before_final_tx"
-  | "after_final_tx";
-
-/** Thrown by a test fault hook. Production code never throws it, and it is never swallowed as a parse failure. */
-export class InjectedCutoff extends Error {
-  constructor(readonly point: FaultPoint) {
-    super(`injected cutoff at ${point}`);
-    this.name = "InjectedCutoff";
-  }
-}
 
 /** Live event pushed to a user's open clients over MailEventsDO. */
 export type MailEvent =

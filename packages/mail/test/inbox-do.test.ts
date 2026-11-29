@@ -106,4 +106,14 @@ describe("InboxDO", () => {
     expect(sent.read).toBe(true);
     expect(sent.spamReason).toBeUndefined();
   });
+
+  it("releases a shared raw object only when no message refers to it any more", async () => {
+    const stub = inbox("shared-raw");
+    const shared = "raw/shared-raw/one.eml";
+    const first = await stub.storeMessage(message({ messageId: "<shared-1@example.test>", rawR2Key: shared }));
+    const second = await stub.storeMessage(message({ messageId: "<shared-2@example.test>", rawR2Key: shared }));
+
+    expect(await stub.deleteForever([first.id])).toEqual([]);
+    expect(await stub.deleteForever([second.id])).toEqual([shared]);
+  });
 });

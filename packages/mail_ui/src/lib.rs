@@ -17,6 +17,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod preview;
+
 /// The page's Slint markup, for an app's build script to register as the library path `mail_ui`.
 pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 
@@ -43,6 +45,9 @@ const SEEN_LIMIT: usize = 500;
 // ---------------------------------------------------------------------------------------------------------------------
 // Transport
 // ---------------------------------------------------------------------------------------------------------------------
+
+/// Gets a downloaded file's name and bytes, or the error.
+pub type DownloadDone = Box<dyn FnOnce(Result<(String, Vec<u8>), MailError>) + Send>;
 
 /// The app's authenticated HTTP client. Paths are relative to the mail API root, for example `/inboxes`.
 ///
@@ -84,7 +89,7 @@ pub struct MailError {
     pub message: String,
     /// The server's parsed JSON error body, when the transport has it. The send path reads `failed[].error` here.
     /// Set it with [`MailError::with_details`].
-    pub details: Option<serde_json::Value>,
+    pub details: Option<Box<serde_json::Value>>,
 }
 
 impl MailError {
@@ -99,7 +104,7 @@ impl MailError {
 
     /// The same error with the server's parsed JSON body attached.
     pub fn with_details(mut self, details: serde_json::Value) -> Self {
-        self.details = Some(details);
+        self.details = Some(Box::new(details));
         self
     }
 }
@@ -776,20 +781,22 @@ impl MailController {
     // --- Plumbing -------------------------------------------------------------------------------------------------
 
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Reads the state without notifying.
     fn read<R>(&self, f: impl FnOnce(&State) -> R) -> R {
         let guard = self.lock();
-        f(&*guard)
+        f(&guard)
     }
 
     /// Mutates the state, releases the lock, then notifies. `f` must not call the transport.
     fn update<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
         let result = {
             let mut guard = self.lock();
-            f(&mut *guard)
+            f(&mut guard)
         };
         (self.on_change)();
         result
@@ -867,10 +874,10 @@ impl MailController {
             match parsed {
                 Ok(response) => {
                     s.inboxes = response.inboxes;
-                    if let Some(id) = s.reselect.take() {
-                        if let Some(index) = s.inboxes.iter().position(|i| i.id == id) {
-                            s.selected = index;
-                        }
+                    if let Some(id) = s.reselect.take()
+                        && let Some(index) = s.inboxes.iter().position(|i| i.id == id)
+                    {
+                        s.selected = index;
                     }
                     if s.selected >= s.inboxes.len() {
                         s.selected = 0;
@@ -961,7 +968,11 @@ impl MailController {
                 });
             }
             Query::Label(label) => {
-                let path = format!("/inboxes/{}/threads?label={}&limit={THREAD_PAGE}", enc(&inbox), enc(&label));
+                let path = format!(
+                    "/inboxes/{}/threads?label={}&limit={THREAD_PAGE}",
+                    enc(&inbox),
+                    enc(&label)
+                );
                 self.send_request("GET", path, None, move |me, result| {
                     me.on_threads(generation, Page::Replace, false, result);
                 });
@@ -1012,7 +1023,13 @@ impl MailController {
     }
 
     /// Fills the thread list from a page of `GET /threads`, or from search results (`searching`, messages).
-    fn on_threads(&self, generation: u64, page: Page, searching: bool, result: Result<Value, MailError>) {
+    fn on_threads(
+        &self,
+        generation: u64,
+        page: Page,
+        searching: bool,
+        result: Result<Value, MailError>,
+    ) {
         let parsed: Result<(Vec<MailThreadRow>, Option<f64>), MailError> = if searching {
             result
                 .and_then(parse::<MessagesResponse>)
@@ -1081,9 +1098,7 @@ impl MailController {
     /// The user picked an inbox by its id (`MailInboxRow::id`).
     pub fn inbox_picked(&self, id: &str) {
         let changed = self.update(|s| {
-            let Some(index) = s.inboxes.iter().position(|i| i.id == id) else {
-                return None;
-            };
+            let index = s.inboxes.iter().position(|i| i.id == id)?;
             s.selected = index;
             close_thread(s);
             s.view.search.clear();
@@ -1119,7 +1134,11 @@ impl MailController {
     /// The user picked a label to filter by. `""` clears the filter. The label query ignores the folder.
     pub fn label_picked(&self, name: &str) {
         self.update(|s| {
-            s.label_filter = if name.is_empty() { None } else { Some(name.to_owned()) };
+            s.label_filter = if name.is_empty() {
+                None
+            } else {
+                Some(name.to_owned())
+            };
             refresh_rows(s);
         });
         self.load_threads();
@@ -1183,7 +1202,7 @@ impl MailController {
             return;
         }
         self.load_threads();
-        if !open.is_empty() && thread_id.map_or(true, |t| t == open.as_str()) {
+        if !open.is_empty() && thread_id.is_none_or(|t| t == open.as_str()) {
             self.refetch_open_thread();
         }
     }
@@ -1326,7 +1345,10 @@ impl MailController {
             serde_json::to_value(&body).ok(),
             |me, result| match result {
                 Ok(_) => me.load_threads(),
-                Err(e) => me.notice(or_default_text(e.message, "Couldn't mark the messages as read.")),
+                Err(e) => me.notice(or_default_text(
+                    e.message,
+                    "Couldn't mark the messages as read.",
+                )),
             },
         );
     }
@@ -1377,7 +1399,10 @@ impl MailController {
                     me.update(close_thread);
                     me.load_threads();
                 }
-                Err(e) => me.notice(or_default_text(e.message, "Couldn't move the conversation.")),
+                Err(e) => me.notice(or_default_text(
+                    e.message,
+                    "Couldn't move the conversation.",
+                )),
             },
         );
     }
@@ -1477,12 +1502,7 @@ impl MailController {
     }
 
     /// Downloads an attachment of the open conversation. `done` gets the file name and the bytes. The app saves them.
-    pub fn attachment_opened(
-        &self,
-        message_id: &str,
-        id: &str,
-        done: Box<dyn FnOnce(Result<(String, Vec<u8>), MailError>) + Send>,
-    ) {
+    pub fn attachment_opened(&self, message_id: &str, id: &str, done: DownloadDone) {
         let (path, filename) = self.read(|s| {
             let inbox = s.inbox_id().unwrap_or_default();
             let filename = s
@@ -1543,7 +1563,9 @@ impl MailController {
             let mut cc: Vec<Address> = Vec::new();
             if all {
                 for a in last.to.iter().chain(last.cc.iter()) {
-                    let duplicate = cc.iter().any(|c| c.address.eq_ignore_ascii_case(&a.address));
+                    let duplicate = cc
+                        .iter()
+                        .any(|c| c.address.eq_ignore_ascii_case(&a.address));
                     let is_target = a.address.eq_ignore_ascii_case(&target.address);
                     if duplicate || is_target || s.is_own(&a.address) {
                         continue;
@@ -1620,13 +1642,16 @@ impl MailController {
                 }
             };
             let count = s.session.attachments.len() + s.session.uploads as usize;
-            let total: u64 = s.session.attachments.iter().map(|a| a.size).sum::<u64>() + s.session.pending_bytes;
+            let total: u64 =
+                s.session.attachments.iter().map(|a| a.size).sum::<u64>() + s.session.pending_bytes;
             let problem = if size > MAX_ATTACHMENT_BYTES {
                 Some("That file is over 18 MB.".to_owned())
             } else if total + size > MAX_ATTACHMENT_BYTES {
                 Some("The attachments together can't exceed 18 MB.".to_owned())
             } else if count >= MAX_ATTACHMENTS {
-                Some(format!("A message can have at most {MAX_ATTACHMENTS} attachments."))
+                Some(format!(
+                    "A message can have at most {MAX_ATTACHMENTS} attachments."
+                ))
             } else {
                 None
             };
@@ -1665,7 +1690,9 @@ impl MailController {
             s.session.pending_bytes = s.session.pending_bytes.saturating_sub(size);
             match parsed {
                 Ok(meta) => s.session.attachments.push(meta),
-                Err(e) => s.view.compose.error = or_default_text(e.message, "Couldn't attach the file."),
+                Err(e) => {
+                    s.view.compose.error = or_default_text(e.message, "Couldn't attach the file.")
+                }
             }
             refresh_rows(s);
         });
@@ -1686,7 +1713,7 @@ impl MailController {
     pub fn compose_send(&self, data: MailComposeData) {
         enum Step {
             Stop,
-            Save(String, String, MessageBody, u64, Option<String>),
+            Save(String, String, Box<MessageBody>, u64, Option<String>),
         }
         self.retry_stale();
         let step = self.update(|s| {
@@ -1734,16 +1761,25 @@ impl MailController {
             let generation = s.session.generation;
             s.view.compose = data;
             refresh_rows(s);
-            Step::Save(target, id, body, generation, old)
+            Step::Save(target, id, Box::new(body), generation, old)
         });
         if let Step::Save(target, id, body, generation, old) = step {
+            let body = *body;
             self.put_copy(generation, target, id, body, old, After::Send);
         }
     }
 
     /// Saves a draft copy to `target`. When the draft lives in another inbox (`old`), that old copy is first cleared of
     /// its schedule, so it can never be sent by the scheduler. The new copy is saved next. The old copy is removed last.
-    fn put_copy(&self, generation: u64, target: String, id: String, body: MessageBody, old: Option<String>, after: After) {
+    fn put_copy(
+        &self,
+        generation: u64,
+        target: String,
+        id: String,
+        body: MessageBody,
+        old: Option<String>,
+        after: After,
+    ) {
         match old {
             Some(old_inbox) => {
                 let mut cleared = body.clone();
@@ -1754,11 +1790,16 @@ impl MailController {
                     path,
                     serde_json::to_value(&cleared).ok(),
                     move |me, result| match result {
-                        Ok(_) => me.put_target(generation, target, id, body, Some(old_inbox), after),
+                        Ok(_) => {
+                            me.put_target(generation, target, id, body, Some(old_inbox), after)
+                        }
                         Err(e) => me.fail_put(
                             generation,
                             after,
-                            or_default_text(e.message, "Couldn't move the draft. Its copy in the old inbox is unchanged."),
+                            or_default_text(
+                                e.message,
+                                "Couldn't move the draft. Its copy in the old inbox is unchanged.",
+                            ),
                         ),
                     },
                 );
@@ -1767,18 +1808,37 @@ impl MailController {
         }
     }
 
-    fn put_target(&self, generation: u64, target: String, id: String, body: MessageBody, old: Option<String>, after: After) {
+    fn put_target(
+        &self,
+        generation: u64,
+        target: String,
+        id: String,
+        body: MessageBody,
+        old: Option<String>,
+        after: After,
+    ) {
         let path = format!("/inboxes/{}/drafts/{}", enc(&target), enc(&id));
         let value = serde_json::to_value(&body).ok();
         self.send_request("PUT", path, value, move |me, result| match result {
             Ok(_) => me.on_copy_saved(generation, target, id, old, after),
-            Err(e) => me.fail_put(generation, after, or_default_text(e.message, "Couldn't save the draft.")),
+            Err(e) => me.fail_put(
+                generation,
+                after,
+                or_default_text(e.message, "Couldn't save the draft."),
+            ),
         });
     }
 
     /// The new copy is saved. The session records where it lives. The old copy, if any, is removed, and then the
     /// operation continues. A session that has ended keeps its old copy, which is already cleared of its schedule.
-    fn on_copy_saved(&self, generation: u64, target: String, id: String, old: Option<String>, after: After) {
+    fn on_copy_saved(
+        &self,
+        generation: u64,
+        target: String,
+        id: String,
+        old: Option<String>,
+        after: After,
+    ) {
         let current = self.update(|s| {
             if s.session.generation != generation {
                 return false;
@@ -1919,7 +1979,7 @@ impl MailController {
     pub fn schedule_cancelled(&self, id: &str) {
         enum Step {
             Stop,
-            Put(String, MessageBody),
+            Put(String, Box<MessageBody>),
         }
         let step = self.update(|s| {
             let Some(inbox) = s.inbox_id() else {
@@ -1932,8 +1992,12 @@ impl MailController {
                     return Step::Stop;
                 };
                 let body = message_body(&s.view.compose, &sender, &s.session);
-                let target = s.session.draft_inbox.clone().unwrap_or_else(|| sender.id.clone());
-                return Step::Put(target, body);
+                let target = s
+                    .session
+                    .draft_inbox
+                    .clone()
+                    .unwrap_or_else(|| sender.id.clone());
+                return Step::Put(target, Box::new(body));
             }
             let Some(record) = s.drafts.iter().find(|d| d.id == id).cloned() else {
                 return Step::Stop;
@@ -1951,9 +2015,10 @@ impl MailController {
                 attachments: record.attachments,
                 scheduled_at: None,
             };
-            Step::Put(inbox, body)
+            Step::Put(inbox, Box::new(body))
         });
         if let Step::Put(inbox, body) = step {
+            let body = *body;
             let id = id.to_owned();
             self.send_request(
                 "PUT",
@@ -1980,7 +2045,14 @@ impl MailController {
     fn save_draft(&self, data: MailComposeData, at_ms: Option<f64>) {
         enum Step {
             Stop,
-            Save(String, String, MessageBody, u64, Option<Option<f64>>, Option<String>),
+            Save(
+                String,
+                String,
+                Box<MessageBody>,
+                u64,
+                Option<Option<f64>>,
+                Option<String>,
+            ),
         }
         self.retry_stale();
         let step = self.update(|s| {
@@ -2000,7 +2072,9 @@ impl MailController {
                     s.view.compose = data;
                     return Step::Stop;
                 }
-                if let Err(message) = validate_recipients(&data).and_then(|_| check_message_limits(&data, &s.session)) {
+                if let Err(message) =
+                    validate_recipients(&data).and_then(|_| check_message_limits(&data, &s.session))
+                {
                     data.error = message;
                     s.view.compose = data;
                     return Step::Stop;
@@ -2042,9 +2116,17 @@ impl MailController {
             let generation = s.session.generation;
             s.view.compose = data;
             refresh_rows(s);
-            Step::Save(sender.id.clone(), id, body, generation, at_ms.map(|_| previous), old)
+            Step::Save(
+                sender.id.clone(),
+                id,
+                Box::new(body),
+                generation,
+                at_ms.map(|_| previous),
+                old,
+            )
         });
         if let Step::Save(target, id, body, generation, restore, old) = step {
+            let body = *body;
             self.put_copy(generation, target, id, body, old, After::Save(restore));
         }
     }
@@ -2130,7 +2212,11 @@ impl MailController {
         let Some((generation, inbox)) = target else {
             return;
         };
-        let path = format!("/inboxes/{}/contacts?q={}&limit=5", enc(&inbox), enc(&query));
+        let path = format!(
+            "/inboxes/{}/contacts?q={}&limit=5",
+            enc(&inbox),
+            enc(&query)
+        );
         let field = field.to_owned();
         self.send_request("GET", path, None, move |me, result| {
             me.on_suggestions(generation, field, result);
@@ -2144,7 +2230,12 @@ impl MailController {
                 return;
             }
             if let Ok(response) = parsed {
-                s.view.suggestions = response.contacts.into_iter().take(5).map(contact_row).collect();
+                s.view.suggestions = response
+                    .contacts
+                    .into_iter()
+                    .take(5)
+                    .map(contact_row)
+                    .collect();
             }
         });
     }
@@ -2199,8 +2290,14 @@ impl MailController {
         let Some((generation, inbox)) = target else {
             return;
         };
-        let path = format!("/inboxes/{}/contacts?q={}&limit=100", enc(&inbox), enc(&query));
-        self.send_request("GET", path, None, move |me, result| me.on_contacts(generation, result));
+        let path = format!(
+            "/inboxes/{}/contacts?q={}&limit=100",
+            enc(&inbox),
+            enc(&query)
+        );
+        self.send_request("GET", path, None, move |me, result| {
+            me.on_contacts(generation, result)
+        });
     }
 
     fn on_contacts(&self, generation: u64, result: Result<Value, MailError>) {
@@ -2214,7 +2311,10 @@ impl MailController {
                     s.view.contacts = response.contacts.into_iter().map(contact_row).collect();
                     s.view.contacts_error.clear();
                 }
-                Err(e) => s.view.contacts_error = or_default_text(e.message, "Couldn't load the contacts."),
+                Err(e) => {
+                    s.view.contacts_error =
+                        or_default_text(e.message, "Couldn't load the contacts.")
+                }
             }
         });
     }
@@ -2265,10 +2365,12 @@ impl MailController {
     /// Adds the sender of a message in the open conversation to the contacts.
     pub fn sender_saved(&self, message_id: &str) {
         let found = self.read(|s| {
-            s.thread
-                .iter()
-                .find(|m| m.id == message_id)
-                .map(|m| (m.from.address.clone(), m.from.name.clone().unwrap_or_default()))
+            s.thread.iter().find(|m| m.id == message_id).map(|m| {
+                (
+                    m.from.address.clone(),
+                    m.from.name.clone().unwrap_or_default(),
+                )
+            })
         });
         if let Some((address, name)) = found {
             self.contact_saved(&address, &name);
@@ -2334,13 +2436,13 @@ impl MailController {
     }
 
     /// Downloads the calendar part of an invitation as an `.ics` file. `done` gets the file name and the bytes.
-    pub fn invite_download(
-        &self,
-        message_id: &str,
-        done: Box<dyn FnOnce(Result<(String, Vec<u8>), MailError>) + Send>,
-    ) {
+    pub fn invite_download(&self, message_id: &str, done: DownloadDone) {
         let inbox = self.read(|s| s.inbox_id()).unwrap_or_default();
-        let path = format!("/inboxes/{}/messages/{}/calendar", enc(&inbox), enc(message_id));
+        let path = format!(
+            "/inboxes/{}/messages/{}/calendar",
+            enc(&inbox),
+            enc(message_id)
+        );
         self.transport.download(
             &path,
             Box::new(move |result| done(result.map(|bytes| ("invite.ics".to_owned(), bytes)))),
@@ -2478,14 +2580,24 @@ impl MailController {
             s.view.invite = MailInviteData::default();
             s.invite_gen
         });
-        let path = format!("/inboxes/{}/messages/{}/invite", enc(&inbox), enc(&message_id));
+        let path = format!(
+            "/inboxes/{}/messages/{}/invite",
+            enc(&inbox),
+            enc(&message_id)
+        );
         let id = message_id.clone();
         self.send_request("GET", path, None, move |me, result| {
             me.on_invite(thread_gen, invite_gen, id, result);
         });
     }
 
-    fn on_invite(&self, thread_gen: u64, invite_gen: u64, message_id: String, result: Result<Value, MailError>) {
+    fn on_invite(
+        &self,
+        thread_gen: u64,
+        invite_gen: u64,
+        message_id: String,
+        result: Result<Value, MailError>,
+    ) {
         let parsed = result.and_then(parse::<InviteResponse>);
         self.update(|s| {
             if s.thread_gen != thread_gen || s.invite_gen != invite_gen {
@@ -2495,7 +2607,12 @@ impl MailController {
             let Ok(response) = parsed else {
                 return;
             };
-            s.view.invite = invite_view(&response.invite, &message_id, s.view.can_send, &*self.format_time);
+            s.view.invite = invite_view(
+                &response.invite,
+                &message_id,
+                s.view.can_send,
+                &*self.format_time,
+            );
         });
     }
     // --- Settings -------------------------------------------------------------------------------------------------
@@ -2604,7 +2721,9 @@ impl MailController {
     pub fn block_add(&self, pattern: &str) {
         let pattern = pattern.trim().to_owned();
         if pattern.is_empty() {
-            self.update(|s| s.view.settings_error = "Enter an address or pattern to block.".to_owned());
+            self.update(|s| {
+                s.view.settings_error = "Enter an address or pattern to block.".to_owned()
+            });
             return;
         }
         self.block_change("POST", &pattern);
@@ -2733,12 +2852,14 @@ impl MailController {
             if s.view.promoting {
                 return false;
             }
-            let delivered = s
-                .thread
-                .iter()
-                .any(|m| m.delivered_to.iter().any(|d| d.eq_ignore_ascii_case(&address)));
+            let delivered = s.thread.iter().any(|m| {
+                m.delivered_to
+                    .iter()
+                    .any(|d| d.eq_ignore_ascii_case(&address))
+            });
             if !delivered {
-                s.view.promote_error = "That address isn't one this conversation was delivered to.".to_owned();
+                s.view.promote_error =
+                    "That address isn't one this conversation was delivered to.".to_owned();
                 return false;
             }
             if !is_plausible_address(&address) {
@@ -2785,11 +2906,7 @@ impl MailController {
     }
 
     /// Downloads the original message, the raw MIME, as an .eml file. `done` gets a safe file name and the bytes.
-    pub fn original_download(
-        &self,
-        message_id: &str,
-        done: Box<dyn FnOnce(Result<(String, Vec<u8>), MailError>) + Send>,
-    ) {
+    pub fn original_download(&self, message_id: &str, done: DownloadDone) {
         let (inbox, name) = self.read(|s| {
             let inbox = s.inbox_id().unwrap_or_default();
             let subject = s
@@ -2833,18 +2950,6 @@ impl MailController {
         let path = format!("/inboxes/{}/threads/{}", enc(&inbox), enc(&thread));
         self.send_request("GET", path, None, move |me, result| {
             me.on_thread(generation, result);
-        });
-    }
-
-    /// Asks the server to process a partly processed message again, then reloads the open conversation.
-    pub fn reprocess(&self, message_id: &str) {
-        let Some(inbox) = self.read(|s| s.inbox_id()) else {
-            return;
-        };
-        let path = format!("/inboxes/{}/messages/{}/reprocess", enc(&inbox), enc(message_id));
-        self.send_request("POST", path, None, move |me, result| match result {
-            Ok(_) => me.refetch_open_thread(),
-            Err(e) => me.notice(or_default_text(e.message, "Couldn't process the message again.")),
         });
     }
 
@@ -2994,7 +3099,12 @@ fn clamp_boundary(body: &str, pos: usize) -> usize {
 /// - `link` makes `[text](https://)`. The selection is the URL, so the user can type it over `https://`.
 /// - `list` puts `- ` before each line the selection touches.
 /// - any other kind returns the body unchanged.
-pub fn format_selection(body: &str, kind: &str, anchor: usize, cursor: usize) -> (String, usize, usize) {
+pub fn format_selection(
+    body: &str,
+    kind: &str,
+    anchor: usize,
+    cursor: usize,
+) -> (String, usize, usize) {
     let anchor = clamp_boundary(body, anchor);
     let cursor = clamp_boundary(body, cursor);
     let lo = anchor.min(cursor);
@@ -3055,7 +3165,9 @@ fn format_list_selection(body: &str, lo: usize, hi: usize) -> (String, usize, us
     }
     out.push_str(&body[last..]);
     let last_start = *starts.last().unwrap_or(&0);
-    let last_end = body[last_start..].find('\n').map_or(body.len(), |i| last_start + i);
+    let last_end = body[last_start..]
+        .find('\n')
+        .map_or(body.len(), |i| last_start + i);
     (out, s0, last_end + 2 * starts.len())
 }
 
@@ -3158,13 +3270,27 @@ fn contact_error_text(e: &MailError) -> String {
 fn rsvp_error_text(e: &MailError) -> (String, bool) {
     match e.code.as_deref() {
         Some("sending_unavailable") => (SEND_NEEDS_PAID.to_owned(), true),
-        Some("cancel_not_replyable") => ("This invitation was cancelled, so it can't be answered.".to_owned(), true),
-        Some("reply_not_replyable") => ("This message is a reply, so it can't be answered.".to_owned(), true),
+        Some("cancel_not_replyable") => (
+            "This invitation was cancelled, so it can't be answered.".to_owned(),
+            true,
+        ),
+        Some("reply_not_replyable") => (
+            "This message is a reply, so it can't be answered.".to_owned(),
+            true,
+        ),
         Some("not_invited") => ("This inbox isn't invited to the event.".to_owned(), true),
-        Some("missing_organizer" | "invalid_invite") => ("This invitation can't be answered.".to_owned(), false),
-        Some("send_failed") => ("The reply didn't reach everyone. Try again.".to_owned(), false),
+        Some("missing_organizer" | "invalid_invite") => {
+            ("This invitation can't be answered.".to_owned(), false)
+        }
+        Some("send_failed") => (
+            "The reply didn't reach everyone. Try again.".to_owned(),
+            false,
+        ),
         _ if e.status == Some(402) => (SEND_NEEDS_PAID.to_owned(), true),
-        _ => (or_default_text(e.message.clone(), "Couldn't send the reply."), false),
+        _ => (
+            or_default_text(e.message.clone(), "Couldn't send the reply."),
+            false,
+        ),
     }
 }
 
@@ -3281,10 +3407,12 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 /// as the server gives it: a floating or all-day value has no zone, and an unresolved zone is named as it is.
 fn time_text(time: &InviteTimeRecord, format_time: &dyn Fn(f64) -> String) -> String {
     match time {
-        InviteTimeRecord::Utc { utc } | InviteTimeRecord::Tzid { utc, .. } => match parse_iso_utc(utc) {
-            Some(ms) => format_time(ms),
-            None => utc.clone(),
-        },
+        InviteTimeRecord::Utc { utc } | InviteTimeRecord::Tzid { utc, .. } => {
+            match parse_iso_utc(utc) {
+                Some(ms) => format_time(ms),
+                None => utc.clone(),
+            }
+        }
         InviteTimeRecord::UnresolvedTzid { tzid, local } => format!("{local} ({tzid})"),
         InviteTimeRecord::Floating { local } => local.clone(),
         InviteTimeRecord::Date { date } => date.clone(),
@@ -3310,7 +3438,11 @@ fn invite_view(
     let cancelled = method.eq_ignore_ascii_case("CANCEL");
     let replyable = !cancelled && !method.eq_ignore_ascii_case("REPLY");
     let when = match (&record.start, &record.end) {
-        (Some(start), Some(end)) => format!("{} – {}", time_text(start, format_time), time_text(end, format_time)),
+        (Some(start), Some(end)) => format!(
+            "{} – {}",
+            time_text(start, format_time),
+            time_text(end, format_time)
+        ),
         (Some(start), None) => time_text(start, format_time),
         _ => String::new(),
     };
@@ -3326,7 +3458,11 @@ fn invite_view(
         when,
         location: record.location.clone().unwrap_or_default(),
         description: record.description.clone().unwrap_or_default(),
-        organizer: record.organizer.as_ref().map(address_text).unwrap_or_default(),
+        organizer: record
+            .organizer
+            .as_ref()
+            .map(address_text)
+            .unwrap_or_default(),
         attendees: record
             .attendees
             .iter()
@@ -3393,7 +3529,6 @@ impl State {
     }
 }
 
-
 /// The sentinel address of Personal's catch-all inbox. It is never offered as a sender.
 const CATCHALL_ADDRESS: &str = "*";
 
@@ -3416,7 +3551,9 @@ fn build_senders(inboxes: &[InboxSummary]) -> Vec<SenderOption> {
         };
         for address in candidates {
             let usable = !address.address.trim().is_empty() && address.address != CATCHALL_ADDRESS;
-            let duplicate = out.iter().any(|o| o.address.address.eq_ignore_ascii_case(&address.address));
+            let duplicate = out
+                .iter()
+                .any(|o| o.address.address.eq_ignore_ascii_case(&address.address));
             if usable && !duplicate {
                 out.push(SenderOption {
                     id: inbox.id.clone(),
@@ -3451,17 +3588,18 @@ fn default_sender(s: &State, prefer: &[Address]) -> i32 {
 /// if the draft is moving. Attachments can't move: the server only accepts them from the inbox they belong to.
 fn move_source(s: &State, target: &str) -> Result<Option<String>, String> {
     if s.stale.is_some() {
-        return Err("The draft's old copy is still being removed. Try again in a moment.".to_owned());
+        return Err(
+            "The draft's old copy is still being removed. Try again in a moment.".to_owned(),
+        );
     }
-    if !s.session.attachments.is_empty() {
-        if let Some(owner) = s.session.att_inbox.as_deref() {
-            if owner != target {
-                return Err(format!(
-                    "Attachments can't move to another inbox. Remove them, or choose a From address in {}.",
-                    inbox_label(s, owner)
-                ));
-            }
-        }
+    if !s.session.attachments.is_empty()
+        && let Some(owner) = s.session.att_inbox.as_deref()
+        && owner != target
+    {
+        return Err(format!(
+            "Attachments can't move to another inbox. Remove them, or choose a From address in {}.",
+            inbox_label(s, owner)
+        ));
     }
     match s.session.draft_inbox.as_deref() {
         Some(old) if old != target => Ok(Some(old.to_owned())),
@@ -3498,10 +3636,16 @@ fn warning_text(code: &str) -> String {
 /// The message for a server error code from the send route.
 fn outbound_error_text(code: &str) -> Option<String> {
     Some(match code {
-        "too_many_recipients" => format!("A message can go to at most {MAX_RECIPIENTS} recipients."),
+        "too_many_recipients" => {
+            format!("A message can go to at most {MAX_RECIPIENTS} recipients.")
+        }
         "subject_too_long" => format!("The subject can be at most {MAX_SUBJECT_CHARS} characters."),
-        "too_many_attachments" => format!("A message can have at most {MAX_ATTACHMENTS} attachments."),
-        "message_too_large" => "The attachments are too large to send. Together they must fit within 18 MB.".to_owned(),
+        "too_many_attachments" => {
+            format!("A message can have at most {MAX_ATTACHMENTS} attachments.")
+        }
+        "message_too_large" => {
+            "The attachments are too large to send. Together they must fit within 18 MB.".to_owned()
+        }
         "invalid_attachment" | "missing_attachment" => {
             "An attachment is no longer available. Remove it and attach it again.".to_owned()
         }
@@ -3518,14 +3662,22 @@ fn delivery_error_text(code: &str) -> Option<String> {
         return None;
     }
     Some(match code {
-        "E_RECIPIENT_PLAN_RESTRICTED" => "This account needs Workers Paid to send to that recipient.".to_owned(),
+        "E_RECIPIENT_PLAN_RESTRICTED" => {
+            "This account needs Workers Paid to send to that recipient.".to_owned()
+        }
         "E_SENDER_DOMAIN_NOT_CONFIGURED" => {
             "The sending domain still has to be set up for sending in Cloudflare.".to_owned()
         }
-        "E_SENDER_NOT_VERIFIED" => "The sender address hasn't been verified for sending in Cloudflare.".to_owned(),
-        "E_RECIPIENT_NOT_ALLOWED" => "Cloudflare doesn't allow sending to that recipient.".to_owned(),
+        "E_SENDER_NOT_VERIFIED" => {
+            "The sender address hasn't been verified for sending in Cloudflare.".to_owned()
+        }
+        "E_RECIPIENT_NOT_ALLOWED" => {
+            "Cloudflare doesn't allow sending to that recipient.".to_owned()
+        }
         "E_RECIPIENT_SUPPRESSED" => "That recipient has opted out of mail.".to_owned(),
-        "E_TOO_MANY_RECIPIENTS" => format!("A message can go to at most {MAX_RECIPIENTS} recipients."),
+        "E_TOO_MANY_RECIPIENTS" => {
+            format!("A message can go to at most {MAX_RECIPIENTS} recipients.")
+        }
         "E_CONTENT_TOO_LARGE" => "The message is too large to send.".to_owned(),
         other => format!("Cloudflare refused the message ({other})."),
     })
@@ -3544,12 +3696,17 @@ fn first_failed_code(e: &MailError) -> Option<String> {
 /// The error for a send by draft id. A partial send keeps the draft, which the server retries.
 fn send_by_draft_error(e: &MailError) -> String {
     match e.code.as_deref() {
-        Some("send_failed") => match first_failed_code(e).and_then(|code| delivery_error_text(&code)) {
-            Some(text) => format!("{text} The draft is kept and will be retried."),
-            None => "Some recipients weren't reached. The draft is kept and will be retried.".to_owned(),
-        },
+        Some("send_failed") => {
+            match first_failed_code(e).and_then(|code| delivery_error_text(&code)) {
+                Some(text) => format!("{text} The draft is kept and will be retried."),
+                None => "Some recipients weren't reached. The draft is kept and will be retried."
+                    .to_owned(),
+            }
+        }
         Some("draft_not_found") => "This draft was already sent or deleted.".to_owned(),
-        Some("send_retries_exhausted") => "This draft failed too many times and can't be sent again.".to_owned(),
+        Some("send_retries_exhausted") => {
+            "This draft failed too many times and can't be sent again.".to_owned()
+        }
         Some("send_in_progress") => "This draft is already being sent.".to_owned(),
         _ => send_error_text(e),
     }
@@ -3579,13 +3736,19 @@ fn check_message_limits(data: &MailComposeData, session: &Session) -> Result<(),
         }
     }
     if distinct.len() > MAX_RECIPIENTS {
-        return Err(format!("A message can go to at most {MAX_RECIPIENTS} recipients."));
+        return Err(format!(
+            "A message can go to at most {MAX_RECIPIENTS} recipients."
+        ));
     }
     if data.subject.chars().count() > MAX_SUBJECT_CHARS {
-        return Err(format!("The subject can be at most {MAX_SUBJECT_CHARS} characters."));
+        return Err(format!(
+            "The subject can be at most {MAX_SUBJECT_CHARS} characters."
+        ));
     }
     if session.attachments.len() > MAX_ATTACHMENTS {
-        return Err(format!("A message can have at most {MAX_ATTACHMENTS} attachments."));
+        return Err(format!(
+            "A message can have at most {MAX_ATTACHMENTS} attachments."
+        ));
     }
     let total: u64 = session.attachments.iter().map(|a| a.size).sum();
     if total > MAX_ATTACHMENT_BYTES {
@@ -3674,7 +3837,10 @@ fn open_draft(s: &mut State, draft: DraftRecord) {
     let from_index = s
         .senders
         .iter()
-        .position(|o| Some(&o.id) == selected.as_ref() && o.address.address.eq_ignore_ascii_case(&draft.from.address))
+        .position(|o| {
+            Some(&o.id) == selected.as_ref()
+                && o.address.address.eq_ignore_ascii_case(&draft.from.address)
+        })
         .map_or(fallback, |i| i as i32);
     reset_session(s);
     s.session.draft_id = Some(draft.id.clone());
@@ -3842,13 +4008,17 @@ fn apply_from_change(s: &mut State, data: &mut MailComposeData) {
         return;
     }
     let new_from = data.from_index;
-    if let Some(old) = s.session.sig_block.take() {
-        if data.body.ends_with(&old) {
-            let cut = data.body.len() - old.len();
-            let new_block = sender_signature(s, new_from);
-            data.body = format!("{}{}", &data.body[..cut], new_block.clone().unwrap_or_default());
-            s.session.sig_block = new_block;
-        }
+    if let Some(old) = s.session.sig_block.take()
+        && data.body.ends_with(&old)
+    {
+        let cut = data.body.len() - old.len();
+        let new_block = sender_signature(s, new_from);
+        data.body = format!(
+            "{}{}",
+            &data.body[..cut],
+            new_block.clone().unwrap_or_default()
+        );
+        s.session.sig_block = new_block;
     }
     s.session.sig_from = new_from;
 }
@@ -3868,13 +4038,16 @@ fn format_address(address: &Address) -> String {
 }
 
 fn format_list(list: &[Address]) -> String {
-    list.iter().map(format_address).collect::<Vec<_>>().join(", ")
+    list.iter()
+        .map(format_address)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Splits a comma, semicolon or newline separated list. Each entry is `address` or `Name <address>`. Nothing is
 /// validated here.
 pub fn parse_recipients(text: &str) -> Vec<Address> {
-    text.split(|c: char| c == ',' || c == ';' || c == '\n')
+    text.split([',', ';', '\n'])
         .map(str::trim)
         .filter(|token| !token.is_empty())
         .map(parse_recipient)
@@ -3882,15 +4055,15 @@ pub fn parse_recipients(text: &str) -> Vec<Address> {
 }
 
 fn parse_recipient(token: &str) -> Address {
-    if let (Some(lt), Some(gt)) = (token.rfind('<'), token.rfind('>')) {
-        if lt < gt {
-            let name = token[..lt].trim().trim_matches('"').trim();
-            let address = token[lt + 1..gt].trim();
-            return Address {
-                name: (!name.is_empty()).then(|| name.to_owned()),
-                address: address.to_owned(),
-            };
-        }
+    if let (Some(lt), Some(gt)) = (token.rfind('<'), token.rfind('>'))
+        && lt < gt
+    {
+        let name = token[..lt].trim().trim_matches('"').trim();
+        let address = token[lt + 1..gt].trim();
+        return Address {
+            name: (!name.is_empty()).then(|| name.to_owned()),
+            address: address.to_owned(),
+        };
     }
     Address {
         name: None,
@@ -3929,7 +4102,10 @@ fn validate_recipients(data: &MailComposeData) -> Result<(), String> {
     }
     for address in to.iter().chain(cc.iter()).chain(bcc.iter()) {
         if !is_plausible_address(&address.address) {
-            return Err(format!("\"{}\" isn't a valid email address.", address.address));
+            return Err(format!(
+                "\"{}\" isn't a valid email address.",
+                address.address
+            ));
         }
     }
     Ok(())
@@ -4034,10 +4210,10 @@ fn list_item(line: &str) -> Option<(bool, &str)> {
         return Some((false, rest));
     }
     let digits = line.chars().take_while(|c| c.is_ascii_digit()).count();
-    if digits > 0 {
-        if let Some(rest) = line[digits..].strip_prefix(". ") {
-            return Some((true, rest));
-        }
+    if digits > 0
+        && let Some(rest) = line[digits..].strip_prefix(". ")
+    {
+        return Some((true, rest));
     }
     None
 }
@@ -4048,52 +4224,51 @@ fn inline_html(src: &str) -> String {
     let mut i = 0;
     while i < src.len() {
         let rest = &src[i..];
-        if let Some(after) = rest.strip_prefix("**") {
-            if let Some(end) = after.find("**") {
-                if end > 0 {
-                    out.push_str("<strong>");
-                    out.push_str(&inline_html(&after[..end]));
-                    out.push_str("</strong>");
-                    i += 2 + end + 2;
-                    continue;
-                }
-            }
+        if let Some(after) = rest.strip_prefix("**")
+            && let Some(end) = after.find("**")
+            && end > 0
+        {
+            out.push_str("<strong>");
+            out.push_str(&inline_html(&after[..end]));
+            out.push_str("</strong>");
+            i += 2 + end + 2;
+            continue;
         }
-        if let Some(after) = rest.strip_prefix('*') {
-            if let Some(end) = after.find('*') {
-                if end > 0 && !after.starts_with(' ') {
-                    out.push_str("<em>");
-                    out.push_str(&inline_html(&after[..end]));
-                    out.push_str("</em>");
-                    i += 1 + end + 1;
-                    continue;
-                }
-            }
+        if let Some(after) = rest.strip_prefix('*')
+            && let Some(end) = after.find('*')
+            && end > 0
+            && !after.starts_with(' ')
+        {
+            out.push_str("<em>");
+            out.push_str(&inline_html(&after[..end]));
+            out.push_str("</em>");
+            i += 1 + end + 1;
+            continue;
         }
-        if let Some(after) = rest.strip_prefix('`') {
-            if let Some(end) = after.find('`') {
-                out.push_str("<code>");
-                out.push_str(&escape_html(&after[..end]));
-                out.push_str("</code>");
-                i += 1 + end + 1;
-                continue;
-            }
+        if let Some(after) = rest.strip_prefix('`')
+            && let Some(end) = after.find('`')
+        {
+            out.push_str("<code>");
+            out.push_str(&escape_html(&after[..end]));
+            out.push_str("</code>");
+            i += 1 + end + 1;
+            continue;
         }
-        if rest.starts_with('[') {
-            if let Some((label, url, consumed)) = parse_link(rest) {
-                let text = inline_html(label);
-                if allowed_url(url) {
-                    out.push_str("<a href=\"");
-                    out.push_str(&escape_html(url));
-                    out.push_str("\" rel=\"noopener noreferrer\">");
-                    out.push_str(&text);
-                    out.push_str("</a>");
-                } else {
-                    out.push_str(&text);
-                }
-                i += consumed;
-                continue;
+        if rest.starts_with('[')
+            && let Some((label, url, consumed)) = parse_link(rest)
+        {
+            let text = inline_html(label);
+            if allowed_url(url) {
+                out.push_str("<a href=\"");
+                out.push_str(&escape_html(url));
+                out.push_str("\" rel=\"noopener noreferrer\">");
+                out.push_str(&text);
+                out.push_str("</a>");
+            } else {
+                out.push_str(&text);
             }
+            i += consumed;
+            continue;
         }
         let Some(c) = rest.chars().next() else {
             break;
@@ -4189,7 +4364,10 @@ fn reply_context(message: &StoredMessage) -> ReplyContext {
 
 fn prefixed(subject: &str, prefix: &str) -> String {
     let trimmed = subject.trim();
-    if trimmed.to_ascii_lowercase().starts_with(&prefix.to_ascii_lowercase()) {
+    if trimmed
+        .to_ascii_lowercase()
+        .starts_with(&prefix.to_ascii_lowercase())
+    {
         trimmed.to_owned()
     } else {
         format!("{prefix} {trimmed}")
@@ -4222,7 +4400,11 @@ fn forwarded_text(message: &StoredMessage) -> String {
 
 /// The text body, or the HTML body reduced to plain text, or the snippet when neither has content.
 pub fn body_text(message: &StoredMessage) -> String {
-    match message.text_body.as_deref().filter(|t| !t.trim().is_empty()) {
+    match message
+        .text_body
+        .as_deref()
+        .filter(|t| !t.trim().is_empty())
+    {
         Some(text) => text.to_owned(),
         None => match message.html_body.as_deref() {
             Some(html) if !html.trim().is_empty() => html_to_text(html),
@@ -4254,7 +4436,9 @@ fn message_row(message: &StoredMessage) -> MailMessageRow {
             .collect::<Vec<_>>()
             .join(", "),
         date: format_date(message.date),
-        body: if message.processing.as_deref() == Some("pending") && body_text(message).trim().is_empty() {
+        body: if message.processing.as_deref() == Some("pending")
+            && body_text(message).trim().is_empty()
+        {
             "Still processing…".to_owned()
         } else {
             body_text(message)
@@ -4278,7 +4462,11 @@ fn message_row(message: &StoredMessage) -> MailMessageRow {
 fn thread_row(thread: &ThreadSummary) -> MailThreadRow {
     MailThreadRow {
         id: thread.thread_id.clone(),
-        sender: thread.participants.first().map(display_name).unwrap_or_default(),
+        sender: thread
+            .participants
+            .first()
+            .map(display_name)
+            .unwrap_or_default(),
         subject: thread.subject.clone(),
         snippet: thread.snippet.clone(),
         date: format_date(thread.last_date),
@@ -4440,7 +4628,13 @@ fn is_block_tag(name: &str) -> bool {
 fn push_text(out: &mut String, text: &str) {
     let flat: String = text
         .chars()
-        .map(|c| if matches!(c, '\n' | '\r' | '\t') { ' ' } else { c })
+        .map(|c| {
+            if matches!(c, '\n' | '\r' | '\t') {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     out.push_str(&decode_entities(&flat));
 }
@@ -4545,7 +4739,12 @@ mod tests {
             self.answer(
                 method,
                 prefix,
-                Answer::Now(Err(MailError::new(Some(502), Some("send_failed"), "send_failed").with_details(details))),
+                Answer::Now(Err(MailError::new(
+                    Some(502),
+                    Some("send_failed"),
+                    "send_failed",
+                )
+                .with_details(details))),
             );
         }
 
@@ -4604,11 +4803,12 @@ mod tests {
             };
             match rule {
                 Some(Answer::Now(result)) => done(result),
-                Some(Answer::Hold) => self
-                    .held
-                    .lock()
-                    .unwrap()
-                    .push((method.to_owned(), path.to_owned(), done)),
+                Some(Answer::Hold) => {
+                    self.held
+                        .lock()
+                        .unwrap()
+                        .push((method.to_owned(), path.to_owned(), done))
+                }
                 None => done(Err(MailError::new(
                     Some(500),
                     None,
@@ -4628,7 +4828,8 @@ mod tests {
         }
 
         fn upload(&self, path: &str, filename: &str, mime: &str, bytes: Vec<u8>, done: Done) {
-            let body = serde_json::json!({ "filename": filename, "mime": mime, "size": bytes.len() });
+            let body =
+                serde_json::json!({ "filename": filename, "mime": mime, "size": bytes.len() });
             self.log
                 .lock()
                 .unwrap()
@@ -4649,7 +4850,11 @@ mod tests {
     type Notes = Arc<Mutex<Vec<MailNotification>>>;
 
     /// A controller whose draft ids come from `ids`, a shared counter. The clock is fixed at 1,000,000 ms.
-    fn controller_with(fake: &Arc<Fake>, can_create: bool, ids: Arc<AtomicUsize>) -> (MailController, Notes) {
+    fn controller_with(
+        fake: &Arc<Fake>,
+        can_create: bool,
+        ids: Arc<AtomicUsize>,
+    ) -> (MailController, Notes) {
         let notes: Notes = Arc::new(Mutex::new(Vec::new()));
         let sink = notes.clone();
         let ctl = MailController::new(
@@ -4734,17 +4939,53 @@ mod tests {
 
     /// Capabilities, inboxes, settings, and one thread in inbox `a`. Inbox `b` has no threads.
     fn standard(fake: &Fake) {
-        fake.ok("GET", "/capabilities", serde_json::json!({ "sending": true }));
+        fake.ok(
+            "GET",
+            "/capabilities",
+            serde_json::json!({ "sending": true }),
+        );
         fake.ok("GET", "/inboxes", inboxes_json());
         fake.ok("GET", "/inboxes/a/threads?", thread_list_json("t1"));
-        fake.ok("GET", "/inboxes/b/threads?", serde_json::json!({ "threads": [] }));
-        fake.ok("GET", "/inboxes/a/labels", serde_json::json!({ "labels": [] }));
-        fake.ok("GET", "/inboxes/b/labels", serde_json::json!({ "labels": [] }));
-        fake.ok("GET", "/inboxes/a/blocklist", serde_json::json!({ "patterns": [] }));
-        fake.ok("GET", "/inboxes/b/blocklist", serde_json::json!({ "patterns": [] }));
-        fake.ok("GET", "/inboxes/a/signature", serde_json::json!({ "signature": { "html": "", "text": "" } }));
-        fake.ok("GET", "/inboxes/b/signature", serde_json::json!({ "signature": { "html": "", "text": "" } }));
-        fake.ok("PUT", "/inboxes/a/drafts/", serde_json::json!({ "draft": {} }));
+        fake.ok(
+            "GET",
+            "/inboxes/b/threads?",
+            serde_json::json!({ "threads": [] }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/a/labels",
+            serde_json::json!({ "labels": [] }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/b/labels",
+            serde_json::json!({ "labels": [] }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/a/blocklist",
+            serde_json::json!({ "patterns": [] }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/b/blocklist",
+            serde_json::json!({ "patterns": [] }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/a/signature",
+            serde_json::json!({ "signature": { "html": "", "text": "" } }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/b/signature",
+            serde_json::json!({ "signature": { "html": "", "text": "" } }),
+        );
+        fake.ok(
+            "PUT",
+            "/inboxes/a/drafts/",
+            serde_json::json!({ "draft": {} }),
+        );
     }
 
     fn compose(to: &str, subject: &str, body: &str) -> MailComposeData {
@@ -4758,7 +4999,11 @@ mod tests {
     }
 
     fn one_thread(fake: &Fake, messages: Value) {
-        fake.ok("GET", "/inboxes/a/threads/t1", serde_json::json!({ "messages": messages }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/threads/t1",
+            serde_json::json!({ "messages": messages }),
+        );
     }
 
     #[test]
@@ -4781,7 +5026,10 @@ mod tests {
         assert!(view.threads[0].unread);
         assert!(!view.has_more);
         assert_eq!(
-            view.senders.iter().map(|s| s.address.as_str()).collect::<Vec<_>>(),
+            view.senders
+                .iter()
+                .map(|s| s.address.as_str())
+                .collect::<Vec<_>>(),
             vec!["me@own.test", "other@own.test"]
         );
     }
@@ -4878,7 +5126,12 @@ mod tests {
         ctl.compose_send(compose("", "Hi", "Hello"));
         assert_eq!(ctl.view().compose.error, "Add at least one recipient.");
         ctl.compose_send(compose("not-an-address", "Hi", "Hello"));
-        assert!(ctl.view().compose.error.contains("isn't a valid email address"));
+        assert!(
+            ctl.view()
+                .compose
+                .error
+                .contains("isn't a valid email address")
+        );
         assert!(fake.bodies("POST", "/inboxes/a/send").is_empty());
     }
 
@@ -4886,7 +5139,10 @@ mod tests {
     fn reply_all_leaves_out_own_addresses_and_the_target() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        one_thread(&fake, serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), true)]));
+        one_thread(
+            &fake,
+            serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), true)]),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -4909,7 +5165,11 @@ mod tests {
                 message_json("m2", "<m2@ext>", serde_json::json!(["<m1@ext>"]), true)
             ]),
         );
-        fake.ok("POST", "/inboxes/a/send", serde_json::json!({ "messageId": "<s1>", "id": "s1" }));
+        fake.ok(
+            "POST",
+            "/inboxes/a/send",
+            serde_json::json!({ "messageId": "<s1>", "id": "s1" }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -4919,7 +5179,10 @@ mod tests {
         let saved = fake.bodies("PUT", "/inboxes/a/drafts/");
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0]["inReplyTo"], "<m2@ext>");
-        assert_eq!(saved[0]["references"], serde_json::json!(["<m1@ext>", "<m2@ext>"]));
+        assert_eq!(
+            saved[0]["references"],
+            serde_json::json!(["<m1@ext>", "<m2@ext>"])
+        );
         assert_eq!(saved[0]["textBody"], "Thanks");
         assert_eq!(saved[0]["htmlBody"], "<p>Thanks</p>");
         let sent = fake.bodies("POST", "/inboxes/a/send");
@@ -4934,8 +5197,15 @@ mod tests {
     fn opening_a_thread_marks_unread_messages_read() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        one_thread(&fake, serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), false)]));
-        fake.ok("PATCH", "/inboxes/a/messages", serde_json::json!({ "ok": true }));
+        one_thread(
+            &fake,
+            serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), false)]),
+        );
+        fake.ok(
+            "PATCH",
+            "/inboxes/a/messages",
+            serde_json::json!({ "ok": true }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -4957,7 +5227,11 @@ mod tests {
                 message_json("m2", "<m2@ext>", serde_json::json!([]), true)
             ]),
         );
-        fake.ok("PATCH", "/inboxes/a/messages", serde_json::json!({ "ok": true }));
+        fake.ok(
+            "PATCH",
+            "/inboxes/a/messages",
+            serde_json::json!({ "ok": true }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -4975,7 +5249,11 @@ mod tests {
     fn repeated_saves_reuse_the_draft_id() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("PUT", "/inboxes/a/drafts/", serde_json::json!({ "draft": {} }));
+        fake.ok(
+            "PUT",
+            "/inboxes/a/drafts/",
+            serde_json::json!({ "draft": {} }),
+        );
         let ids = Arc::new(AtomicUsize::new(0));
         let (ctl, _) = controller_with(&fake, false, ids.clone());
         ctl.opened();
@@ -4993,7 +5271,11 @@ mod tests {
     fn draft_ids_are_unique_across_controllers() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("PUT", "/inboxes/a/drafts/", serde_json::json!({ "draft": {} }));
+        fake.ok(
+            "PUT",
+            "/inboxes/a/drafts/",
+            serde_json::json!({ "draft": {} }),
+        );
         // The two controllers share one id source, as two apps with one UUID generator would.
         let shared = Arc::new(AtomicUsize::new(0));
         let (first, _) = controller_with(&fake, false, shared.clone());
@@ -5017,8 +5299,16 @@ mod tests {
             "/inboxes/a/drafts",
             serde_json::json!({ "drafts": [draft_json("d1", "Saved", None)] }),
         );
-        fake.ok("POST", "/inboxes/a/send", serde_json::json!({ "messageId": "<s>", "id": "s" }));
-        fake.ok("DELETE", "/inboxes/a/drafts/d1", serde_json::json!({ "ok": true }));
+        fake.ok(
+            "POST",
+            "/inboxes/a/send",
+            serde_json::json!({ "messageId": "<s>", "id": "s" }),
+        );
+        fake.ok(
+            "DELETE",
+            "/inboxes/a/drafts/d1",
+            serde_json::json!({ "ok": true }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.folder_picked("drafts");
@@ -5071,7 +5361,10 @@ mod tests {
     fn refresh_keeps_an_open_compose_and_thread() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        one_thread(&fake, serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), true)]));
+        one_thread(
+            &fake,
+            serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), true)]),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -5086,12 +5379,32 @@ mod tests {
     #[test]
     fn load_more_pages_with_before() {
         let fake = Arc::new(Fake::default());
-        fake.ok("GET", "/capabilities", serde_json::json!({ "sending": true }));
+        fake.ok(
+            "GET",
+            "/capabilities",
+            serde_json::json!({ "sending": true }),
+        );
         fake.ok("GET", "/inboxes", inboxes_json());
-        fake.ok("GET", "/inboxes/a/labels", serde_json::json!({ "labels": [] }));
-        fake.ok("GET", "/inboxes/a/blocklist", serde_json::json!({ "patterns": [] }));
-        fake.ok("GET", "/inboxes/a/signature", serde_json::json!({ "signature": { "text": "" } }));
-        fake.ok("GET", "/inboxes/b/signature", serde_json::json!({ "signature": { "text": "" } }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/labels",
+            serde_json::json!({ "labels": [] }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/a/blocklist",
+            serde_json::json!({ "patterns": [] }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/a/signature",
+            serde_json::json!({ "signature": { "text": "" } }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/b/signature",
+            serde_json::json!({ "signature": { "text": "" } }),
+        );
         let full_page: Vec<Value> = (0..THREAD_PAGE)
             .map(|i| {
                 serde_json::json!({
@@ -5100,7 +5413,11 @@ mod tests {
                 })
             })
             .collect();
-        fake.ok("GET", "/inboxes/a/threads?", serde_json::json!({ "threads": full_page }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/threads?",
+            serde_json::json!({ "threads": full_page }),
+        );
         fake.ok(
             "GET",
             "/inboxes/a/threads?folder=inbox&limit=50&before=951",
@@ -5132,7 +5449,10 @@ mod tests {
         let view = ctl.view();
         assert!(view.create_open);
         assert!(!view.creating);
-        assert_eq!(view.create_error, "An inbox already exists for that address.");
+        assert_eq!(
+            view.create_error,
+            "An inbox already exists for that address."
+        );
     }
 
     #[test]
@@ -5258,7 +5578,11 @@ mod tests {
             "id": "att9", "filename": "f.pdf", "mimeType": "application/pdf", "size": 10, "r2Key": "att/a/att9"
         }]);
         one_thread(&fake, serde_json::json!([message]));
-        fake.ok("POST", "/inboxes/a/send", serde_json::json!({ "messageId": "<s>", "id": "s" }));
+        fake.ok(
+            "POST",
+            "/inboxes/a/send",
+            serde_json::json!({ "messageId": "<s>", "id": "s" }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -5280,7 +5604,7 @@ mod tests {
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
-        let got: Arc<Mutex<Option<(String, Vec<u8>)>>> = Arc::new(Mutex::new(None));
+        let got = Arc::new(Mutex::new(None::<(String, Vec<u8>)>));
         let sink = got.clone();
         ctl.attachment_opened(
             "m1",
@@ -5340,7 +5664,11 @@ mod tests {
     fn open_thread_switches_inbox_and_opens_the_thread() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/b/threads/t5", serde_json::json!({ "messages": [] }));
+        fake.ok(
+            "GET",
+            "/inboxes/b/threads/t5",
+            serde_json::json!({ "messages": [] }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.open_thread("b", "t5");
@@ -5356,7 +5684,11 @@ mod tests {
     fn a_new_compose_inserts_the_signature_once() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/signature", serde_json::json!({ "signature": { "text": "Ann" } }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/signature",
+            serde_json::json!({ "signature": { "text": "Ann" } }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -5367,8 +5699,16 @@ mod tests {
     fn changing_from_swaps_an_unedited_signature_only() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/signature", serde_json::json!({ "signature": { "text": "Ann" } }));
-        fake.ok("GET", "/inboxes/b/signature", serde_json::json!({ "signature": { "text": "Bee" } }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/signature",
+            serde_json::json!({ "signature": { "text": "Ann" } }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/b/signature",
+            serde_json::json!({ "signature": { "text": "Bee" } }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -5389,8 +5729,16 @@ mod tests {
     fn a_reopened_draft_gets_no_signature() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/signature", serde_json::json!({ "signature": { "text": "Ann" } }));
-        fake.ok("GET", "/inboxes/a/drafts", serde_json::json!({ "drafts": [draft_json("d1", "S", None)] }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/signature",
+            serde_json::json!({ "signature": { "text": "Ann" } }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/a/drafts",
+            serde_json::json!({ "drafts": [draft_json("d1", "S", None)] }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.folder_picked("drafts");
@@ -5402,26 +5750,47 @@ mod tests {
     fn label_picked_filters_without_the_folder() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/threads?label=urgent", serde_json::json!({ "threads": [] }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/threads?label=urgent",
+            serde_json::json!({ "threads": [] }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.label_picked("urgent");
-        assert_eq!(fake.paths("GET", "/inboxes/a/threads?label=urgent").len(), 1);
+        assert_eq!(
+            fake.paths("GET", "/inboxes/a/threads?label=urgent").len(),
+            1
+        );
         assert!(ctl.view().labels.is_empty());
         ctl.label_picked("");
-        assert_eq!(fake.paths("GET", "/inboxes/a/threads?folder=inbox").len(), 2);
+        assert_eq!(
+            fake.paths("GET", "/inboxes/a/threads?folder=inbox").len(),
+            2
+        );
     }
 
     #[test]
     fn block_add_posts_the_pattern_and_reloads() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("POST", "/inboxes/a/blocklist", serde_json::json!({ "ok": true }));
-        fake.ok("GET", "/inboxes/a/blocklist", serde_json::json!({ "patterns": ["spam@bad.test"] }));
+        fake.ok(
+            "POST",
+            "/inboxes/a/blocklist",
+            serde_json::json!({ "ok": true }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/a/blocklist",
+            serde_json::json!({ "patterns": ["spam@bad.test"] }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.block_add("spam@bad.test");
-        assert_eq!(fake.bodies("POST", "/inboxes/a/blocklist")[0]["pattern"], "spam@bad.test");
+        assert_eq!(
+            fake.bodies("POST", "/inboxes/a/blocklist")[0]["pattern"],
+            "spam@bad.test"
+        );
         assert_eq!(ctl.view().blocks, vec!["spam@bad.test".to_owned()]);
     }
 
@@ -5429,7 +5798,11 @@ mod tests {
     fn signature_save_stores_text_and_escaped_html() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("PUT", "/inboxes/a/signature", serde_json::json!({ "ok": true }));
+        fake.ok(
+            "PUT",
+            "/inboxes/a/signature",
+            serde_json::json!({ "ok": true }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.signature_save("<b>Ann</b>");
@@ -5457,7 +5830,11 @@ mod tests {
     fn scheduling_needs_sending_and_refuses_without_it() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.answer("GET", "/capabilities", Answer::Now(Ok(serde_json::json!({ "sending": false }))));
+        fake.answer(
+            "GET",
+            "/capabilities",
+            Answer::Now(Ok(serde_json::json!({ "sending": false }))),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -5470,7 +5847,11 @@ mod tests {
     fn a_future_schedule_saves_with_scheduled_at() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("PUT", "/inboxes/a/drafts/", serde_json::json!({ "draft": {} }));
+        fake.ok(
+            "PUT",
+            "/inboxes/a/drafts/",
+            serde_json::json!({ "draft": {} }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -5501,8 +5882,16 @@ mod tests {
     fn sending_clears_an_existing_schedule_before_sending_by_id() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/drafts", serde_json::json!({ "drafts": [draft_json("later", "L", Some(9000.0))] }));
-        fake.ok("POST", "/inboxes/a/send", serde_json::json!({ "messageId": "<s>", "id": "s" }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/drafts",
+            serde_json::json!({ "drafts": [draft_json("later", "L", Some(9000.0))] }),
+        );
+        fake.ok(
+            "POST",
+            "/inboxes/a/send",
+            serde_json::json!({ "messageId": "<s>", "id": "s" }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.folder_picked("scheduled");
@@ -5512,7 +5901,10 @@ mod tests {
         let saved = fake.bodies("PUT", "/inboxes/a/drafts/later");
         assert_eq!(saved.len(), 1);
         assert!(saved[0].get("scheduledAt").is_none());
-        assert_eq!(fake.bodies("POST", "/inboxes/a/send")[0]["draftId"], "later");
+        assert_eq!(
+            fake.bodies("POST", "/inboxes/a/send")[0]["draftId"],
+            "later"
+        );
     }
 
     #[test]
@@ -5522,7 +5914,11 @@ mod tests {
         fake.answer(
             "POST",
             "/inboxes/a/send",
-            Answer::Now(Err(MailError::new(Some(502), Some("send_failed"), "send_failed"))),
+            Answer::Now(Err(MailError::new(
+                Some(502),
+                Some("send_failed"),
+                "send_failed",
+            ))),
         );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
@@ -5571,7 +5967,11 @@ mod tests {
         standard(&fake);
         let mut draft = draft_json("d2", "Stuck", None);
         draft["sendError"] = serde_json::json!("delivery_failed: x@ext.test");
-        fake.ok("GET", "/inboxes/a/drafts", serde_json::json!({ "drafts": [draft] }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/drafts",
+            serde_json::json!({ "drafts": [draft] }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.folder_picked("drafts");
@@ -5583,8 +5983,16 @@ mod tests {
     fn cancelling_a_schedule_clears_scheduled_at() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/drafts", serde_json::json!({ "drafts": [draft_json("later", "L", Some(9000.0))] }));
-        fake.ok("PUT", "/inboxes/a/drafts/later", serde_json::json!({ "draft": {} }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/drafts",
+            serde_json::json!({ "drafts": [draft_json("later", "L", Some(9000.0))] }),
+        );
+        fake.ok(
+            "PUT",
+            "/inboxes/a/drafts/later",
+            serde_json::json!({ "draft": {} }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.folder_picked("scheduled");
@@ -5598,8 +6006,16 @@ mod tests {
     fn compose_from_changed_swaps_the_signature_and_keeps_the_fields() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/signature", serde_json::json!({ "signature": { "text": "Ann" } }));
-        fake.ok("GET", "/inboxes/b/signature", serde_json::json!({ "signature": { "text": "Bee" } }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/signature",
+            serde_json::json!({ "signature": { "text": "Ann" } }),
+        );
+        fake.ok(
+            "GET",
+            "/inboxes/b/signature",
+            serde_json::json!({ "signature": { "text": "Bee" } }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -5619,7 +6035,11 @@ mod tests {
     fn compose_from_changed_keeps_an_edited_body() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/signature", serde_json::json!({ "signature": { "text": "Ann" } }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/signature",
+            serde_json::json!({ "signature": { "text": "Ann" } }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -5645,15 +6065,30 @@ mod tests {
 
     #[test]
     fn format_bold_and_italic_with_and_without_a_selection() {
-        assert_eq!(format_selection("hello", "bold", 0, 5), ("**hello**".to_owned(), 2, 7));
-        assert_eq!(format_selection("hello", "bold", 0, 0), ("****hello".to_owned(), 2, 2));
-        assert_eq!(format_selection("hello", "italic", 1, 4), ("h*ell*o".to_owned(), 2, 5));
-        assert_eq!(format_selection("hello", "italic", 5, 5), ("hello**".to_owned(), 6, 6));
+        assert_eq!(
+            format_selection("hello", "bold", 0, 5),
+            ("**hello**".to_owned(), 2, 7)
+        );
+        assert_eq!(
+            format_selection("hello", "bold", 0, 0),
+            ("****hello".to_owned(), 2, 2)
+        );
+        assert_eq!(
+            format_selection("hello", "italic", 1, 4),
+            ("h*ell*o".to_owned(), 2, 5)
+        );
+        assert_eq!(
+            format_selection("hello", "italic", 5, 5),
+            ("hello**".to_owned(), 6, 6)
+        );
     }
 
     #[test]
     fn format_reversed_selection_wraps_the_same_text() {
-        assert_eq!(format_selection("hello", "bold", 5, 0), format_selection("hello", "bold", 0, 5));
+        assert_eq!(
+            format_selection("hello", "bold", 5, 0),
+            format_selection("hello", "bold", 0, 5)
+        );
     }
 
     #[test]
@@ -5702,13 +6137,19 @@ mod tests {
 
     #[test]
     fn format_empty_body_inserts_at_zero() {
-        assert_eq!(format_selection("", "bold", 0, 0), ("****".to_owned(), 2, 2));
+        assert_eq!(
+            format_selection("", "bold", 0, 0),
+            ("****".to_owned(), 2, 2)
+        );
         assert_eq!(format_selection("", "list", 0, 0), ("- ".to_owned(), 0, 2));
     }
 
     #[test]
     fn format_unknown_kind_returns_the_body_with_clamped_offsets() {
-        assert_eq!(format_selection("ab", "strike", 9, 1), ("ab".to_owned(), 2, 1));
+        assert_eq!(
+            format_selection("ab", "strike", 9, 1),
+            ("ab".to_owned(), 2, 1)
+        );
     }
 
     #[test]
@@ -5770,7 +6211,10 @@ mod tests {
         ctl.opened();
         let view = ctl.view();
         let addresses: Vec<&str> = view.senders.iter().map(|s| s.address.as_str()).collect();
-        assert_eq!(addresses, vec!["me@own.test", "alias@own.test", "other@own.test"]);
+        assert_eq!(
+            addresses,
+            vec!["me@own.test", "alias@own.test", "other@own.test"]
+        );
         let inboxes: Vec<&str> = view.senders.iter().map(|s| s.inbox_id.as_str()).collect();
         assert_eq!(inboxes, vec!["a", "a", "b"]);
         assert!(!addresses.contains(&"*"));
@@ -5781,7 +6225,11 @@ mod tests {
         let fake = Arc::new(Fake::default());
         standard(&fake);
         use_aliases(&fake);
-        fake.ok("POST", "/inboxes/a/send", serde_json::json!({ "messageId": "<s>", "id": "s" }));
+        fake.ok(
+            "POST",
+            "/inboxes/a/send",
+            serde_json::json!({ "messageId": "<s>", "id": "s" }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -5816,7 +6264,11 @@ mod tests {
     fn a_draft_with_attachments_cannot_move_to_another_inbox() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
-        fake.ok("GET", "/inboxes/a/drafts", serde_json::json!({ "drafts": [draft_json("d1", "Files", None)] }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/drafts",
+            serde_json::json!({ "drafts": [draft_json("d1", "Files", None)] }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.folder_picked("drafts");
@@ -5833,10 +6285,22 @@ mod tests {
     fn move_plain_draft(fake: &Arc<Fake>, removal_works: bool) -> MailController {
         let mut draft = draft_json("d1", "Plain", None);
         draft["attachments"] = serde_json::json!([]);
-        fake.ok("GET", "/inboxes/a/drafts", serde_json::json!({ "drafts": [draft] }));
-        fake.ok("PUT", "/inboxes/b/drafts/", serde_json::json!({ "draft": {} }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/drafts",
+            serde_json::json!({ "drafts": [draft] }),
+        );
+        fake.ok(
+            "PUT",
+            "/inboxes/b/drafts/",
+            serde_json::json!({ "draft": {} }),
+        );
         if removal_works {
-            fake.ok("DELETE", "/inboxes/a/drafts/d1", serde_json::json!({ "ok": true }));
+            fake.ok(
+                "DELETE",
+                "/inboxes/a/drafts/d1",
+                serde_json::json!({ "ok": true }),
+            );
         } else {
             fake.fail("DELETE", "/inboxes/a/drafts/d1", 500, "stuck");
         }
@@ -5864,13 +6328,18 @@ mod tests {
         let fake = Arc::new(Fake::default());
         standard(&fake);
         let ctl = move_plain_draft(&fake, true);
-        let cleared_old = log_position(&fake, "PUT", "/inboxes/a/drafts/d1").expect("old copy cleared");
+        let cleared_old =
+            log_position(&fake, "PUT", "/inboxes/a/drafts/d1").expect("old copy cleared");
         let saved_new = log_position(&fake, "PUT", "/inboxes/b/drafts/d1").expect("new copy saved");
-        let removed_old = log_position(&fake, "DELETE", "/inboxes/a/drafts/d1").expect("old copy removed");
+        let removed_old =
+            log_position(&fake, "DELETE", "/inboxes/a/drafts/d1").expect("old copy removed");
         assert!(cleared_old < saved_new && saved_new < removed_old);
         let old_body = &fake.bodies("PUT", "/inboxes/a/drafts/d1")[0];
         assert!(old_body.get("scheduledAt").is_none());
-        assert_eq!(fake.bodies("PUT", "/inboxes/b/drafts/d1")[0]["from"]["address"], "other@own.test");
+        assert_eq!(
+            fake.bodies("PUT", "/inboxes/b/drafts/d1")[0]["from"]["address"],
+            "other@own.test"
+        );
         assert!(ctl.view().compose.error.is_empty());
     }
 
@@ -5891,7 +6360,11 @@ mod tests {
     // --- Contacts, invites and events ----------------------------------------------------------------------------
 
     fn no_contacts(fake: &Fake) {
-        fake.ok("GET", "/inboxes/a/contacts?", serde_json::json!({ "contacts": [] }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/contacts?",
+            serde_json::json!({ "contacts": [] }),
+        );
     }
 
     #[test]
@@ -5957,8 +6430,16 @@ mod tests {
         let fake = Arc::new(Fake::default());
         standard(&fake);
         no_contacts(&fake);
-        fake.ok("PUT", "/inboxes/a/contacts", serde_json::json!({ "contact": {} }));
-        fake.ok("DELETE", "/inboxes/a/contacts", serde_json::json!({ "ok": true }));
+        fake.ok(
+            "PUT",
+            "/inboxes/a/contacts",
+            serde_json::json!({ "contact": {} }),
+        );
+        fake.ok(
+            "DELETE",
+            "/inboxes/a/contacts",
+            serde_json::json!({ "ok": true }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.contacts_requested();
@@ -5968,7 +6449,10 @@ mod tests {
         assert_eq!(saved[0]["address"], "new@x.test");
         assert_eq!(saved[0]["name"], "New Person");
         ctl.contact_deleted("new@x.test");
-        assert_eq!(fake.bodies("DELETE", "/inboxes/a/contacts")[0]["address"], "new@x.test");
+        assert_eq!(
+            fake.bodies("DELETE", "/inboxes/a/contacts")[0]["address"],
+            "new@x.test"
+        );
         ctl.contacts_closed();
         assert!(!ctl.view().contacts_open);
     }
@@ -5990,7 +6474,11 @@ mod tests {
         let fake = Arc::new(Fake::default());
         standard(&fake);
         no_contacts(&fake);
-        fake.ok("PUT", "/inboxes/a/contacts", serde_json::json!({ "contact": {} }));
+        fake.ok(
+            "PUT",
+            "/inboxes/a/contacts",
+            serde_json::json!({ "contact": {} }),
+        );
         let mut message = message_json("m1", "<m1@ext>", serde_json::json!([]), true);
         message["from"] = serde_json::json!({ "name": "Xavier", "address": "x@ext.test" });
         one_thread(&fake, serde_json::json!([message]));
@@ -6039,7 +6527,11 @@ mod tests {
         standard(&fake);
         no_contacts(&fake);
         calendar_thread(&fake, true, false);
-        fake.ok("GET", "/inboxes/a/messages/m1/invite", invite_json("REQUEST", Value::Null, true));
+        fake.ok(
+            "GET",
+            "/inboxes/a/messages/m1/invite",
+            invite_json("REQUEST", Value::Null, true),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -6070,21 +6562,41 @@ mod tests {
     #[test]
     fn invite_times_show_zone_free_values_exactly_as_given() {
         let format_time = |ms: f64| format!("T{}", ms as i64);
-        let parse = |json: Value| -> InviteRecord { serde_json::from_value(json).expect("invite parses") };
-        let floating = parse(serde_json::json!({ "start": { "kind": "floating", "local": "2026-01-02 10:00" } }));
-        assert_eq!(invite_view(&floating, "m", true, &format_time).when, "2026-01-02 10:00");
-        let all_day = parse(serde_json::json!({ "start": { "kind": "date", "date": "2026-01-02" } }));
-        assert_eq!(invite_view(&all_day, "m", true, &format_time).when, "2026-01-02");
-        let unknown = parse(serde_json::json!({ "start": { "kind": "unresolved_tzid", "tzid": "Windows Std", "local": "2026-01-02 10:00" } }));
-        assert_eq!(invite_view(&unknown, "m", true, &format_time).when, "2026-01-02 10:00 (Windows Std)");
-        let instant = parse(serde_json::json!({ "start": { "kind": "utc", "utc": "1970-01-01T00:16:40Z" } }));
-        assert_eq!(invite_view(&instant, "m", true, &format_time).when, "T1000000");
+        let parse =
+            |json: Value| -> InviteRecord { serde_json::from_value(json).expect("invite parses") };
+        let floating = parse(
+            serde_json::json!({ "start": { "kind": "floating", "local": "2026-01-02 10:00" } }),
+        );
+        assert_eq!(
+            invite_view(&floating, "m", true, &format_time).when,
+            "2026-01-02 10:00"
+        );
+        let all_day =
+            parse(serde_json::json!({ "start": { "kind": "date", "date": "2026-01-02" } }));
+        assert_eq!(
+            invite_view(&all_day, "m", true, &format_time).when,
+            "2026-01-02"
+        );
+        let unknown = parse(
+            serde_json::json!({ "start": { "kind": "unresolved_tzid", "tzid": "Windows Std", "local": "2026-01-02 10:00" } }),
+        );
+        assert_eq!(
+            invite_view(&unknown, "m", true, &format_time).when,
+            "2026-01-02 10:00 (Windows Std)"
+        );
+        let instant =
+            parse(serde_json::json!({ "start": { "kind": "utc", "utc": "1970-01-01T00:16:40Z" } }));
+        assert_eq!(
+            invite_view(&instant, "m", true, &format_time).when,
+            "T1000000"
+        );
     }
 
     #[test]
     fn cannot_reply_when_sending_is_off_cancelled_or_not_invited() {
         let fake_record = |method: &str, via: bool| -> InviteRecord {
-            serde_json::from_value(invite_json(method, Value::Null, via)["invite"].clone()).expect("invite parses")
+            serde_json::from_value(invite_json(method, Value::Null, via)["invite"].clone())
+                .expect("invite parses")
         };
         let format_time = |ms: f64| format!("T{}", ms as i64);
         assert!(invite_view(&fake_record("REQUEST", true), "m", true, &format_time).can_reply);
@@ -6101,13 +6613,24 @@ mod tests {
         standard(&fake);
         no_contacts(&fake);
         calendar_thread(&fake, false, true);
-        fake.ok("GET", "/inboxes/a/messages/m2/invite", invite_json("REQUEST", Value::Null, true));
-        fake.ok("POST", "/inboxes/a/messages/m2/rsvp", serde_json::json!({ "status": "ACCEPTED" }));
+        fake.ok(
+            "GET",
+            "/inboxes/a/messages/m2/invite",
+            invite_json("REQUEST", Value::Null, true),
+        );
+        fake.ok(
+            "POST",
+            "/inboxes/a/messages/m2/rsvp",
+            serde_json::json!({ "status": "ACCEPTED" }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
         ctl.invite_replied("m2", "accepted");
-        assert_eq!(fake.bodies("POST", "/inboxes/a/messages/m2/rsvp")[0]["status"], "ACCEPTED");
+        assert_eq!(
+            fake.bodies("POST", "/inboxes/a/messages/m2/rsvp")[0]["status"],
+            "ACCEPTED"
+        );
         let view = ctl.view();
         assert_eq!(view.invite.status, "accepted");
         assert!(!view.invite.sending);
@@ -6119,8 +6642,17 @@ mod tests {
         standard(&fake);
         no_contacts(&fake);
         calendar_thread(&fake, false, true);
-        fake.ok("GET", "/inboxes/a/messages/m2/invite", invite_json("REQUEST", Value::Null, true));
-        fake.fail_code("POST", "/inboxes/a/messages/m2/rsvp", 409, "cancel_not_replyable");
+        fake.ok(
+            "GET",
+            "/inboxes/a/messages/m2/invite",
+            invite_json("REQUEST", Value::Null, true),
+        );
+        fake.fail_code(
+            "POST",
+            "/inboxes/a/messages/m2/rsvp",
+            409,
+            "cancel_not_replyable",
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -6136,7 +6668,7 @@ mod tests {
         standard(&fake);
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
-        let got: Arc<Mutex<Option<(String, Vec<u8>)>>> = Arc::new(Mutex::new(None));
+        let got = Arc::new(Mutex::new(None::<(String, Vec<u8>)>));
         let sink = got.clone();
         ctl.invite_download(
             "m2",
@@ -6147,7 +6679,11 @@ mod tests {
         let (name, bytes) = got.lock().unwrap().clone().expect("download finished");
         assert_eq!(name, "invite.ics");
         assert_eq!(bytes, b"file-bytes".to_vec());
-        assert_eq!(fake.paths("DOWNLOAD", "/inboxes/a/messages/m2/calendar").len(), 1);
+        assert_eq!(
+            fake.paths("DOWNLOAD", "/inboxes/a/messages/m2/calendar")
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -6155,7 +6691,11 @@ mod tests {
         let fake = Arc::new(Fake::default());
         standard(&fake);
         no_contacts(&fake);
-        fake.ok("POST", "/inboxes/a/invites", serde_json::json!({ "uid": "u", "messageId": "<i>", "id": "i" }));
+        fake.ok(
+            "POST",
+            "/inboxes/a/invites",
+            serde_json::json!({ "uid": "u", "messageId": "<i>", "id": "i" }),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.event_requested();
@@ -6296,7 +6836,11 @@ mod tests {
         standard(&fake);
         no_contacts(&fake);
         delivered_thread(&fake);
-        fake.ok("POST", "/registry/promote", serde_json::json!({ "inbox": {} }));
+        fake.ok(
+            "POST",
+            "/registry/promote",
+            serde_json::json!({ "inbox": {} }),
+        );
         let (ctl, _) = controller(&fake, true);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -6313,7 +6857,11 @@ mod tests {
         standard(&fake);
         no_contacts(&fake);
         delivered_thread(&fake);
-        fake.ok("POST", "/registry/promote", serde_json::json!({ "inbox": {} }));
+        fake.ok(
+            "POST",
+            "/registry/promote",
+            serde_json::json!({ "inbox": {} }),
+        );
         let (ctl, _) = controller(&fake, true);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -6321,7 +6869,10 @@ mod tests {
         ctl.promote_submit("hello@own.test", "Hello");
         let posted = fake.bodies("POST", "/registry/promote");
         assert_eq!(posted.len(), 1);
-        assert_eq!(posted[0], serde_json::json!({ "address": "hello@own.test", "displayName": "Hello" }));
+        assert_eq!(
+            posted[0],
+            serde_json::json!({ "address": "hello@own.test", "displayName": "Hello" })
+        );
         let view = ctl.view();
         assert!(!view.promote_open);
         assert!(!view.promoting);
@@ -6365,7 +6916,7 @@ mod tests {
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
-        let got: Arc<Mutex<Option<(String, Vec<u8>)>>> = Arc::new(Mutex::new(None));
+        let got = Arc::new(Mutex::new(None::<(String, Vec<u8>)>));
         let sink = got.clone();
         ctl.original_download(
             "m1",
@@ -6377,7 +6928,10 @@ mod tests {
         assert_eq!(name, "HiThere notes.eml");
         assert!(!name.contains('/') && !name.contains('<') && !name.contains(':'));
         assert_eq!(bytes, b"file-bytes".to_vec());
-        assert_eq!(fake.paths("DOWNLOAD", "/inboxes/a/messages/m1/raw").len(), 1);
+        assert_eq!(
+            fake.paths("DOWNLOAD", "/inboxes/a/messages/m1/raw").len(),
+            1
+        );
     }
 
     #[test]
@@ -6390,7 +6944,10 @@ mod tests {
         ctl.compose_new();
         let long = "x".repeat(999);
         ctl.compose_send(compose("x@ext.test", &long, "hi"));
-        assert_eq!(ctl.view().compose.error, "The subject can be at most 998 characters.");
+        assert_eq!(
+            ctl.view().compose.error,
+            "The subject can be at most 998 characters."
+        );
         assert!(fake.bodies("POST", "/inboxes/a/send").is_empty());
         assert!(fake.paths("PUT", "/inboxes/a/drafts/").is_empty());
     }
@@ -6405,7 +6962,10 @@ mod tests {
         ctl.compose_new();
         let many: Vec<String> = (0..51).map(|i| format!("r{i}@x.test")).collect();
         ctl.compose_send(compose(&many.join(", "), "Hi", "hi"));
-        assert_eq!(ctl.view().compose.error, "A message can go to at most 50 recipients.");
+        assert_eq!(
+            ctl.view().compose.error,
+            "A message can go to at most 50 recipients."
+        );
         assert!(fake.paths("PUT", "/inboxes/a/drafts/").is_empty());
     }
 
@@ -6423,7 +6983,10 @@ mod tests {
         ctl.attach_file("two.bin", "application/octet-stream", vec![0u8; nine_mib]);
         assert_eq!(fake.paths("UPLOAD", "/inboxes/a/attachments").len(), 2);
         ctl.attach_file("three.bin", "application/octet-stream", vec![0u8; 1024]);
-        assert_eq!(ctl.view().compose.error, "The attachments together can't exceed 18 MB.");
+        assert_eq!(
+            ctl.view().compose.error,
+            "The attachments together can't exceed 18 MB."
+        );
         assert_eq!(fake.paths("UPLOAD", "/inboxes/a/attachments").len(), 2);
     }
 
@@ -6437,7 +7000,10 @@ mod tests {
         ctl.opened();
         ctl.compose_new();
         ctl.compose_send(compose("x@ext.test", "Hi", "hi"));
-        assert_eq!(ctl.view().compose.error, "A message can have at most 32 attachments.");
+        assert_eq!(
+            ctl.view().compose.error,
+            "A message can have at most 32 attachments."
+        );
     }
 
     #[test]
@@ -6463,7 +7029,12 @@ mod tests {
         ctl.opened();
         ctl.compose_new();
         ctl.compose_send(compose("x@ext.test", "Hi", "hi"));
-        assert!(ctl.view().compose.error.contains("set up for sending in Cloudflare"));
+        assert!(
+            ctl.view()
+                .compose
+                .error
+                .contains("set up for sending in Cloudflare")
+        );
     }
 
     #[test]
@@ -6503,7 +7074,10 @@ mod tests {
         let fake = Arc::new(Fake::default());
         standard(&fake);
         no_contacts(&fake);
-        one_thread(&fake, serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), true)]));
+        one_thread(
+            &fake,
+            serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), true)]),
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -6516,28 +7090,17 @@ mod tests {
     }
 
     #[test]
-    fn reprocess_posts_then_reloads_the_open_thread() {
-        let fake = Arc::new(Fake::default());
-        standard(&fake);
-        no_contacts(&fake);
-        one_thread(&fake, serde_json::json!([message_json("m1", "<m1@ext>", serde_json::json!([]), true)]));
-        fake.ok("POST", "/inboxes/a/messages/m1/reprocess", serde_json::json!({ "ok": true }));
-        let (ctl, _) = controller(&fake, false);
-        ctl.opened();
-        ctl.thread_picked("t1");
-        ctl.reprocess("m1");
-        assert_eq!(fake.paths("POST", "/inboxes/a/messages/m1/reprocess").len(), 1);
-        assert_eq!(fake.paths("GET", "/inboxes/a/threads/t1").len(), 2);
-        assert_eq!(ctl.view().thread_id, "t1");
-    }
-
-    #[test]
     fn the_failed_recipient_code_is_read_from_details_not_the_message_text() {
         let fake = Arc::new(Fake::default());
         standard(&fake);
         no_contacts(&fake);
         // The code is only in the message text, so it is not read and the text is shown as it is.
-        fake.fail("POST", "/inboxes/a/send", 502, "E_RECIPIENT_PLAN_RESTRICTED");
+        fake.fail(
+            "POST",
+            "/inboxes/a/send",
+            502,
+            "E_RECIPIENT_PLAN_RESTRICTED",
+        );
         let (ctl, _) = controller(&fake, false);
         ctl.opened();
         ctl.compose_new();
@@ -6547,8 +7110,9 @@ mod tests {
 
     #[test]
     fn with_details_attaches_the_parsed_body() {
-        let error = MailError::new(Some(502), Some("send_failed"), "send_failed")
-            .with_details(serde_json::json!({ "failed": [{ "address": "x@ext.test", "error": "E_X" }] }));
+        let error = MailError::new(Some(502), Some("send_failed"), "send_failed").with_details(
+            serde_json::json!({ "failed": [{ "address": "x@ext.test", "error": "E_X" }] }),
+        );
         assert_eq!(error.status, Some(502));
         assert_eq!(first_failed_code(&error), Some("E_X".to_owned()));
         assert!(MailError::new(None, None, "m").details.is_none());
@@ -6560,7 +7124,11 @@ mod tests {
         standard(&fake);
         no_contacts(&fake);
         delivered_thread(&fake);
-        fake.ok("POST", "/registry/promote", serde_json::json!({ "inbox": {} }));
+        fake.ok(
+            "POST",
+            "/registry/promote",
+            serde_json::json!({ "inbox": {} }),
+        );
         let (ctl, _) = controller(&fake, true);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -6576,7 +7144,11 @@ mod tests {
         standard(&fake);
         no_contacts(&fake);
         delivered_thread(&fake);
-        fake.ok("POST", "/registry/promote", serde_json::json!({ "inbox": {} }));
+        fake.ok(
+            "POST",
+            "/registry/promote",
+            serde_json::json!({ "inbox": {} }),
+        );
         let (ctl, _) = controller(&fake, true);
         ctl.opened();
         ctl.thread_picked("t1");
@@ -6589,9 +7161,18 @@ mod tests {
 
     #[test]
     fn markdown_renders_emphasis_and_lists() {
-        assert_eq!(markdown_to_html("**bold** and *it*"), "<p><strong>bold</strong> and <em>it</em></p>");
-        assert_eq!(markdown_to_html("- one\n- two"), "<ul><li>one</li><li>two</li></ul>");
-        assert_eq!(markdown_to_html("1. first\n2. second"), "<ol><li>first</li><li>second</li></ol>");
+        assert_eq!(
+            markdown_to_html("**bold** and *it*"),
+            "<p><strong>bold</strong> and <em>it</em></p>"
+        );
+        assert_eq!(
+            markdown_to_html("- one\n- two"),
+            "<ul><li>one</li><li>two</li></ul>"
+        );
+        assert_eq!(
+            markdown_to_html("1. first\n2. second"),
+            "<ol><li>first</li><li>second</li></ol>"
+        );
     }
 
     #[test]
@@ -6605,7 +7186,9 @@ mod tests {
     #[test]
     fn markdown_links_allow_only_http_https_and_mailto() {
         let ok = markdown_to_html("[site](https://example.test/a)");
-        assert!(ok.contains(r#"<a href="https://example.test/a" rel="noopener noreferrer">site</a>"#));
+        assert!(
+            ok.contains(r#"<a href="https://example.test/a" rel="noopener noreferrer">site</a>"#)
+        );
         let js = markdown_to_html("[click](javascript:alert(1))");
         assert!(!js.contains("href"));
         assert!(!js.contains("javascript:"));

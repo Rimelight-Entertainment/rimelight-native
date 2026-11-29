@@ -924,10 +924,7 @@ mod tests {
     #[test]
     fn admin_delete_user_sends_a_delete_with_a_json_body_and_accepts_an_empty_204() {
         const INBOX: &str = "a1000000-0000-4000-8000-000000000001";
-        let (api, transport) = client(vec![
-            json_response(204, ""),
-            json_response(204, ""),
-        ]);
+        let (api, transport) = client(vec![json_response(204, ""), json_response(204, "")]);
         pollster::block_on(api.admin_delete_user("tok", PERSON, Some(INBOX))).expect("deleted");
         pollster::block_on(api.admin_delete_user("tok", PERSON, None)).expect("deleted");
         let sent = transport.requests();
@@ -976,7 +973,8 @@ mod tests {
             display_name: "Support".to_string(),
             team_ids: vec![TEAM_ID.to_string()],
         };
-        let created = pollster::block_on(api.admin_create_mail_inbox("tok", &create)).expect("create");
+        let created =
+            pollster::block_on(api.admin_create_mail_inbox("tok", &create)).expect("create");
         assert_eq!(created.address, "support@rimelight.com");
 
         // A rename sends only the name; `archived` and `team_ids` are absent, so the server leaves them alone.
@@ -1001,7 +999,10 @@ mod tests {
             serde_json::from_str(sent[1].json_body.as_deref().expect("body")).expect("json");
         assert_eq!(body["team_ids"][0], TEAM_ID);
         assert_eq!(sent[2].method, Method::Patch);
-        assert_eq!(sent[2].url, format!("https://api.test/v1/admin/mail/inboxes/{INBOX}"));
+        assert_eq!(
+            sent[2].url,
+            format!("https://api.test/v1/admin/mail/inboxes/{INBOX}")
+        );
         let body: serde_json::Value =
             serde_json::from_str(sent[2].json_body.as_deref().expect("body")).expect("json");
         assert_eq!(body, serde_json::json!({"display_name": "Help"}));
@@ -1030,12 +1031,18 @@ mod tests {
         let sent = transport.requests();
         assert_eq!(sent[0].url, "https://api.test/v1/admin/mail/aliases");
         assert_eq!(sent[1].method, Method::Patch);
-        assert_eq!(sent[1].url, format!("https://api.test/v1/admin/mail/aliases/{ALIAS}"));
+        assert_eq!(
+            sent[1].url,
+            format!("https://api.test/v1/admin/mail/aliases/{ALIAS}")
+        );
         let body: serde_json::Value =
             serde_json::from_str(sent[1].json_body.as_deref().expect("body")).expect("json");
         assert_eq!(body, serde_json::json!({"inbox_id": INBOX}));
         assert_eq!(sent[2].method, Method::Delete);
-        assert_eq!(sent[2].url, format!("https://api.test/v1/admin/mail/aliases/{ALIAS}"));
+        assert_eq!(
+            sent[2].url,
+            format!("https://api.test/v1/admin/mail/aliases/{ALIAS}")
+        );
         assert_eq!(sent[2].json_body, None);
     }
 
@@ -1044,12 +1051,20 @@ mod tests {
         let (api, transport) = client(vec![]);
         assert!(pollster::block_on(api.admin_delete_mail_alias("tok", "../x")).is_err());
         assert!(
-            pollster::block_on(api.admin_move_mail_alias("tok", "", "a1000000-0000-4000-8000-000000000001"))
-                .is_err()
+            pollster::block_on(api.admin_move_mail_alias(
+                "tok",
+                "",
+                "a1000000-0000-4000-8000-000000000001"
+            ))
+            .is_err()
         );
         assert!(
-            pollster::block_on(api.admin_update_mail_inbox("tok", "a/b", &MailInboxUpdate::default()))
-                .is_err()
+            pollster::block_on(api.admin_update_mail_inbox(
+                "tok",
+                "a/b",
+                &MailInboxUpdate::default()
+            ))
+            .is_err()
         );
         assert!(transport.requests().is_empty());
     }

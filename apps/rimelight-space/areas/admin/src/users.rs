@@ -1355,7 +1355,13 @@ mod tests {
             inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), false),
             inbox(SUPPORT, "support@rimelight.com", "shared", None, false),
             inbox(SALES, "sales@rimelight.com", "shared", None, true),
-            inbox(BEN_INBOX, "ben@rimelight.com", "user", Some("f0000000-0000-4000-8000-000000000003"), false),
+            inbox(
+                BEN_INBOX,
+                "ben@rimelight.com",
+                "user",
+                Some("f0000000-0000-4000-8000-000000000003"),
+                false,
+            ),
         ];
         let need = delete_need(&inboxes, ADA);
         // Archived inboxes and the person's own inbox are not targets; the rest keep their order.
@@ -1373,7 +1379,13 @@ mod tests {
     #[test]
     fn a_person_without_an_active_inbox_sends_no_forward() {
         // Their own inbox is archived, and there is no inbox of theirs at all.
-        let archived = [inbox(ADA_INBOX, "ada@rimelight.com", "user", Some(ADA), true)];
+        let archived = [inbox(
+            ADA_INBOX,
+            "ada@rimelight.com",
+            "user",
+            Some(ADA),
+            true,
+        )];
         assert_eq!(delete_need(&archived, ADA), DeleteNeed::Nothing);
         assert_eq!(delete_need(&[], ADA), DeleteNeed::Nothing);
         let panel = delete_panel(&DeleteNeed::Nothing);

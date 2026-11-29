@@ -671,7 +671,10 @@ mod tests {
         assert_eq!(sent[0].bearer.as_deref(), Some("tok"));
         let raw = sent[1].raw_body.as_ref().expect("a multipart body");
         assert_eq!(sent[1].method, Method::Post);
-        assert!(raw.content_type.starts_with("multipart/form-data; boundary="));
+        assert!(
+            raw.content_type
+                .starts_with("multipart/form-data; boundary=")
+        );
         let text = String::from_utf8_lossy(&raw.bytes);
         // The quote in the name is dropped so the header stays intact; the file part is named `file`.
         assert!(text.contains("name=\"file\"; filename=\"ab.txt\""));

@@ -11,6 +11,7 @@ pub mod canvases;
 pub mod content;
 pub mod content_live;
 pub mod error;
+pub mod mail_live;
 pub mod people;
 pub mod pkce;
 pub mod projects;

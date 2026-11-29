@@ -1,9 +1,10 @@
 //! Sets up one Rimelight Personal backend in the owner's Cloudflare account, through the Cloudflare API, with the
 //! OAuth token from [`crate::cf_oauth`], and updates one that is already deployed.
 //!
-//! Setup runs these steps in order: D1 database, schema, R2 bucket, the workers.dev subdomain, a first Worker upload
-//! without an audience, the workers.dev route, the Access application for the Worker's address, the cron schedules, a
-//! second Worker upload that carries the audience and the version stamp, and the mail routing. [`provision`] runs them
+//! Setup first reads the deployed Worker and checks every mail domain without writing anything. Then it runs these steps
+//! in order: D1 database, schema, R2 bucket, the workers.dev subdomain, a first Worker upload without an audience, the
+//! workers.dev route, the Access application for the Worker's address, the cron schedules, a second Worker upload that
+//! carries the audience and the version stamp, and the mail routing. [`provision`] runs them
 //! through the [`Cloudflare`] trait, so the sequence is tested against a fake and never touches a real account in tests.
 //!
 //! An update changes a backend that is already deployed, and only the one the app is connected to. [`check_update`]
@@ -134,6 +135,9 @@ pub struct Provisioned {
     pub access_aud: String,
     pub team_domain: String,
     pub database_id: String,
+    /// The mail domains whose Email Routing is not `ready` yet. Cloudflare sets DNS in the background, so their mail
+    /// starts arriving later. Empty when every domain is ready (or there are none).
+    pub mail_pending: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,6 +150,25 @@ pub enum ProvisionError {
     /// A mail domain is not a zone on this account, so its mail cannot be routed. The owner adds the domain to Cloudflare.
     NoZoneForDomain {
         domain: String,
+    },
+    /// A mail domain cannot be routed, and the read-only checks found it before anything was changed. `problem` says why.
+    MailPreflight {
+        domain: String,
+        problem: String,
+    },
+    /// Cloudflare refused to turn on Email Routing because the domain has MX records of another provider (error 2008).
+    MxConflict {
+        domain: String,
+    },
+    /// A read or write for one mail domain failed.
+    MailStep {
+        domain: String,
+        step: &'static str,
+        error: CfError,
+    },
+    /// The Worker's cron schedules were refused.
+    Schedules {
+        error: CfError,
     },
     /// The account does not hold the backend this app is connected to. Nothing was changed.
     WrongBackend,
@@ -173,6 +196,22 @@ impl std::fmt::Display for ProvisionError {
             Self::NoZoneForDomain { domain } => write!(
                 f,
                 "{domain} is not a zone on this Cloudflare account. Add the domain to Cloudflare, then run setup again."
+            ),
+            Self::MailPreflight { domain, problem } => {
+                write!(f, "{domain} was not set up: {problem} Nothing was changed.")
+            }
+            Self::MxConflict { domain } => write!(
+                f,
+                "{domain} was not set up: it has MX records from another mail provider, so Cloudflare Email Routing cannot be turned on for it. Remove those MX records, then run setup again."
+            ),
+            Self::MailStep {
+                domain,
+                step,
+                error,
+            } => write!(f, "{step} for {domain} failed: {error}"),
+            Self::Schedules { error } => write!(
+                f,
+                "setting the backend's 3 cron schedules failed: {error}. On Workers Free an account allows 5 cron triggers in total, so other Workers on this account may be using them."
             ),
             Self::WrongBackend => write!(
                 f,
@@ -515,6 +554,19 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
     let api = |step: &'static str| move |error: CfError| ProvisionError::Api { step, error };
     let account_id = plan.account_id.as_str();
 
+    // 0. Read-only: the deployed values, then every mail domain's checks. Nothing below runs unless all of them pass, so a
+    // blocked domain changes nothing in the account.
+    let deployed = deployed_settings(cf, account_id).map_err(api("finding the backend"))?;
+    let resolved = with_deployed_mail(plan, &deployed);
+    let plan = &resolved;
+    let mail = plan
+        .mail_domains
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|domain| check_mail_domain(cf, domain))
+        .collect::<Result<Vec<_>, _>>()?;
+
     // 1. D1 database: reuse by name, otherwise create.
     let database_id = match find_by_name(cf, &account(account_id, "/d1/database"), NAME)
         .map_err(api("finding the database"))?
@@ -567,9 +619,6 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
     // 5. Worker, first upload: without an audience yet, so every request is refused until step 9. The Durable Object
     // migration follows the tag the Worker is deployed at, and is sent once: the second upload is only an update. The mail
     // values the plan leaves out come from the deployed Worker, so the uploads keep them. No stamp yet.
-    let deployed = deployed_settings(cf, account_id).map_err(api("finding the backend"))?;
-    let resolved = with_deployed_mail(plan, &deployed);
-    let plan = &resolved;
     let migrations = migration_metadata(deployed.migration_tag.as_deref())
         .map_err(api("choosing the backend's migration"))?;
     upload_worker(
@@ -632,7 +681,7 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
 
     // 8. Cron schedules: the whole list is replaced, so running setup again also updates an existing Worker. This comes
     // before the stamp, so the stamp is written only once the schedules are in place.
-    set_crons(cf, account_id).map_err(api("scheduling the backend's jobs"))?;
+    set_crons(cf, account_id).map_err(|error| ProvisionError::Schedules { error })?;
 
     // 9. Worker, second upload: now with the audience and team, so the owner's sign-in is accepted. This upload carries
     // the version stamp, because everything the stamp vouches for has succeeded.
@@ -651,13 +700,14 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
         .map_err(api("setting the backend's sign-in"))?;
 
     // 10. Mail: route each mail domain to the Worker. Receiving works on every plan; sending needs `sending_enabled`.
-    route_mail(cf, plan.mail_domains.as_deref().unwrap_or_default())?;
+    let mail_pending = route_mail(cf, &mail)?;
 
     Ok(Provisioned {
         api_base: format!("https://{host}/api"),
         access_aud,
         team_domain: format!("https://{team_domain}"),
         database_id,
+        mail_pending,
     })
 }
 
@@ -673,53 +723,232 @@ fn set_crons(cf: &dyn Cloudflare, account_id: &str) -> Result<(), CfError> {
     .map(|_| ())
 }
 
-/// Routes the mail of each domain to the Worker. The domain must be a zone on the account. Turning on Email Routing adds
-/// the domain's MX and SPF records, and a zone that already has it is left as it is. The catch-all rule sends every
-/// address on the domain to the Worker.
+/// A mail domain whose read-only checks passed: its zone, whether Email Routing is on, and what its catch-all must become.
 #[cfg(not(target_arch = "wasm32"))]
-fn route_mail(cf: &dyn Cloudflare, domains: &[String]) -> Result<(), ProvisionError> {
-    // `domains` is the resolved list from the plan (see `with_deployed_mail`), so it is never None here.
-    for domain in domains {
-        let zone = find_by_name(cf, &format!("/zones?name={domain}"), domain).map_err(|error| {
-            ProvisionError::Api {
-                step: "finding the mail domain",
-                error,
-            }
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MailDomain {
+    name: String,
+    zone_id: String,
+    routing_on: bool,
+    catch_all: CatchAll,
+}
+
+/// The catch-all rule as it stands. Only `Replace` is written; `AlreadyWorker` is left as it is.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CatchAll {
+    /// No rule yet, a disabled rule, or a rule that drops mail: this app's rule replaces it.
+    Replace,
+    /// The rule is on and already sends every address to this Worker.
+    AlreadyWorker,
+}
+
+/// The Email Routing status Cloudflare reports once the domain can receive mail.
+#[cfg(not(target_arch = "wasm32"))]
+const MAIL_READY: &str = "ready";
+
+/// Read-only checks for one mail domain, run before any write. Only a 404 from the routing calls means "never set up";
+/// every other error stops setup, because it does not show that the domain is safe.
+#[cfg(not(target_arch = "wasm32"))]
+fn check_mail_domain(cf: &dyn Cloudflare, domain: &str) -> Result<MailDomain, ProvisionError> {
+    let zone_id = find_by_name(cf, &format!("/zones?name={domain}"), domain)
+        .map_err(|error| ProvisionError::MailStep {
+            domain: domain.to_owned(),
+            step: "finding the mail domain",
+            error,
+        })?
+        .ok_or_else(|| ProvisionError::NoZoneForDomain {
+            domain: domain.to_owned(),
         })?;
-        let Some(zone_id) = zone else {
-            return Err(ProvisionError::NoZoneForDomain {
-                domain: domain.clone(),
-            });
-        };
-        match cf.call(
-            CfMethod::Post,
-            &format!("/zones/{zone_id}/email/routing/enable"),
+
+    let routing = read_or_unset(
+        cf,
+        &format!("/zones/{zone_id}/email/routing"),
+        domain,
+        "reading the mail routing",
+    )?;
+    let routing_on = match &routing {
+        Some(answer) => answer
+            .get("result")
+            .and_then(|r| r.get("enabled"))
+            .and_then(Value::as_bool)
+            .ok_or_else(|| ProvisionError::MailStep {
+                domain: domain.to_owned(),
+                step: "reading the mail routing",
+                error: CfError::Shape("no enabled flag in the answer".to_owned()),
+            })?,
+        None => false,
+    };
+
+    let records = cf
+        .call(
+            CfMethod::Get,
+            &format!("/zones/{zone_id}/dns_records?type=MX&name={domain}"),
             Body::None,
-        ) {
-            Ok(_) => {}
-            Err(CfError::Api { message, .. }) if message.to_lowercase().contains("already") => {}
-            Err(error) => {
-                return Err(ProvisionError::Api {
-                    step: "turning on mail routing",
-                    error,
-                });
-            }
-        }
-        cf.call(
-            CfMethod::Put,
-            &format!("/zones/{zone_id}/email/routing/rules/catch_all"),
-            Body::Json(json!({
-                "enabled": true,
-                "matchers": [{ "type": "all" }],
-                "actions": [{ "type": "worker", "value": [NAME] }],
-            })),
         )
-        .map_err(|error| ProvisionError::Api {
-            step: "routing the mail to the backend",
+        .map_err(|error| ProvisionError::MailStep {
+            domain: domain.to_owned(),
+            step: "reading the MX records",
             error,
         })?;
+    if mx_from_other_provider(&records) {
+        return Err(ProvisionError::MailPreflight {
+            domain: domain.to_owned(),
+            problem: MX_PROBLEM.to_owned(),
+        });
     }
-    Ok(())
+
+    let rule = read_or_unset(
+        cf,
+        &format!("/zones/{zone_id}/email/routing/rules/catch_all"),
+        domain,
+        "reading the catch-all rule",
+    )?;
+    let catch_all =
+        catch_all_state(rule.as_ref()).map_err(|problem| ProvisionError::MailPreflight {
+            domain: domain.to_owned(),
+            problem: problem.to_owned(),
+        })?;
+
+    Ok(MailDomain {
+        name: domain.to_owned(),
+        zone_id,
+        routing_on,
+        catch_all,
+    })
+}
+
+/// The reason given when a domain has MX records of another provider.
+#[cfg(not(target_arch = "wasm32"))]
+const MX_PROBLEM: &str = "it has MX records from another mail provider, so Cloudflare Email Routing cannot be turned on for it. Remove those MX records, then run setup again.";
+
+/// A GET for a routing resource. A 404 is `None`: the resource was never set up. Any other error is returned.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_or_unset(
+    cf: &dyn Cloudflare,
+    path: &str,
+    domain: &str,
+    step: &'static str,
+) -> Result<Option<Value>, ProvisionError> {
+    match cf.call(CfMethod::Get, path, Body::None) {
+        Ok(answer) => Ok(Some(answer)),
+        Err(CfError::Api { status: 404, .. }) => Ok(None),
+        Err(error) => Err(ProvisionError::MailStep {
+            domain: domain.to_owned(),
+            step,
+            error,
+        }),
+    }
+}
+
+/// Whether any MX record of the zone points at another provider. Cloudflare's own records end in `.mx.cloudflare.net`.
+#[cfg(not(target_arch = "wasm32"))]
+fn mx_from_other_provider(answer: &Value) -> bool {
+    answer
+        .get("result")
+        .and_then(Value::as_array)
+        .is_some_and(|records| {
+            records.iter().any(|record| {
+                let content = record
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .trim_end_matches('.')
+                    .to_lowercase();
+                !content.ends_with(".mx.cloudflare.net")
+            })
+        })
+}
+
+/// Decides what the catch-all must become. A missing or disabled rule, or one that only drops mail, is replaced. A rule
+/// that sends to this Worker is kept. Anything else (another address, another Worker) stops setup, so it is not
+/// overwritten. The error is the reason for the owner.
+#[cfg(not(target_arch = "wasm32"))]
+fn catch_all_state(rule: Option<&Value>) -> Result<CatchAll, &'static str> {
+    let Some(answer) = rule else {
+        return Ok(CatchAll::Replace);
+    };
+    let rule = answer.get("result").unwrap_or(answer);
+    match rule.get("enabled").and_then(Value::as_bool) {
+        Some(false) => return Ok(CatchAll::Replace),
+        Some(true) => {}
+        None => return Err("its catch-all rule has no enabled flag, so it cannot be checked."),
+    }
+    let actions = rule
+        .get("actions")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    if !actions.is_empty() && actions.iter().all(|action| action["type"] == "drop") {
+        return Ok(CatchAll::Replace);
+    }
+    match actions {
+        [only] if only["type"] == "worker" && only["value"] == json!([NAME]) => {
+            Ok(CatchAll::AlreadyWorker)
+        }
+        _ => Err(
+            "its catch-all rule sends mail somewhere other than this app. Change the rule to drop mail or to this app, then run setup again.",
+        ),
+    }
+}
+
+/// Routes the mail of each checked domain to the Worker. Turning on Email Routing adds the domain's MX and SPF records; it
+/// never deletes or changes an MX record. Returns the domains whose routing is not `ready` yet.
+#[cfg(not(target_arch = "wasm32"))]
+fn route_mail(cf: &dyn Cloudflare, domains: &[MailDomain]) -> Result<Vec<String>, ProvisionError> {
+    let mut pending = Vec::new();
+    for mail in domains {
+        let step_error = |step: &'static str| {
+            let domain = mail.name.clone();
+            move |error: CfError| ProvisionError::MailStep {
+                domain: domain.clone(),
+                step,
+                error,
+            }
+        };
+        if !mail.routing_on {
+            // The documented replacement for the deprecated `POST .../email/routing/enable`, with an empty body.
+            match cf.call(
+                CfMethod::Post,
+                &format!("/zones/{}/email/routing/dns", mail.zone_id),
+                Body::Json(json!({})),
+            ) {
+                Ok(_) => {}
+                Err(CfError::Api {
+                    code: Some(2008), ..
+                }) => {
+                    return Err(ProvisionError::MxConflict {
+                        domain: mail.name.clone(),
+                    });
+                }
+                Err(error) => return Err(step_error("turning on mail routing")(error)),
+            }
+        }
+        if mail.catch_all == CatchAll::Replace {
+            cf.call(
+                CfMethod::Put,
+                &format!("/zones/{}/email/routing/rules/catch_all", mail.zone_id),
+                Body::Json(json!({
+                    "enabled": true,
+                    "matchers": [{ "type": "all" }],
+                    "actions": [{ "type": "worker", "value": [NAME] }],
+                })),
+            )
+            .map_err(step_error("routing the mail to the backend"))?;
+        }
+        let status = cf
+            .call(
+                CfMethod::Get,
+                &format!("/zones/{}/email/routing", mail.zone_id),
+                Body::None,
+            )
+            .and_then(|answer| string_at(&answer, &["status"]))
+            .map_err(step_error("reading the mail routing status"))?;
+        if status != MAIL_READY {
+            pending.push(mail.name.clone());
+        }
+    }
+    Ok(pending)
 }
 
 /// Uploads the Worker with its bindings and, when one is due, its Durable Object migration.
@@ -1342,6 +1571,18 @@ mod tests {
         zone_exists: bool,
         /// The body of each catch-all routing rule sent, in order.
         routing_bodies: RefCell<Vec<Value>>,
+        /// The zone's Email Routing as the fake holds it: (enabled, status). None is a 404, never set up.
+        routing: RefCell<Option<(bool, String)>>,
+        /// The status the routing reports once the DNS call has turned it on.
+        status_once_on: &'static str,
+        /// Whether reading the routing is refused, as with a missing permission.
+        routing_refused: bool,
+        /// The error code the DNS call answers with, when it fails.
+        enable_error: Option<u64>,
+        /// The MX record contents of each domain, as (domain, content).
+        mx_records: Vec<(&'static str, &'static str)>,
+        /// The catch-all rule as it stands. None is a 404, never set up.
+        catch_all: RefCell<Option<Value>>,
         /// The migration tag the existing Worker is deployed at, if any.
         migration_tag: Option<&'static str>,
         /// The metadata of each Worker upload, in order.
@@ -1368,6 +1609,12 @@ mod tests {
                 fail_schedules: false,
                 zone_exists: true,
                 routing_bodies: RefCell::new(Vec::new()),
+                routing: RefCell::new(None),
+                status_once_on: "ready",
+                routing_refused: false,
+                enable_error: None,
+                mx_records: Vec::new(),
+                catch_all: RefCell::new(None),
                 migration_tag: None,
                 uploads: RefCell::new(Vec::new()),
                 deployed_bindings: Vec::new(),
@@ -1492,12 +1739,64 @@ mod tests {
                     };
                     json!({ "result": zones })
                 }
-                (CfMethod::Post, p) if p.ends_with("/email/routing/enable") => {
+                (CfMethod::Get, "/zones/zone-1/email/routing") => {
+                    if self.routing_refused {
+                        return Err(CfError::Api {
+                            status: 403,
+                            code: Some(10000),
+                            message: "missing permission".to_owned(),
+                        });
+                    }
+                    match &*self.routing.borrow() {
+                        Some((enabled, status)) => {
+                            json!({ "result": { "enabled": enabled, "status": status } })
+                        }
+                        None => {
+                            return Err(CfError::Api {
+                                status: 404,
+                                code: Some(10007),
+                                message: "not found".to_owned(),
+                            });
+                        }
+                    }
+                }
+                (CfMethod::Post, "/zones/zone-1/email/routing/dns") => {
+                    if let Some(code) = self.enable_error {
+                        return Err(CfError::Api {
+                            status: 400,
+                            code: Some(code),
+                            message: "other MX records exist".to_owned(),
+                        });
+                    }
+                    *self.routing.borrow_mut() = Some((true, self.status_once_on.to_owned()));
                     json!({ "result": {} })
+                }
+                (CfMethod::Get, p) if p.starts_with("/zones/zone-1/dns_records?") => {
+                    let domain = p.rsplit("name=").next().unwrap_or_default();
+                    let records: Vec<Value> = self
+                        .mx_records
+                        .iter()
+                        .filter(|(d, _)| *d == domain)
+                        .map(|(_, content)| json!({ "type": "MX", "content": content }))
+                        .collect();
+                    json!({ "result": records })
+                }
+                (CfMethod::Get, "/zones/zone-1/email/routing/rules/catch_all") => {
+                    match self.catch_all.borrow().as_ref() {
+                        Some(rule) => json!({ "result": rule }),
+                        None => {
+                            return Err(CfError::Api {
+                                status: 404,
+                                code: Some(10007),
+                                message: "not found".to_owned(),
+                            });
+                        }
+                    }
                 }
                 (CfMethod::Put, p) if p.ends_with("/email/routing/rules/catch_all") => {
                     if let Body::Json(rule) = &body {
                         self.routing_bodies.borrow_mut().push(rule.clone());
+                        *self.catch_all.borrow_mut() = Some(rule.clone());
                     }
                     json!({ "result": {} })
                 }
@@ -1677,7 +1976,7 @@ mod tests {
                 *m == CfMethod::Put && p.ends_with(&format!("/workers/scripts/{NAME}"))
             })
             .expect("the second upload is made");
-        let routing = position(CfMethod::Post, "/zones/zone-1/email/routing/enable");
+        let routing = position(CfMethod::Post, "/zones/zone-1/email/routing/dns");
         assert!(first_upload < schedules && schedules < second_upload && second_upload < routing);
         assert_eq!(
             calls
@@ -1711,13 +2010,7 @@ mod tests {
             ..Fake::new()
         };
         let err = provision(&fake, &plan()).err();
-        assert!(matches!(
-            err,
-            Some(ProvisionError::Api {
-                step: "scheduling the backend's jobs",
-                ..
-            })
-        ));
+        assert!(matches!(err, Some(ProvisionError::Schedules { .. })));
         assert_eq!(
             fake.uploads.borrow().len(),
             1,
@@ -2065,18 +2358,51 @@ mod tests {
         assert!(uploads[1].get("migrations").is_none());
     }
 
+    /// A plan that routes the mail of `domains`.
+    fn mail_plan(domains: &[&str]) -> Plan {
+        Plan {
+            mail_domains: Some(domains.iter().map(|d| (*d).to_owned()).collect()),
+            ..plan()
+        }
+    }
+
+    /// The catch-all rule that sends every address to this Worker.
+    fn worker_rule() -> Value {
+        json!({
+            "enabled": true,
+            "matchers": [{ "type": "all" }],
+            "actions": [{ "type": "worker", "value": [NAME] }],
+        })
+    }
+
+    /// Whether any call so far changed Email Routing (a write under `/email/routing`).
+    fn routing_written(fake: &Fake) -> bool {
+        fake.calls.borrow().iter().any(|(m, p)| {
+            p.contains("/email/routing") && matches!(m, CfMethod::Post | CfMethod::Put)
+        })
+    }
+
     #[test]
     fn a_mail_domain_is_routed_to_the_worker() {
         let fake = Fake::new();
-        let plan = Plan {
-            mail_domains: Some(vec!["example.com".to_owned()]),
-            ..plan()
-        };
-        provision(&fake, &plan).expect("provisioned");
+        let out = provision(&fake, &mail_plan(&["example.com"])).expect("provisioned");
+        assert!(out.mail_pending.is_empty(), "the fake reports ready");
         let calls = fake.calls.borrow();
+        assert!(
+            !calls
+                .iter()
+                .any(|(_, p)| p.ends_with("/email/routing/enable")),
+            "the deprecated enable call is not used"
+        );
         for (method, path) in [
             (CfMethod::Get, "/zones?name=example.com"),
-            (CfMethod::Post, "/zones/zone-1/email/routing/enable"),
+            (CfMethod::Get, "/zones/zone-1/email/routing"),
+            (
+                CfMethod::Get,
+                "/zones/zone-1/dns_records?type=MX&name=example.com",
+            ),
+            (CfMethod::Get, "/zones/zone-1/email/routing/rules/catch_all"),
+            (CfMethod::Post, "/zones/zone-1/email/routing/dns"),
             (CfMethod::Put, "/zones/zone-1/email/routing/rules/catch_all"),
         ] {
             assert!(
@@ -2114,6 +2440,157 @@ mod tests {
                 domain: "example.com".to_owned()
             })
         );
+    }
+
+    #[test]
+    fn everything_already_set_up_makes_no_routing_writes() {
+        let fake = Fake {
+            routing: RefCell::new(Some((true, "ready".to_owned()))),
+            catch_all: RefCell::new(Some(worker_rule())),
+            ..Fake::new()
+        };
+        let out = provision(&fake, &mail_plan(&["example.com"])).expect("provisioned");
+        assert!(out.mail_pending.is_empty());
+        assert!(!routing_written(&fake), "no routing call is a write");
+        assert!(fake.routing_bodies.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_second_domain_with_another_providers_mx_stops_before_any_write() {
+        let fake = Fake {
+            mx_records: vec![
+                ("example.com", "route1.mx.cloudflare.net"),
+                ("example.org", "mx.other-provider.net"),
+            ],
+            ..Fake::new()
+        };
+        let err = provision(&fake, &mail_plan(&["example.com", "example.org"])).err();
+        assert_eq!(
+            err,
+            Some(ProvisionError::MailPreflight {
+                domain: "example.org".to_owned(),
+                problem: MX_PROBLEM.to_owned(),
+            })
+        );
+        assert!(!wrote(&fake), "nothing is written");
+        assert!(fake.statements.borrow().is_empty(), "no schema change");
+        assert!(
+            err.expect("refused")
+                .to_string()
+                .ends_with("Nothing was changed."),
+            "the message says nothing was changed"
+        );
+    }
+
+    #[test]
+    fn a_catch_all_that_forwards_elsewhere_stops_before_any_write() {
+        let fake = Fake {
+            catch_all: RefCell::new(Some(json!({
+                "enabled": true,
+                "matchers": [{ "type": "all" }],
+                "actions": [{ "type": "forward", "value": ["someone@example.net"] }],
+            }))),
+            ..Fake::new()
+        };
+        let err = provision(&fake, &mail_plan(&["example.com"])).err();
+        assert!(matches!(
+            err,
+            Some(ProvisionError::MailPreflight { ref domain, .. }) if domain == "example.com"
+        ));
+        assert!(!wrote(&fake), "nothing is written");
+        assert!(fake.statements.borrow().is_empty(), "no schema change");
+    }
+
+    #[test]
+    fn a_disabled_or_dropping_catch_all_is_replaced() {
+        let disabled = json!({
+            "enabled": false,
+            "matchers": [{ "type": "all" }],
+            "actions": [{ "type": "forward", "value": ["someone@example.net"] }],
+        });
+        let dropping = json!({
+            "enabled": true,
+            "matchers": [{ "type": "all" }],
+            "actions": [{ "type": "drop" }],
+        });
+        for rule in [disabled, dropping] {
+            let fake = Fake {
+                catch_all: RefCell::new(Some(rule)),
+                ..Fake::new()
+            };
+            let out = provision(&fake, &mail_plan(&["example.com"])).expect("provisioned");
+            assert!(out.mail_pending.is_empty());
+            assert_eq!(
+                fake.routing_bodies.borrow().len(),
+                1,
+                "the rule is replaced"
+            );
+        }
+    }
+
+    #[test]
+    fn a_permission_error_while_checking_stops_before_any_write() {
+        let fake = Fake {
+            routing_refused: true,
+            ..Fake::new()
+        };
+        let err = provision(&fake, &mail_plan(&["example.com"])).err();
+        assert!(matches!(
+            err,
+            Some(ProvisionError::MailStep {
+                ref domain,
+                step: "reading the mail routing",
+                error: CfError::Api { status: 403, .. },
+            }) if domain == "example.com"
+        ));
+        assert!(!wrote(&fake), "nothing is written");
+        assert!(fake.statements.borrow().is_empty(), "no schema change");
+    }
+
+    #[test]
+    fn error_2008_while_turning_routing_on_names_the_domain() {
+        let fake = Fake {
+            enable_error: Some(2008),
+            ..Fake::new()
+        };
+        let err = provision(&fake, &mail_plan(&["example.com"])).err();
+        assert_eq!(
+            err,
+            Some(ProvisionError::MxConflict {
+                domain: "example.com".to_owned(),
+            })
+        );
+        assert!(
+            fake.routing_bodies.borrow().is_empty(),
+            "no catch-all is set"
+        );
+    }
+
+    #[test]
+    fn a_routing_status_that_is_not_ready_is_reported_as_pending() {
+        let fake = Fake {
+            status_once_on: "unconfigured",
+            ..Fake::new()
+        };
+        let out = provision(&fake, &mail_plan(&["example.com"])).expect("provisioned");
+        assert_eq!(out.mail_pending, vec!["example.com".to_owned()]);
+    }
+
+    #[test]
+    fn a_refused_schedules_call_says_what_failed_and_the_free_limit() {
+        let fake = Fake {
+            fail_schedules: true,
+            ..Fake::new()
+        };
+        let text = provision(&fake, &plan())
+            .expect_err("the schedules are refused")
+            .to_string();
+        assert!(text.contains("cron schedules failed"), "{text}");
+        assert!(
+            text.contains("schedules failed"),
+            "Cloudflare's message: {text}"
+        );
+        assert!(text.contains("5 cron triggers"), "the Free limit: {text}");
     }
 
     #[test]

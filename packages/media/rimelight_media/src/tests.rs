@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::{Player, PlayerOptions, VideoFrame, poster, probe};
 use crate::engine::{export, player as engine_player};
+use crate::{Player, PlayerOptions, VideoFrame, poster, probe};
 
 fn clip() -> &'static Path {
     Path::new(concat!(
@@ -15,7 +15,7 @@ fn clip() -> &'static Path {
 }
 
 fn sample(name: &str) -> std::path::PathBuf {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../samples")).join(name)
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../samples")).join(name)
 }
 
 fn silent_player(max: u32) -> Player {
@@ -56,6 +56,80 @@ fn probe_reads_the_clip() {
     );
     assert!(info.has_audio);
     assert_eq!(info.mime, "video/mp4");
+}
+
+/// The sound-only samples in `packages/media/samples` (no picture stream).
+const AUDIO_ONLY: &[&str] = &[
+    "sample.mp3",
+    "sample.m4a",
+    "sample.flac",
+    "sample.wav",
+    "sample.ogg",
+    "sample.aac",
+];
+
+#[test]
+fn probe_media_reads_sound_only_files() {
+    for name in AUDIO_ONLY {
+        let info = crate::probe_media(&sample(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!((info.width, info.height), (0, 0), "{name}");
+        assert!(info.duration_ms > 0, "{name} has no length");
+        assert!(info.has_audio, "{name} has no sound");
+        assert!(info.mime.starts_with("audio/"), "{name}: {}", info.mime);
+        // The video-only probe still refuses these.
+        assert_eq!(
+            probe(&sample(name)),
+            Err(crate::MediaError::NoVideo),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn sound_only_file_with_sound_off_is_refused() {
+    let options = PlayerOptions {
+        max_width: 960,
+        max_height: 540,
+        audio: false,
+    };
+    assert_eq!(
+        Player::open(&sample("sample.mp3"), options).err(),
+        Some(crate::MediaError::NoSound)
+    );
+}
+
+#[test]
+fn sound_only_file_plays_from_its_audio_clock() {
+    let options = PlayerOptions {
+        max_width: 960,
+        max_height: 540,
+        audio: true,
+    };
+    let path = sample("sample.wav");
+    let player = match Player::open(&path, options) {
+        Ok(player) => player,
+        // A machine with no sound device must say so, not play silently.
+        Err(crate::MediaError::NoOutput) => return,
+        Err(e) => panic!("sample.wav: {e}"),
+    };
+    assert!(!player.has_video(), "sound only");
+    assert!(player.duration_ms() > 0);
+    player.play();
+    let start = Instant::now();
+    while player.position_ms() < 200 && start.elapsed() < Duration::from_secs(5) {
+        assert!(player.take_frame().is_none(), "no frames for sound only");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(player.position_ms() >= 200, "the audio clock did not move");
+    player.pause();
+    let paused_at = player.position_ms();
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(
+        player.position_ms() <= paused_at + 50,
+        "pause did not stop the clock"
+    );
+    player.seek(0);
+    assert!(player.position_ms() < 200, "seek did not move back");
 }
 
 #[test]
@@ -172,7 +246,11 @@ fn video_codecs_open_and_yield_a_frame() {
     assert!(!files.is_empty(), "no video sample files found");
     let mut failures = Vec::new();
     for f in &files {
-        let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = f
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         match engine_player::frame_at(f, 500) {
             Ok(frame) => assert!(
                 frame.width > 0 && frame.height > 0,
@@ -181,7 +259,11 @@ fn video_codecs_open_and_yield_a_frame() {
             Err(e) => failures.push(format!("{name}: {e}")),
         }
     }
-    assert!(failures.is_empty(), "video codec failures:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "video codec failures:\n{}",
+        failures.join("\n")
+    );
 }
 
 /// Audio formats: probe succeeds and at least one audio sample can be decoded.
@@ -206,13 +288,21 @@ fn audio_codecs_open_and_decode_samples() {
     assert!(!files.is_empty(), "no audio sample files found");
     let mut failures = Vec::new();
     for f in &files {
-        let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = f
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         match decode_some_audio(f) {
             Ok(n) => assert!(n > 0, "{name}: decoded 0 samples"),
             Err(e) => failures.push(format!("{name}: {e}")),
         }
     }
-    assert!(failures.is_empty(), "audio codec failures:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "audio codec failures:\n{}",
+        failures.join("\n")
+    );
 
     fn decode_some_audio(path: &std::path::Path) -> Result<usize, String> {
         let mut ictx = engine_player::open_input(path)?;

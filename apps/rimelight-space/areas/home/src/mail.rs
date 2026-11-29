@@ -26,14 +26,15 @@ use mail_ui::{
     MailComposeData, MailController, MailError, MailEventDraft, MailNotification, MailTransport,
     MailView,
 };
-use serde_json::Value;
 use rimelight_platform::{OsNotification, show_notification};
+use serde_json::Value;
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 
 /// The Windows app id that notifications use (the Start menu shortcut's AUMID, `velopack.<PackId>`).
 pub const NOTIFICATION_APP_ID: &str = "velopack.RimelightSpace";
 use space_client::api::{ApiClient, MailCallError, Method};
 use space_client::error::ClientError;
+use space_client::mail_live::{MailGuard, MailLive, MailLiveEvent, MailSink, Stamp};
 use space_page_kit::lock::lock;
 use space_page_kit::page_data::{DataCell, DataSource, error_text, ui_thread};
 
@@ -42,6 +43,9 @@ pub const REFRESH: Duration = Duration::from_secs(60);
 
 /// The notice for the parts of Mail that come in the next stage (file pickers, previews, saving a download).
 pub const NEXT_STAGE: &str = "This part of Mail comes in the next update.";
+
+/// Gets a downloaded attachment's name and bytes, or the error text.
+pub type AttachmentDone = Box<dyn FnOnce(Result<(String, Vec<u8>), String>) + Send>;
 
 /// The fields of the window that the controller changed since the last draw. A field is set only when its flag is true, so
 /// a view refresh never overwrites text the user is typing.
@@ -103,7 +107,6 @@ pub enum MailEvent {
     ComposeFormat(String, i32, i32),
     /// A stage-2 feature (contacts, invites, previews, event and promote dialogs, saving a download). It shows the notice.
     NextStage,
-    MessageReprocess(String),
     EventRequested,
     EventClosed,
     EventSent,
@@ -155,6 +158,8 @@ pub trait MailWindow: ComponentHandle + 'static {
 
 /// The session hooks the session driver and the quick action call. Implemented by [`MailPage`].
 pub trait MailSession {
+    /// Downloads an attachment of the open conversation. False when there is no session.
+    fn download_attachment(&self, message_id: &str, id: &str, done: AttachmentDone) -> bool;
     /// A session began (sign-in or a user switch): a new controller loads the mailbox.
     fn started(&self);
     /// The session ended (sign-out): the controller is dropped and the window is cleared.
@@ -194,6 +199,11 @@ pub fn compose_new_requested() {
     }
 }
 
+/// Downloads an attachment of the open conversation (the attachment preview calls it).
+pub fn download_attachment(message_id: &str, id: &str, done: AttachmentDone) -> bool {
+    current().is_some_and(|page| page.download_attachment(message_id, id, done))
+}
+
 fn current() -> Option<Rc<dyn MailSession>> {
     PAGE.with(|slot| slot.borrow().clone())
 }
@@ -203,10 +213,10 @@ struct Live {
     controller: MailController,
     /// The controller, for the window's `on_change`. Cleared at sign-out, which breaks the reference cycle.
     slot: Arc<Mutex<Option<MailController>>>,
-    /// The last values drawn, to tell the controller's changes from the window's typing.
-    last: Arc<Mutex<Last>>,
     /// The 60-second refresh. Dropping it stops it.
     _refresh: Timer,
+    /// The live socket for this session. Dropping it closes the socket.
+    _socket: Option<MailLive>,
 }
 
 /// The values last drawn. A field is pushed again only when the controller's value differs.
@@ -319,11 +329,17 @@ impl<W: MailWindow> MailPage<W> {
             MailEvent::ComposeSave => controller.compose_save(ui.read_compose()),
             MailEvent::ComposeSchedule(text) => match parse_local(&text) {
                 Some(at_ms) => controller.compose_schedule(ui.read_compose(), at_ms),
-                None => compose_error(&ui, "Enter the send time as YYYY-MM-DD HH:MM, in your local time."),
+                None => compose_error(
+                    &ui,
+                    "Enter the send time as YYYY-MM-DD HH:MM, in your local time.",
+                ),
             },
             MailEvent::ComposeSchedulePreset(preset) => match preset_ms(preset) {
                 Some(at_ms) => controller.compose_schedule(ui.read_compose(), at_ms),
-                None => compose_error(&ui, "The send time could not be worked out. Enter it instead."),
+                None => compose_error(
+                    &ui,
+                    "The send time could not be worked out. Enter it instead.",
+                ),
             },
             MailEvent::ScheduleCancelled(id) => controller.schedule_cancelled(&id),
             MailEvent::CreateNew => controller.create_new(),
@@ -348,7 +364,6 @@ impl<W: MailWindow> MailPage<W> {
             MailEvent::BlockDeleted(pattern) => controller.block_delete(&pattern),
             MailEvent::LabelToggled(name) => controller.label_toggled(&name),
             MailEvent::LabelPicked(name) => controller.label_picked(&name),
-            MailEvent::MessageReprocess(id) => controller.reprocess(&id),
             MailEvent::ComposeAttach => attach_picked(self.ui.clone(), controller),
             MailEvent::AttachmentOpened(message, id) => {
                 controller.attachment_opened(&message, &id, save_done(self.ui.clone()))
@@ -382,10 +397,11 @@ impl<W: MailWindow> MailPage<W> {
                 controller.promote_submit(&address, &name);
             }
             // Handled above, before the controller check.
-            MailEvent::ComposeFormat(..) | MailEvent::ComposeFromChanged(..) | MailEvent::NextStage => {}
+            MailEvent::ComposeFormat(..)
+            | MailEvent::ComposeFromChanged(..)
+            | MailEvent::NextStage => {}
         }
     }
-
 }
 
 /// The notice where there is no file dialog (the browser and Android).
@@ -419,9 +435,7 @@ fn show_notice_later<W: MailWindow>(weak: Weak<W>, text: String) {
 }
 
 /// The done callback of a download: the file is saved through a dialog the user answers, or a failure is shown.
-fn save_done<W: MailWindow>(
-    weak: Weak<W>,
-) -> Box<dyn FnOnce(Result<(String, Vec<u8>), MailError>) + Send> {
+fn save_done<W: MailWindow>(weak: Weak<W>) -> mail_ui::DownloadDone {
     Box::new(move |result| match result {
         Ok((name, bytes)) => save_download(weak, name, bytes),
         Err(error) => show_notice_later(weak, error.message),
@@ -454,7 +468,13 @@ pub fn clean_file_name(raw: &str) -> String {
 
 /// The MIME type of a file name, from its extension. Anything else is sent as bytes.
 pub fn mime_for(name: &str) -> &'static str {
-    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+    match name
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "pdf" => "application/pdf",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -596,12 +616,32 @@ fn push<W: MailWindow>(ui: &W, controller: &MailController, last: &Mutex<Last>) 
 }
 
 impl<W: MailWindow> MailSession for MailPage<W> {
+    fn download_attachment(&self, message_id: &str, id: &str, done: AttachmentDone) -> bool {
+        let Some(controller) = self.controller() else {
+            return false;
+        };
+        let epoch = self.epoch.clone();
+        let started = epoch.load(Ordering::SeqCst);
+        controller.attachment_opened(
+            message_id,
+            id,
+            Box::new(move |result| {
+                // Dropped when the session changed, so it never shows another person's file.
+                if epoch.load(Ordering::SeqCst) == started {
+                    done(result.map_err(|e| e.message));
+                }
+            }),
+        );
+        true
+    }
+
     fn started(&self) {
         self.ended();
         let Some(source) = self.data.borrow().clone() else {
             return;
         };
         let mine = self.epoch.load(Ordering::SeqCst);
+        let (api, token) = (source.api(), source.token());
         let slot: Arc<Mutex<Option<MailController>>> = Arc::new(Mutex::new(None));
         let last: Arc<Mutex<Last>> = Arc::new(Mutex::new(Last::default()));
         let window = Arc::new(Mutex::new(self.ui.clone()));
@@ -612,7 +652,12 @@ impl<W: MailWindow> MailSession for MailPage<W> {
         });
 
         let on_change: Arc<dyn Fn() + Send + Sync> = {
-            let (slot, last, epoch, window) = (slot.clone(), last.clone(), self.epoch.clone(), window.clone());
+            let (slot, last, epoch, window) = (
+                slot.clone(),
+                last.clone(),
+                self.epoch.clone(),
+                window.clone(),
+            );
             Arc::new(move || {
                 let (slot, last, epoch) = (slot.clone(), last.clone(), epoch.clone());
                 let weak = lock(&window).clone();
@@ -662,10 +707,10 @@ impl<W: MailWindow> MailSession for MailPage<W> {
                         }
                     });
                 });
-                if let Err(reason) = show_notification(NOTIFICATION_APP_ID, &notice, on_click) {
-                    if !failed_once.swap(true, Ordering::SeqCst) {
-                        eprintln!("mail: a notification could not be shown: {reason}");
-                    }
+                if let Err(reason) = show_notification(NOTIFICATION_APP_ID, &notice, on_click)
+                    && !failed_once.swap(true, Ordering::SeqCst)
+                {
+                    eprintln!("mail: a notification could not be shown: {reason}");
                 }
             })
         };
@@ -687,16 +732,53 @@ impl<W: MailWindow> MailSession for MailPage<W> {
         );
         *lock(&slot) = Some(controller.clone());
 
-        // The list reloads every minute while signed in. Dropping the timer (at sign-out) stops it.
+        // The live socket starts with the session. Each event is checked against this session guard on the socket
+        // thread and again on the UI thread, before it reaches the controller.
+        let guard = MailGuard::new(self.epoch.clone());
+        let socket_sink: MailSink = {
+            let (guard, slot, window) = (guard.clone(), slot.clone(), window.clone());
+            Arc::new(move |stamp: Stamp, event: MailLiveEvent| {
+                if !guard.accepts(stamp) {
+                    return;
+                }
+                let weak = lock(&window).clone();
+                let (guard, slot) = (guard.clone(), slot.clone());
+                ui_thread(&weak, move |_ui: &W| {
+                    if !guard.accepts(stamp) {
+                        return;
+                    }
+                    let controller = lock(&slot).clone();
+                    let Some(controller) = controller else { return };
+                    match event {
+                        MailLiveEvent::Text(json) => controller.on_event(&json),
+                        MailLiveEvent::Connected { reconnect: true } => controller.on_reconnected(),
+                        MailLiveEvent::Disconnected => controller.refresh(),
+                        MailLiveEvent::Connected { reconnect: false }
+                        | MailLiveEvent::Ended { .. } => {}
+                    }
+                });
+            })
+        };
+        let socket = token.map(|token| MailLive::connect(api, token, mine, guard, socket_sink));
+        let connected = socket
+            .as_ref()
+            .map(MailLive::connected_flag)
+            .unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
+
+        // While the socket is down, the list reloads every minute. Dropping the timer (at sign-out) stops it.
         let refresh = Timer::default();
         let for_timer = controller.clone();
-        refresh.start(TimerMode::Repeated, REFRESH, move || for_timer.refresh());
+        refresh.start(TimerMode::Repeated, REFRESH, move || {
+            if !connected.load(Ordering::SeqCst) {
+                for_timer.refresh();
+            }
+        });
 
         *self.live.borrow_mut() = Some(Live {
             controller: controller.clone(),
             slot,
-            last,
             _refresh: refresh,
+            _socket: socket,
         });
         controller.opened();
         if self.pending_compose.replace(false) {
@@ -725,6 +807,9 @@ impl<W: MailWindow> MailSession for MailPage<W> {
                     search: true,
                     create: true,
                     signature: true,
+                    event: true,
+                    contacts_search: true,
+                    promote: true,
                 },
             );
         }
@@ -752,10 +837,16 @@ impl<W: MailWindow> SpaceTransport<W> {
         F: FnOnce(Arc<ApiClient>, String) -> Fut + Send + 'static,
         Fut: Future<Output = Result<T, MailCallError>>,
     {
+        // `fetch` takes work that ends in a `ClientError` (the missing session). The mail result travels inside its `Ok`.
         let weak = lock(&self.ui).clone();
-        self.source.fetch(&weak, work, move |_ui: &W, result| {
-            done(result.map_err(to_mail_error));
-        });
+        self.source.fetch(
+            &weak,
+            move |api, token| async move { Ok::<_, ClientError>(work(api, token).await) },
+            move |_ui: &W, result: Result<Result<T, MailCallError>, ClientError>| match result {
+                Ok(inner) => done(inner.map_err(to_mail_error)),
+                Err(error) => done(Err(to_mail_error(MailCallError::Client(error)))),
+            },
+        );
     }
 }
 
@@ -768,7 +859,11 @@ impl<W: MailWindow> MailTransport for SpaceTransport<W> {
         done: Box<dyn FnOnce(Result<Value, MailError>) + Send>,
     ) {
         let Some(method) = method_of(method) else {
-            done(Err(MailError::new(None, None, "This request is not supported.")));
+            done(Err(MailError::new(
+                None,
+                None,
+                "This request is not supported.",
+            )));
             return;
         };
         let path = path.to_string();
@@ -790,7 +885,8 @@ impl<W: MailWindow> MailTransport for SpaceTransport<W> {
         let (path, filename, mime) = (path.to_string(), filename.to_string(), mime.to_string());
         self.run(
             move |api, token| async move {
-                api.mail_upload(&token, &path, &filename, &mime, bytes).await
+                api.mail_upload(&token, &path, &filename, &mime, bytes)
+                    .await
             },
             done,
         );
@@ -1045,6 +1141,9 @@ mod tests {
                 search: true,
                 create: true,
                 signature: true,
+                event: true,
+                contacts_search: true,
+                promote: true,
             }
         );
         // A refresh with nothing new pushes nothing, so text the user is typing stays as it is.
@@ -1086,7 +1185,7 @@ mod tests {
         assert_eq!(error.status, Some(503));
         assert_eq!(error.code.as_deref(), Some("sending_unavailable"));
         assert_eq!(error.message, "Sending is unavailable.");
-        assert_eq!(error.details, Some(body));
+        assert_eq!(error.details, Some(Box::new(body)));
         let unauthorized = to_mail_error(MailCallError::Client(ClientError::Unauthorized));
         assert_eq!(unauthorized.status, Some(401));
     }

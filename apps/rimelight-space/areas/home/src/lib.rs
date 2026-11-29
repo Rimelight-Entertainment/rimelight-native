@@ -139,12 +139,9 @@ macro_rules! wire_mail {
         }
 
         impl $crate::mail::MailWindow for $AppWindow {
-            fn show_view(
-                &self,
-                view: &$crate::mail_ui::MailView,
-                pushed: $crate::mail::Pushed,
-            ) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+            fn show_view(&self, view: &$crate::mail_ui::MailView, pushed: $crate::mail::Pushed) {
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 g.set_state(view.state.as_str().into());
                 // What is selected, from the rows' flags ("" when nothing is selected). The page's Cancel schedule shows
                 // only in the scheduled folder, so this is set on every update.
@@ -224,6 +221,10 @@ macro_rules! wire_mail {
                             date: m.date.as_str().into(),
                             body: m.body.as_str().into(),
                             starred: m.starred,
+                            delivered_to: mail_glue::model(
+                                m.delivered_to.iter().map(|d| d.as_str().into()).collect(),
+                            ),
+                            incomplete: m.incomplete,
                             attachments: mail_glue::model(
                                 m.attachments
                                     .iter()
@@ -381,7 +382,8 @@ macro_rules! wire_mail {
             }
 
             fn read_event(&self) -> $crate::mail_ui::MailEventDraft {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 let e = g.get_event();
                 $crate::mail_ui::MailEventDraft {
                     title: e.title.to_string(),
@@ -396,7 +398,8 @@ macro_rules! wire_mail {
             }
 
             fn write_event(&self, draft: &$crate::mail_ui::MailEventDraft) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 g.set_event($MailEventDraft {
                     title: draft.title.as_str().into(),
                     start: draft.start.as_str().into(),
@@ -410,12 +413,17 @@ macro_rules! wire_mail {
             }
 
             fn read_promote(&self) -> (String, String) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
-                (g.get_promote_address().to_string(), g.get_promote_name().to_string())
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                (
+                    g.get_promote_address().to_string(),
+                    g.get_promote_name().to_string(),
+                )
             }
 
             fn read_compose(&self) -> $crate::mail_ui::MailComposeData {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 let c = g.get_compose();
                 $crate::mail_ui::MailComposeData {
                     from_index: c.from_index,
@@ -430,7 +438,8 @@ macro_rules! wire_mail {
             }
 
             fn write_compose(&self, data: &$crate::mail_ui::MailComposeData) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 g.set_compose($MailComposeData {
                     from_index: data.from_index,
                     to: data.to.as_str().into(),
@@ -444,24 +453,31 @@ macro_rules! wire_mail {
             }
 
             fn read_create(&self) -> (String, String) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
-                (g.get_create_address().to_string(), g.get_create_name().to_string())
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                (
+                    g.get_create_address().to_string(),
+                    g.get_create_name().to_string(),
+                )
             }
 
             fn show_compose_selection(&self, start: i32, end: i32) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 g.set_compose_select_start(start);
                 g.set_compose_select_end(end);
             }
 
             fn request_compose_select(&self) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 let next = g.get_compose_select_request() + 1;
                 g.set_compose_select_request(next);
             }
 
             fn show_notice(&self, text: &str) {
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 g.set_notice(text.into());
             }
 
@@ -481,7 +497,8 @@ macro_rules! wire_mail {
 
             fn on_event(&self, f: impl Fn($crate::mail::MailEvent) + 'static) {
                 use $crate::mail::MailEvent as E;
-                let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
+                let g =
+                    $crate::space_page_kit::__slint::ComponentHandle::global::<$MailState>(self);
                 let f = std::rc::Rc::new(f);
                 {
                     let f = f.clone();
@@ -521,7 +538,9 @@ macro_rules! wire_mail {
                 }
                 {
                     let f = f.clone();
-                    g.on_star_toggled(move |id, starred| f(E::StarToggled(id.to_string(), starred)));
+                    g.on_star_toggled(move |id, starred| {
+                        f(E::StarToggled(id.to_string(), starred))
+                    });
                 }
                 {
                     let f = f.clone();
@@ -670,11 +689,15 @@ macro_rules! wire_mail {
                 }
                 {
                     let f = f.clone();
-                    g.on_contacts_search_changed(move |text| f(E::ContactsSearchChanged(text.to_string())));
+                    g.on_contacts_search_changed(move |text| {
+                        f(E::ContactsSearchChanged(text.to_string()))
+                    });
                 }
                 {
                     let f = f.clone();
-                    g.on_contact_saved(move |address, name| f(E::ContactSaved(address.to_string(), name.to_string())));
+                    g.on_contact_saved(move |address, name| {
+                        f(E::ContactSaved(address.to_string(), name.to_string()))
+                    });
                 }
                 {
                     let f = f.clone();
@@ -682,11 +705,15 @@ macro_rules! wire_mail {
                 }
                 {
                     let f = f.clone();
-                    g.on_recipient_edited(move |field, text| f(E::RecipientEdited(field.to_string(), text.to_string())));
+                    g.on_recipient_edited(move |field, text| {
+                        f(E::RecipientEdited(field.to_string(), text.to_string()))
+                    });
                 }
                 {
                     let f = f.clone();
-                    g.on_suggestion_picked(move |field, address| f(E::SuggestionPicked(field.to_string(), address.to_string())));
+                    g.on_suggestion_picked(move |field, address| {
+                        f(E::SuggestionPicked(field.to_string(), address.to_string()))
+                    });
                 }
                 {
                     let f = f.clone();
@@ -694,11 +721,15 @@ macro_rules! wire_mail {
                 }
                 {
                     let f = f.clone();
-                    g.on_invite_replied(move |message, status| f(E::InviteReplied(message.to_string(), status.to_string())));
+                    g.on_invite_replied(move |message, status| {
+                        f(E::InviteReplied(message.to_string(), status.to_string()))
+                    });
                 }
                 {
                     let f = f.clone();
-                    g.on_invite_downloaded(move |message| f(E::InviteDownloaded(message.to_string())));
+                    g.on_invite_downloaded(move |message| {
+                        f(E::InviteDownloaded(message.to_string()))
+                    });
                 }
                 {
                     let f = f.clone();
@@ -738,7 +769,9 @@ macro_rules! wire_mail {
                 }
                 {
                     let f = f.clone();
-                    g.on_promote_requested(move |address| f(E::PromoteRequested(address.to_string())));
+                    g.on_promote_requested(move |address| {
+                        f(E::PromoteRequested(address.to_string()))
+                    });
                 }
                 {
                     let f = f.clone();
@@ -750,11 +783,9 @@ macro_rules! wire_mail {
                 }
                 {
                     let f = f.clone();
-                    g.on_original_downloaded(move |message| f(E::OriginalDownloaded(message.to_string())));
-                }
-                {
-                    let f = f.clone();
-                    g.on_message_reprocess(move |id| f(E::MessageReprocess(id.to_string())));
+                    g.on_original_downloaded(move |message| {
+                        f(E::OriginalDownloaded(message.to_string()))
+                    });
                 }
             }
         }

@@ -88,12 +88,9 @@ fn personal_pack_run(version: &str) -> Result<(), String> {
     let mail = root.join("packages").join("mail");
     personal_run(
         "install the mail package's packages",
-        Command::new("cmd").current_dir(&mail).args([
-            "/C",
-            "pnpm",
-            "install",
-            "--frozen-lockfile",
-        ]),
+        Command::new("cmd")
+            .current_dir(&mail)
+            .args(["/C", "pnpm", "install", "--frozen-lockfile"]),
     )?;
     let worker = app.join("worker");
     personal_run(

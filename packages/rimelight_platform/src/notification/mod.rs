@@ -34,7 +34,11 @@ use self::web as imp;
 mod imp {
     use super::{Callback, OsNotification};
 
-    pub fn show(_app_id: &str, _notification: &OsNotification, _on_click: Callback) -> Result<(), String> {
+    pub fn show(
+        _app_id: &str,
+        _notification: &OsNotification,
+        _on_click: Callback,
+    ) -> Result<(), String> {
         Err(format!(
             "OS notifications are not implemented on {} yet (Android needs a notification channel, the POST_NOTIFICATIONS permission and a push service for a closed app; macOS and Linux have no call wired here)",
             std::env::consts::OS
@@ -217,7 +221,11 @@ mod tests {
         let long: String = "\u{00E9}\u{4E2D}\u{1F600} ".repeat(200);
         for max in [TITLE_MAX_CHARS, BODY_MAX_CHARS, 1, 2, 0] {
             let out = clean_text(&long, max);
-            assert!(out.chars().count() <= max, "max {max}: got {}", out.chars().count());
+            assert!(
+                out.chars().count() <= max,
+                "max {max}: got {}",
+                out.chars().count()
+            );
         }
         assert!(clean_text(&long, TITLE_MAX_CHARS).ends_with('\u{2026}'));
     }

@@ -28,6 +28,7 @@ use rimelight_shell::tile_drop::{self, Hit, Plan, Zone};
 use rimelight_shell::tiles::{
     Edge, GROUP_CAP, GroupId, GroupRect, HandleRect, Orientation, TileLayout,
 };
+use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_shell::workspace::{FileStore, MemoryStore, Saver, Store, Workspaces, startup};
 use rimelight_ui_kit::theme::Mode;
 use rimelight_ui_kit::toast::{Record, Toast, ToastQueue, Tone, sync_model, take_announced};
@@ -833,11 +834,9 @@ impl Tabs {
 
     /// Renames workspace `index`. An empty name clears it (the name becomes automatic).
     fn rename_workspace(&self, index: usize, name: &str) -> bool {
-        let renamed = self
-            .workspaces
+        self.workspaces
             .borrow_mut()
-            .rename(index, Some(name.to_owned()));
-        renamed
+            .rename(index, Some(name.to_owned()))
     }
 }
 
@@ -965,18 +964,18 @@ impl Shell {
     }
 
     fn switch_workspace(&self, index: i32) {
-        if let Ok(index) = usize::try_from(index) {
-            if self.tabs.activate_workspace(index) {
-                self.show_active();
-            }
+        if let Ok(index) = usize::try_from(index)
+            && self.tabs.activate_workspace(index)
+        {
+            self.show_active();
         }
     }
 
     fn close_workspace(&self, index: i32) {
-        if let Ok(index) = usize::try_from(index) {
-            if self.tabs.close_workspace(index) {
-                self.show_active();
-            }
+        if let Ok(index) = usize::try_from(index)
+            && self.tabs.close_workspace(index)
+        {
+            self.show_active();
         }
     }
 
@@ -1121,10 +1120,10 @@ impl Shell {
 
     /// The Share menu's pick: the focused page's link.
     fn share_pick(&self, id: &str) {
-        if id == "copy_link" {
-            if let Some(route) = self.tabs.active_route() {
-                self.copier.copy(&self.ui, &route);
-            }
+        if id == "copy_link"
+            && let Some(route) = self.tabs.active_route()
+        {
+            self.copier.copy(&self.ui, &route);
         }
     }
 
@@ -1784,6 +1783,97 @@ impl BackendFlow {
     }
 }
 
+/// What the desktop app asks of the window before [`run`]: the tray (the setting) and a start hidden (`--background`). The
+/// web app sets nothing: no tray, no single instance, the window shows.
+#[derive(Clone, Copy, Debug)]
+pub struct DesktopWindow {
+    pub tray: bool,
+    pub start_hidden: bool,
+}
+
+thread_local! {
+    static DESKTOP: Cell<Option<DesktopWindow>> = const { Cell::new(None) };
+    /// The tray icon was created (Windows). Slint does not report a failed icon.
+    static TRAY_LIVE: Cell<bool> = const { Cell::new(false) };
+    /// A real quit (the tray's Quit): the close quits instead of hiding.
+    static QUITTING: Cell<bool> = const { Cell::new(false) };
+    /// The first-close message shows once per run.
+    static TRAY_NOTICE: Cell<bool> = const { Cell::new(false) };
+    /// The tray icon, kept for the life of the app.
+    static TRAY: RefCell<Option<crate::generated::PersonalTray>> = const { RefCell::new(None) };
+}
+
+/// Sets the desktop window's behaviour. The desktop app calls it before [`run`].
+pub fn set_desktop_window(window: DesktopWindow) {
+    DESKTOP.with(|d| d.set(Some(window)));
+}
+
+fn tray_requested() -> bool {
+    DESKTOP.with(Cell::get).is_some_and(|d| d.tray)
+}
+
+fn close_inputs() -> CloseInputs {
+    CloseInputs {
+        tray_setting: tray_requested(),
+        tray_available: TRAY_LIVE.with(Cell::get),
+        quitting: QUITTING.with(Cell::get),
+        main_window: true,
+    }
+}
+
+/// The first close into the tray says the app is still running (once per run).
+fn tray_notice() {
+    if TRAY_NOTICE.with(|n| n.replace(true)) {
+        return;
+    }
+    rimelight_ui_kit::toast::announce(
+        rimelight_ui_kit::toast::Tone::Info,
+        "Rimelight Personal is still running in the system tray. Choose Quit there to close it.",
+    );
+}
+
+fn show_main(ui: &AppWindow) {
+    let _ = ui.show();
+    #[cfg(windows)]
+    rimelight_platform::focus_window(ui.window());
+}
+
+/// Creates the tray icon when the desktop app asks for it: Open, New Email and Quit. Windows only in effect.
+fn start_tray(ui: &AppWindow, tabs: RcWeak<Tabs>, shell: RcWeak<Shell>) {
+    if !cfg!(windows) || !tray_requested() {
+        return;
+    }
+    let Ok(tray) = crate::generated::PersonalTray::new() else {
+        return;
+    };
+    let open_weak = ui.as_weak();
+    tray.on_open_requested(move || {
+        if let Some(ui) = open_weak.upgrade() {
+            show_main(&ui);
+        }
+    });
+    let mail_ui = ui.as_weak();
+    let mail_shell = shell.clone();
+    tray.on_new_email_requested(move || {
+        if let (Some(ui), Some(shell)) = (mail_ui.upgrade(), mail_shell.upgrade()) {
+            show_main(&ui);
+            shell.navigate("/inbox");
+            shell.open_add_form("email");
+        }
+    });
+    tray.on_quit_requested(move || {
+        if let Some(tabs) = tabs.upgrade() {
+            tabs.flush();
+        }
+        QUITTING.with(|q| q.set(true));
+        let _ = slint::quit_event_loop();
+    });
+    if tray.show().is_ok() {
+        TRAY_LIVE.with(|t| t.set(true));
+        TRAY.with(|t| *t.borrow_mut() = Some(tray));
+    }
+}
+
 /// Opens the shell window at `start` (a route, checked with `canonical`) with the theme `mode`, and runs the event loop until
 /// the window closes. Used by the desktop app and the web app. The API and the Access application are `instance`; requests
 /// carry the signed-in session's bearer token. The workspaces are saved in the app's own data folder and restored at start.
@@ -1796,6 +1886,33 @@ pub fn run(
     backend: Option<BackendUpdate>,
 ) -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
+    // One running copy (desktop only): a later start shows this window and exits.
+    #[cfg(windows)]
+    let _instance = match DESKTOP.with(Cell::get) {
+        Some(desktop) => {
+            let weak = ui.as_weak();
+            match rimelight_platform::acquire_single_instance(
+                "RimelightPersonal",
+                !desktop.start_hidden,
+                move || {
+                    let weak = weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            show_main(&ui);
+                        }
+                    });
+                },
+            ) {
+                Ok(Some(guard)) => Some(guard),
+                Ok(None) => return Ok(()),
+                Err(reason) => {
+                    rimelight_platform::log_line(&format!("single instance: {reason}"));
+                    None
+                }
+            }
+        }
+        None => None,
+    };
     ui.set_rail_items(ModelRc::new(VecModel::from(rail_items(&ui))));
     ui.set_tab_items(ModelRc::new(VecModel::from(phone_tab_items(&ui))));
     ui.set_more_areas(ModelRc::new(VecModel::from(more_items(&ui))));
@@ -2008,6 +2125,15 @@ pub fn run(
     if let Some(flow) = &backend {
         wire_backend(&ui, flow, api.clone(), mode.clone());
     }
+    // A notification click opens its thread through the shell. The shell is held weakly, so the mail page keeps no cycle.
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        inbox::set_navigator(move |route| {
+            if let Some(shell) = weak_shell.upgrade() {
+                shell.navigate(route);
+            }
+        });
+    }
     // After sign-in, the person, their saved settings and the notifications load, and the page the user is on loads its data again
     // (the first load happened before the sign-in).
     {
@@ -2038,10 +2164,10 @@ pub fn run(
     {
         let (weak, api) = (ui.as_weak(), api.clone());
         ui.on_notifications_clicked(move || {
-            if let Some(ui) = weak.upgrade() {
-                if signed_in(&ui) {
-                    load_notices(&weak, &api);
-                }
+            if let Some(ui) = weak.upgrade()
+                && signed_in(&ui)
+            {
+                load_notices(&weak, &api);
             }
         });
     }
@@ -2050,10 +2176,10 @@ pub fn run(
         let (weak, api) = (ui.as_weak(), api.clone());
         ui.on_notification_opened(move |id, route| {
             let Some(ui) = weak.upgrade() else { return };
-            if let Some(shell) = weak_shell.upgrade() {
-                if !route.is_empty() {
-                    shell.navigate(&route);
-                }
+            if let Some(shell) = weak_shell.upgrade()
+                && !route.is_empty()
+            {
+                shell.navigate(&route);
             }
             let (after, api_after) = (ui.as_weak(), api.clone());
             api.mark_notification_read(id.as_str(), move |_| load_notices(&after, &api_after));
@@ -2080,10 +2206,10 @@ pub fn run(
     {
         let (weak, api) = (ui.as_weak(), api.clone());
         notices_timer.start(TimerMode::Repeated, Duration::from_secs(60), move || {
-            if let Some(ui) = weak.upgrade() {
-                if signed_in(&ui) {
-                    load_notices(&weak, &api);
-                }
+            if let Some(ui) = weak.upgrade()
+                && signed_in(&ui)
+            {
+                load_notices(&weak, &api);
             }
         });
     }
@@ -2111,9 +2237,17 @@ pub fn run(
             if let Some(tabs) = exit.upgrade() {
                 tabs.flush();
             }
+            match close_action(close_inputs()) {
+                CloseAction::HideToTray => tray_notice(),
+                CloseAction::Quit => {
+                    let _ = slint::quit_event_loop();
+                }
+                CloseAction::CloseWindow => {}
+            }
             CloseRequestResponse::HideWindow
         });
     }
+    start_tray(&ui, Rc::downgrade(&tabs), Rc::downgrade(&shell));
 
     // The rail: a domain opens its first page. The sidebar: a row of the active domain opens its route.
     let weak_shell = Rc::downgrade(&shell);
@@ -2633,7 +2767,17 @@ pub fn run(
     }
 
     rimelight_platform::center_window(&ui);
-    ui.run()
+    // A start hidden in the tray shows nothing; with no tray the window always shows, so nothing runs unreachable.
+    let hidden =
+        DESKTOP.with(Cell::get).is_some_and(|d| d.start_hidden) && TRAY_LIVE.with(Cell::get);
+    if !hidden {
+        ui.show()?;
+    }
+    // Keeps running with the window hidden; ends only on a real quit (see `close_action`).
+    let result = slint::run_event_loop_until_quit();
+    // The attachment preview's temporary file is removed on exit.
+    inbox::close_preview();
+    result
 }
 
 /// The About overlay: the version, and the update check run on a worker thread (the check blocks on the network).

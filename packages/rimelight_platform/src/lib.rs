@@ -28,9 +28,7 @@ pub mod webview;
 /// OS notifications (every target; see the module docs for the app ids, threads and the closed-app limits).
 pub mod notification;
 
-pub use notification::{
-    OsNotification, request_notification_permission, show_notification,
-};
+pub use notification::{OsNotification, request_notification_permission, show_notification};
 
 /// Registers `app_id` for this user so Windows shows its notifications under `display_name` (Windows: a per-user registry
 /// entry, safe to call on every start). Call it once at start-up in an app that runs from `cargo run` as well as from
@@ -208,6 +206,110 @@ pub fn take_start_lock(name: &str) -> bool {
 /// Gives the start lock up now, so the copy that takes over can start at once.
 pub fn release_start_lock() {
     imp::release_start_lock()
+}
+
+/// The running copy's single-instance claim (see [`acquire_single_instance`]). Dropping it stops the listener and frees the
+/// name for the next start.
+pub use imp::InstanceGuard;
+
+/// Makes this copy the only running one for `app_id`, per user and per session (Windows: a named mutex and a named
+/// activation event in the `Local` namespace; nothing but the signal is passed between copies).
+///
+/// - The first copy gets `Ok(Some(guard))` and keeps the guard for its whole life. Each later start that asks for a
+///   window makes `on_activate` run once, on a listener thread (never the UI thread: hand the work to the UI thread).
+///   `on_activate` must return promptly, because dropping the guard waits for the listener to stop.
+/// - A later start gets `Ok(None)` and should exit. With `signal_running` true it has asked the running copy to show
+///   itself first. With `signal_running` false (a `--background` start) it only leaves, so a running copy is not shown.
+/// - A start that finds the running copy still starting waits up to 2 s for its activation event. A running copy that
+///   quits while the signal is sent does not lose the start: the new copy takes the name and returns `Ok(Some(guard))`.
+///   A copy that does not answer within 1.5 s after the signal makes the start return `Ok(None)`. So no start hangs.
+/// - `Err` when the name cannot be created or opened. The caller should then start as if no other copy ran.
+///
+/// Call it in `main` after the Velopack hooks (`rimelight_update::init`), which must run in every process and are never
+/// blocked by a running copy. Other targets: always `Ok(Some(guard))`.
+pub fn acquire_single_instance<F>(
+    app_id: &str,
+    signal_running: bool,
+    on_activate: F,
+) -> Result<Option<InstanceGuard>, String>
+where
+    F: Fn() + Send + 'static,
+{
+    imp::acquire_single_instance(app_id, signal_running, Box::new(on_activate))
+}
+
+/// True when the start-with-Windows entry `app_name` exists for this user (HKCU Run). False on other targets.
+pub fn start_at_login(app_name: &str) -> bool {
+    imp::start_at_login(app_name)
+}
+
+/// Adds (`enabled`) or removes the start-with-Windows entry `app_name` (HKCU Run only: no administrator rights). The
+/// entry starts [`stable_launcher`] for the running app, with `args` after it, each quoted by [`run_entry_command`].
+/// The stable launcher is Velopack's `<root>\<app_name>.exe`, so the entry keeps working across updates. `Err` names
+/// the registry call that failed, and says so on other targets (there is no such setting there).
+pub fn set_start_at_login(app_name: &str, enabled: bool, args: &[&str]) -> Result<(), String> {
+    imp::set_start_at_login(app_name, enabled, args)
+}
+
+/// The command line of a Run entry: `exe` in double quotes, then each argument quoted by the rules that
+/// CommandLineToArgvW reads back (an argument with spaces, tabs or quotes is wrapped, and its quotes and the backslashes
+/// before them are escaped). Pure, so it is tested on every target. `Err` when `exe` is empty or contains a quote.
+pub fn run_entry_command(exe: &str, args: &[&str]) -> Result<String, String> {
+    if exe.is_empty() || exe.contains('"') {
+        return Err(format!("this path cannot be a Run entry: {exe:?}"));
+    }
+    let mut command = format!("\"{exe}\"");
+    for arg in args {
+        command.push(' ');
+        command.push_str(&quote_arg(arg));
+    }
+    Ok(command)
+}
+
+/// One argument in the Windows command-line form (see [`run_entry_command`]).
+fn quote_arg(arg: &str) -> String {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+        return arg.to_string();
+    }
+    let mut out = String::from('"');
+    let mut backslashes = 0usize;
+    for c in arg.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                // Backslashes before a quote are doubled, and the quote itself is escaped.
+                out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.extend(std::iter::repeat_n('\\', backslashes));
+                backslashes = 0;
+                out.push(c);
+            }
+        }
+    }
+    // Backslashes before the closing quote are doubled.
+    out.extend(std::iter::repeat_n('\\', backslashes * 2));
+    out.push('"');
+    out
+}
+
+/// The path a start-with-Windows entry should run. Velopack installs each version under `<root>\current\` and keeps a
+/// stable launcher `<root>\<app_name>.exe` that starts the newest version, so an entry naming the launcher keeps working
+/// after an update. A copy not run from that layout (a build, a test folder) gets `exe` itself.
+pub fn stable_launcher(exe: &std::path::Path, app_name: &str) -> std::path::PathBuf {
+    let in_current = exe
+        .parent()
+        .and_then(|dir| dir.file_name())
+        .is_some_and(|name| name.eq_ignore_ascii_case("current"));
+    if in_current && let Some(root) = exe.parent().and_then(std::path::Path::parent) {
+        let launcher = root.join(format!("{app_name}.exe"));
+        if launcher.is_file() {
+            return launcher;
+        }
+    }
+    exe.to_path_buf()
 }
 
 /// Ends this process at once (no DLL detach hang on a hand-over).
@@ -407,6 +509,22 @@ mod portable {
     pub fn set_owner(_: isize, _: isize) -> Result<(), String> {
         Err(format!("window owner: {WINDOWS_ONLY}"))
     }
+    /// Nothing to claim here: every start is the one copy (see `acquire_single_instance`).
+    pub struct InstanceGuard;
+
+    pub fn acquire_single_instance(
+        _: &str,
+        _: bool,
+        _: Box<dyn Fn() + Send>,
+    ) -> Result<Option<InstanceGuard>, String> {
+        Ok(Some(InstanceGuard))
+    }
+    pub fn start_at_login(_: &str) -> bool {
+        false
+    }
+    pub fn set_start_at_login(_: &str, _: bool, _: &[&str]) -> Result<(), String> {
+        Err(format!("start with sign-in: {WINDOWS_ONLY}"))
+    }
     pub fn register_app_user_model_id(_: &str, _: &str) -> Result<(), String> {
         Err(format!("app id registration: {WINDOWS_ONLY}"))
     }
@@ -421,5 +539,55 @@ mod portable {
         pub fn grab(&mut self, _: bool) -> Option<&[u8]> {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_entry_quotes_the_path_and_each_argument() {
+        assert_eq!(
+            run_entry_command(
+                r"C:\Program Files\Rimelight\Rimelight Media.exe",
+                &["--background"]
+            )
+            .unwrap(),
+            r#""C:\Program Files\Rimelight\Rimelight Media.exe" --background"#
+        );
+        assert_eq!(
+            run_entry_command(r"C:\app.exe", &[]).unwrap(),
+            r#""C:\app.exe""#
+        );
+        assert!(run_entry_command("", &[]).is_err());
+        assert!(run_entry_command(r#"C:\a"b.exe"#, &[]).is_err());
+    }
+
+    #[test]
+    fn arguments_follow_the_command_line_rules() {
+        assert_eq!(quote_arg("--background"), "--background");
+        assert_eq!(quote_arg("a b"), r#""a b""#);
+        assert_eq!(quote_arg(r#"say "hi""#), r#""say \"hi\"""#);
+        assert_eq!(quote_arg(r"a b\"), r#""a b\\""#);
+        assert_eq!(quote_arg(r#"a\"b"#), r#""a\\\"b""#);
+        assert_eq!(quote_arg(""), r#""""#);
+    }
+
+    #[test]
+    fn the_stable_launcher_is_the_velopack_root_when_present() {
+        let root = std::env::temp_dir().join(format!("rl-launcher-{}", std::process::id()));
+        let current = root.join("current");
+        std::fs::create_dir_all(&current).unwrap();
+        let exe = current.join("rimelight-media.exe");
+        // No root launcher yet: the copy's own path.
+        assert_eq!(stable_launcher(&exe, "Rimelight Media"), exe);
+        let launcher = root.join("Rimelight Media.exe");
+        std::fs::write(&launcher, b"stub").unwrap();
+        assert_eq!(stable_launcher(&exe, "Rimelight Media"), launcher);
+        // A copy that is not in a current folder keeps its own path.
+        let loose = root.join("rimelight-media.exe");
+        assert_eq!(stable_launcher(&loose, "Rimelight Media"), loose);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

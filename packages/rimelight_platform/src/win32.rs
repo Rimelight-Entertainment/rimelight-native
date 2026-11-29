@@ -36,6 +36,13 @@
 //!   from a failure.
 //! - `register_app_user_model_id`: RegCreateKeyExW and RegSetValueExW on HKEY_CURRENT_USER with NUL-terminated wide strings
 //!   that outlive the calls; the key handle is closed once, after the value is written.
+//! - `start_at_login`, `set_start_at_login`, `set_run_value`, `delete_run_value`: RegOpenKeyExW, RegQueryValueExW (size
+//!   only), RegCreateKeyExW, RegSetValueExW (REG_SZ, the UTF-16 bytes of a NUL-terminated string that outlives the call),
+//!   RegDeleteValueW and RegCloseKey on HKEY_CURRENT_USER; each key handle is closed once.
+//! - `acquire_single_instance`, `try_claim`, `open_activation`, `signal_when_ready`, `start_listener`, `InstanceGuard`:
+//!   CreateMutexW and CreateEventW with NUL-terminated `Local\` names, OpenEventW (EVENT_MODIFY_STATE only),
+//!   AllowSetForegroundWindow(ASFW_ANY), SetEvent, WaitForMultipleObjects on two event handles the guard keeps open until
+//!   its listener thread is joined, and CloseHandle once per handle in Drop.
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -1255,7 +1262,9 @@ pub fn register_app_user_model_id(app_id: &str, display_name: &str) -> Result<()
             std::ptr::null_mut(),
         );
         if status != 0 {
-            return Err(format!("the registry key could not be opened (error {status})"));
+            return Err(format!(
+                "the registry key could not be opened (error {status})"
+            ));
         }
         let bytes = (value.len() * std::mem::size_of::<u16>()) as u32;
         let status = RegSetValueExW(key, name.as_ptr(), 0, REG_SZ, value.as_ptr().cast(), bytes);
@@ -1303,4 +1312,350 @@ fn write_long(hwnd: isize, index: i32, value: isize) -> Result<(), String> {
         return Err(failed("SetWindowLongPtr"));
     }
     Ok(())
+}
+
+// ---- Start with Windows: the HKCU Run entry ----------------------------------------------------------------------------
+
+/// The per-user Run key (no administrator rights).
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// True when the Run entry `app_name` exists for this user.
+pub fn start_at_login(app_name: &str) -> bool {
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, RegCloseKey, RegOpenKeyExW, RegQueryValueExW,
+    };
+    let key_name = wide(RUN_KEY);
+    let value = wide(app_name);
+    let mut key: HKEY = std::ptr::null_mut();
+    // SAFETY: `key_name` is NUL-terminated and outlives the call; `key` is a valid out-pointer for the handle.
+    let opened = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            key_name.as_ptr(),
+            0,
+            KEY_QUERY_VALUE,
+            &mut key,
+        )
+    };
+    if opened != ERROR_SUCCESS {
+        return false;
+    }
+    let mut size: u32 = 0;
+    // SAFETY: `key` is the handle RegOpenKeyExW returned and is closed below; `value` is NUL-terminated and outlives the
+    // call; a null data pointer with a size out-pointer asks only whether the value exists and how long it is.
+    let found = unsafe {
+        RegQueryValueExW(
+            key,
+            value.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut size,
+        )
+    };
+    // SAFETY: `key` is the handle RegOpenKeyExW returned, closed exactly once here.
+    unsafe { RegCloseKey(key) };
+    found == ERROR_SUCCESS
+}
+
+/// Adds (`enabled`) or removes the Run entry `app_name` for this user. The entry starts the app's stable launcher with
+/// `args`. A registry error comes back as `Err` with the Win32 code.
+pub fn set_start_at_login(app_name: &str, enabled: bool, args: &[&str]) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, RegCloseKey,
+        RegCreateKeyExW,
+    };
+    let key_name = wide(RUN_KEY);
+    let value = wide(app_name);
+    let mut key: HKEY = std::ptr::null_mut();
+    let mut disposition: u32 = 0;
+    // SAFETY: `key_name` is NUL-terminated and outlives the call; no class and no security attributes (null); `key` and
+    // `disposition` are valid out-pointers.
+    let rc = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            key_name.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut key,
+            &mut disposition,
+        )
+    };
+    if rc != ERROR_SUCCESS {
+        return Err(format!(
+            "the Run key could not be opened (Win32 error {rc})"
+        ));
+    }
+    let result = if enabled {
+        set_run_value(key, &value, app_name, args)
+    } else {
+        delete_run_value(key, &value)
+    };
+    // SAFETY: `key` is the handle RegCreateKeyExW returned, closed exactly once here.
+    unsafe { RegCloseKey(key) };
+    result
+}
+
+/// Writes the Run value: the stable launcher, quoted, then `args`.
+fn set_run_value(
+    key: windows_sys::Win32::System::Registry::HKEY,
+    value: &[u16],
+    app_name: &str,
+    args: &[&str],
+) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{REG_SZ, RegSetValueExW};
+    let exe = std::env::current_exe().map_err(|e| format!("this app's path is unknown: {e}"))?;
+    let launcher = crate::stable_launcher(&exe, app_name);
+    let launcher = launcher
+        .to_str()
+        .ok_or_else(|| "the app's path is not text Windows can store".to_string())?;
+    let command = crate::run_entry_command(launcher, args)?;
+    // `wide` ends the string with a NUL, which REG_SZ stores too.
+    let data = wide(&command);
+    let bytes =
+        u32::try_from(data.len() * 2).map_err(|_| "the Run entry is too long".to_string())?;
+    // SAFETY: `key` is open for writing (KEY_SET_VALUE); `value` is NUL-terminated; `data` lives for the call and holds
+    // `bytes` bytes of UTF-16 including its NUL.
+    let rc = unsafe {
+        RegSetValueExW(
+            key,
+            value.as_ptr(),
+            0,
+            REG_SZ,
+            data.as_ptr().cast::<u8>(),
+            bytes,
+        )
+    };
+    if rc == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(format!(
+            "the Run entry could not be written (Win32 error {rc})"
+        ))
+    }
+}
+
+/// Removes the Run value. A value that is already gone counts as removed.
+fn delete_run_value(
+    key: windows_sys::Win32::System::Registry::HKEY,
+    value: &[u16],
+) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+    use windows_sys::Win32::System::Registry::RegDeleteValueW;
+    // SAFETY: `key` is open for writing; `value` is NUL-terminated and outlives the call.
+    let rc = unsafe { RegDeleteValueW(key, value.as_ptr()) };
+    if rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND {
+        Ok(())
+    } else {
+        Err(format!(
+            "the Run entry could not be removed (Win32 error {rc})"
+        ))
+    }
+}
+
+// ---- Single instance: a named mutex and a named activation event, per user session ------------------------------
+
+/// How long a later start waits for a running copy that is still starting, to find its activation event.
+const INSTANCE_START_WAIT: std::time::Duration = std::time::Duration::from_millis(2000);
+/// How long a later start waits, after it signalled, for the running copy to quit or to take the request.
+const INSTANCE_ANSWER_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+/// The pause between two tries while a start waits.
+const INSTANCE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// The running copy's claim: the named mutex, the named activation event, a private stop event and the listener thread.
+/// Handles are kept as `isize` so the guard is `Send`; they are closed in `Drop`.
+pub struct InstanceGuard {
+    mutex: isize,
+    activate: isize,
+    stop: isize,
+    listener: Option<std::thread::JoinHandle<()>>,
+}
+
+/// The names of the mutex and the activation event for `app_id`, in the per-session `Local` namespace.
+fn instance_names(app_id: &str) -> Result<(Vec<u16>, Vec<u16>), String> {
+    if app_id.is_empty() || app_id.contains(['\\', '\0']) {
+        return Err(format!("the app id {app_id:?} is not a valid name"));
+    }
+    Ok((
+        wide(&format!("Local\\{app_id}.Instance")),
+        wide(&format!("Local\\{app_id}.Activate")),
+    ))
+}
+
+/// Creates the named mutex. `Some(handle)` when this start made it; `None` when a copy already holds it.
+fn try_claim(name: &[u16]) -> Result<Option<isize>, String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    // SAFETY: `name` is NUL-terminated and outlives the call; no security attributes; the mutex is not initially owned
+    // (only its existence matters, nothing waits on it).
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+    if handle.is_null() {
+        return Err(failed("CreateMutex"));
+    }
+    if last_error() == ERROR_ALREADY_EXISTS {
+        // SAFETY: `handle` is the handle CreateMutexW returned for an existing mutex; closed once here.
+        unsafe { CloseHandle(handle) };
+        return Ok(None);
+    }
+    Ok(Some(handle as isize))
+}
+
+/// Retries `try_claim` for up to `wait`: the running copy may quit meanwhile. `None` when it still holds the name.
+fn wait_to_claim(name: &[u16], wait: std::time::Duration) -> Result<Option<isize>, String> {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(mutex) = try_claim(name)? {
+            return Ok(Some(mutex));
+        }
+        if started.elapsed() >= wait {
+            return Ok(None);
+        }
+        std::thread::sleep(INSTANCE_POLL);
+    }
+}
+
+/// Signals the running copy's activation event, granting it the foreground right first. False when the event does not
+/// exist (yet).
+fn signal_running(event: &[u16]) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+    // SAFETY: `event` is NUL-terminated and outlives the call; the handle is only used and closed below.
+    let handle = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, event.as_ptr()) };
+    if handle.is_null() {
+        return false;
+    }
+    // SAFETY: AllowSetForegroundWindow takes a process id or ASFW_ANY and no pointers. It lets the running copy bring its
+    // window to the front when it answers this start.
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+    // SAFETY: `handle` is an event handle this function opened; SetEvent only signals it.
+    let signalled = unsafe { SetEvent(handle as HANDLE) } != 0;
+    // SAFETY: `handle` was opened above and is closed exactly once here.
+    unsafe { CloseHandle(handle as HANDLE) };
+    signalled
+}
+
+/// Signals the running copy, retrying for up to 2 s while it starts (its event comes after its mutex). False when no copy
+/// answered in that time.
+fn signal_when_ready(event: &[u16]) -> bool {
+    let started = std::time::Instant::now();
+    loop {
+        if signal_running(event) {
+            return true;
+        }
+        if started.elapsed() >= INSTANCE_START_WAIT {
+            return false;
+        }
+        std::thread::sleep(INSTANCE_POLL);
+    }
+}
+
+/// Makes this copy the owner: creates the activation event and the stop event, and starts the listener thread.
+fn start_listener(
+    mutex: isize,
+    event_name: &[u16],
+    on_activate: Box<dyn Fn() + Send>,
+) -> Result<InstanceGuard, String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForMultipleObjects};
+    let close_mutex = || {
+        // SAFETY: `mutex` is the handle try_claim made and nothing else closes it; closed once on this failure path.
+        unsafe { CloseHandle(mutex as HANDLE) };
+    };
+    // SAFETY: `event_name` is NUL-terminated and outlives the call; no security attributes; auto-reset, not signalled.
+    let activate = unsafe { CreateEventW(std::ptr::null(), 0, 0, event_name.as_ptr()) };
+    if activate.is_null() {
+        let message = failed("CreateEvent");
+        close_mutex();
+        return Err(message);
+    }
+    // SAFETY: an unnamed manual-reset event, not signalled: only the guard's Drop signals it.
+    let stop = unsafe { CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()) };
+    if stop.is_null() {
+        let message = failed("CreateEvent");
+        // SAFETY: `activate` was made above and is closed once on this failure path.
+        unsafe { CloseHandle(activate) };
+        close_mutex();
+        return Err(message);
+    }
+    let activate_handle = activate as isize;
+    let stop_handle = stop as isize;
+    let listener = std::thread::Builder::new()
+        .name("rimelight-single-instance".into())
+        .spawn(move || {
+            let handles = [activate_handle as HANDLE, stop_handle as HANDLE];
+            loop {
+                // SAFETY: `handles` holds two event handles that the guard keeps open until this thread is joined; the
+                // array lives for the call.
+                let woke = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) };
+                if woke != WAIT_OBJECT_0 {
+                    // The stop event (WAIT_OBJECT_0 + 1), or a failed wait: either way the listener ends.
+                    break;
+                }
+                on_activate();
+            }
+        });
+    match listener {
+        Ok(listener) => Ok(InstanceGuard {
+            mutex,
+            activate: activate_handle,
+            stop: stop_handle,
+            listener: Some(listener),
+        }),
+        Err(e) => {
+            // SAFETY: both events and the mutex were made above and are closed once on this failure path.
+            unsafe {
+                CloseHandle(stop);
+                CloseHandle(activate);
+            }
+            close_mutex();
+            Err(format!("the listener thread could not start: {e}"))
+        }
+    }
+}
+
+/// Claims this app's single instance (see the public `acquire_single_instance` for the rules).
+pub fn acquire_single_instance(
+    app_id: &str,
+    signal_running_copy: bool,
+    on_activate: Box<dyn Fn() + Send>,
+) -> Result<Option<InstanceGuard>, String> {
+    let (mutex_name, event_name) = instance_names(app_id)?;
+    if let Some(mutex) = try_claim(&mutex_name)? {
+        return start_listener(mutex, &event_name, on_activate).map(Some);
+    }
+    if !signal_running_copy || !signal_when_ready(&event_name) {
+        return Ok(None);
+    }
+    // The running copy has the request. If it quits before it answers, this start takes the name over.
+    match wait_to_claim(&mutex_name, INSTANCE_ANSWER_WAIT)? {
+        Some(mutex) => start_listener(mutex, &event_name, on_activate).map(Some),
+        None => Ok(None),
+    }
+}
+
+impl Drop for InstanceGuard {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows_sys::Win32::System::Threading::SetEvent;
+        // SAFETY: `stop` is the event this guard made and still holds open; signalling it wakes the listener to return.
+        unsafe { SetEvent(self.stop as HANDLE) };
+        if let Some(listener) = self.listener.take() {
+            // The listener ends at once after its current request; a request that blocks would block this join.
+            let _ = listener.join();
+        }
+        // SAFETY: the listener has returned, so nothing waits on these handles; each was made by this guard and is closed
+        // exactly once, here.
+        unsafe {
+            CloseHandle(self.activate as HANDLE);
+            CloseHandle(self.stop as HANDLE);
+            CloseHandle(self.mutex as HANDLE);
+        }
+    }
 }

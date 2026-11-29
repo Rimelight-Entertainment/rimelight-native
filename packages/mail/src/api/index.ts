@@ -287,9 +287,10 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
    */
   async function publishChanged(c: MailContext, inboxId: InboxId): Promise<void> {
     const keys = new Set<string>([opts.userKey(c)]);
-    if (opts.watchers) {
+    const watchersOf = opts.watchers ?? opts.host.watchers?.bind(opts.host);
+    if (watchersOf) {
       try {
-        for (const key of await opts.watchers(inboxId)) keys.add(key);
+        for (const key of await watchersOf(inboxId)) keys.add(key);
       } catch (err) {
         console.error("watchers_failed", inboxId, err);
       }

@@ -24,7 +24,7 @@ pub mod engine;
 #[cfg(not(windows))]
 mod stub;
 #[cfg(not(windows))]
-pub use stub::{Player, poster, probe};
+pub use stub::{Player, poster, probe, probe_media};
 
 #[cfg(all(test, windows))]
 mod tests;
@@ -40,7 +40,8 @@ pub struct MediaInfo {
     pub duration_ms: u64,
     /// True when the file has a sound track.
     pub has_audio: bool,
-    /// "video/mp4", "video/quicktime", "video/webm" or "video/x-matroska" (from the container).
+    /// "video/mp4", "video/quicktime", "video/webm" or "video/x-matroska" (from the container). A sound-only file
+    /// (from `probe_media`) gets an "audio/..." type instead.
     pub mime: &'static str,
 }
 
@@ -145,8 +146,14 @@ pub struct VideoFrame {
 pub enum MediaError {
     /// Video is not available on this platform yet.
     Unsupported,
-    /// The file has no video stream.
+    /// The file has no video stream (a picture to show, such as a poster frame).
     NoVideo,
+    /// The file has neither a picture nor sound.
+    NoMedia,
+    /// The file has sound only, and this player was opened with sound off.
+    NoSound,
+    /// The file has sound only, and no audio output device is available.
+    NoOutput,
     /// The file could not be opened or read.
     Open(String),
     /// A video frame could not be decoded.
@@ -160,6 +167,9 @@ impl fmt::Display for MediaError {
         match self {
             Self::Unsupported => f.write_str("Video plays in the Windows app for now."),
             Self::NoVideo => f.write_str("This file has no video."),
+            Self::NoMedia => f.write_str("This file has no video or sound."),
+            Self::NoSound => f.write_str("This file only has sound, and sound is off."),
+            Self::NoOutput => f.write_str("No sound device is available to play this file."),
             Self::Open(detail) => write!(f, "Could not open the video: {detail}"),
             Self::Decode(detail) => write!(f, "Could not decode the video: {detail}"),
             Self::Audio(detail) => write!(f, "Could not play the sound: {detail}"),
@@ -183,20 +193,58 @@ pub struct PlayerOptions {
 #[cfg(windows)]
 pub use engine::poster::poster;
 
-/// Reads size, length, sound and container of a video file. A file with no video stream is `NoVideo`.
+/// Reads size, length, sound and container of a video file. A file with no video stream is `NoVideo` (use
+/// `probe_media` for sound-only files).
 #[cfg(windows)]
 pub fn probe(path: &Path) -> Result<MediaInfo, MediaError> {
     let details = engine::player::probe(path).map_err(MediaError::Open)?;
     if details.video.is_none() {
         return Err(MediaError::NoVideo);
     }
-    Ok(MediaInfo {
+    Ok(info_of(path, &details))
+}
+
+/// Reads a file that has a picture, or sound only. Sound-only files (including audio with embedded cover art, whose
+/// picture is not a video) report width and height 0 and an `audio/...` mime. A file with neither is `NoMedia`.
+#[cfg(windows)]
+pub fn probe_media(path: &Path) -> Result<MediaInfo, MediaError> {
+    let details = engine::player::probe(path).map_err(MediaError::Open)?;
+    if details.video.is_none() && details.audio.is_empty() {
+        return Err(MediaError::NoMedia);
+    }
+    Ok(info_of(path, &details))
+}
+
+#[cfg(windows)]
+fn info_of(path: &Path, details: &engine::player::MediaInfo) -> MediaInfo {
+    let mime = if details.video.is_some() {
+        mime_for(path, &details.container)
+    } else {
+        audio_mime(&details.container)
+    };
+    MediaInfo {
         width: details.width,
         height: details.height,
         duration_ms: details.duration_ms,
         has_audio: !details.audio.is_empty(),
-        mime: mime_for(path, &details.container),
-    })
+        mime,
+    }
+}
+
+/// The MIME type of a sound-only file, from the container name FFmpeg gives.
+#[cfg(windows)]
+fn audio_mime(container: &str) -> &'static str {
+    match container {
+        "mp3" => "audio/mpeg",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "aac" => "audio/aac",
+        "aiff" => "audio/aiff",
+        "mov" | "mp4" => "audio/mp4",
+        "webm" | "matroska" => "audio/webm",
+        _ => "application/octet-stream",
+    }
 }
 
 /// The MIME type from the container name FFmpeg gives and the file's extension (as rimelight-space always did).
@@ -234,12 +282,19 @@ pub struct Player {
 
 #[cfg(windows)]
 impl Player {
-    /// Opens a video and starts its decode threads. Paused at 0. Without an audio device (or with `audio: false`)
-    /// it plays silently on the wall clock.
+    /// Opens a video, or a sound-only file, and starts its decode threads. Paused at 0. A file with a video stream
+    /// plays as before: without an audio device (or with `audio: false`) it plays silently on the wall clock.
+    /// A sound-only file needs sound: with `audio: false` it is `NoSound`, and with no audio device it is `NoOutput`.
+    /// A file with neither is `NoMedia`. Embedded cover art is not a video stream.
     pub fn open(path: &Path, options: PlayerOptions) -> Result<Player, MediaError> {
         let mut details = engine::player::probe(path).map_err(MediaError::Open)?;
         if details.video.is_none() {
-            return Err(MediaError::NoVideo);
+            if details.audio.is_empty() {
+                return Err(MediaError::NoMedia);
+            }
+            if !options.audio {
+                return Err(MediaError::NoSound);
+            }
         }
         if !options.audio {
             details.audio.clear();
@@ -252,7 +307,16 @@ impl Player {
             (options.max_width, options.max_height),
         )
         .map_err(MediaError::Open)?;
+        // A sound-only file with no device would play on the wall clock, silently. Refuse it instead.
+        if details.video.is_none() && !inner.has_audio() {
+            return Err(MediaError::NoOutput);
+        }
         Ok(Player { inner })
+    }
+
+    /// True when the file has a picture (a video stream). Sound-only files and audio with cover art return false.
+    pub fn has_video(&self) -> bool {
+        self.inner.has_video()
     }
 
     /// Starts playback. An ended video starts again from the beginning.

@@ -259,6 +259,9 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::SignedOut(problem) => {
             // Mail drops its session and clears the page, so one person's mail never shows for another (Home > Mail).
             space_area_home::mail::session_ended();
+            // An open attachment preview belongs to this session, so it closes with it.
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            crate::slint_ui::attachment_preview::close_current();
             let text = problem.map(|p| sign_in_error_text(&p)).unwrap_or_default();
             ui.set_sign_in_error(text.into());
             ui.set_session_phase(SessionPhase::SignedOut);
@@ -279,6 +282,9 @@ fn apply(ui: &AppWindow, update: Update) {
             ui.set_sign_in_error("".into());
             ui.set_session_phase(SessionPhase::SignedIn);
             // A new session for Mail (after any previous one has ended): the mailbox loads, and the list refreshes each minute.
+            // A user switch closes the previous user's preview before the new session starts.
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            crate::slint_ui::attachment_preview::close_current();
             space_area_home::mail::session_started();
             reload_pages(ui);
         }

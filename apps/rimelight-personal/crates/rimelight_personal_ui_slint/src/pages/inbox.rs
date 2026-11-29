@@ -14,25 +14,74 @@
 //! (the same as desktop while the socket is down). See the stage 2 notes in the report.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
-use mail_ui::{MAX_ATTACHMENT_BYTES, MailController, MailError, MailNotification, MailTransport, MailView};
+use mail_ui::{
+    MAX_ATTACHMENT_BYTES, MailController, MailError, MailNotification, MailTransport, MailView,
+};
 use rimelight_personal_core::{ApiClient, ApiError, BearerSource};
 use serde_json::Value;
-use slint::{Color, ComponentHandle as _, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{
+    Color, ComponentHandle as _, Image, ModelRc, SharedString, Timer, TimerMode, VecModel,
+};
 
 use crate::AppWindow;
 use crate::generated::{
-    MailAttachmentRow, MailComposeData, MailContactRow, MailEventDraft, MailFolderRow, MailInboxRow, MailInviteData,
-    MailLabelRow, MailMessageRow, MailState, MailThreadRow, SelectOption,
+    MailAttachmentRow, MailComposeData, MailContactRow, MailFolderRow, MailInboxRow,
+    MailInviteData, MailLabelRow, MailMessageRow, MailState, MailThreadRow, SelectOption,
 };
 
-/// The view the window last showed. Only the event loop reads and writes it.
+// The view the window last showed. Only the event loop reads and writes it.
 thread_local! {
     static SHOWN: RefCell<MailView> = RefCell::new(MailView::default());
+}
+
+/// Opens a route in the shell.
+type Navigator = Box<dyn Fn(&str)>;
+
+// The shell's route opener, set by [`set_navigator`]. The shell holds the reference weakly, so this is not a cycle.
+thread_local! {
+    static NAVIGATE: RefCell<Option<Navigator>> = const { RefCell::new(None) };
+    /// The controller and session counter of the app's mail page, for the sign-out hook.
+    static MAIL: RefCell<Option<MailHooks>> = const { RefCell::new(None) };
+}
+
+/// What the sign-out hook reaches: the controller, the session counter and the attachment preview.
+struct MailHooks {
+    controller: MailController,
+    session: Arc<AtomicU64>,
+    preview: Rc<mail_preview::Preview>,
+}
+
+/// Closes the attachment preview (removing its temporary file). Call it on exit, from the UI thread.
+pub fn close_preview() {
+    MAIL.with(|m| {
+        if let Some(hooks) = m.borrow().as_ref() {
+            hooks.preview.close();
+        }
+    });
+}
+
+/// Sets the function that opens a route in the shell (a notification click opens `/inbox`). Call it on the UI thread once
+/// the shell exists.
+pub fn set_navigator(open: impl Fn(&str) + 'static) {
+    NAVIGATE.with(|n| *n.borrow_mut() = Some(Box::new(open)));
+}
+
+/// Clears the mail page and ends its live session. Call it from the sign-out path, on the UI thread. Without the mail page
+/// it does nothing.
+pub fn sign_out() {
+    MAIL.with(|m| {
+        if let Some(hooks) = m.borrow().as_ref() {
+            hooks.session.fetch_add(1, Ordering::Relaxed);
+            hooks.preview.close();
+            hooks.controller.reset();
+        }
+    });
 }
 
 /// How often the page refreshes while the live socket is down (and on the web, which has no socket yet).
@@ -44,7 +93,11 @@ pub struct Inbox {
     controller: MailController,
     _link: Link,
     _refresh: Timer,
+    /// The attachment preview. Closed on sign-out and on exit, so its temporary file is removed.
+    _preview: Rc<mail_preview::Preview>,
 }
+
+use crate::pages::mail_preview;
 
 impl Inbox {
     /// Connects the window's mail page to a controller that talks to the personal API through `api`. The live socket
@@ -88,6 +141,18 @@ impl Inbox {
         let _ = slot.set(controller.clone());
         wire(ui, &controller);
 
+        let save_weak = ui.as_weak();
+        let save: Rc<dyn Fn(String, Vec<u8>)> = Rc::new(move |name, bytes| {
+            download_file(save_weak.clone(), name, bytes);
+        });
+        let preview = Rc::new(mail_preview::wire(ui, controller.clone(), save));
+        MAIL.with(|m| {
+            *m.borrow_mut() = Some(MailHooks {
+                controller: controller.clone(),
+                session: session.clone(),
+                preview: preview.clone(),
+            })
+        });
         let link = Link::start(controller.clone(), bearer, api_base, session);
         let refresh = Timer::default();
         let (refresh_controller, connected) = (controller.clone(), link.connected.clone());
@@ -100,6 +165,7 @@ impl Inbox {
             controller,
             _link: link,
             _refresh: refresh,
+            _preview: preview,
         }
     }
 
@@ -149,6 +215,11 @@ fn os_notifier(
                 window.set_minimized(false);
                 #[cfg(windows)]
                 rimelight_platform::focus_window(window);
+                NAVIGATE.with(|n| {
+                    if let Some(open) = n.borrow().as_ref() {
+                        open("/inbox");
+                    }
+                });
                 if let Some(controller) = slot.get() {
                     controller.open_thread(&inbox_id, &thread_id);
                 }
@@ -188,7 +259,14 @@ impl Link {
             let spawned = std::thread::Builder::new()
                 .name("mail-live".into())
                 .spawn(move || {
-                    live::run(controller, bearer, api_base, stop_flag, connected_flag, session);
+                    live::run(
+                        controller,
+                        bearer,
+                        api_base,
+                        stop_flag,
+                        connected_flag,
+                        session,
+                    );
                 });
             if spawned.is_err() {
                 // Without the thread the refresh timer carries the page.
@@ -519,7 +597,8 @@ mod live {
             };
             request.headers_mut().insert(ACCESS_HEADER, value);
             // Connecting is bounded by a timeout and can be stopped at once.
-            let connecting = tokio::time::timeout(CONNECT_TIMEOUT, tokio_tungstenite::connect_async(request));
+            let connecting =
+                tokio::time::timeout(CONNECT_TIMEOUT, tokio_tungstenite::connect_async(request));
             let socket = tokio::select! {
                 _ = until_stopped(&stop) => break,
                 answer = connecting => match answer {
@@ -675,20 +754,15 @@ impl MailTransport for ApiTransport {
     }
 
     fn download(&self, path: &str, done: Box<dyn FnOnce(Result<Vec<u8>, MailError>) + Send>) {
-        self.api.raw(
-            "GET",
-            &mail_path(path),
-            None,
-            Vec::new(),
-            move |result| {
+        self.api
+            .raw("GET", &mail_path(path), None, Vec::new(), move |result| {
                 let outcome = match split(result) {
                     Ok((status, bytes)) if (200..300).contains(&status) => Ok(bytes),
                     Ok((status, bytes)) => Err(error_from(status, &bytes)),
                     Err(e) => Err(e),
                 };
                 done(outcome);
-            },
-        );
+            });
     }
 }
 
@@ -711,8 +785,14 @@ fn split(result: Result<(u16, Vec<u8>), ApiError>) -> Result<(u16, Vec<u8>), Mai
     match result {
         Ok(answer) => Ok(answer),
         Err(ApiError::Status { code, body }) => Err(MailError::new(Some(code), None, body)),
-        Err(ApiError::Transport(_)) => Err(MailError::new(None, None, "Couldn't reach the server.")),
-        Err(ApiError::Decode(_)) => Err(MailError::new(None, None, "Unexpected response from the server.")),
+        Err(ApiError::Transport(_)) => {
+            Err(MailError::new(None, None, "Couldn't reach the server."))
+        }
+        Err(ApiError::Decode(_)) => Err(MailError::new(
+            None,
+            None,
+            "Unexpected response from the server.",
+        )),
     }
 }
 
@@ -732,9 +812,12 @@ fn json_result(result: Result<(u16, Vec<u8>), ApiError>) -> Result<Value, MailEr
 /// The server's error: the `error` field of its JSON body is the machine-readable code. The message is the code in words.
 fn error_from(status: u16, bytes: &[u8]) -> MailError {
     let parsed = serde_json::from_slice::<Value>(bytes).ok();
-    let code = parsed
-        .as_ref()
-        .and_then(|value| value.get("error").and_then(Value::as_str).map(str::to_owned));
+    let code = parsed.as_ref().and_then(|value| {
+        value
+            .get("error")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    });
     let message = match &code {
         Some(code) => code.replace('_', " "),
         None => format!("The server answered HTTP {status}."),
@@ -757,7 +840,8 @@ fn error_from(status: u16, bytes: &[u8]) -> MailError {
 
 /// Shows a notice on the window, from any thread.
 fn set_notice(weak: &slint::Weak<AppWindow>, message: String) {
-    let _ = weak.upgrade_in_event_loop(move |ui| ui.global::<MailState>().set_notice(message.into()));
+    let _ =
+        weak.upgrade_in_event_loop(move |ui| ui.global::<MailState>().set_notice(message.into()));
 }
 
 /// A name that is safe to save under: the last path part only, no control characters or reserved punctuation, no leading
@@ -779,8 +863,14 @@ fn sanitize_filename(raw: &str) -> String {
     let limited: String = trimmed.chars().take(120).collect();
     let limited = limited.trim_end_matches(['.', ' ']);
     let stem = limited.split('.').next().unwrap_or("");
-    let reserved = RESERVED_NAMES.iter().any(|name| stem.eq_ignore_ascii_case(name));
-    let safe = if reserved { format!("_{limited}") } else { limited.to_owned() };
+    let reserved = RESERVED_NAMES
+        .iter()
+        .any(|name| stem.eq_ignore_ascii_case(name));
+    let safe = if reserved {
+        format!("_{limited}")
+    } else {
+        limited.to_owned()
+    };
     if safe.is_empty() {
         "attachment".to_owned()
     } else {
@@ -790,43 +880,9 @@ fn sanitize_filename(raw: &str) -> String {
 
 /// Device names Windows reserves, with or without an extension (`CON.txt` is still `CON`).
 const RESERVED_NAMES: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2",
-    "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::sanitize_filename;
-
-    #[test]
-    fn keeps_ordinary_names() {
-        assert_eq!(sanitize_filename("report.pdf"), "report.pdf");
-        assert_eq!(sanitize_filename("C:\\docs\\a b.txt"), "a b.txt");
-    }
-
-    #[test]
-    fn prefixes_reserved_device_names_with_or_without_extension() {
-        assert_eq!(sanitize_filename("CON"), "_CON");
-        assert_eq!(sanitize_filename("con.txt"), "_con.txt");
-        assert_eq!(sanitize_filename("LPT9.tar.gz"), "_LPT9.tar.gz");
-        assert_eq!(sanitize_filename("COM1"), "_COM1");
-        assert_eq!(sanitize_filename("CONSOLE.txt"), "CONSOLE.txt");
-    }
-
-    #[test]
-    fn drops_trailing_dots_and_spaces_even_after_a_cut() {
-        assert_eq!(sanitize_filename("name. "), "name");
-        assert_eq!(sanitize_filename("...   "), "attachment");
-        let long = format!("{}.. ", "a".repeat(119));
-        assert_eq!(sanitize_filename(&long), "a".repeat(119));
-    }
-
-    #[test]
-    fn replaces_reserved_punctuation_and_keeps_the_last_part() {
-        assert_eq!(sanitize_filename("a<b>c|d?.txt"), "a_b_c_d_.txt");
-        assert_eq!(sanitize_filename("../../etc/passwd"), "passwd");
-    }
-}
 
 /// The MIME type for an attachment's extension, for the common types. Anything else is `application/octet-stream`.
 fn mime_for(name: &str) -> &'static str {
@@ -854,7 +910,10 @@ fn mime_for(name: &str) -> &'static str {
 #[cfg(not(target_arch = "wasm32"))]
 fn pick_attachments(controller: MailController, weak: slint::Weak<AppWindow>) {
     if !FILE_DIALOGS {
-        set_notice(&weak, "Attaching files needs a file picker, which this device doesn't have yet.".to_owned());
+        set_notice(
+            &weak,
+            "Attaching files needs a file picker, which this device doesn't have yet.".to_owned(),
+        );
         return;
     }
     // The dialog blocks until the person answers, so it runs on its own thread.
@@ -874,7 +933,10 @@ fn attach_path(controller: &MailController, weak: &slint::Weak<AppWindow>, path:
     let name = sanitize_filename(path.file_name().and_then(|n| n.to_str()).unwrap_or(""));
     match std::fs::metadata(path) {
         Ok(meta) if meta.len() > MAX_ATTACHMENT_BYTES => {
-            set_notice(weak, format!("{name} is over 25 MB, so it wasn't attached."));
+            set_notice(
+                weak,
+                format!("{name} is over 25 MB, so it wasn't attached."),
+            );
             return;
         }
         Ok(_) => {}
@@ -898,7 +960,12 @@ fn save_download(weak: slint::Weak<AppWindow>, name: String, bytes: Vec<u8>) {
         .spawn(move || {
             let name = sanitize_filename(&name);
             if !FILE_DIALOGS {
-                set_notice(&weak, format!("Saving {name} needs a save dialog, which this device doesn't have yet."));
+                set_notice(
+                    &weak,
+                    format!(
+                        "Saving {name} needs a save dialog, which this device doesn't have yet."
+                    ),
+                );
                 return;
             }
             // Cancelled: nothing to do.
@@ -986,13 +1053,20 @@ fn pick_attachments(controller: MailController, weak: slint::Weak<AppWindow>) {
 
 /// Reads one browser `File` into the compose dialog, after its size check. The read finishes on the event loop.
 #[cfg(target_arch = "wasm32")]
-fn read_browser_file(controller: &MailController, weak: &slint::Weak<AppWindow>, file: web_sys::File) {
+fn read_browser_file(
+    controller: &MailController,
+    weak: &slint::Weak<AppWindow>,
+    file: web_sys::File,
+) {
     use wasm_bindgen::JsCast;
     use wasm_bindgen::closure::Closure;
 
     let name = sanitize_filename(&file.name());
     if file.size() > MAX_ATTACHMENT_BYTES as f64 {
-        set_notice(weak, format!("{name} is over 25 MB, so it wasn't attached."));
+        set_notice(
+            weak,
+            format!("{name} is over 25 MB, so it wasn't attached."),
+        );
         return;
     }
     let Ok(reader) = web_sys::FileReader::new() else {
@@ -1077,7 +1151,10 @@ fn show_view(ui: &AppWindow, view: &MailView) {
     state.set_messages(model(view.messages.iter().map(message_row).collect()));
     state.set_thread_loading(view.thread_loading);
     state.set_compose_attachments(model(
-        view.compose_attachments.iter().map(attachment_row).collect(),
+        view.compose_attachments
+            .iter()
+            .map(attachment_row)
+            .collect(),
     ));
     state.set_compose_uploading(view.compose_uploading);
     state.set_sender_options(model(sender_options(view)));
@@ -1088,10 +1165,16 @@ fn show_view(ui: &AppWindow, view: &MailView) {
     state.set_labels(model(view.labels.iter().map(label_row).collect()));
     state.set_blocks(model(view.blocks.iter().map(|b| text(b)).collect()));
     state.set_selected_inbox_kind(text(
-        view.inboxes.iter().find(|i| i.selected).map_or("", |i| i.kind.as_str()),
+        view.inboxes
+            .iter()
+            .find(|i| i.selected)
+            .map_or("", |i| i.kind.as_str()),
     ));
     state.set_selected_folder_id(text(
-        view.folders.iter().find(|f| f.selected).map_or("", |f| f.id.as_str()),
+        view.folders
+            .iter()
+            .find(|f| f.selected)
+            .map_or("", |f| f.id.as_str()),
     ));
     state.set_suggestions(model(
         view.suggestions.iter().take(5).map(contact_row).collect(),
@@ -1348,19 +1431,6 @@ fn invite_row(row: &mail_ui::MailInviteData) -> MailInviteData {
     }
 }
 
-fn event_row(row: &mail_ui::MailEventDraft) -> MailEventDraft {
-    MailEventDraft {
-        title: text(&row.title),
-        start: text(&row.start),
-        end: text(&row.end),
-        location: text(&row.location),
-        description: text(&row.description),
-        to: text(&row.to),
-        error: text(&row.error),
-        sending: row.sending,
-    }
-}
-
 fn label_row(row: &mail_ui::MailLabelRow) -> MailLabelRow {
     MailLabelRow {
         name: text(&row.name),
@@ -1501,7 +1571,10 @@ fn wire(ui: &AppWindow, controller: &MailController) {
     state.on_create_submit(move || {
         if let Some(ui) = w.upgrade() {
             let state = ui.global::<MailState>();
-            c.create_submit(state.get_create_address().as_str(), state.get_create_name().as_str());
+            c.create_submit(
+                state.get_create_address().as_str(),
+                state.get_create_name().as_str(),
+            );
         }
     });
     let c = controller.clone();
@@ -1594,7 +1667,10 @@ fn wire(ui: &AppWindow, controller: &MailController) {
     state.on_promote_submitted(move || {
         if let Some(ui) = w.upgrade() {
             let state = ui.global::<MailState>();
-            c.promote_submit(state.get_promote_address().as_str(), state.get_promote_name().as_str());
+            c.promote_submit(
+                state.get_promote_address().as_str(),
+                state.get_promote_name().as_str(),
+            );
         }
     });
     let (c, w) = (controller.clone(), weak.clone());
@@ -1608,9 +1684,6 @@ fn wire(ui: &AppWindow, controller: &MailController) {
             }),
         );
     });
-
-    let c = controller.clone();
-    state.on_message_reprocess(move |id| c.reprocess(&id));
 }
 
 /// The event form as the window holds it now, typed text included.
@@ -1667,7 +1740,11 @@ fn format_local_time(ms: f64) -> String {
     chrono::Utc
         .timestamp_millis_opt(ms as i64)
         .single()
-        .map(|time| time.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string())
+        .map(|time| {
+            time.with_timezone(&Local)
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+        })
         .unwrap_or_default()
 }
 
@@ -1714,4 +1791,38 @@ fn text(value: &str) -> SharedString {
 
 fn text_shared(value: String) -> SharedString {
     SharedString::from(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_filename;
+
+    #[test]
+    fn keeps_ordinary_names() {
+        assert_eq!(sanitize_filename("report.pdf"), "report.pdf");
+        assert_eq!(sanitize_filename("C:\\docs\\a b.txt"), "a b.txt");
+    }
+
+    #[test]
+    fn prefixes_reserved_device_names_with_or_without_extension() {
+        assert_eq!(sanitize_filename("CON"), "_CON");
+        assert_eq!(sanitize_filename("con.txt"), "_con.txt");
+        assert_eq!(sanitize_filename("LPT9.tar.gz"), "_LPT9.tar.gz");
+        assert_eq!(sanitize_filename("COM1"), "_COM1");
+        assert_eq!(sanitize_filename("CONSOLE.txt"), "CONSOLE.txt");
+    }
+
+    #[test]
+    fn drops_trailing_dots_and_spaces_even_after_a_cut() {
+        assert_eq!(sanitize_filename("name. "), "name");
+        assert_eq!(sanitize_filename("...   "), "attachment");
+        let long = format!("{}.. ", "a".repeat(119));
+        assert_eq!(sanitize_filename(&long), "a".repeat(119));
+    }
+
+    #[test]
+    fn replaces_reserved_punctuation_and_keeps_the_last_part() {
+        assert_eq!(sanitize_filename("a<b>c|d?.txt"), "a_b_c_d_.txt");
+        assert_eq!(sanitize_filename("../../etc/passwd"), "passwd");
+    }
 }

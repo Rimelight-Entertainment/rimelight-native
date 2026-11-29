@@ -1156,6 +1156,7 @@ mod tests {
     #[test]
     fn tables_have_the_columns_and_rows_of_each_tab() {
         let r = Reference {
+            is_admin: true,
             departments: vec![Department {
                 id: "d1".into(),
                 name: "Art".into(),
@@ -1201,6 +1202,7 @@ mod tests {
     #[test]
     fn rows_follow_the_tab_and_mark_the_selection() {
         let r = Reference {
+            is_admin: true,
             departments: vec![Department {
                 id: "d1".into(),
                 name: "Art".into(),

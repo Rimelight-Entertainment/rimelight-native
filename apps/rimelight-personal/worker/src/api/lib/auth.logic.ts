@@ -50,3 +50,13 @@ export async function decideAccess(input: {
   }
   return { ok: true, email: identity.email };
 }
+
+/**
+ * Whether a request's `Origin` header lets it through. A browser sends Origin on every cross-site request and on every
+ * WebSocket, so the Access cookie cannot be used from another site: only the API's own origin is accepted, and "null" is
+ * refused like any other foreign origin. A request without Origin is a native client, and goes on to the token check.
+ */
+export function originAllowed(origin: string | undefined, requestUrl: string): boolean {
+  if (origin === undefined) return true;
+  return origin === new URL(requestUrl).origin;
+}

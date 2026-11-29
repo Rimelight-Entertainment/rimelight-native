@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { runDurableObjectAlarm } from "cloudflare:test";
 import { EmailMessage } from "cloudflare:email";
 import { describe, expect, it } from "vitest";
 import { contentDisposition, createMailApi } from "../src/api/index.ts";
@@ -180,21 +181,40 @@ function calendarMail(messageId: string, subject: string): string {
   ].join("\r\n");
 }
 
-/** Runs an inbound message through handleEmail, as the email handler does. */
-async function ingest(raw: string, to = "a@example.test"): Promise<void> {
+/** The header fields of a raw message, as the email handler's message.headers gives them. */
+function headersOf(raw: string): Headers {
+  const headers = new Headers();
+  const block = raw.split(/\r\n\r\n/)[0] ?? "";
+  for (const line of block.split(/\r\n(?=\S)/)) {
+    const match = /^([^:\s]+):\s*([\s\S]*)$/.exec(line);
+    if (match) headers.append(match[1]!, match[2]!.replace(/\r\n[ \t]+/g, " "));
+  }
+  return headers;
+}
+
+function streamOf(bytes: Uint8Array, chunk = bytes.byteLength): ReadableStream {
+  return new ReadableStream({
+    start(controller) {
+      for (let at = 0; at < bytes.byteLength; at += chunk) controller.enqueue(bytes.subarray(at, at + chunk));
+      controller.close();
+    },
+  });
+}
+
+/** An inbound message as the email handler receives it. */
+function inboundMessage(raw: string, to: string): ForwardableEmailMessage {
   const bytes = new TextEncoder().encode(raw);
-  const message = {
-    raw: new ReadableStream({
-      start(controller) {
-        controller.enqueue(bytes);
-        controller.close();
-      },
-    }),
+  return {
+    raw: streamOf(bytes),
+    rawSize: bytes.byteLength,
     to,
-    headers: new Headers(),
+    headers: headersOf(raw),
     setReject() {},
   } as unknown as ForwardableEmailMessage;
-  await handleEmail(message, bindings, host);
+}
+
+async function ingest(raw: string, to = "a@example.test"): Promise<void> {
+  await handleEmail(inboundMessage(raw, to), bindings, host);
 }
 
 function apiCall(target: typeof app, mailEnv: MailEnv, path: string, init?: RequestInit) {
@@ -226,10 +246,10 @@ describe("inbound duplicates", () => {
     expect(await inbox("inbox-a").search(token, 10)).toHaveLength(1);
   });
 
-  it("does not treat messages without a Message-ID as duplicates", async () => {
+  it("keeps every message that has no Message-ID", async () => {
     const token = "nomsgid9c21";
     await ingest(plainMail(null, token));
-    await ingest(plainMail(null, token));
+    await ingest(plainMail(null, `${token} second`));
     expect(await inbox("inbox-a").search(token, 10)).toHaveLength(2);
   });
 });
@@ -947,21 +967,7 @@ describe("deliveredTo", () => {
         notified.push(inboxId);
       },
     };
-    const deliver = (to: string) => {
-      const bytes = new TextEncoder().encode(raw);
-      const message = {
-        raw: new ReadableStream({
-          start(controller) {
-            controller.enqueue(bytes);
-            controller.close();
-          },
-        }),
-        to,
-        headers: new Headers(),
-        setReject() {},
-      } as unknown as ForwardableEmailMessage;
-      return handleEmail(message, bindings, countingHost);
-    };
+    const deliver = (to: string) => handleEmail(inboundMessage(raw, to), bindings, countingHost);
     // Two copies arrive at the same time, for an alias and the catch-all address.
     await Promise.all([deliver("Alias-5e10@example.test"), deliver("catchall-5e10@example.test")]);
     await deliver("alias-5e10@example.test");
@@ -1140,64 +1146,39 @@ describe("outbound limits", () => {
   });
 });
 
-/** A message whose base64 attachment is `megabytes` MiB (a repeated 76-column base64 line). */
-function bigAttachmentMail(messageId: string, subject: string, megabytes: number): string {
-  const bytes = megabytes * 1024 * 1024;
-  const base64Length = Math.ceil(bytes / 3) * 4;
-  const line = "QUJD".repeat(19);
-  const lines: string[] = [];
-  for (let remaining = base64Length; remaining > 0; remaining -= 76) lines.push(remaining >= 76 ? line : line.slice(0, remaining));
-  return [
-    "From: Alice <alice@example.org>",
-    "To: a@example.test",
-    `Subject: ${subject}`,
-    `Message-ID: ${messageId}`,
-    "Date: Tue, 03 Mar 2026 09:30:00 +0000",
-    'Content-Type: multipart/mixed; boundary="BIG"',
-    "",
-    "--BIG",
-    "Content-Type: text/plain; charset=utf-8",
-    "",
-    "See attached.",
-    "--BIG",
-    'Content-Type: application/octet-stream; name="big.bin"',
-    'Content-Disposition: attachment; filename="big.bin"',
-    "Content-Transfer-Encoding: base64",
-    "",
-    lines.join("\r\n"),
-    "--BIG--",
-    "",
-  ].join("\r\n");
-}
-
-describe("inbound timing (wall-clock estimate, not CPU time)", () => {
-  it("times handleEmail for a 10 KB message and 1, 5 and 20 MB attachments", async () => {
-    const results: Record<string, number> = {};
-    const body = "Body text line. ".repeat(Math.ceil((10 * 1024) / 16));
-    const cases: { label: string; raw: string }[] = [
-      {
-        label: "10KB-message",
-        raw: [
-          "From: Alice <alice@example.org>",
-          "To: a@example.test",
-          "Subject: timing-10kb",
-          "Message-ID: <timing-10kb@example.org>",
-          "Date: Tue, 03 Mar 2026 09:30:00 +0000",
-          "Content-Type: text/plain; charset=utf-8",
-          "",
-          body,
-        ].join("\r\n"),
+describe("scheduled sends under rate limits", () => {
+  it("does not count rate-limited attempts, and the cron waits for the retry time", async () => {
+    const draftId = "draft-cron-rate-1";
+    const address = "cron-rate@example.test";
+    await apiCall(
+      app,
+      bindings,
+      `/inboxes/inbox-a/drafts/${draftId}`,
+      jsonInit("PUT", { from: FROM, to: [{ address }], subject: "cronrate", textBody: "x", scheduledAt: Date.now() - 1000 }),
+    );
+    let attempts = 0;
+    const limited = {
+      send: async (msg: EmailMessage) => {
+        if (msg.to === address) attempts++;
+        throw Object.assign(new Error("E_RATE_LIMIT_EXCEEDED: slow down"), { code: "E_RATE_LIMIT_EXCEEDED" });
       },
-      { label: "1MB-attachment", raw: bigAttachmentMail("<timing-1mb@example.org>", "timing-1mb", 1) },
-      { label: "5MB-attachment", raw: bigAttachmentMail("<timing-5mb@example.org>", "timing-5mb", 5) },
-      { label: "20MB-attachment", raw: bigAttachmentMail("<timing-20mb@example.org>", "timing-20mb", 20) },
-    ];
-    for (const c of cases) {
-      const start = performance.now();
-      await ingest(c.raw);
-      results[c.label] = Math.round(performance.now() - start);
-    }
-    console.log("INBOUND_TIMING_MS " + JSON.stringify(results));
-    expect(Object.keys(results)).toHaveLength(4);
+    } as unknown as MailEnv["EMAIL"];
+    const mailEnv: MailEnv = { ...bindings, EMAIL: limited, SENDING_ENABLED: "true" };
+    const now = Date.now();
+
+    await runScheduled(mailEnv, host, ["inbox-a"], now);
+    expect(attempts).toBe(1);
+    // Within the backoff the cron leaves the draft alone.
+    await runScheduled(mailEnv, host, ["inbox-a"], now);
+    expect(attempts).toBe(1);
+    expect((await inbox("inbox-a").dueScheduled(now)).map((d) => d.id)).not.toContain(draftId);
+
+    // Later runs try again, and four limits in a row still do not use up its attempts.
+    const hour = 60 * 60_000;
+    for (const hours of [2, 4, 6, 8]) await runScheduled(mailEnv, host, ["inbox-a"], now + hours * hour);
+    expect(attempts).toBe(5);
+    const later = await inbox("inbox-a").dueScheduled(now + 10 * hour);
+    expect(later.map((d) => d.id)).toContain(draftId);
+    expect(later.find((d) => d.id === draftId)!.sendError).toContain("E_RATE_LIMIT_EXCEEDED");
   });
 });

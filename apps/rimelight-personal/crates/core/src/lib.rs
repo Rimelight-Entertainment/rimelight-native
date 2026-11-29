@@ -35,8 +35,8 @@ pub mod watchlist;
 pub mod web_session;
 
 pub use api::{ApiClient, ApiError};
-pub use api::{BearerSource, HeaderToken};
 pub use api::{BackendMeta, Me, UserSettings, UserSettingsPatch};
+pub use api::{BearerSource, HeaderToken};
 pub use auth::{ACCESS_HEADER, Auth, AuthError, MemoryStore, SessionStore};
 pub use finance::{Account, Bill, FinanceData};
 pub use habits::{HabitAction, HabitData};

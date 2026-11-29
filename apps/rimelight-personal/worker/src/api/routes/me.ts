@@ -6,10 +6,10 @@ import { env } from "cloudflare:workers";
 import { ownerId } from "#api/lib/owner";
 import { toSettingsJson } from "#lib/user-settings.logic";
 
-const app = new Hono()
+const app = new Hono<{ Variables: { accessEmail: string } }>()
   // GET /api/me -> { email, displayName, avatarUrl, presence }. The email is the verified Access identity.
   .get("/", async (c) => {
-    const email = c.get("accessEmail") as string | undefined;
+    const email = c.get("accessEmail");
     if (!email) return c.json({ error: "Unauthorized", message: "No Access identity." }, 401);
     const d1 = env?.DB;
     if (!d1) {

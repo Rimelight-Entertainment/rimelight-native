@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { decideAccess } from "./auth.logic";
+import { decideAccess, originAllowed } from "./auth.logic";
 
 const config = { teamDomain: "https://team.example.cloudflareaccess.com", policyAud: "aud-1" };
 
@@ -51,5 +51,34 @@ describe("decideAccess", () => {
       },
     });
     expect(d).toMatchObject({ ok: false, status: 500 });
+  });
+});
+
+describe("originAllowed", () => {
+  const url = "https://rimelight-personal.owner.workers.dev/api/mail/events";
+
+  it("allows the same origin as the API", () => {
+    expect(originAllowed("https://rimelight-personal.owner.workers.dev", url)).toBe(true);
+  });
+
+  it("refuses another site", () => {
+    expect(originAllowed("https://attacker.example", url)).toBe(false);
+  });
+
+  it("refuses an origin that only starts with the API origin", () => {
+    expect(originAllowed("https://rimelight-personal.owner.workers.dev.attacker.example", url)).toBe(false);
+  });
+
+  it("refuses the opaque origin null", () => {
+    expect(originAllowed("null", url)).toBe(false);
+  });
+
+  it("refuses a different scheme or port on the same host", () => {
+    expect(originAllowed("http://rimelight-personal.owner.workers.dev", url)).toBe(false);
+    expect(originAllowed("https://rimelight-personal.owner.workers.dev:8443", url)).toBe(false);
+  });
+
+  it("lets a native client through, which sends no Origin", () => {
+    expect(originAllowed(undefined, url)).toBe(true);
   });
 });

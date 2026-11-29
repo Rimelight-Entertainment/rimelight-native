@@ -71,11 +71,7 @@ fn updater() -> Option<Arc<Updater>> {
                     url: MEDIA_FEED_URL.to_string(),
                 },
             };
-            Updater::new(Config {
-                feed,
-                minimum_version_channel: None,
-            })
-            .map(Arc::new)
+            Updater::new(Config { feed }).map(Arc::new)
         })
         .clone()
 }

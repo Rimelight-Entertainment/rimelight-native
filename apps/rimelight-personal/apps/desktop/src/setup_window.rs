@@ -60,14 +60,25 @@ pub fn run() -> Result<InstanceConfig, String> {
                     let _ = weak.upgrade_in_event_loop(move |ui| ui.set_status(message.into()));
                 };
                 match set_up(&bundle_path(), mail_domains, sending_enabled, &progress) {
-                    Ok(saved) => match settings::save(&path, &saved) {
+                    Ok((saved, pending)) => match settings::save(&path, &saved) {
                         Ok(()) => {
                             // A sign-in kept from before this set-up belongs to another instance: sign in again.
                             let _ = rimelight_personal_core::auth::KeyringStore.clear();
                             *finished.lock().unwrap_or_else(|p| p.into_inner()) = Some(saved);
-                            let _ = weak.upgrade_in_event_loop(|ui| {
-                                let _ = ui.hide();
-                            });
+                            match mail_pending_note(&pending) {
+                                // Mail is still being set up: the window stays open with the note until the owner closes it.
+                                Some(note) => {
+                                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                                        ui.set_busy(false);
+                                        ui.set_status(note.into());
+                                    });
+                                }
+                                None => {
+                                    let _ = weak.upgrade_in_event_loop(|ui| {
+                                        let _ = ui.hide();
+                                    });
+                                }
+                            }
                         }
                         Err(e) => fail(&weak, e),
                     },
@@ -162,6 +173,101 @@ fn mail_values(
     )
 }
 
+/// Updates the backend the saved settings point at, to the Worker bundle this app ships with. Signs in to Cloudflare (one browser
+/// sign-in), checks the backend, asks the owner to confirm the permanent deletions when there are any, then applies the update.
+/// Settings and the keychain sign-in are not touched. Runs on a worker thread: it blocks on the browser and the network.
+pub(crate) fn update_backend(
+    bundle: &[u8],
+    instance: &InstanceConfig,
+    progress: &dyn Fn(BackendStep),
+    confirm: &dyn Fn(&[String]) -> bool,
+) -> Result<BackendOutcome, String> {
+    progress(BackendStep::SignIn);
+    let session = cf_oauth::sign_in(open_system_browser).map_err(|e| e.to_string())?;
+    let cf = BearerCloudflare::new(session.token);
+    // The account the backend was set up in: the only one this sign-in can see.
+    let account_id = only_account(&cf).map_err(|e| e.to_string())?;
+
+    progress(BackendStep::Checking);
+    let ready = check_update(
+        &cf,
+        UpdatePlan {
+            account_id,
+            bundle: bundle.to_vec(),
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            api_base: instance.api_base.clone(),
+            access_aud: instance.access_aud.clone(),
+        },
+    )
+    .map_err(|e| e.to_string())?;
+
+    if !ready.deletes().is_empty() && !confirm(ready.deletes()) {
+        return Ok(BackendOutcome::Cancelled);
+    }
+
+    progress(BackendStep::Updating);
+    apply_update(&cf, &ready).map_err(|e| e.to_string())?;
+    Ok(BackendOutcome::Updated)
+}
+
+/// The note the window shows while a mail domain's routing is not ready yet: one line per domain. None when all are ready.
+fn mail_pending_note(domains: &[String]) -> Option<String> {
+    if domains.is_empty() {
+        return None;
+    }
+    Some(
+        domains
+            .iter()
+            .map(|domain| {
+                format!("DNS for {domain} is still being set up. Mail will start arriving when it's ready.")
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+}
+
+/// Signs in, sets up the backend in the account, and returns the settings to save, with the mail domains still being set
+/// up. `progress` gets a line per step.
+fn set_up(
+    bundle: &Path,
+    mail_domains: Option<Vec<String>>,
+    sending_enabled: Option<bool>,
+    progress: &dyn Fn(&str),
+) -> Result<(Settings, Vec<String>), String> {
+    let bundle = std::fs::read(bundle).map_err(|_| {
+        format!(
+            "The Worker bundle is missing ({}). Reinstall Rimelight Personal.",
+            bundle.display()
+        )
+    })?;
+
+    let session = cf_oauth::sign_in(open_system_browser).map_err(|e| e.to_string())?;
+    progress("Setting up the backend in your Cloudflare account. This takes a minute.");
+
+    let cf = BearerCloudflare::new(session.token);
+    let email = user_email(&cf).map_err(|e| e.to_string())?;
+    // The Allow page chose the account, so the token covers only that one.
+    let account_id = only_account(&cf).map_err(|e| e.to_string())?;
+    let plan = Plan {
+        account_id,
+        owner_email: email,
+        bundle,
+        sending_enabled,
+        mail_domains,
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+    };
+    let out = provision(&cf, &plan).map_err(|e| e.to_string())?;
+    progress("Saving the connection.");
+
+    let pending = out.mail_pending;
+    let saved = Settings {
+        api_base: out.api_base,
+        access_aud: out.access_aud,
+        access_team_origin: out.team_domain,
+    };
+    Ok((saved, pending))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,80 +310,15 @@ mod tests {
             (None, Some(Vec::new()))
         );
     }
-}
 
-/// Updates the backend the saved settings point at, to the Worker bundle this app ships with. Signs in to Cloudflare (one browser
-/// sign-in), checks the backend, asks the owner to confirm the permanent deletions when there are any, then applies the update.
-/// Settings and the keychain sign-in are not touched. Runs on a worker thread: it blocks on the browser and the network.
-pub(crate) fn update_backend(
-    bundle: &[u8],
-    instance: &InstanceConfig,
-    progress: &dyn Fn(BackendStep),
-    confirm: &dyn Fn(&[String]) -> bool,
-) -> Result<BackendOutcome, String> {
-    progress(BackendStep::SignIn);
-    let session = cf_oauth::sign_in(open_system_browser).map_err(|e| e.to_string())?;
-    let cf = BearerCloudflare::new(session.token);
-    // The account the backend was set up in: the only one this sign-in can see.
-    let account_id = only_account(&cf).map_err(|e| e.to_string())?;
-
-    progress(BackendStep::Checking);
-    let ready = check_update(
-        &cf,
-        UpdatePlan {
-            account_id,
-            bundle: bundle.to_vec(),
-            app_version: env!("CARGO_PKG_VERSION").to_owned(),
-            api_base: instance.api_base.clone(),
-            access_aud: instance.access_aud.clone(),
-        },
-    )
-    .map_err(|e| e.to_string())?;
-
-    if !ready.deletes().is_empty() && !confirm(ready.deletes()) {
-        return Ok(BackendOutcome::Cancelled);
+    #[test]
+    fn a_pending_domain_is_named_in_the_note() {
+        assert_eq!(mail_pending_note(&[]), None);
+        assert_eq!(
+            mail_pending_note(&["example.com".to_owned()]).as_deref(),
+            Some(
+                "DNS for example.com is still being set up. Mail will start arriving when it's ready."
+            )
+        );
     }
-
-    progress(BackendStep::Updating);
-    apply_update(&cf, &ready).map_err(|e| e.to_string())?;
-    Ok(BackendOutcome::Updated)
-}
-
-/// Signs in, sets up the backend in the account, and returns the settings to save. `progress` gets a line per step.
-fn set_up(
-    bundle: &Path,
-    mail_domains: Option<Vec<String>>,
-    sending_enabled: Option<bool>,
-    progress: &dyn Fn(&str),
-) -> Result<Settings, String> {
-    let bundle = std::fs::read(bundle).map_err(|_| {
-        format!(
-            "The Worker bundle is missing ({}). Reinstall Rimelight Personal.",
-            bundle.display()
-        )
-    })?;
-
-    let session = cf_oauth::sign_in(open_system_browser).map_err(|e| e.to_string())?;
-    progress("Setting up the backend in your Cloudflare account. This takes a minute.");
-
-    let cf = BearerCloudflare::new(session.token);
-    let email = user_email(&cf).map_err(|e| e.to_string())?;
-    // The Allow page chose the account, so the token covers only that one.
-    let account_id = only_account(&cf).map_err(|e| e.to_string())?;
-    let plan = Plan {
-        account_id,
-        owner_email: email,
-        bundle,
-        sending_enabled,
-        mail_domains,
-        app_version: env!("CARGO_PKG_VERSION").to_owned(),
-    };
-    let out = provision(&cf, &plan).map_err(|e| e.to_string())?;
-    progress("Saving the connection.");
-
-    Ok(Settings {
-        api_base: out.api_base,
-        access_aud: out.access_aud,
-        access_team_origin: out.team_domain,
-    })
 }

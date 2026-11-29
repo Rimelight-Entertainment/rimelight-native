@@ -12,7 +12,11 @@ use super::{BODY_MAX_CHARS, Callback, OsNotification, TITLE_MAX_CHARS, clean_tex
 
 /// Shows the notification if permission is already granted. A click focuses the page's window, then runs `on_click`.
 /// `app_id` is not used on the web (the page's origin is the identity).
-pub fn show(_app_id: &str, notification: &OsNotification, on_click: Callback) -> Result<(), String> {
+pub fn show(
+    _app_id: &str,
+    notification: &OsNotification,
+    on_click: Callback,
+) -> Result<(), String> {
     if Notification::permission() != NotificationPermission::Granted {
         return Err(
             "notifications are not allowed for this site (not yet allowed, or blocked by the person)"

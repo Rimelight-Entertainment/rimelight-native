@@ -79,6 +79,8 @@ pub fn wire(ui: &AppWindow, instance: InstanceConfig) -> Arc<Auth> {
             session.set_phase(SessionPhase::SignedOut);
             session.set_connection(ConnectionState::Connected);
             session.set_error("".into());
+            // Clears the mail page and its open preview first, so the next person never sees them.
+            crate::pages::inbox::sign_out();
             if let Err(e) = for_sign_out.sign_out() {
                 session.set_error(e.to_string().into());
             }

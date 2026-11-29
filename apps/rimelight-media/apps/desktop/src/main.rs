@@ -371,12 +371,13 @@ fn main() -> ExitCode {
     let first_run =
         !checking && FIRST_RUN.load(std::sync::atomic::Ordering::Relaxed) && setupctl::show(&app);
     if !(args.background && !checking) && !first_run {
+        // Centred before the window shows, as Rimelight Personal does, so it never appears at the system's default spot.
+        if !checking {
+            rimelight_platform::center_window(&app.ui);
+        }
         if let Err(e) = app.ui.show() {
             eprintln!("{TOOL}: {e}");
             return ExitCode::FAILURE;
-        }
-        if !checking {
-            rimelight_platform::center_window(&app.ui);
         }
     }
     if let Some(mode) = &args.snip {

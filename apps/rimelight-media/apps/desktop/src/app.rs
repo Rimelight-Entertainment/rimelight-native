@@ -395,10 +395,10 @@ pub fn show_main(app: &Rc<App>) {
     }
     // A window coming from the tray (hidden) opens centred, like a fresh start; a visible one stays where the user put it.
     let was_hidden = !app.ui.window().is_visible();
-    let _ = app.ui.show();
     if was_hidden {
         rimelight_platform::center_window(&app.ui);
     }
+    let _ = app.ui.show();
     use slint::winit_030::WinitWindowAccessor as _;
     app.ui.window().with_winit_window(|w| {
         w.set_minimized(false);

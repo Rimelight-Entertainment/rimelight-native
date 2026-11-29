@@ -1,44 +1,338 @@
-// About card (decision 0007 licence, PROJECT.md section 15.1). The Slint royalty-free licence needs the
-// AboutSlint widget shown on an About screen reachable from the app. The shell mounts this component there; it must not
-// be removed. The card is drawn from the Tokens global only, so it follows light and dark. The AboutSlint widget is the
-// only attribution text.
-import { AboutSlint } from "std-widgets.slint";
+// The help menu's dialogs and Settings, the same in all three apps: About (the version, the updates, the licensing), Give
+// Feedback and Report Issue (forms that open a new GitHub issue in the browser). They are the shared Dialog (rimelight_ui),
+// so they open and close like every other dialog. Drawn from the Tokens global only, so it follows light and dark.
+import { ScrollView, AboutSlint } from "std-widgets.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
 
-export component AboutScreen inherits Rectangle {
-    in property <string> app-name: "Rimelight Space";
-    in property <string> version: "0.1.0";
-    // true shows the Portuguese version label. Rust sets it from the locale.
-    in property <bool> pt: false;
+// One row of the licensing table.
+export struct CreditEntry {
+    name: string,
+    role: string,
+    licence: string,
+    link: string,
+    url: string,
+}
 
-    width: 320px;
-    background: Tokens.surface-raised;
-    border-width: 1px;
-    border-color: Tokens.border-subtle;
-    border-radius: Tokens.radius-surface;
+// The feedback kinds. Shared, so every app offers the same choices.
+export global FormOptions {
+    out property <image> no-icon;
+    out property <[SelectOption]> feedback-kinds: [
+        { value: "idea", label: @tr("Idea"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "praise", label: @tr("Praise"), icon: no-icon, badge: "", disabled: false, group: "" },
+        { value: "other", label: @tr("Other"), icon: no-icon, badge: "", disabled: false, group: "" },
+    ];
+}
+
+// A modal dialog: the shared Dialog (rimelight_ui), with a title, a close control and the body (@children). Its
+// open() and close() are the shared Dialog's, so these dialogs follow the same rules as every other dialog in the apps.
+export component ModalDialog inherits Rectangle {
+    in property <string> title;
+    in property <DialogSize> size: DialogSize.lg;
+    in property <string> close-label: "Close";
+    out property <bool> is-open: dlg.is-open;
+    callback closed();
+
+    public function open() {
+        dlg.open();
+    }
+
+    public function close() {
+        dlg.close();
+    }
+
+    // Zero-sized in the page. The dialog it opens covers the window.
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+
+    dlg := Dialog {
+        title: root.title;
+        size: root.size;
+        close-label: root.close-label;
+        closed => { root.closed(); }
+
+        @children
+    }
+}
+
+// One row of the licensing table.
+component CreditLine inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> role;
+    in property <string> licence;
+    in property <string> link;
+    in property <string> url;
+    in property <bool> header: false;
+    callback open-url();
+    spacing: Tokens.space-3;
+    min-height: 26px;
+    Text {
+        width: 140px;
+        vertical-alignment: center;
+        text: root.name;
+        color: root.header ? Tokens.text-muted : Tokens.text-primary;
+        font-size: Type.caption.size;
+        font-weight: root.header ? 600 : 400;
+        overflow: elide;
+    }
+    Text {
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+        text: root.role;
+        color: Tokens.text-muted;
+        font-size: Type.caption.size;
+        font-weight: root.header ? 600 : 400;
+        wrap: word-wrap;
+    }
+    Text {
+        width: 130px;
+        vertical-alignment: center;
+        text: root.licence;
+        color: Tokens.text-muted;
+        font-size: Type.caption.size;
+        font-weight: root.header ? 600 : 400;
+        overflow: elide;
+    }
+    if root.header : Text {
+        width: 110px;
+        vertical-alignment: center;
+        horizontal-alignment: left;
+        text: root.link;
+        color: Tokens.text-muted;
+        font-size: Type.caption.size;
+        font-weight: 600;
+    }
+    if !root.header : Rectangle {
+        width: 110px;
+        horizontal-stretch: 0;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open-url(); }
+        }
+        Text {
+            width: parent.width;
+            text: root.link;
+            color: Tokens.accent-fill;
+            font-size: Type.caption.size;
+            vertical-alignment: center;
+            horizontal-alignment: left;
+            overflow: elide;
+        }
+    }
+}
+
+// The About dialog. An installed copy can check for updates; the slot holds the app's own install actions.
+export component AboutModal inherits ModalDialog {
+    in property <string> app-name: "Rimelight";
+    in property <string> version: "";
+    // The last update check's answer. Empty shows none.
+    in property <string> update-state: "";
+    // An installed copy can check for updates; a copy run from the build cannot.
+    in property <bool> can-check: false;
+    in property <bool> checking: false;
+    in property <[CreditEntry]> credits: [];
+
+    callback check-clicked();
+    callback open-link(string);
+
+    title: "About";
+    close-label: "Close About";
+
+    ScrollView {
+        height: min(620px, TooltipBounds.height - 200px);
+        content-width: self.width;
+
+        VerticalLayout {
+            padding-right: Tokens.space-4;
+            spacing: Tokens.space-4;
+            alignment: start;
+
+            // Version: the app's name and version number.
+            VerticalLayout {
+                spacing: Tokens.space-1;
+                Text { text: "Version"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
+                Text { text: root.app-name + " " + root.version; color: Tokens.text-muted; font-size: Type.body.size; wrap: word-wrap; }
+            }
+
+            // Updates: an installed copy checks here. Every app has Releases; the app's own install actions sit beside them.
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                Text { text: "Updates"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+                    if root.can-check : Button {
+                        text: root.checking ? "Checking..." : "Check for updates";
+                        variant: ButtonVariant.primary;
+                        enabled: !root.checking;
+                        clicked => { root.check-clicked(); }
+                    }
+                    Button {
+                        text: "Releases";
+                        clicked => { root.open-link("https://github.com/Rimelight-Entertainment/rimelight-native/releases"); }
+                    }
+                    @children
+                }
+                if root.update-state != "" : Text { text: root.update-state; color: Tokens.text-muted; font-size: Type.caption.size; wrap: word-wrap; }
+            }
+
+            // Licensing: the third-party software, then the Slint attribution the royalty-free licence requires.
+            Text { text: "Licensing"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
+            VerticalLayout {
+                spacing: Tokens.space-1;
+                CreditLine { header: true; name: "Component"; role: "What it is used for"; licence: "Licence"; link: "Link"; }
+                Rectangle { height: 1px; background: Tokens.border-subtle; }
+                for credit in root.credits : CreditLine {
+                    name: credit.name;
+                    role: credit.role;
+                    licence: credit.licence;
+                    link: credit.link;
+                    url: credit.url;
+                    open-url => { root.open-link(credit.url); }
+                }
+            }
+            AboutSlint { height: 120px; }
+        }
+    }
+}
+
+// The Give Feedback dialog: a kind and a message. Sending opens a new GitHub issue in the browser (the app's Rust side
+// builds the link). `status-code`: 0 nothing sent, 1 the issue page opened, 2 the browser could not be opened.
+export component FeedbackDialog inherits ModalDialog {
+    in-out property <string> kind: "idea";
+    in-out property <string> message;
+    in property <int> status-code: 0;
+    in property <string> status-detail;
+    callback submit(string, string);
+
+    title: @tr("Give Feedback");
+    close-label: @tr("Close Give Feedback");
 
     VerticalLayout {
-        padding: Tokens.space-4;
-        spacing: Tokens.space-1;
-        alignment: start;
+        spacing: Tokens.space-4;
 
         Text {
-            text: root.app-name;
-            color: Tokens.text-primary;
-            font-family: Type.subheading.family;
-            font-size: Type.subheading.size;
-            font-weight: Type.subheading.weight;
-        }
-        Text {
-            text: (root.pt ? "Versão " : "Version ") + root.version;
+            text: @tr("Tell us what you think. Sending opens a new GitHub issue in your browser, with your message filled in.");
             color: Tokens.text-muted;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
+            wrap: word-wrap;
+            font-size: Type.body.size;
         }
-        AboutSlint {
-            height: 120px;
+        Field {
+            label: @tr("Kind");
+            Select {
+                size: SelectSize.md;
+                accessible-name: @tr("Kind of feedback");
+                options: FormOptions.feedback-kinds;
+                value <=> root.kind;
+            }
+        }
+        Field {
+            label: @tr("Message");
+            required: true;
+            Textarea {
+                text <=> root.message;
+                placeholder: @tr("What would you like us to know?");
+                accessible-name: @tr("Message");
+                rows: 6;
+            }
+        }
+        if root.status-code == 1 : Text {
+            text: @tr("The GitHub issue page opened in your browser. Finish the issue there.");
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+            font-size: Type.caption.size;
+        }
+        if root.status-code == 2 : Text {
+            text: @tr("The browser could not be opened.") + " " + root.status-detail;
+            color: Tokens.status-danger;
+            wrap: word-wrap;
+            font-size: Type.caption.size;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: @tr("Open GitHub issue");
+                accessible-name: @tr("Open GitHub issue");
+                variant: ButtonVariant.primary;
+                size: ButtonSize.md;
+                enabled: root.message != "";
+                clicked => { root.submit(root.kind, root.message); }
+            }
+        }
+    }
+}
+
+// The Report Issue dialog: a title and the details. Sending opens a new GitHub issue labelled as a bug. `status-code` as
+// FeedbackDialog.
+export component ReportDialog inherits ModalDialog {
+    in-out property <string> title-text;
+    in-out property <string> description;
+    in property <int> status-code: 0;
+    in property <string> status-detail;
+    callback submit(string, string);
+
+    title: @tr("Report Issue");
+    close-label: @tr("Close Report Issue");
+
+    VerticalLayout {
+        spacing: Tokens.space-4;
+
+        Text {
+            text: @tr("Describe the problem and what you were doing when it happened. Sending opens a new GitHub issue in your browser.");
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+            font-size: Type.body.size;
+        }
+        Field {
+            label: @tr("Title");
+            required: true;
+            Input {
+                text <=> root.title-text;
+                placeholder: @tr("A short summary");
+                accessible-name: @tr("Issue title");
+            }
+        }
+        Field {
+            label: @tr("Details");
+            required: true;
+            Textarea {
+                text <=> root.description;
+                placeholder: @tr("What happened, and what did you expect?");
+                accessible-name: @tr("Issue details");
+                rows: 6;
+            }
+        }
+        if root.status-code == 1 : Text {
+            text: @tr("The GitHub issue page opened in your browser. Finish the issue there.");
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+            font-size: Type.caption.size;
+        }
+        if root.status-code == 2 : Text {
+            text: @tr("The browser could not be opened.") + " " + root.status-detail;
+            color: Tokens.status-danger;
+            wrap: word-wrap;
+            font-size: Type.caption.size;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: @tr("Open GitHub issue");
+                accessible-name: @tr("Open GitHub issue");
+                variant: ButtonVariant.primary;
+                size: ButtonSize.md;
+                enabled: root.title-text != "" && root.description != "";
+                clicked => { root.submit(root.title-text, root.description); }
+            }
         }
     }
 }

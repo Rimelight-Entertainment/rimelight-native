@@ -7,7 +7,8 @@
 //   needs open() and right-aligned footer actions).
 // - EmptyState: Open and New buttons, a file-kind tile and the Recent list in one fixed layout (the shared EmptyState has
 //   one action and no file tile). It also holds Media's file-kind tile colours and glyphs.
-// - StatusBar: a left text, a centre text and a free row of children (the shared StatusBar is the shell's job and zoom bar).
+// - StatusBar: the shared rimelight_shell StatusBar with Media's wiring (BarState, no Record, the Ctrl+? list).
+// - BarState: Media's theme and language state for the status bar.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
 import { ScrollView } from "std-widgets.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
@@ -18,6 +19,7 @@ import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Tooltip, TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { RecentList, RecentItem, FileKindStyle, FileKindStyles } from "@rimelight_ui/components/recent-list.slint";
+import { StatusButton, StatusLanguage } from "@rimelight_shell/components/status-bar.slint";
 
 export struct Choice {
     label: string,
@@ -130,61 +132,65 @@ export global ShortcutsCtl {
     in-out property <bool> open;
 }
 
-// The bottom bar of a tab: the same height on every tab, always shown (empty left text when nothing is open).
-// Left: left-text (metadata joined with " | "), elided. Middle: center-text, when set. Right: @children (icon buttons
-// and short controls, vertically centred). Rightmost: the shortcuts button.
-export component StatusBar inherits Rectangle {
-    in property <string> left-text;
-    in property <string> center-text;
+// Media's bottom bar, from the shared status bar parts (rimelight_shell status-bar.slint): the page's own row (its tools,
+// file facts and picture zoom) fills the middle, then Shortcuts, Language, Theme and Full screen. It has no record button.
+// The Shortcuts button opens the Ctrl+? list, and the theme and the full screen button are answered by Rust (BarState).
 
+// The bar's own state. `theme` is 0 light, 1 dark, 2 system (the same as Settings.theme; Rust keeps it in step and handles
+// `theme-clicked`, which cycles it). `language-index` is 0 English, 1 Português; the translation is not wired yet.
+export global BarState {
+    in-out property <int> theme: 2;
+    in-out property <int> language-index: 0;
+    callback theme-clicked();
+    callback fullscreen-clicked();
+}
+
+export component StatusBar inherits Rectangle {
     height: Tokens.component-status-bar-height;
     background: Tokens.surface-raised;
+    border-width: 1px;
+    border-color: Tokens.border-subtle;
 
     HorizontalLayout {
+        padding-top: (Tokens.component-status-bar-height - Tokens.size-control-sm) / 2;
+        padding-bottom: (Tokens.component-status-bar-height - Tokens.size-control-sm) / 2;
         padding-left: Tokens.space-2;
-        // Room for the shortcuts button at the right edge (see below).
-        padding-right: Tokens.space-2 + 28px + Tokens.space-3;
-        padding-top: (Tokens.component-status-bar-height - 28px) / 2;
-        padding-bottom: (Tokens.component-status-bar-height - 28px) / 2;
-        spacing: Tokens.space-3;
+        padding-right: Tokens.space-4;
+        spacing: Tokens.space-2;
         alignment: stretch;
-        // With no left-text, the page lays out the whole bar itself in @children (e.g. buttons on the left too).
-        if root.left-text != "": Text {
-            text: root.left-text;
-            color: Tokens.text-muted;
-            font-size: Type.caption.size;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-        if root.center-text != "": Text {
-            text: root.center-text;
-            color: Tokens.text-muted;
-            font-size: Type.caption.size;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-            min-width: 48px;
-        }
+
+        // The page's row: it fills the space before the shell's controls.
         HorizontalLayout {
+            horizontal-stretch: 1;
             spacing: Tokens.space-3;
-            alignment: root.left-text != "" ? LayoutAlignment.end : LayoutAlignment.stretch;
-            horizontal-stretch: root.left-text != "" ? 0 : 1;
             @children
         }
+
+        StatusButton {
+            icon: Icons.keyboard;
+            label: "Shortcuts";
+            tooltip: "Shortcuts";
+            clicked => { ShortcutsCtl.open = true; }
+        }
+
+        StatusLanguage {
+            language-index <=> BarState.language-index;
+        }
+
+        StatusButton {
+            icon: BarState.theme == 0 ? Icons.sun : (BarState.theme == 1 ? Icons.moon : Icons.monitor);
+            label: BarState.theme == 0 ? "Theme: light" : (BarState.theme == 1 ? "Theme: dark" : "Theme: system");
+            tooltip: self.label;
+            clicked => { BarState.theme-clicked(); }
+        }
+
+        StatusButton {
+            icon: Icons.maximize;
+            label: "Full screen";
+            tooltip: "Full screen";
+            clicked => { BarState.fullscreen-clicked(); }
+        }
     }
-    // Rightmost on every page: opens the Ctrl+? shortcut list. Placed at the right edge; the row leaves room for it.
-    ToolButton {
-        // A Rectangle does not constrain its children, so the square size is set here (else it fills the whole bar).
-        width: Tokens.size-control-sm;
-        x: root.width - self.width - Tokens.space-2;
-        y: (root.height - self.height) / 2;
-        size: ButtonSize.sm;
-        icon: Icons.keyboard;
-        label: "Keyboard shortcuts (Ctrl+?)";
-        tooltip: "Keyboard shortcuts (Ctrl+?)";
-        clicked => { ShortcutsCtl.open = true; }
-    }
-    Rectangle { y: 0px; height: 1px; background: Tokens.border-subtle; }
 }
 
 // The empty state of a tab: a centred column (max 640 px wide) with the big icon in the file-type colour, the title,

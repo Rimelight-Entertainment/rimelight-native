@@ -59,8 +59,13 @@ export component Dialog inherits Rectangle {
     // The index of the footer action the user chose. The dialog stays open: the caller closes it.
     callback action-clicked(int);
 
-    // True while the dialog is shown.
-    out property <bool> is-open: pop.is-open;
+    // True while the dialog is shown. The dialog keeps this itself and does not read `pop.is-open`: Slint 1.18.1 inlines
+    // open() into the caller, and the is-open setter it hands core then holds a weak reference to the CALLER's component.
+    // When that caller is a popup (a help-menu row inside a Popover), the Popover closes first, so on the dialog's close
+    // the setter finds the caller gone and `pop.is-open` stays true for good: open() then never shows the dialog again.
+    // The close policy is no-auto-close, so every close goes through close() and this stays exact.
+    out property <bool> is-open: root.shown;
+    property <bool> shown: false;
     // Where focus is at the two ends of the trap: `keys-focused` is the first stop, `end-focused` the last (tests read them).
     out property <bool> keys-focused: false;
     out property <bool> end-focused: false;
@@ -77,14 +82,16 @@ export component Dialog inherits Rectangle {
         : (root.size == DialogSize.lg ? Tokens.size-dialog-lg : Tokens.size-dialog-md);
 
     public function open() {
-        if (!pop.is-open) {
+        if (!root.shown) {
+            root.shown = true;
             pop.show();
             root.focus-request += 1;
         }
     }
 
     public function close() {
-        if (pop.is-open) {
+        if (root.shown) {
+            root.shown = false;
             pop.close();
         }
     }

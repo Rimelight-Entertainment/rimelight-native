@@ -162,6 +162,68 @@ fn main() -> ExitCode {
         }
     };
     app.ui.set_session_phase(SessionPhase::Loading);
+    // The About dialog: its credit links open in the browser, and an installed copy checks for updates on a worker thread
+    // (the check blocks on the network).
+    app.ui.on_open_link(|url| {
+        let _ = rimelight_platform::open_uri(url.as_str());
+    });
+    app.ui.on_quit_clicked(|| std::process::exit(0));
+    // The Give Feedback and Report Issue forms: each submit opens a GitHub issue in the browser and reports whether it opened.
+    let weak = app.ui.as_weak();
+    app.ui.on_feedback_submitted(move |kind, message| {
+        let Some(ui) = weak.upgrade() else { return };
+        let title = rimelight_platform::issue_title(&format!("Feedback ({kind}): {message}"));
+        let opened = rimelight_platform::open_uri(&rimelight_platform::new_issue_url(
+            &title, &message, "feedback",
+        ));
+        ui.set_feedback_status(if opened { 1 } else { 2 });
+        ui.set_feedback_detail(
+            if opened {
+                ""
+            } else {
+                "Check your default browser."
+            }
+            .into(),
+        );
+    });
+    let weak = app.ui.as_weak();
+    app.ui.on_report_submitted(move |title, description| {
+        let Some(ui) = weak.upgrade() else { return };
+        let url = rimelight_platform::new_issue_url(
+            &rimelight_platform::issue_title(&title),
+            &description,
+            "bug",
+        );
+        let opened = rimelight_platform::open_uri(&url);
+        ui.set_report_status(if opened { 1 } else { 2 });
+        ui.set_report_detail(
+            if opened {
+                ""
+            } else {
+                "Check your default browser."
+            }
+            .into(),
+        );
+    });
+    let about_check = update::about_check();
+    app.ui.set_about_can_check(about_check.is_some());
+    if let Some(check) = about_check {
+        let weak = app.ui.as_weak();
+        app.ui.on_about_check_requested(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_about_checking(true);
+            ui.set_about_status("Checking for updates...".into());
+            let check = check.clone();
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let answer = check();
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_about_checking(false);
+                    ui.set_about_status(answer.into());
+                });
+            });
+        });
+    }
     // Files dragged over or dropped on the window go to the canvas page (CV.7). Winit sends one DroppedFile per file, so
     // each dropped file is added on its own call.
     app.ui.window().on_winit_window_event(|_window, event| {

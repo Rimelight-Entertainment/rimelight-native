@@ -1,5 +1,6 @@
-// Test markup for tests/ui/status_bar.rs, compiled once by crates/space_ui_test_slint (decision 0037, BT.4).
-import { StatusBar, JobsMenu, JobItem } from "@rimelight_shell/components/status-bar.slint";
+// Test markup for tests/ui/status_bar.rs, compiled once by crates/space_ui_test_slint (decision 0037, BT.4). The bar is the
+// shared frame; the form composes the timer and the jobs parts the way Space's bar does.
+import { JobItem, StatusBar, StatusTimer, StatusJobs, JobsMenu } from "@rimelight_shell/components/status-bar.slint";
 export { JobItem }
 
 export component StatusForm inherits Window {
@@ -9,21 +10,25 @@ export component StatusForm inherits Window {
     in-out property <bool> timer-running: false;
     in-out property <string> timer-text: "1:02:03";
     in-out property <[JobItem]> jobs: [];
-    out property <bool> jobs-open: bar.jobs-open;
-    out property <string> timer-label: bar.timer-label;
-    out property <bool> jobs-indicator: bar.jobs-indicator;
-    out property <string> jobs-count-text: bar.jobs-count-text;
-    out property <string> jobs-label: bar.jobs-label;
+    out property <bool> jobs-open: jobs-part.jobs-open;
+    out property <string> timer-label: root.timer-running ? root.timer-text : "";
+    out property <bool> jobs-indicator: jobs-part.jobs-indicator;
+    out property <string> jobs-count-text: jobs-part.jobs-count-text;
+    out property <string> jobs-label: jobs-part.jobs-label;
 
-    public function close-jobs() { bar.close-jobs(); }
-    // Test hook: a click on the jobs indicator, as the bar's button runs it.
-    public function click-jobs() { bar.click-jobs(); }
+    public function close-jobs() { jobs-part.close(); }
+    // Test hook: a click on the jobs indicator, as the part's button runs it.
+    public function click-jobs() { jobs-part.click(); }
 
-    bar := StatusBar {
+    StatusBar {
         width: 900px;
-        timer-running <=> root.timer-running;
-        timer-text <=> root.timer-text;
-        jobs <=> root.jobs;
+
+        if root.timer-running : StatusTimer {
+            text: root.timer-text;
+        }
+        jobs-part := StatusJobs {
+            jobs <=> root.jobs;
+        }
     }
 }
 

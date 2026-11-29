@@ -39,6 +39,25 @@ pub fn gate() -> bool {
     start_up_gate(updater())
 }
 
+/// The About dialog's update check for an installed copy: checks now, and installs a downloaded update when the app closes.
+/// `None` for a copy run from the build, which has nothing to update.
+pub fn about_check() -> Option<Arc<dyn Fn() -> String + Send + Sync>> {
+    updater()?;
+    Some(Arc::new(|| {
+        let Some(updater) = updater() else {
+            return "Updates are checked in the installed app.".to_owned();
+        };
+        match updater.check_and_download(&|_| {}) {
+            rimelight_update::Outcome::UpToDate => "You have the latest version.".to_owned(),
+            rimelight_update::Outcome::Ready(info) => {
+                updater.apply_on_exit(&info);
+                "An update is downloaded. It installs when you close the app.".to_owned()
+            }
+            rimelight_update::Outcome::Failed(message) => message,
+        }
+    }))
+}
+
 /// While the app runs: every half hour, when this copy is below the feed's minimum version, update and restart at once.
 /// An update that is not required waits for the next start, where `gate` applies it.
 pub fn watch() {

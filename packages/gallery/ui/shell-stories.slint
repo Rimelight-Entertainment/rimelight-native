@@ -10,7 +10,7 @@ import { Sidebar, SidebarItem } from "@rimelight_shell/components/sidebar.slint"
 import { TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { SplitPane } from "@rimelight_shell/components/split-pane.slint";
 import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
-import { StatusBar } from "@rimelight_shell/components/status-bar.slint";
+import { StatusBar, StatusTimer, StatusJobs, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
@@ -192,18 +192,28 @@ export component StatusBarStory inherits VerticalLayout {
 
     ShellHeading { text: "Status bar"; }
 
+    // An app's bar: its own parts, in its own order (here the desktop shell's: timer and jobs on the left).
     StatusBar {
         width: 100%;
-        timer-running: true;
-        timer-text: "1:02:03";
-        jobs: [
-            { title: "Upload report.pdf", state: "40%" },
-            { title: "Export payroll", state: "Queued" },
-        ];
+        StatusTimer { text: "1:02:03"; }
+        StatusJobs {
+            jobs: [
+                { title: "Upload report.pdf", state: "40%" },
+                { title: "Export payroll", state: "Queued" },
+            ];
+        }
+        Rectangle { horizontal-stretch: 1; }
+        StatusZoom { }
+        StatusButton { icon: Icons.keyboard; label: "Shortcuts"; tooltip: "Shortcuts"; }
+        StatusLanguage { }
+        StatusButton { icon: Icons.monitor; label: "Theme: system"; tooltip: "Theme: system"; }
+        StatusClock { text: "14:05"; }
     }
 
     StatusBar {
         width: 100%;
+        Rectangle { horizontal-stretch: 1; }
+        StatusButton { icon: Icons.keyboard; label: "Shortcuts"; tooltip: "Shortcuts"; }
     }
 }
 

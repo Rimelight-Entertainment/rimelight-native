@@ -2,6 +2,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { StageIconButton } from "widgets.slint";
+import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
 
 // A window on screen, as fractions of the frozen screenshot.
 export struct WindowBox {
@@ -353,34 +354,20 @@ export component RecBar inherits Window {
     }
 }
 
-export component Tray inherits SystemTrayIcon {
-    in property <bool> recording;
-    callback open();
-    callback snip(string);
-    callback record();
-    callback voice();
-    callback quit();
-
-    icon: @image-url("../../../assets/logo/logo_color.svg");
-    tooltip: recording ? "Rimelight Media: recording" : "Rimelight Media";
-    title: "Rimelight Media";
-    clicked => { root.open(); }
-
-    Menu {
-        MenuItem { title: "Rimelight Media"; enabled: false; }
-        MenuSeparator { }
-        MenuItem { title: "Open Rimelight Media"; activated => { root.open(); } }
-        MenuSeparator { }
-        MenuItem { title: "Snip an area"; activated => { root.snip("region"); } }
-        MenuItem { title: "Freeform snip"; activated => { root.snip("free"); } }
-        MenuItem { title: "Snip a window"; activated => { root.snip("window"); } }
-        MenuItem { title: "Snip the whole screen"; activated => { root.snip("screen"); } }
-        MenuItem { title: "Pick a colour"; activated => { root.snip("color"); } }
-        MenuItem { title: "Copy text from the screen"; activated => { root.snip("text"); } }
-        MenuSeparator { }
-        MenuItem { title: recording ? "Stop recording" : "Record the screen"; activated => { root.record(); } }
-        MenuItem { title: "Record your voice"; activated => { root.voice(); } }
-        MenuSeparator { }
-        MenuItem { title: "Quit Rimelight Media"; activated => { root.quit(); } }
-    }
+// Media's tray: the shared ShellTray with Media's icon and name. Rust fills its actions (the snips, the recordings).
+export component Tray inherits ShellTray {
+    // Declared here so Rust can set them (inherited properties have no setters in the generated API).
+    in property <[TrayAction]> tray-actions;
+    in property <string> tray-label;
+    actions: root.tray-actions;
+    // Declared here so Rust can answer them (inherited callbacks have no handlers in the generated API).
+    callback open-requested();
+    callback action-requested(string);
+    callback quit-requested();
+    open => { root.open-requested(); }
+    action(id) => { root.action-requested(id); }
+    quit => { root.quit-requested(); }
+    tray-tooltip: root.tray-label;
+    app-name: "Rimelight Media";
+    tray-icon: @image-url("../../../assets/logo/logo_color.svg");
 }

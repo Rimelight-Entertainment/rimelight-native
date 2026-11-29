@@ -493,8 +493,48 @@ fn show_bar(app: &Rc<App>, rect: ScreenRect) {
 fn set_recording_flag(app: &Rc<App>, on: bool) {
     app.ui.global::<ui::Shell>().set_recording(on);
     if let Some(t) = app.tray.borrow().as_ref() {
-        t.set_recording(on);
+        set_tray_recording(t, on);
     }
+}
+
+/// The tray's Actions submenu, with the recording entry's title for the current state.
+fn tray_actions(recording: bool) -> ModelRc<ui::TrayAction> {
+    let entry = |id: &str, title: &str| ui::TrayAction {
+        id: id.into(),
+        title: title.into(),
+        enabled: true,
+    };
+    let rows = vec![
+        entry("snip:region", "Snip an area"),
+        entry("snip:free", "Freeform snip"),
+        entry("snip:window", "Snip a window"),
+        entry("snip:screen", "Snip the whole screen"),
+        entry("snip:color", "Pick a colour"),
+        entry("snip:text", "Copy text from the screen"),
+        entry(
+            "record",
+            if recording {
+                "Stop recording"
+            } else {
+                "Record the screen"
+            },
+        ),
+        entry("voice", "Record your voice"),
+    ];
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// Sets the tray's tooltip and recording entry for `on`.
+fn set_tray_recording(tray: &ui::Tray, on: bool) {
+    tray.set_tray_label(
+        if on {
+            "Rimelight Media: recording"
+        } else {
+            "Rimelight Media"
+        }
+        .into(),
+    );
+    tray.set_tray_actions(tray_actions(on));
 }
 
 fn close_bar(app: &Rc<App>) {
@@ -835,20 +875,28 @@ pub fn ensure_tray(app: &Rc<App>, on: bool) {
         return;
     }
     let Ok(tray) = ui::Tray::new() else { return };
-    tray.on_open(|| {
+    set_tray_recording(&tray, app.ui.global::<ui::Shell>().get_recording());
+    tray.on_open_requested(|| {
         with_app(|a| {
             show_main(a);
         })
     });
-    tray.on_snip(|m| with_app(move |a| snip(a, &m)));
-    tray.on_record(|| with_app(record_toggle));
-    tray.on_voice(|| {
-        with_app(|a| {
-            show_main(a);
-            go(a, "voice");
+    tray.on_action_requested(|id| {
+        let id = id.to_string();
+        with_app(move |a| match id.as_str() {
+            "record" => record_toggle(a),
+            "voice" => {
+                show_main(a);
+                go(a, "voice");
+            }
+            other => {
+                if let Some(mode) = other.strip_prefix("snip:") {
+                    snip(a, mode);
+                }
+            }
         })
     });
-    tray.on_quit(|| {
+    tray.on_quit_requested(|| {
         with_app(stop_all_now);
         let _ = slint::quit_event_loop();
     });

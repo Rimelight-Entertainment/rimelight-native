@@ -2,6 +2,10 @@
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
+import { TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { AboutModal, FeedbackDialog } from "@rimelight_shell/about.slint";
+import { AppMenuList } from "@rimelight_shell/components/account-menu.slint";
 
 export component DialogForm inherits Window {
     width: 800px;
@@ -104,6 +108,52 @@ export component DefaultSizeForm inherits Window {
     }
 }
 
+// The help-menu path every app uses: a trigger opens a Popover, a row in it closes the Popover and opens a Dialog.
+export component MenuDialogForm inherits Window {
+    width: 800px;
+    height: 600px;
+
+    out property <bool> open: dlg.is-open;
+    out property <bool> menu-open: menu.is-open;
+    out property <int> row-clicks: 0;
+
+    trig := Button {
+        x: 20px;
+        y: 20px;
+        width: 120px;
+        text: "Menu";
+        accessible-name: "Menu";
+        clicked => {
+            trig.focus-me();
+            menu.trigger-clicked();
+        }
+    }
+
+    menu := Popover {
+        x: 20px;
+        y: 20px;
+        accessible-name: "Menu";
+        anchor-height: 40px;
+        panel-width: 200px;
+        Rectangle {
+            height: 40px;
+            TouchArea {
+                clicked => {
+                    root.row-clicks += 1;
+                    menu.close();
+                    dlg.open();
+                }
+            }
+        }
+    }
+
+    dlg := Dialog {
+        title: "About";
+        host-width: root.width;
+        host-height: root.height;
+    }
+}
+
 export component ConfirmForm inherits Window {
     width: 800px;
     height: 600px;
@@ -141,4 +191,72 @@ export component ConfirmForm inherits Window {
     // Test hooks: footer choices of the confirm dialog, as its Cancel and Confirm buttons run them (0 Cancel, 1 Confirm).
     public function click-confirm() { confirm.test-choose(1); }
     public function click-cancel() { confirm.test-choose(0); }
+}
+
+// The Media window's help-menu shape: a window that sets TooltipBounds, a FocusScope that takes the window's focus, a
+// conditional top bar with the trigger and the Popover holding the shared AppMenuList, and the shared menu dialogs at the
+// window root with their default (TooltipBounds) host size.
+export component AppMenuDialogForm inherits Window {
+    width: 1200px;
+    height: 780px;
+    in property <bool> bar-shown: true;
+    out property <bool> menu-open: false;
+    out property <bool> about-open: about-modal.is-open;
+    out property <bool> feedback-open: feedback-dlg.is-open;
+
+    init => {
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+    }
+    changed width => { TooltipBounds.width = root.width; }
+    changed height => { TooltipBounds.height = root.height; }
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => { reject }
+        VerticalLayout {
+            if root.bar-shown: Rectangle {
+                height: 48px;
+                HorizontalLayout {
+                    x: parent.width - self.width - 8px;
+                    width: self.preferred-width;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    help-btn := Button {
+                        width: 36px;
+                        text: "M";
+                        accessible-name: "Menu";
+                        clicked => { help-btn.focus-me(); help-menu.trigger-clicked(); }
+                    }
+                }
+                help-menu := Popover {
+                    x: parent.width - 8px - 36px - 220px;
+                    y: 0px;
+                    accessible-name: "Menu";
+                    anchor-height: parent.height;
+                    panel-width: 220px;
+                    opened => { root.menu-open = true; }
+                    closed => { root.menu-open = false; }
+                    AppMenuList {
+                        about-clicked => { help-menu.close(); about-modal.open(); }
+                        submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
+                    }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+
+    TooltipOverlay {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    about-modal := AboutModal {
+        app-name: "Test";
+        version: "1";
+        Button { text: "Extra"; }
+    }
+    feedback-dlg := FeedbackDialog { }
 }

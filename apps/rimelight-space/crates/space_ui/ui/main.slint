@@ -1,12 +1,13 @@
 // Slint entry point for space_ui (decision 0007, S1). build.rs compiles this file; everything the Rust side uses is
 // exported here. Feature code imports space_ui's Rust API and these components, not the std-widgets directly.
 
-import { ShellTray } from "@rimelight_shell/components/tray.slint";
+import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
+export { TrayAction } from "@rimelight_shell/components/tray.slint";
 export { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 export { Type, TextStyle } from "@rimelight_ui/typography.slint";
 export { Icons } from "@rimelight_ui/icons.slint";
-// AboutScreen is not exported here: Slint generates Rust code only for exported Windows. The shell reaches it
-// through `import { AboutScreen } from "@rimelight_shell/about.slint";` in its own markup.
+// AboutModal is not exported here: Slint generates Rust code only for exported Windows. The shell reaches it
+// through `import { AboutModal } from "@rimelight_shell/about.slint";` in its own markup.
 // The component gallery now lives in rimelight-rs (`rimelight_gallery`, apps/gallery). It is not compiled here. Space's
 // own stories are in `ui/stories/` (stories.txt and stories.slint), which `space_gallery` passes to the shared gallery.
 // Select (S6): the Rust side wires the SelectNav search callbacks of every window that uses Select (rimelight-rs `crates/rimelight_ui_kit/src/select.rs`, wired by `glue::select`).
@@ -89,14 +90,17 @@ export { EditorRow, RemoteCaret, InsertItem, MentionItem, EmojiItem, BlockMenuIt
 
 // The desktop tray icon (Windows): the shared ShellTray with the app logo and name. The Rust side creates it.
 export component SpaceTray inherits ShellTray {
+    // Declared here so Rust can set them (inherited properties have no setters in the generated API).
+    in property <[TrayAction]> tray-actions;
+    actions: root.tray-actions;
     tray-icon: @image-url("../../../assets/logo/logo_color.svg");
     app-name: "Rimelight Space";
 
-    // Rust sees only callbacks declared here, not the inherited ones.
+    // Rust sees only callbacks declared here, not the inherited ones. An action is a quick action menu item's id.
     callback open-requested();
-    callback new-email-requested();
+    callback action-requested(string);
     callback quit-requested();
     open => { root.open-requested(); }
-    new-email => { root.new-email-requested(); }
+    action(id) => { root.action-requested(id); }
     quit => { root.quit-requested(); }
 }

@@ -931,64 +931,70 @@ export component ImagePage inherits Rectangle {
             }
         }
 
-        // Status bar (the same on every tab): file facts on the left, the position in the middle, and the frame,
-        // filmstrip, zoom and full-screen controls on the right. Hidden in full screen with the other bars.
+        // Status bar (the same on every tab): the picture's tools and facts on the left, its position in the middle, then the
+        // shell's Shortcuts, Language, Theme and Full screen. Hidden in full screen with the other bars.
         if !Shell.full-screen: StatusBar {
-            // Details and filmstrip on the left, then the picture's facts; the frame controls and zoom on the right.
-            // Like the other tabs, the controls show only while a picture is open.
-            if root.has-pic: HorizontalLayout {
-                height: 28px;
+            // The picture's tools and facts on the left, its position in the middle, the frame controls, then its zoom on the
+            // right (the scale, not the shell's zoom). The shell's Shortcuts, Language, Theme and Full screen come after.
+            HorizontalLayout {
+                horizontal-stretch: 1;
                 spacing: 6px;
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.info; label: "Details (I)"; tooltip: "Details (I)"; selected: Viewer.show-info; ghost-toggle: true; enabled: !Viewer.canvas; clicked => { Viewer.toggle-info(); } }
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.film; label: "Filmstrip"; tooltip: "Filmstrip"; selected: Viewer.filmstrip; ghost-toggle: true; enabled: !Viewer.canvas; clicked => { Viewer.toggle-filmstrip(); } }
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Viewer.slideshow-on ? Icons.pause : Icons.play; label: "Slideshow (S)"; tooltip: "Slideshow (S)"; selected: Viewer.slideshow-on; ghost-toggle: true; enabled: root.has-pic && !Viewer.canvas; clicked => { Viewer.toggle-slideshow(); } }
-            }
-            Text { text: root.has-pic ? Viewer.facts-text : ""; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-            if Viewer.position != "": Text { text: Viewer.position; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-            if Viewer.animated: ToolDivider { }
-            if Viewer.animated: HorizontalLayout {
-                height: 28px;
-                spacing: 6px;
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.chevron-left; label: "Previous frame (,)"; tooltip: "Previous frame (,)"; clicked => { Viewer.anim-step(-1); } }
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Viewer.anim-playing ? Icons.pause : Icons.play; label: Viewer.anim-playing ? "Pause (Space)" : "Play (Space)"; tooltip: Viewer.anim-playing ? "Pause (Space)" : "Play (Space)"; clicked => { Viewer.anim-toggle(); } }
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.chevron-right; label: "Next frame (.)"; tooltip: "Next frame (.)"; clicked => { Viewer.anim-step(1); } }
-            }
-            if Viewer.animated: Text { text: Viewer.frame-text; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-            if Viewer.animated: ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.camera; label: "Save this frame as PNG"; tooltip: "Save this frame as PNG"; clicked => { Viewer.save-frame(); } }
-            if Viewer.animated: ToolDivider { }
-            if root.has-pic: HorizontalLayout {
-                height: 28px;
-                spacing: 6px;
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.fit; label: "Fit to window (0)"; tooltip: "Fit to window (0)"; selected: Viewer.fit; ghost-toggle: true; clicked => { Viewer.fit = true; Viewer.pan-x = 0; Viewer.pan-y = 0; } }
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.zoom-out; label: "Zoom out (-)"; tooltip: "Zoom out (-)"; clicked => { root.zoom-to(root.cur-scale / 1.25); } }
-            }
-            if root.has-pic: Text {
-                text: round(root.cur-scale * 100) + "%";
-                color: Tokens.text-muted;
-                font-size: Type.caption.size;
-                vertical-alignment: center;
-                horizontal-alignment: center;
-                min-width: 44px;
-            }
-            if root.has-pic: Rectangle {
-                width: 120px;
-                Slider {
-                    on-stage: false;
-                    controlled: true;
-                    minimum: 0;
-                    maximum: 1;
-                    step: 0;
-                    width: parent.width;
-                    value: log(root.cur-scale / 0.02, 2000);
-                    changed(v) => { root.zoom-to(0.02 * pow(2000, v)); }
-                    released(v) => { root.zoom-to(0.02 * pow(2000, v)); }
+                if root.has-pic: HorizontalLayout {
+                    height: 28px;
+                    spacing: 6px;
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.info; label: "Details (I)"; tooltip: "Details (I)"; selected: Viewer.show-info; ghost-toggle: true; enabled: !Viewer.canvas; clicked => { Viewer.toggle-info(); } }
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.film; label: "Filmstrip"; tooltip: "Filmstrip"; selected: Viewer.filmstrip; ghost-toggle: true; enabled: !Viewer.canvas; clicked => { Viewer.toggle-filmstrip(); } }
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Viewer.slideshow-on ? Icons.pause : Icons.play; label: "Slideshow (S)"; tooltip: "Slideshow (S)"; selected: Viewer.slideshow-on; ghost-toggle: true; enabled: root.has-pic && !Viewer.canvas; clicked => { Viewer.toggle-slideshow(); } }
                 }
-            }
-            if root.has-pic: HorizontalLayout {
-                height: 28px;
-                spacing: 6px;
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.zoom-in; label: "Zoom in (+)"; tooltip: "Zoom in (+)"; clicked => { root.zoom-to(root.cur-scale * 1.25); } }
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.fullscreen; label: "Full screen (F11)"; tooltip: "Full screen (F11)"; clicked => { Shell.toggle-full-screen(); } }
+                Text { horizontal-stretch: 1; text: root.has-pic ? Viewer.facts-text : ""; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; overflow: elide; }
+                if Viewer.position != "": Text { text: Viewer.position; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
+                if Viewer.animated: ToolDivider { }
+                if Viewer.animated: HorizontalLayout {
+                    height: 28px;
+                    spacing: 6px;
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.chevron-left; label: "Previous frame (,)"; tooltip: "Previous frame (,)"; clicked => { Viewer.anim-step(-1); } }
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Viewer.anim-playing ? Icons.pause : Icons.play; label: Viewer.anim-playing ? "Pause (Space)" : "Play (Space)"; tooltip: Viewer.anim-playing ? "Pause (Space)" : "Play (Space)"; clicked => { Viewer.anim-toggle(); } }
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.chevron-right; label: "Next frame (.)"; tooltip: "Next frame (.)"; clicked => { Viewer.anim-step(1); } }
+                }
+                if Viewer.animated: Text { text: Viewer.frame-text; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
+                if Viewer.animated: ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.camera; label: "Save this frame as PNG"; tooltip: "Save this frame as PNG"; clicked => { Viewer.save-frame(); } }
+                if Viewer.animated: ToolDivider { }
+                if root.has-pic: HorizontalLayout {
+                    height: 28px;
+                    // Tighter than the bar's own spacing, so the zoom controls read as one group.
+                    spacing: Tokens.space-1;
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.fit; label: "Fit to window (0)"; tooltip: "Fit to window (0)"; selected: Viewer.fit; ghost-toggle: true; clicked => { Viewer.fit = true; Viewer.pan-x = 0; Viewer.pan-y = 0; } }
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.zoom-out; label: "Zoom out (-)"; tooltip: "Zoom out (-)"; clicked => { root.zoom-to(root.cur-scale / 1.25); } }
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.undo-2; label: "Reset zoom to 100% (1)"; tooltip: "Reset zoom to 100% (1)"; clicked => { root.zoom-to(1); } }
+                    Rectangle {
+                        width: 120px;
+                        horizontal-stretch: 0;
+                        height: 28px;
+                        Slider {
+                            on-stage: false;
+                            controlled: true;
+                            minimum: 0;
+                            maximum: 1;
+                            step: 0;
+                            width: parent.width;
+                            y: (parent.height - self.height) / 2;
+                            value: log(root.cur-scale / 0.02, 2000);
+                            changed(v) => { root.zoom-to(0.02 * pow(2000, v)); }
+                            released(v) => { root.zoom-to(0.02 * pow(2000, v)); }
+                        }
+                    }
+                    Text {
+                        height: parent.height;
+                        text: round(root.cur-scale * 100) + "%";
+                        color: Tokens.text-primary;
+                        font-size: Type.caption.size;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        min-width: 44px;
+                        horizontal-stretch: 0;
+                    }
+                    ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.zoom-in; label: "Zoom in (+)"; tooltip: "Zoom in (+)"; clicked => { root.zoom-to(root.cur-scale * 1.25); } }
+                }
             }
         }
     }

@@ -36,6 +36,7 @@ use crate::slint_ui::workspace::{MemoryStore, Saver, Store, Workspaces, startup}
 use crate::slint_ui::{
     AppWindow, HomeState, Icons, MenuChecked, MenuItem, MenuKind, PaletteRow, ProjectChoice,
     QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone,
+    TrayAction,
 };
 use crate::theme::ThemeMode;
 use rimelight_shell::tabs::{PageTab, StripMenu, TabMenuRow, action, reopen_shortcut, rule};
@@ -1125,18 +1126,22 @@ fn start_tray(ui: &AppWindow, flush: impl Fn() + 'static) {
     let Ok(tray) = crate::slint_ui::SpaceTray::new() else {
         return;
     };
+    tray.set_tray_actions(tray_actions(&quick_categories(
+        &ui.global::<Icons>(),
+        !projects::editable().is_empty(),
+    )));
     let open_weak = ui.as_weak();
     tray.on_open_requested(move || {
         if let Some(ui) = open_weak.upgrade() {
             show_main(&ui);
         }
     });
-    let mail_weak = ui.as_weak();
-    tray.on_new_email_requested(move || {
-        if let Some(ui) = mail_weak.upgrade() {
+    // A pick runs the same action as the quick action menu's item.
+    let action_weak = ui.as_weak();
+    tray.on_action_requested(move |id| {
+        if let Some(ui) = action_weak.upgrade() {
             show_main(&ui);
-            ui.invoke_navigate_requested("/mail".into());
-            space_area_home::mail::compose_new_requested();
+            ui.invoke_quick_item_picked(id);
         }
     });
     tray.on_quit_requested(move || {
@@ -2923,8 +2928,29 @@ fn theme_icon(icons: &Icons<'_>, mode: ThemeMode) -> slint::Image {
 fn refresh_quick_categories(ui: &AppWindow) {
     let categories = quick_categories(&ui.global::<Icons>(), !projects::editable().is_empty());
     let item_count: usize = categories.iter().map(|c| c.items.row_count()).sum();
+    // The tray's Actions submenu is the same list, so it follows the quick action menu.
+    let actions = tray_actions(&categories);
+    TRAY.with(|t| {
+        if let Some(tray) = t.borrow().as_ref() {
+            tray.set_tray_actions(actions);
+        }
+    });
     ui.set_quick_item_count(item_count as i32);
     ui.set_quick_categories(ModelRc::new(VecModel::from(categories)));
+}
+
+/// The tray's Actions submenu: every quick action menu item, in the menu's order.
+fn tray_actions(categories: &[QuickCategory]) -> ModelRc<TrayAction> {
+    let rows: Vec<TrayAction> = categories
+        .iter()
+        .flat_map(|category| category.items.iter())
+        .map(|item| TrayAction {
+            id: item.id,
+            title: item.label,
+            enabled: item.enabled,
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
 }
 
 /// The quick action menu (IA section 4): one section per `space_nav::quick` category, Personal first, then Chat. The

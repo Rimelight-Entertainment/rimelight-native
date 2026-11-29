@@ -2,7 +2,7 @@
 //! side. See the crate README, section "Slint port".
 //!
 //! - [`assets`]: tests that the shared `icons.slint` names exactly the icons the Rust lists map. Always compiled.
-//! - The Slint types (`Tokens`, `Type`, `Icons`, `AboutScreen`, `AppWindow`, ...) are compiled from `ui/main.slint` by
+//! - The Slint types (`Tokens`, `Type`, `Icons`, `AppWindow`, ...) are compiled from `ui/main.slint` by
 //!   `build.rs`. The `Tokens` global comes from the shared `rimelight_design` markup.
 //! - The shared rules (toast, color, table, tree, display, select, menu, theme) are in `rimelight_ui_kit`. [`glue`]
 //!   wires them to the types above.

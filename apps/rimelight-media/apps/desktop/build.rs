@@ -11,6 +11,10 @@ fn main() {
             "rimelight_ui".to_string(),
             PathBuf::from(rimelight_ui::UI_DIR),
         ),
+        (
+            "rimelight_shell".to_string(),
+            PathBuf::from(rimelight_shell::UI_DIR),
+        ),
     ]);
     let config = slint_build::CompilerConfiguration::new()
         .with_style("fluent".into())

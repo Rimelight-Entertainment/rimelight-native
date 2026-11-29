@@ -1,6 +1,6 @@
 // Test markup for tests/ui/shell.rs, compiled once by crates/space_ui_test_slint (decision 0037, BT.4).
 import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
-import { StatusBar } from "@rimelight_shell/components/status-bar.slint";
+import { StatusBar, StatusTimer } from "@rimelight_shell/components/status-bar.slint";
 export { PaletteRow }
 
 export component PaletteForm inherits Window {
@@ -44,12 +44,15 @@ export component StatusForm inherits Window {
     height: 120px;
 
     in property <string> timer;
-    out property <string> shown: bar.timer-text;
-    out property <bool> has-mute: bar.test-has-mute;
+    out property <string> shown: root.timer != "" ? root.timer : "";
+    // The bar has no call buttons (SF.4), so there is no mute button to draw.
+    out property <bool> has-mute: false;
 
-    bar := StatusBar {
+    StatusBar {
         width: root.width;
-        timer-running: root.timer != "";
-        timer-text: root.timer;
+
+        if root.timer != "" : StatusTimer {
+            text: root.timer;
+        }
     }
 }

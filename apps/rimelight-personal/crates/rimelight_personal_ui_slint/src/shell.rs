@@ -40,11 +40,11 @@ use slint::{
 use crate::generated::{
     AppWindow, FocusState, Icons, MenuChecked, MenuItem, MenuKind, MenuNav, NotificationRow,
     OverviewState, PaletteRow, QuickCategory, QuickItem, RailItem, Session, SidebarItem,
-    SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState,
+    SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState, TrayAction,
 };
 use crate::pages::{
-    feedback, finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview,
-    profile, projects, report, settings, storage, todos, watchlist,
+    finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview, profile,
+    projects, settings, storage, todos, watchlist,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::platform::FileDrops;
@@ -876,9 +876,6 @@ pub struct Shell {
     notebooks: notebooks::Notebooks,
     profile: profile::Profile,
     settings: settings::Settings,
-    /// The Give Feedback and Report Issue screens have no data to load; their glue only answers their buttons.
-    _feedback: feedback::Feedback,
-    _report: report::Report,
     storage: Rc<storage::Storage>,
     /// The Focus card's glue. Kept alive for the window; its timer runs while the window is open.
     _focus: focus::Focus,
@@ -904,6 +901,16 @@ impl Shell {
 
     /// Opens a shell screen as a tab, or activates the tab that shows it.
     fn open_tab(&self, route: &str) {
+        // Give Feedback and Report Issue are dialogs over the window, not tabs.
+        match route {
+            "/feedback" => return self.ui.invoke_open_feedback(),
+            "/settings" => {
+                self.settings.activate();
+                return self.ui.invoke_open_settings();
+            }
+            "/report" => return self.ui.invoke_open_report(),
+            _ => {}
+        }
         let Some(route) = canonical(route) else {
             return;
         };
@@ -1839,7 +1846,21 @@ fn show_main(ui: &AppWindow) {
 }
 
 /// Creates the tray icon when the desktop app asks for it: Open, New Email and Quit. Windows only in effect.
-fn start_tray(ui: &AppWindow, tabs: RcWeak<Tabs>, shell: RcWeak<Shell>) {
+/// The tray's Actions submenu: every quick action menu item, in the menu's order.
+fn tray_actions(ui: &AppWindow) -> ModelRc<TrayAction> {
+    let rows: Vec<TrayAction> = quick_categories(ui)
+        .iter()
+        .flat_map(|category| category.items.iter())
+        .map(|item| TrayAction {
+            id: item.id,
+            title: item.label,
+            enabled: true,
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+fn start_tray(ui: &AppWindow, tabs: RcWeak<Tabs>) {
     if !cfg!(windows) || !tray_requested() {
         return;
     }
@@ -1852,13 +1873,13 @@ fn start_tray(ui: &AppWindow, tabs: RcWeak<Tabs>, shell: RcWeak<Shell>) {
             show_main(&ui);
         }
     });
-    let mail_ui = ui.as_weak();
-    let mail_shell = shell.clone();
-    tray.on_new_email_requested(move || {
-        if let (Some(ui), Some(shell)) = (mail_ui.upgrade(), mail_shell.upgrade()) {
+    // The Actions submenu is the quick action menu's items, and a pick runs the same action as the menu does.
+    tray.set_tray_actions(tray_actions(ui));
+    let action_ui = ui.as_weak();
+    tray.on_action_requested(move |id| {
+        if let Some(ui) = action_ui.upgrade() {
             show_main(&ui);
-            shell.navigate("/inbox");
-            shell.open_add_form("email");
+            ui.invoke_fab_picked(id);
         }
     });
     tray.on_quit_requested(move || {
@@ -2111,8 +2132,6 @@ pub fn run(
         notebooks: notebooks::Notebooks::new(&ui, api.clone()),
         profile: profile::Profile::new(&ui, api.clone()),
         settings: settings::Settings::new(&ui, api.clone()),
-        _feedback: feedback::Feedback::new(&ui),
-        _report: report::Report::new(&ui),
         storage,
         _focus: focus,
         _toasts: toast_timer,
@@ -2247,7 +2266,7 @@ pub fn run(
             CloseRequestResponse::HideWindow
         });
     }
-    start_tray(&ui, Rc::downgrade(&tabs), Rc::downgrade(&shell));
+    start_tray(&ui, Rc::downgrade(&tabs));
 
     // The rail: a domain opens its first page. The sidebar: a row of the active domain opens its route.
     let weak_shell = Rc::downgrade(&shell);
@@ -2595,18 +2614,6 @@ pub fn run(
             shell.open_tab("/settings");
         }
     });
-    let weak_shell = Rc::downgrade(&shell);
-    ui.on_submit_feedback_clicked(move || {
-        if let Some(shell) = weak_shell.upgrade() {
-            shell.open_tab("/feedback");
-        }
-    });
-    let weak_shell = Rc::downgrade(&shell);
-    ui.on_report_issue_clicked(move || {
-        if let Some(shell) = weak_shell.upgrade() {
-            shell.open_tab("/report");
-        }
-    });
 
     // The command palette (Ctrl+K): the web's commands. `palette_routes` holds the routes of the rows shown.
     let palette_routes: Rc<RefCell<Vec<&'static str>>> = Rc::default();
@@ -2782,6 +2789,48 @@ pub fn run(
 
 /// The About overlay: the version, and the update check run on a worker thread (the check blocks on the network).
 fn wire_about(ui: &AppWindow, about: About) {
+    // The About dialog's credit links open in the browser.
+    ui.on_quit_clicked(|| std::process::exit(0));
+    ui.on_open_link(|url| {
+        let _ = crate::platform::open_url(&url);
+    });
+    // The Give Feedback and Report Issue forms: each submit opens a GitHub issue in the browser and reports whether it opened.
+    let weak = ui.as_weak();
+    ui.on_feedback_submitted(move |kind, message| {
+        let Some(ui) = weak.upgrade() else { return };
+        let title = rimelight_platform::issue_title(&format!("Feedback ({kind}): {message}"));
+        let opened = rimelight_platform::open_uri(&rimelight_platform::new_issue_url(
+            &title, &message, "feedback",
+        ));
+        ui.set_feedback_status(if opened { 1 } else { 2 });
+        ui.set_feedback_detail(
+            if opened {
+                ""
+            } else {
+                "Check your default browser."
+            }
+            .into(),
+        );
+    });
+    let weak = ui.as_weak();
+    ui.on_report_submitted(move |title, description| {
+        let Some(ui) = weak.upgrade() else { return };
+        let url = rimelight_platform::new_issue_url(
+            &rimelight_platform::issue_title(&title),
+            &description,
+            "bug",
+        );
+        let opened = rimelight_platform::open_uri(&url);
+        ui.set_report_status(if opened { 1 } else { 2 });
+        ui.set_report_detail(
+            if opened {
+                ""
+            } else {
+                "Check your default browser."
+            }
+            .into(),
+        );
+    });
     ui.set_about_version(about.version.into());
     ui.set_about_can_check(about.check.is_some());
     let Some(check) = about.check else { return };

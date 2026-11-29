@@ -238,13 +238,24 @@ export component VoicePage inherits Rectangle {
 
         // Left: the save folder. Right: the recording time while recording.
         StatusBar {
-            left-text: Voice.folder;
-            if Voice.recording: Text {
-                text: "● " + Voice.time-text;
-                color: Tokens.extension-media-record;
-                font-size: Type.caption.size;
-                font-weight: 600;
-                vertical-alignment: center;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: Tokens.space-3;
+                Text {
+                    horizontal-stretch: 1;
+                    text: Voice.folder;
+                    color: Tokens.text-muted;
+                    font-size: Type.caption.size;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if Voice.recording: Text {
+                    text: "● " + Voice.time-text;
+                    color: Tokens.extension-media-record;
+                    font-size: Type.caption.size;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
             }
         }
     }

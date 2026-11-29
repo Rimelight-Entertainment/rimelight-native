@@ -1,27 +1,37 @@
-// Tray icon (Windows notification area) shared by the desktop apps that keep running in the tray after the window closes
-// (Rimelight Space, Rimelight Personal). Based on Rimelight Media's `Tray` (apps/rimelight-media/apps/desktop/ui/capture.slint).
+// Tray icon (Windows notification area), shared by the desktop apps that keep running in the tray: Rimelight Media, Space
+// and Personal. The menu is the same in all three:
+//
+//   Open <App>
+//   ---
+//   Actions  >  (the app's actions, the same list as its quick action menu)
+//   ---
+//   Quit <App>
 //
 // It is a SystemTrayIcon: it has no window. The icon appears when the instance is created and the event loop runs, and it
 // is removed when the instance is dropped. Slint's Windows backend (Shell_NotifyIconW) is compiled in only with Slint's
 // `system-tray` feature (enabled by the desktop apps' Cargo.toml). Without it, and on wasm and Android, the element is inert:
 // `new()` returns an error or an icon that never appears, so the apps must check the result before they hide to the tray.
 //
-// The labels are inputs so each app sets its own language. The callbacks are the three menu actions; a left click on the
-// icon is `open()` too.
-//
+// The app sets `actions` (its menu entries, by id) and answers `action(id)`. A left click on the icon is `open()` too.
 // Slint's SystemTrayIcon element already has `icon`, `tooltip` and `title` properties, so the inputs are named `tray-icon`
 // and `tray-tooltip`, and the app name is `app-name`.
+
+// One entry of the Actions submenu.
+export struct TrayAction {
+    id: string,
+    title: string,
+    enabled: bool,
+}
 
 export component ShellTray inherits SystemTrayIcon {
     in property <image> tray-icon;
     in property <string> tray-tooltip;
     in property <string> app-name: "Rimelight";
-    in property <string> open-label: "Open";
-    in property <string> new-email-label: "New Email";
-    in property <string> quit-label: "Quit";
+    // The Actions submenu, one entry per action. The app fills it (Media's record entry changes its title).
+    in property <[TrayAction]> actions;
 
     callback open();
-    callback new-email();
+    callback action(string);
     callback quit();
 
     icon: root.tray-icon;
@@ -30,10 +40,17 @@ export component ShellTray inherits SystemTrayIcon {
     clicked => { root.open(); }
 
     Menu {
-        MenuItem { title: root.open-label; activated => { root.open(); } }
+        MenuItem { title: "Open " + root.app-name; activated => { root.open(); } }
         MenuSeparator { }
-        MenuItem { title: root.new-email-label; activated => { root.new-email(); } }
+        Menu {
+            title: "Actions";
+            for action in root.actions : MenuItem {
+                title: action.title;
+                enabled: action.enabled;
+                activated => { root.action(action.id); }
+            }
+        }
         MenuSeparator { }
-        MenuItem { title: root.quit-label; activated => { root.quit(); } }
+        MenuItem { title: "Quit " + root.app-name; activated => { root.quit(); } }
     }
 }

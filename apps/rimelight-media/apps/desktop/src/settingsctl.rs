@@ -8,13 +8,52 @@ use crate::app::{App, toast, with_app};
 use crate::install;
 use crate::ui;
 
+/// Tells a help-menu form whether the browser opened its issue page (status 1), or not (status 2, with the reason).
+fn report_opened(opened: bool, set: impl FnOnce(i32, &str)) {
+    if opened {
+        set(1, "");
+    } else {
+        set(2, "Check your default browser.");
+    }
+}
+
 fn settings(app: &Rc<App>) -> ui::Settings<'_> {
     app.ui.global::<ui::Settings>()
 }
 
 pub fn wire(app: &Rc<App>) {
+    // The help menu's forms: each submit opens a GitHub issue in the browser and reports whether it opened.
+    let weak = app.ui.as_weak();
+    app.ui.on_feedback_submitted(move |kind, message| {
+        let Some(ui) = weak.upgrade() else { return };
+        let title = rimelight_platform::issue_title(&format!("Feedback ({kind}): {message}"));
+        let url = rimelight_platform::new_issue_url(&title, &message, "feedback");
+        report_opened(rimelight_platform::open_uri(&url), |code, detail| {
+            ui.set_feedback_status(code);
+            ui.set_feedback_detail(detail.into());
+        });
+    });
+    let weak = app.ui.as_weak();
+    app.ui.on_report_submitted(move |title, description| {
+        let Some(ui) = weak.upgrade() else { return };
+        let url = rimelight_platform::new_issue_url(
+            &rimelight_platform::issue_title(&title),
+            &description,
+            "bug",
+        );
+        report_opened(rimelight_platform::open_uri(&url), |code, detail| {
+            ui.set_report_status(code);
+            ui.set_report_detail(detail.into());
+        });
+    });
+    // Quit ends the app completely (the tray does not keep it running).
+    app.ui.on_quit_clicked(|| std::process::exit(0));
+    app.ui.on_settings_opened(|| with_app(refresh));
     let s = settings(app);
     s.on_changed(|| with_app(save_from_ui));
+    app.ui
+        .global::<ui::BarState>()
+        .on_theme_clicked(|| with_app(cycle_theme));
     s.on_check_updates(|| with_app(|a| crate::app::check_updates(a, true)));
     s.on_open_releases(|| {
         if let Some(url) = crate::releases_page() {
@@ -93,15 +132,7 @@ pub fn refresh(app: &Rc<App>) {
     s.set_recording_folder(p.recording_dir.display().to_string().into());
     s.set_canvas_folder(p.canvas_dir.display().to_string().into());
     drop(p);
-    let version = rimelight_update::installed_version();
-    s.set_installed(version.is_some());
-    s.set_install_state(
-        match &version {
-            Some(v) => format!("Version {v}"),
-            None => format!("Not installed: this is a build from source (version {}). Install it with RimelightMedia-win-Setup.exe from the releases page, or `cargo xtask media pack --install` from the source tree.", env!("CARGO_PKG_VERSION")),
-        }
-        .into(),
-    );
+    s.set_installed(rimelight_update::installed_version().is_some());
     let hk = app
         .hotkeys
         .borrow()
@@ -109,8 +140,8 @@ pub fn refresh(app: &Rc<App>) {
         .map(|h| h.status.clone())
         .unwrap_or_else(|| "The keys are off (they could not be registered).".into());
     s.set_hotkeys_status(hk.into());
-    // The credits table is in ui/settings_page.slint (About).
-    s.set_about(format!("Rimelight Media {}", env!("CARGO_PKG_VERSION")).into());
+    // The About dialog (packages/ui/rimelight_shell/ui/about.slint) shows the version; its credits are in ui/app.slint.
+    s.set_version(env!("CARGO_PKG_VERSION").into());
 }
 
 /// Whether the start-with-Windows entry (the HKCU Run value that install.rs writes) exists.
@@ -174,13 +205,28 @@ fn save_from_ui(app: &Rc<App>) {
     }
 }
 
+/// The status bar's theme button: system, then light, then dark, then system again. It sets the Settings page's theme and
+/// runs its change handler, which saves the preference and applies it.
+fn cycle_theme(app: &Rc<App>) {
+    let next = match app.prefs.borrow().theme {
+        2 => 0,
+        0 => 1,
+        _ => 2,
+    };
+    settings(app).set_theme(next);
+    settings(app).invoke_changed();
+}
+
 pub fn apply_theme(app: &Rc<App>) {
-    let mode = match app.prefs.borrow().theme {
+    let theme = app.prefs.borrow().theme;
+    let mode = match theme {
         0 => rimelight_ui_kit::theme::Mode::Light,
         1 => rimelight_ui_kit::theme::Mode::Dark,
         _ => rimelight_ui_kit::theme::Mode::System,
     };
     ui::theme::set_mode(&app.ui, mode);
+    // The status bar's theme button shows the same mode.
+    app.ui.global::<ui::BarState>().set_theme(theme);
     // The tray menu is a Windows menu: it follows the same choice (1 like Windows, 2 dark, 3 light).
     rimelight_platform::set_menu_theme(match app.prefs.borrow().theme {
         0 => 3,

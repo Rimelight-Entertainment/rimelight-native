@@ -128,6 +128,14 @@ const TESTS: &[(&str, fn())] = &[
         back_overlays::back_closes_about_report_and_settings_screens,
     ),
     (
+        "back_overlays::about_and_settings_reopen_after_a_scrim_click",
+        back_overlays::about_and_settings_reopen_after_a_scrim_click,
+    ),
+    (
+        "back_overlays::about_reopens_through_the_profile_menu",
+        back_overlays::about_reopens_through_the_profile_menu,
+    ),
+    (
         "back_overlays::back_with_nothing_open_steps_history_then_is_not_accepted",
         back_overlays::back_with_nothing_open_steps_history_then_is_not_accepted,
     ),

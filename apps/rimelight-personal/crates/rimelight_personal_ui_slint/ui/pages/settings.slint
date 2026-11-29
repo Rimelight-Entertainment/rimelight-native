@@ -1,25 +1,22 @@
-// The Settings route (the account menu's Settings row). Appearance (theme, zoom, language), the time zone, notification
-// preferences and the account (sign out). Every value is loaded from and saved to the server through the settings API. The
-// Rust glue (src/pages/settings.rs) fills the option lists and the current values, and saves each pick.
+// Settings, as a modal (the account menu's Settings row): the theme as icon buttons, the language and zoom, the time zone and
+// the notification preferences. Every value is loaded from and saved to the server through the settings API. The Rust glue
+// (src/pages/settings.rs) fills the option lists and the current values, and saves each pick. Sign out is in the account menu.
+import { ScrollView } from "std-widgets.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
-import { Section } from "@rimelight_ui/components/section.slint";
-import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { Session } from "../sign-in.slint";
+import { ModalDialog } from "@rimelight_shell/about.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 export global SettingsState {
     // Option lists. The labels are translated here; the values are the server's. Rust fills only the time zone list.
     // Values: theme "system" | "light" | "dark"; language "en" | "pt"; zoom "100" | "125" | "150" | "200" (per cent).
     // The icon is an unset image, which draws nothing.
     out property <image> no-icon;
-    out property <[SelectOption]> theme-options: [
-        { value: "system", label: @tr("System"), icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "light", label: @tr("Light"), icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "dark", label: @tr("Dark"), icon: no-icon, badge: "", disabled: false, group: "" },
-    ];
     out property <[SelectOption]> language-options: [
         { value: "en", label: @tr("English"), icon: no-icon, badge: "", disabled: false, group: "" },
         { value: "pt", label: @tr("Português"), icon: no-icon, badge: "", disabled: false, group: "" },
@@ -58,58 +55,72 @@ export global SettingsState {
     callback notification-permission-requested();
 }
 
-export component SettingsRoute inherits VerticalLayout {
-    ScrollArea {
-        vertical-stretch: 1;
-        accessible-name: @tr("Settings");
+// A section of the modal: its heading, then its content.
+component SettingsSection inherits VerticalLayout {
+    in property <string> title;
+    spacing: Tokens.space-3;
+    Text { text: root.title; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; wrap: word-wrap; }
+    @children
+}
+
+// A small label over a group inside a section.
+component SettingsSubheader inherits Text {
+    color: Tokens.text-primary;
+    font-size: Type.body.size;
+    font-weight: 600;
+}
+
+// A theme choice: the same button as Rimelight Media's Appearance (the icon and the label). Selected: the current theme.
+component ThemeChoice inherits Button {
+    in property <string> value;
+    in property <string> name;
+    in property <image> glyph;
+    text: root.name;
+    leading-icon: root.glyph;
+    variant: SettingsState.theme == root.value ? ButtonVariant.secondary : ButtonVariant.ghost;
+    clicked => { SettingsState.theme-picked(root.value); }
+}
+
+export component SettingsModal inherits ModalDialog {
+    title: @tr("Settings");
+    close-label: @tr("Close Settings");
+
+    ScrollView {
+        height: min(640px, TooltipBounds.height - 200px);
+        content-width: self.width;
 
         VerticalLayout {
-            padding: Tokens.space-4;
-            spacing: Tokens.space-4;
+            padding-right: Tokens.space-4;
+            spacing: Tokens.space-6;
             alignment: start;
 
             if SettingsState.status-code == 1 : Text {
                 text: @tr("Your change could not be saved.") + " " + SettingsState.status-detail;
                 color: Tokens.status-danger;
                 wrap: word-wrap;
-                font-size: 13px;
+                font-size: Type.caption.size;
             }
             if SettingsState.status-code == 2 : Text {
                 text: @tr("Your settings could not be loaded.") + " " + SettingsState.status-detail;
                 color: Tokens.text-muted;
                 wrap: word-wrap;
-                font-size: 13px;
+                font-size: Type.caption.size;
             }
 
-            Section {
+            SettingsSection {
                 title: @tr("Appearance");
 
-                Field {
-                    label: @tr("Theme");
-
-                    Select {
-                        size: SelectSize.md;
-                        accessible-name: @tr("Theme");
-                        options: SettingsState.theme-options;
-                        value: SettingsState.theme;
-                        changed(value) => { SettingsState.theme-picked(value); }
-                    }
+                SettingsSubheader { text: @tr("Theme"); }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+                    ThemeChoice { value: "system"; name: @tr("System"); glyph: Icons.monitor; }
+                    ThemeChoice { value: "light"; name: @tr("Light"); glyph: Icons.sun; }
+                    ThemeChoice { value: "dark"; name: @tr("Dark"); glyph: Icons.moon; }
                 }
-                Field {
-                    label: @tr("Zoom");
-                    help: @tr("Makes the text and the controls larger.");
 
-                    Select {
-                        size: SelectSize.md;
-                        accessible-name: @tr("Zoom");
-                        options: SettingsState.zoom-options;
-                        value: SettingsState.zoom;
-                        changed(value) => { SettingsState.zoom-picked(value); }
-                    }
-                }
                 Field {
                     label: @tr("Language");
-
                     Select {
                         size: SelectSize.md;
                         accessible-name: @tr("Language");
@@ -118,15 +129,25 @@ export component SettingsRoute inherits VerticalLayout {
                         changed(value) => { SettingsState.language-picked(value); }
                     }
                 }
+                Field {
+                    label: @tr("Zoom");
+                    help: @tr("Makes the text and the controls larger.");
+                    Select {
+                        size: SelectSize.md;
+                        accessible-name: @tr("Zoom");
+                        options: SettingsState.zoom-options;
+                        value: SettingsState.zoom;
+                        changed(value) => { SettingsState.zoom-picked(value); }
+                    }
+                }
             }
 
-            Section {
+            SettingsSection {
                 title: @tr("Time zone");
 
                 Field {
                     label: @tr("Time zone");
                     help: @tr("Used for due dates, reminders and the day's plan.");
-
                     Select {
                         size: SelectSize.md;
                         accessible-name: @tr("Time zone");
@@ -138,7 +159,7 @@ export component SettingsRoute inherits VerticalLayout {
                 }
             }
 
-            Section {
+            SettingsSection {
                 title: @tr("Notifications");
 
                 SwitchRow {
@@ -161,29 +182,12 @@ export component SettingsRoute inherits VerticalLayout {
                 }
                 if SettingsState.show-notification-permission : HorizontalLayout {
                     alignment: start;
-
                     Button {
                         text: @tr("Turn on notifications");
                         accessible-name: @tr("Turn on notifications");
                         variant: ButtonVariant.secondary;
                         size: ButtonSize.md;
                         clicked => { SettingsState.notification-permission-requested(); }
-                    }
-                }
-            }
-
-            Section {
-                title: @tr("Account");
-
-                HorizontalLayout {
-                    alignment: start;
-
-                    Button {
-                        text: @tr("Sign out");
-                        accessible-name: @tr("Sign out");
-                        variant: ButtonVariant.danger;
-                        size: ButtonSize.md;
-                        clicked => { Session.sign-out(); }
                     }
                 }
             }

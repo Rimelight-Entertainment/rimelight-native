@@ -16,7 +16,7 @@ import { AccountMenu, PresenceMark, UserPresence } from "@rimelight_shell/compon
 import { Rail, RailItem, RailBadge } from "@rimelight_shell/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice } from "@rimelight_shell/components/sidebar.slint";
 import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
-import { StatusBar, JobItem } from "@rimelight_shell/components/status-bar.slint";
+import { JobItem } from "@rimelight_shell/components/status-bar.slint";
 import { TabBar } from "@rimelight_shell/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
@@ -199,6 +199,7 @@ export component ShellTopBar inherits Rectangle {
     callback report-issue-clicked();
     callback settings-clicked();
     callback sign-out-clicked();
+    callback quit-clicked();
 
     public function close-profile() {
         profile.close();
@@ -390,11 +391,12 @@ export component ShellTopBar inherits Rectangle {
             user-initials: root.user-initials;
             presence <=> root.presence;
             profile-clicked => { root.profile-clicked(); }
-            about-clicked => { root.about-clicked(); }
-            submit-feedback-clicked => { root.submit-feedback-clicked(); }
-            report-issue-clicked => { root.report-issue-clicked(); }
-            settings-clicked => { root.settings-clicked(); }
+            about-clicked => { profile.close(); root.about-clicked(); }
+            submit-feedback-clicked => { profile.close(); root.submit-feedback-clicked(); }
+            report-issue-clicked => { profile.close(); root.report-issue-clicked(); }
+            settings-clicked => { profile.close(); root.settings-clicked(); }
             sign-out-clicked => { root.sign-out-clicked(); }
+            quit-clicked => { profile.close(); root.quit-clicked(); }
         }
     }
 }
@@ -934,8 +936,8 @@ export component AppShell inherits Rectangle {
     in property <image> theme-icon;
     in property <string> theme-label;
     in property <int> language-index;
-    in-out property <float> zoom-percent;
-    in property <string> clock-text;
+    // The height the app's status bar takes at the bottom of the window (0 on a phone, and when the app has none).
+    in property <length> bottom-bar-height: 0px;
     // Command palette and toasts.
     in property <bool> palette-open;
     in property <[PaletteRow]> palette-rows;
@@ -980,11 +982,8 @@ export component AppShell inherits Rectangle {
     callback report-issue-clicked();
     callback settings-clicked();
     callback sign-out-clicked();
-    callback jobs-clicked();
-    callback zoom-changed(float);
+    callback quit-clicked();
     callback record-clicked();
-    callback shortcuts-clicked();
-    callback fullscreen-clicked();
     callback language-picked(int);
     callback theme-clicked();
     callback quick-item-picked(string);
@@ -1003,7 +1002,7 @@ export component AppShell inherits Rectangle {
             // Keep the content clear of the system bars (Android status bar and gesture bar). The backend reports the
             // insets in `Window.safe-area-insets`; they are 0 on desktop.
             padding-top: root.inset-top;
-            padding-bottom: root.inset-bottom;
+            padding-bottom: root.inset-bottom + root.bottom-bar-height;
             padding-left: root.inset-left;
             padding-right: root.inset-right;
 
@@ -1138,6 +1137,7 @@ export component AppShell inherits Rectangle {
                         report-issue-clicked => { root.report-issue-clicked(); }
                         settings-clicked => { root.settings-clicked(); }
                         sign-out-clicked => { root.sign-out-clicked(); }
+                        quit-clicked => { root.quit-clicked(); }
                     }
 
                     // Quick action (SF.4 mock): bottom right of the content column, above the status bar. On a phone the
@@ -1156,31 +1156,6 @@ export component AppShell inherits Rectangle {
                 }
             }
 
-            // The status bar is left out on a phone to keep the page height. (PLAN 6.2 does not name a compact form.)
-            Rectangle {
-                width: 100%;
-                height: root.phone ? 0px : Tokens.size-control-sm + Tokens.space-2 * 2;
-                status-bar := StatusBar {
-                visible: !root.phone;
-                height: 100%;
-                width: 100%;
-                timer-running: root.timer-running;
-                timer-text: root.timer-text;
-                jobs: root.jobs;
-                jobs-clicked => { root.jobs-clicked(); }
-                theme-icon: root.theme-icon;
-                theme-label: root.theme-label;
-                language-index: root.language-index;
-                zoom-percent <=> root.zoom-percent;
-                clock-text: root.clock-text;
-                zoom-changed(v) => { root.zoom-changed(v); }
-                record-clicked => { root.record-clicked(); }
-                shortcuts-clicked => { root.shortcuts-clicked(); }
-                fullscreen-clicked => { root.fullscreen-clicked(); }
-                language-picked(index) => { root.language-picked(index); }
-                theme-clicked => { root.theme-clicked(); }
-            }
-            }
 
             if root.phone : TabBar {
                 width: 100%;
@@ -1320,11 +1295,6 @@ export component AppShell inherits Rectangle {
     out property <length> quick-y: quick-button.test-y;
     out property <length> quick-w: quick-button.test-w;
     out property <length> quick-h: quick-button.test-h;
-    out property <bool> status-has-record: status-bar.visible && status-bar.test-has-record;
-    out property <bool> status-has-fullscreen: status-bar.visible && status-bar.test-has-fullscreen;
-    out property <bool> status-has-shortcuts: status-bar.visible && status-bar.test-has-shortcuts;
-    out property <bool> status-jobs-open: status-bar.jobs-open;
-    out property <bool> status-language-open: status-bar.language-open;
     out property <bool> desk-switcher-open: desk-sidebar.switcher-open;
     // The page column origin in window px (the tile groups are placed from it).
     out property <length> content-x: content.absolute-position.x;
@@ -1350,9 +1320,6 @@ export component AppShell inherits Rectangle {
         if (phone-sidebar.close-switcher()) {
             return true;
         }
-        if (status-bar.close-popovers()) {
-            return true;
-        }
         return false;
     }
 
@@ -1366,14 +1333,6 @@ export component AppShell inherits Rectangle {
 
     public function test-open-switcher() {
         desk-sidebar.test-open-switcher();
-    }
-
-    public function click-jobs() {
-        status-bar.click-jobs();
-    }
-
-    public function test-click-language() {
-        status-bar.test-click-language();
     }
 
     public function test-pick-quick-item(id: string) {

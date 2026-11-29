@@ -2,7 +2,7 @@ import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 import { Brand } from "brand.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Choice, ConfirmDialog, StatusBar, EmptyState, ShortcutsCtl, ToolButton } from "widgets.slint";
+import { Choice, ConfirmDialog, StatusBar, EmptyState, ShortcutsCtl, ToolButton, BarState } from "widgets.slint";
 import { TooltipPlacement, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
@@ -16,12 +16,18 @@ import { ImagePage } from "image_page.slint";
 import { MediaPage } from "media_page.slint";
 import { VoicePage } from "voice_page.slint";
 import { CameraPage } from "camera_page.slint";
-import { SettingsPage } from "settings_page.slint";
+import { SettingsModal } from "settings_page.slint";
 import { TextPage } from "text_page.slint";
+import { AboutModal, CreditEntry, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
+import { AppMenuList } from "@rimelight_shell/components/account-menu.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
+
+import { Button } from "@rimelight_ui/components/button.slint";
 
 export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast }
-export { Files, FileRow, SideItem, TableRow, TableColumn }
+export { Files, FileRow, SideItem, TableRow, TableColumn, BarState }
 export { SnipWindow, RecBar, Tray, WindowBox } from "capture.slint";
+export { TrayAction } from "@rimelight_shell/components/tray.slint";
 export { SetupWindow } from "setup.slint";
 
 component NavButton inherits Rectangle {
@@ -147,12 +153,22 @@ component MediaSlot inherits Rectangle {
 
         // A loaded player brings its own StatusBar (media_page.slint), so this one shows only when nothing is loaded.
         if !Shell.full-screen && !root.loaded: StatusBar {
-            left-text: "";
+            // Nothing on the left: the spacer pushes the shell's controls to the right.
+            Rectangle { horizontal-stretch: 1; }
         }
     }
 }
 
 export component AppWindow inherits Window {
+    // The help menu's forms: Rust opens the GitHub issue for a submit and sets the status (0 nothing, 1 opened, 2 failed).
+    in-out property <int> feedback-status: 0;
+    in property <string> feedback-detail;
+    in-out property <int> report-status: 0;
+    in property <string> report-detail;
+    callback feedback-submitted(string, string);
+    callback report-submitted(string, string);
+    callback quit-clicked();
+    callback settings-opened();
     // The window size, for TooltipBounds (tooltips and the overlays of every page use it).
     init => {
         TooltipBounds.width = root.width;
@@ -242,7 +258,22 @@ export component AppWindow inherits Window {
                     ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.file-plus; label: "New text file"; tooltip: "New text file"; clicked => { TextDoc.new-doc(); } }
                     cast-btn := ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.cast; label: "Cast to a TV or speaker"; tooltip: "Cast to a TV or speaker"; clicked => { Shell.cast(); cast-popup.show(); } }
                     ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.folder-open; label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; clicked => { Shell.open-file(); } }
-                    ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.settings; label: "Settings"; tooltip: "Settings"; selected: Shell.page == "settings"; ghost-toggle: true; clicked => { Shell.go("settings"); } }
+                    help-btn := ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.menu; label: "Menu"; tooltip: "Menu"; selected: help-menu.is-open; ghost-toggle: true; clicked => { help-btn.focus-me(); help-menu.trigger-clicked(); } }
+                }
+                // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
+                help-menu := Popover {
+                    x: parent.width - Tokens.space-2 - Tokens.size-control-md - 220px;
+                    y: 0px;
+                    accessible-name: "Menu";
+                    anchor-height: parent.height;
+                    panel-width: 220px;
+                    AppMenuList {
+                        about-clicked => { help-menu.close(); about-modal.open(); }
+                        submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
+                        report-issue-clicked => { help-menu.close(); report-dlg.open(); }
+                        settings-clicked => { help-menu.close(); settings-modal.open(); root.settings-opened(); }
+                        quit-clicked => { help-menu.close(); root.quit-clicked(); }
+                    }
                 }
                 // Centred on the window; only as wide as the space both groups leave free on each side.
                 // Click the file name to rename it: Enter renames the file, Escape or leaving the box cancels.
@@ -320,7 +351,6 @@ export component AppWindow inherits Window {
                 if Shell.page == "text": TextPage { }
                 if Shell.page == "voice": VoicePage { }
                 if Shell.page == "camera": CameraPage { }
-                if Shell.page == "settings": SettingsPage { }
 
                 if Shell.toast != "": Rectangle {
                     x: (parent.width - self.width) / 2;
@@ -371,4 +401,36 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
     }
+                // About: the version, install and updates, the Slint attribution and the third-party list. Opened from the menu.
+                about-modal := AboutModal {
+                    app-name: "Rimelight Media";
+                    version: Settings.version;
+                    update-state: Settings.update-state;
+                    can-check: Settings.installed;
+                    credits: [
+                        { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
+                        { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
+                        { name: "FFmpeg", role: "Video and sound", licence: "LGPL", link: "ffmpeg.org", url: "https://ffmpeg.org" },
+                        { name: "image", role: "Picture decoding and saving", licence: "MIT or Apache-2.0", link: "crates.io", url: "https://crates.io/crates/image" },
+                        { name: "resvg", role: "SVG pictures", licence: "MPL-2.0", link: "crates.io", url: "https://crates.io/crates/resvg" },
+                        { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
+                    ];
+                    check-clicked => { Settings.check-updates(); }
+                    open-link(url) => { Settings.open-link(url); }
+                    // Media's own install action: Windows' Default apps page for Rimelight Media.
+                    Button { text: "Set as default app"; leading-icon: Icons.external-link; clicked => { Settings.open-default-settings(); } }
+                }
+                // Give Feedback and Report Issue: forms that open a GitHub issue in the browser (Rust builds the link).
+                feedback-dlg := FeedbackDialog {
+                    status-code: root.feedback-status;
+                    status-detail: root.feedback-detail;
+                    submit(kind, message) => { root.feedback-submitted(kind, message); }
+                }
+                report-dlg := ReportDialog {
+                    status-code: root.report-status;
+                    status-detail: root.report-detail;
+                    submit(title, description) => { root.report-submitted(title, description); }
+                }
+                // Settings: a modal over the window, opened from the help menu.
+                settings-modal := SettingsModal { }
 }

@@ -164,7 +164,106 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
 
     // ConfirmDialog runs in the same process: the testing backend is installed once per process.
     confirm_dialog_fires_once_and_cancel_does_not_confirm();
+    dialog_from_a_menu_reopens_after_a_scrim_click();
+    app_menu_dialogs_reopen_after_closing();
     default_host_size_keeps_the_panel_in_the_window();
+}
+
+// The help-menu path: trigger, Popover row, Dialog, scrim click, and the same again. The second open must show the
+// dialog, like the first.
+fn dialog_from_a_menu_reopens_after_a_scrim_click() {
+    let ui = MenuDialogForm::new().expect("create the menu form");
+    ui.show().expect("show the menu form");
+    let trigger = LogicalPosition::new(60.0, 35.0);
+    let row = LogicalPosition::new(100.0, 90.0);
+    let scrim = LogicalPosition::new(20.0, 560.0);
+    for round in 1..=3 {
+        click_at(&ui, trigger);
+        assert!(
+            ui.get_menu_open(),
+            "round {round}: the trigger opens the menu"
+        );
+        click_at(&ui, row);
+        assert_eq!(
+            ui.get_row_clicks(),
+            round,
+            "round {round}: the row takes the click"
+        );
+        assert!(
+            !ui.get_menu_open(),
+            "round {round}: the row closes the menu"
+        );
+        assert!(ui.get_open(), "round {round}: the row opens the dialog");
+        click_at(&ui, scrim);
+        assert!(
+            !ui.get_open(),
+            "round {round}: a scrim click closes the dialog"
+        );
+    }
+}
+
+// A click on the centre of the element labelled `label`. ElementHandle reports popup elements relative to their popup, so
+// `origin` is the popup's top left in the window (zero for the Dialog, which covers the window from its top left).
+fn click_labelled_in<C: slint::ComponentHandle + 'static>(ui: &C, label: &str, origin: (f32, f32)) {
+    let element = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label)
+        .find(|e| e.size().width > 0.0)
+        .unwrap_or_else(|| panic!("no element labelled {label}"));
+    let (p, s) = (element.absolute_position(), element.size());
+    click_at(
+        ui,
+        LogicalPosition::new(
+            origin.0 + p.x + s.width / 2.0,
+            origin.1 + p.y + s.height / 2.0,
+        ),
+    );
+}
+
+fn click_labelled<C: slint::ComponentHandle + 'static>(ui: &C, label: &str) {
+    click_labelled_in(ui, label, (0.0, 0.0));
+}
+
+// A click on a row of the AppMenuDialogForm help menu. The Popover sits at x 936 (window width 1200 - 8 - 36 - 220) and
+// its popup opens at the top bar's height (48). The panel's x inside the popup is the popup's shadow room.
+fn click_menu_row(ui: &AppMenuDialogForm, label: &str) {
+    let panel = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, "Menu")
+        .find(|e| e.size().width == 220.0)
+        .expect("the open menu panel");
+    click_labelled_in(ui, label, (936.0 - panel.absolute_position().x, 48.0));
+}
+
+// The Media help-menu shape (AppMenuDialogForm): the menu dialogs must open again after a scrim click or the close
+// control, as many times as the user asks.
+fn app_menu_dialogs_reopen_after_closing() {
+    let ui = AppMenuDialogForm::new().expect("create the app menu form");
+    ui.show().expect("show the app menu form");
+    let scrim = LogicalPosition::new(20.0, 760.0);
+    for round in 1..=3 {
+        click_labelled(&ui, "Menu");
+        assert!(
+            ui.get_menu_open(),
+            "round {round}: the trigger opens the menu"
+        );
+        click_menu_row(&ui, "About");
+        assert!(!ui.get_menu_open(), "round {round}: About closes the menu");
+        assert!(ui.get_about_open(), "round {round}: About opens");
+        click_at(&ui, scrim);
+        assert!(
+            !ui.get_about_open(),
+            "round {round}: a scrim click closes About"
+        );
+        click_labelled(&ui, "Menu");
+        assert!(
+            ui.get_menu_open(),
+            "round {round}: the trigger opens the menu again"
+        );
+        click_menu_row(&ui, "Give Feedback");
+        assert!(ui.get_feedback_open(), "round {round}: Give Feedback opens");
+        click_labelled(&ui, "Close Give Feedback");
+        assert!(
+            !ui.get_feedback_open(),
+            "round {round}: the close control closes Give Feedback"
+        );
+    }
 }
 
 // A Dialog with no host-width in a window that sets TooltipBounds: the default is the window size, so the panel is

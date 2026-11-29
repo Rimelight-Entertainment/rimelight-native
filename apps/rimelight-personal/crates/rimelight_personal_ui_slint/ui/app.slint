@@ -9,6 +9,8 @@ import { RailItem } from "@rimelight_shell/components/rail.slint";
 import { QuickCategory, QuickItem } from "@rimelight_shell/components/quick-action.slint";
 import { UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { AppShell, ShellTileFrame, TileGroup, NotificationRow } from "@rimelight_shell/app-shell.slint";
+import { StatusBar, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
 import { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
@@ -18,9 +20,10 @@ import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
 import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { QuickTodoModal } from "@rimelight_personal_feature_todos/todos.slint";
-import { AboutOverlay, BackendUpdateOverlay } from "about.slint";
+import { BackendUpdateOverlay } from "about.slint";
+import { AboutModal, CreditEntry } from "@rimelight_shell/about.slint";
 import { ContextMenu, MenuItem, MenuKind, MenuChecked, MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
-import { Dialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Sheet, SheetPlacement, SheetSize } from "@rimelight_ui/components/sheet.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
@@ -54,14 +57,13 @@ import { StorageRoute, StorageState, StorageFolderRow, StorageCrumb, StorageFold
 import { MusicState, MusicRoute } from "pages/music.slint";
 import { NotebooksState, NotebooksRoute } from "pages/notebooks.slint";
 import { ProfileState, ProfileRoute } from "pages/profile.slint";
-import { SettingsState, SettingsRoute } from "pages/settings.slint";
-import { FeedbackState, FeedbackRoute } from "pages/feedback.slint";
-import { ReportState, ReportRoute } from "pages/report.slint";
+import { SettingsState, SettingsModal } from "pages/settings.slint";
+import { FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 export { Icons } from "@rimelight_ui/icons.slint";
 
 // Re-exports for the Rust side (crate::generated). Every type the glue names must be listed here.
-import { ShellTray } from "@rimelight_shell/components/tray.slint";
+import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
 export { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 export { SidebarItem, SidebarKind, SidebarStatus, SidebarLeading } from "@rimelight_shell/components/sidebar.slint";
 export { RailItem } from "@rimelight_shell/components/rail.slint";
@@ -97,9 +99,8 @@ export { MusicState, MusicExerciseRow, MusicAttachmentRow, MusicPieceRow, MusicB
 export { NotebooksState, NotebookEntryRow } from "pages/notebooks.slint";
 export { ProfileState } from "pages/profile.slint";
 export { SettingsState } from "pages/settings.slint";
-export { FeedbackState } from "pages/feedback.slint";
-export { ReportState } from "pages/report.slint";
 export { NotificationRow } from "@rimelight_shell/app-shell.slint";
+export { TrayAction } from "@rimelight_shell/components/tray.slint";
 
 // One bar between two tile groups (Rimelight Space's TileHandle, the same struct).
 export struct TileHandle {
@@ -394,10 +395,21 @@ export component AppWindow inherits Window {
     // About overlay below; Sign out ends the session.
     callback profile-clicked();
     callback about-clicked();
-    callback submit-feedback-clicked();
-    callback report-issue-clicked();
+    callback open-link(string);
+    // Give Feedback and Report Issue open as dialogs (Rust calls these from the palette and the routes).
+    callback open-feedback();
+    callback open-report();
+    callback open-settings();
+    // The forms' status (0 nothing sent, 1 the issue page opened, 2 the browser could not be opened) and submits.
+    in-out property <int> feedback-status: 0;
+    in property <string> feedback-detail;
+    in-out property <int> report-status: 0;
+    in property <string> report-detail;
+    callback feedback-submitted(string, string);
+    callback report-submitted(string, string);
     callback settings-clicked();
     callback sign-out-clicked();
+    callback quit-clicked();
 
     // Quick action: the categories of Personal's actions, grouped by domain. A pick comes back as `fab-picked` with the item id.
     // Ctrl+Alt+N (Cmd+Option+N on macOS) raises `quick-menu-request`, and the quick action opens its menu on each change.
@@ -518,6 +530,10 @@ export component AppWindow inherits Window {
         if (shell.close-topmost-shell-overlay()) {
             return true;
         }
+        if (status-language.is-open) {
+            status-language.close();
+            return true;
+        }
         if (rename-dialog.is-open) {
             rename-dialog.close();
             return true;
@@ -535,7 +551,7 @@ export component AppWindow inherits Window {
             return true;
         }
         if (root.about-open) {
-            root.about-open = false;
+            about-modal.close();
             return true;
         }
         if (root.phone && root.drawer-open) {
@@ -580,7 +596,7 @@ export component AppWindow inherits Window {
         mac-keys: root.mac-keys;
         host-width: root.width;
         host-height: root.height;
-        title: "Keyboard shortcuts";
+        title: "Keyboard Shortcuts";
         description: "";
         sections: [
             {
@@ -873,8 +889,7 @@ export component AppWindow inherits Window {
         theme-icon: root.theme-icon;
         theme-label: root.theme-label;
         language-index: root.language-index;
-        zoom-percent <=> root.zoom-percent;
-        clock-text: root.clock-text;
+        bottom-bar-height: root.phone ? 0px : Tokens.component-status-bar-height;
         palette-open: root.palette-open;
         palette-rows: root.palette-rows;
         palette-highlight: root.palette-highlight;
@@ -915,18 +930,17 @@ export component AppWindow inherits Window {
         profile-clicked => { root.profile-clicked(); }
         about-clicked => {
             root.about-open = true;
+            about-modal.open();
             root.about-clicked();
         }
-        submit-feedback-clicked => { root.submit-feedback-clicked(); }
-        report-issue-clicked => { root.report-issue-clicked(); }
+        submit-feedback-clicked => { feedback-dlg.open(); }
+        report-issue-clicked => { report-dlg.open(); }
         settings-clicked => { root.settings-clicked(); }
         sign-out-clicked => {
             root.sign-out-clicked();
             Session.sign-out();
         }
-        zoom-changed(value) => { root.zoom-changed(value); }
-        shortcuts-clicked => { root.open-shortcuts(); }
-        fullscreen-clicked => { root.fullscreen-clicked(); }
+        quit-clicked => { root.quit-clicked(); }
         language-picked(index) => { root.language-picked(index); }
         theme-clicked => { root.theme-clicked(); }
         quick-item-picked(id) => { root.fab-picked(id); }
@@ -1013,11 +1027,8 @@ export component AppWindow inherits Window {
                     if Session.signed-in && (tile.route == "/music" || tile.route == "/music/piano" || tile.route == "/music/guitar" || tile.route == "/music/dj") : MusicRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/notebooks" : NotebooksRoute { width: parent.body-width; height: parent.body-height; }
 
-                    // The shell screens (Profile, Settings, Give Feedback, Report Issue) open as tabs (src/shell.rs).
+                    // The shell screens (Profile, Settings) open as tabs (src/shell.rs). Give Feedback and Report Issue are modals.
                     if Session.signed-in && tile.route == "/profile" : ProfileRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/settings" : SettingsRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/feedback" : FeedbackRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/report" : ReportRoute { width: parent.body-width; height: parent.body-height; }
                 }
 
                 // The bars between groups. A drag reports the pointer in page area coordinates.
@@ -1070,6 +1081,55 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    // The status bar, along the bottom of the window. Personal's bar is its own: the shared parts, in this order (no record
+    // button, no timer, no jobs).
+    status-bar := StatusBar {
+        visible: !root.phone;
+        y: root.height - self.height;
+        width: root.width;
+
+        Rectangle { horizontal-stretch: 1; }
+
+        StatusButton {
+            icon: Icons.maximize;
+            label: "Full screen";
+            tooltip: "Full screen";
+            clicked => { root.fullscreen-clicked(); }
+        }
+
+        StatusZoom {
+            zoom-percent <=> root.zoom-percent;
+            zoom-changed(value) => { root.zoom-changed(value); }
+        }
+
+        shortcuts-btn := StatusButton {
+            icon: Icons.keyboard;
+            label: "Shortcuts";
+            tooltip: "Shortcuts";
+            clicked => {
+                // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
+                shortcuts-btn.focus-me();
+                root.open-shortcuts();
+            }
+        }
+
+        status-language := StatusLanguage {
+            language-index <=> root.language-index;
+            language-picked(index) => { root.language-picked(index); }
+        }
+
+        StatusButton {
+            icon: root.theme-icon;
+            label: root.theme-label;
+            tooltip: root.theme-label;
+            clicked => { root.theme-clicked(); }
+        }
+
+        if root.clock-text != "" : StatusClock {
+            text: root.clock-text;
         }
     }
 
@@ -1225,19 +1285,39 @@ export component AppWindow inherits Window {
         }
     }
 
-    // The About overlay, above everything else (from the profile menu).
-    if root.about-open : AboutOverlay {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
+    // About, the same dialog as Rimelight Media and Rimelight Space (opened from the profile menu).
+    about-modal := AboutModal {
+        app-name: "Rimelight Personal";
         version: root.about-version;
-        status: root.about-status;
+        update-state: root.about-status;
         can-check: root.about-can-check;
         checking: root.about-checking;
+        credits: [
+            { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
+            { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
+            { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
+        ];
         check-clicked => { root.about-check-requested(); }
-        close-clicked => { root.about-open = false; }
+        closed => { root.about-open = false; }
+        open-link(url) => { root.open-link(url); }
     }
+
+    // Give Feedback and Report Issue: the shared forms (opened from the profile menu or the palette). Rust opens the GitHub
+    // issue for a submit and sets the status.
+    feedback-dlg := FeedbackDialog {
+        status-code: root.feedback-status;
+        status-detail: root.feedback-detail;
+        submit(kind, message) => { root.feedback-submitted(kind, message); }
+    }
+    report-dlg := ReportDialog {
+        status-code: root.report-status;
+        status-detail: root.report-detail;
+        submit(title, description) => { root.report-submitted(title, description); }
+    }
+    open-feedback => { feedback-dlg.open(); }
+    open-report => { report-dlg.open(); }
+    open-settings => { settings-modal.open(); }
+    settings-modal := SettingsModal { }
 
     // The backend update, above About and below the sign-in and connection-lost overlays. Its scrim takes every pointer press.
     if Session.signed-in && root.backend-open : BackendUpdateOverlay {
@@ -1391,14 +1471,17 @@ export component AppWindow inherits Window {
 
 // The desktop tray icon (Windows): the shared ShellTray with the app logo and name. The Rust side creates it.
 export component PersonalTray inherits ShellTray {
+    // Declared here so Rust can set them (inherited properties have no setters in the generated API).
+    in property <[TrayAction]> tray-actions;
+    actions: root.tray-actions;
     tray-icon: @image-url("../../../assets/logo/logo_color.svg");
     app-name: "Rimelight Personal";
 
-    // Rust sees only callbacks declared here, not the inherited ones.
+    // Rust sees only callbacks declared here, not the inherited ones. An action is a quick action menu item's id.
     callback open-requested();
-    callback new-email-requested();
+    callback action-requested(string);
     callback quit-requested();
     open => { root.open-requested(); }
-    new-email => { root.new-email-requested(); }
+    action(id) => { root.action-requested(id); }
     quit => { root.quit-requested(); }
 }

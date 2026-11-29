@@ -368,6 +368,41 @@ pub fn open_uri(uri: &str) -> bool {
     imp::open_uri(uri)
 }
 
+/// The repository the apps' feedback and issue reports go to.
+pub const ISSUES_REPOSITORY: &str = "https://github.com/Rimelight-Entertainment/rimelight-native";
+
+/// The first 72 characters of `text` on one line: a GitHub issue title.
+pub fn issue_title(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(72)
+        .collect()
+}
+
+/// The address of a new GitHub issue in `ISSUES_REPOSITORY`, with the title, body and label filled in (percent-encoded).
+pub fn new_issue_url(title: &str, body: &str, label: &str) -> String {
+    fn encode(text: &str) -> String {
+        let mut out = String::new();
+        for byte in text.bytes() {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    out.push(byte as char)
+                }
+                _ => out.push_str(&format!("%{byte:02X}")),
+            }
+        }
+        out
+    }
+    format!(
+        "{ISSUES_REPOSITORY}/issues/new?title={}&body={}&labels={}",
+        encode(title),
+        encode(body),
+        encode(label),
+    )
+}
+
 /// Prints a picture (RGBA) fitted to the page after the print dialog; Ok(false) when the person cancels.
 pub fn print_image(owner: isize, rgba: &[u8], w: u32, h: u32, title: &str) -> Result<bool, String> {
     imp::print_image(owner, rgba, w, h, title)

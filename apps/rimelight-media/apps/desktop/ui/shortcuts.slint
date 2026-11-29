@@ -1,8 +1,11 @@
-// Keyboard cheat sheet (AGENTS.md "Keyboard cheat sheet"): Ctrl+? opens an overlay that lists the shortcuts for the
-// current tab, after the ones that work everywhere. Escape or a click outside the card closes it.
+// Keyboard cheat sheet (AGENTS.md "Keyboard cheat sheet"): Ctrl+? opens a dialog that lists the shortcuts for the
+// current tab, after the ones that work everywhere. It is the shared Dialog (rimelight_ui), so Escape, the close button in
+// the top right and a click outside all close it the same way as every other dialog.
 import { ScrollView } from "std-widgets.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
+import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 export struct ShortcutLine {
     keys: string,
@@ -71,13 +74,10 @@ export component ShortcutsOverlay inherits Rectangle {
     in property <string> page;
     callback close();
 
-    // Covers the window. A click on the scrim closes it; clicks on the card do not reach the scrim.
-    background: Tokens.scrim;
-    scrim := TouchArea {
-        width: parent.width;
-        height: parent.height;
-        clicked => { root.close(); }
-    }
+    // Zero-sized in the page: the Dialog is a popup over the window, and it opens as this overlay is shown.
+    width: 0px;
+    height: 0px;
+    init => { dlg.open(); }
 
     property <[ShortcutLine]> global-lines: [
         { keys: "Ctrl+?", action: "Show or hide this list (Ctrl+/ also works)" },
@@ -137,72 +137,29 @@ export component ShortcutsOverlay inherits Rectangle {
         : root.page == "text" ? "Text" : root.page == "home" ? "Home" : root.page == "voice" ? "Voice recorder"
         : root.page == "camera" ? "Camera" : "Settings";
 
-    card := Rectangle {
-        width: min(560px, root.width - 2 * Tokens.space-6);
-        height: min(600px, root.height - 2 * Tokens.space-6);
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        background: Tokens.surface-raised;
-        border-radius: Tokens.radius-surface;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000050;
+    dlg := Dialog {
+        title: "Keyboard Shortcuts";
+        size: DialogSize.lg;
+        close-label: "Close keyboard shortcuts";
+        // "?" closes the list as well as opening it (Ctrl+? is handled by the window).
+        toggle-key: "?";
+        // Closing the dialog, by any means, tells the window the list is gone.
+        closed => { root.close(); }
 
-        // Swallows clicks so they do not reach the scrim.
-        TouchArea { }
+        ScrollView {
+            // The list scrolls when the window is short; the dialog keeps its title and close button in view.
+            height: min(440px, TooltipBounds.height - 200px);
+            horizontal-stretch: 1;
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                padding-right: Tokens.space-2;
 
-        VerticalLayout {
-            padding: Tokens.space-6;
-            spacing: Tokens.space-4;
+                ShortcutHeading { text: "Everywhere"; }
+                for line in root.global-lines : ShortcutRow { keys: line.keys; action: line.action; }
 
-            Text {
-                text: "Keyboard shortcuts";
-                color: Tokens.text-primary;
-                font-family: Type.body.family;
-                font-size: Type.heading.size;
-                font-weight: 600;
-                height: 28px;
-                vertical-alignment: center;
-                accessible-role: text;
-                accessible-label: "Keyboard shortcuts";
-            }
-
-            ScrollView {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    spacing: Tokens.space-2;
-                    padding-right: Tokens.space-2;
-
-                    ShortcutHeading { text: "Everywhere"; }
-                    for line in root.global-lines : ShortcutRow { keys: line.keys; action: line.action; }
-
-                    if root.page-lines.length > 0 : Rectangle { height: Tokens.space-4; }
-                    if root.page-lines.length > 0 : ShortcutHeading { text: root.page-title; }
-                    for line in root.page-lines : ShortcutRow { keys: line.keys; action: line.action; }
-                }
-            }
-
-            HorizontalLayout {
-                alignment: end;
-                Rectangle {
-                    width: 96px;
-                    height: Tokens.size-control-md;
-                    border-radius: Tokens.radius-control;
-                    background: close-touch.has-hover ? Tokens.surface-hover : Tokens.surface-sunken;
-                    Text {
-                        text: "Close";
-                        color: Tokens.text-primary;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    close-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.close(); }
-                    }
-                }
+                if root.page-lines.length > 0 : Rectangle { height: Tokens.space-4; }
+                if root.page-lines.length > 0 : ShortcutHeading { text: root.page-title; }
+                for line in root.page-lines : ShortcutRow { keys: line.keys; action: line.action; }
             }
         }
     }

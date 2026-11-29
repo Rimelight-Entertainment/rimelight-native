@@ -15,7 +15,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Rail, RailItem, RailBadge } from "@rimelight_shell/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice, SidebarSize } from "@rimelight_shell/components/sidebar.slint";
 import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
-import { StatusBar, JobItem } from "@rimelight_shell/components/status-bar.slint";
+import { JobItem, StatusBar, StatusTimer, StatusJobs, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { TabBar } from "@rimelight_shell/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
@@ -24,7 +24,9 @@ import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
 import { ContextMenu, MenuItem } from "@rimelight_ui/components/menu.slint";
 import { Breadcrumbs } from "@rimelight_ui/components/breadcrumbs.slint";
-import { AboutScreen } from "@rimelight_shell/about.slint";
+import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
+import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
@@ -40,7 +42,6 @@ import { ConnectionState } from "@rimelight_shell/components/connection-state.sl
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 import { ShortcutsDialog, ShortcutSection } from "@rimelight_shell/components/shortcuts-dialog.slint";
-import { Dialog } from "@rimelight_ui/components/dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Sheet, SheetPlacement, SheetSize } from "@rimelight_ui/components/sheet.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -507,10 +508,24 @@ export component AppWindow inherits Window {
     callback dept-open-person(string);
 
     // Shell screens that replace the page while open: About, Report Issue and Settings. Rust sets one at a time.
-    in property <bool> about-open: false;
-    in property <bool> feedback-open: false;
-    in property <bool> report-open: false;
-    in property <bool> settings-open: false;
+    in-out property <bool> about-open: false;
+    in-out property <bool> feedback-open: false;
+    in-out property <bool> report-open: false;
+    // The About dialog's update section: an installed copy can check (Rust sets it and answers the check).
+    in property <bool> about-can-check: false;
+    in property <bool> about-checking: false;
+    in property <string> about-status: "";
+    callback about-check-requested();
+    callback open-link(string);
+    // The Give Feedback and Report Issue forms: Rust opens the GitHub issue for a submit and sets the status (0 nothing,
+    // 1 opened, 2 failed).
+    in-out property <int> feedback-status: 0;
+    in property <string> feedback-detail;
+    in-out property <int> report-status: 0;
+    in property <string> report-detail;
+    callback feedback-submitted(string, string);
+    callback report-submitted(string, string);
+    in-out property <bool> settings-open: false;
     out property <bool> overlay-open: root.about-open || root.feedback-open || root.report-open || root.settings-open;
     in property <string> app-version: "0.1.0";
 
@@ -751,6 +766,27 @@ export component AppWindow inherits Window {
     callback notifications-clicked();
     callback profile-clicked();
     callback sign-out-clicked();
+    callback quit-clicked();
+    // The help menu dialogs follow their flags (Rust sets them; a close from the dialog clears them).
+    changed about-open => { if (root.about-open) { about-modal.open(); } else { about-modal.close(); } }
+    changed feedback-open => { if (root.feedback-open) { feedback-dlg.open(); } else { feedback-dlg.close(); } }
+    changed report-open => { if (root.report-open) { report-dlg.open(); } else { report-dlg.close(); } }
+    changed settings-open => { if (root.settings-open) { settings-modal.open(); } else { settings-modal.close(); } }
+    // Settings: the app's own settings sheet. Appearance is the one control so far: the theme, as in the status bar.
+    settings-modal := ModalDialog {
+        title: "Settings";
+        close-label: "Close Settings";
+        closed => { root.settings-open = false; }
+        VerticalLayout {
+            spacing: Tokens.space-2;
+            Text { text: "Appearance"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
+            Text { text: "Theme"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: root.theme-label; leading-icon: root.theme-icon; variant: ButtonVariant.ghost; clicked => { root.theme-clicked(); } }
+            }
+        }
+    }
     callback record-clicked();
     callback fullscreen-clicked();
     callback palette-requested();
@@ -848,6 +884,14 @@ export component AppWindow inherits Window {
         if (shell.close-topmost-shell-overlay()) {
             return true;
         }
+        if (bar-jobs.jobs-open) {
+            bar-jobs.close();
+            return true;
+        }
+        if (bar-language.is-open) {
+            bar-language.close();
+            return true;
+        }
         if (rename-dialog.is-open) {
             rename-dialog.close();
             return true;
@@ -912,9 +956,9 @@ export component AppWindow inherits Window {
     out property <bool> test-has-collapse: shell.collapse-shown;
     // The More drawer exists only on a phone (`if root.phone`), and its Record row is always drawn; the status bar is
     // drawn on the desktop only.
-    out property <bool> test-has-record: root.phone || (shell.status-has-record);
-    out property <bool> test-has-fullscreen: shell.status-has-fullscreen;
-    out property <bool> test-has-shortcuts: shell.status-has-shortcuts;
+    out property <bool> test-has-record: root.phone || bar-record.visible;
+    out property <bool> test-has-fullscreen: !root.phone && bar-fullscreen.visible;
+    out property <bool> test-has-shortcuts: !root.phone && bar-shortcuts.visible;
     out property <bool> quick-menu-open: shell.quick-menu-open;
     // Test geometry (window px): the quick action button, the "New workspace" button, and the tile area that holds the page
     // tab strips (a group's strip sits at the tile area origin plus the group's x and y).
@@ -941,8 +985,8 @@ export component AppWindow inherits Window {
     // The desktop project switcher's list is open.
     out property <bool> project-switcher-open: shell.desk-switcher-open;
     // The status bar's jobs popover and Language popover are open.
-    out property <bool> status-jobs-open: shell.status-jobs-open;
-    out property <bool> status-language-open: shell.status-language-open;
+    out property <bool> status-jobs-open: bar-jobs.jobs-open;
+    out property <bool> status-language-open: bar-language.is-open;
 
     // Test hooks (the UI tests call them as `invoke_test_*`). Each one does what the element it stands for does on a click.
     public function test-open-share-menu() {
@@ -1104,11 +1148,11 @@ export component AppWindow inherits Window {
 
     // The status bar's jobs indicator click, and its Language button click (as the bar's handlers do).
     public function test-click-jobs() {
-        shell.click-jobs();
+        bar-jobs.click();
     }
 
     public function test-click-language() {
-        shell.test-click-language();
+        bar-language.test-click();
     }
 
     changed palette-open => {
@@ -1414,8 +1458,7 @@ export component AppWindow inherits Window {
                 theme-icon: root.theme-icon;
                 theme-label: root.theme-label;
                 language-index: root.language-index;
-                zoom-percent <=> root.zoom-percent;
-                clock-text: root.clock-text;
+                bottom-bar-height: root.phone ? 0px : Tokens.component-status-bar-height;
                 palette-open: root.palette-open;
                 palette-rows: root.palette-rows;
                 palette-highlight: root.palette-highlight;
@@ -1457,11 +1500,8 @@ export component AppWindow inherits Window {
                 report-issue-clicked => { root.report-issue-clicked(); }
                 settings-clicked => { root.settings-clicked(); }
                 sign-out-clicked => { root.sign-out-clicked(); }
-                jobs-clicked => { root.jobs-clicked(); }
-                zoom-changed(value) => { root.zoom-changed(value); }
+                quit-clicked => { root.quit-clicked(); }
                 record-clicked => { root.record-clicked(); }
-                shortcuts-clicked => { root.open-shortcuts(); }
-                fullscreen-clicked => { root.fullscreen-clicked(); }
                 language-picked(index) => { root.language-picked(index); }
                 theme-clicked => { root.theme-clicked(); }
                 quick-item-picked(id) => { root.quick-item-picked(id); }
@@ -2093,39 +2133,73 @@ export component AppWindow inherits Window {
                             }
                             }
 
-                            if root.about-open : VerticalLayout {
-                                padding: Tokens.space-6;
-                                alignment: start;
 
-                                AboutScreen {
-                                    app-name: "Rimelight Space";
-                                    version: root.app-version;
-                                    pt: false;
-                                }
-                            }
-
-                            if root.feedback-open : EmptyState {
-                                vertical-stretch: 1;
-                                icon: Icons.message-circle;
-                                title: "Give Feedback";
-                                description: "Sending feedback is not built yet. This screen is a placeholder.";
-                            }
-
-                            if root.report-open : EmptyState {
-                                vertical-stretch: 1;
-                                icon: Icons.bug;
-                                title: "Report Issue";
-                                description: "Reporting an issue is not built yet. This screen is a placeholder.";
-                            }
-
-                            if root.settings-open : EmptyState {
-                                vertical-stretch: 1;
-                                icon: Icons.settings;
-                                title: "Settings";
-                                description: "Settings are not built yet. This screen is a placeholder.";
-                            }
                         }
             }
+
+        // The status bar, along the bottom of the window (desktop only). Space's own bar, from the shared parts: the timer and
+        // the jobs on the left; then Record, Full screen, the zoom, Shortcuts, Language, Theme and the clock.
+        bar-status := StatusBar {
+            visible: !root.phone;
+            y: root.height - self.height;
+            width: root.width;
+
+            if root.timer-running : StatusTimer {
+                text: root.timer-text;
+            }
+            bar-jobs := StatusJobs {
+                jobs: root.jobs;
+                jobs-clicked => { root.jobs-clicked(); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            bar-record := StatusButton {
+                icon: Icons.video;
+                label: "Record";
+                tooltip: "Record";
+                clicked => { root.record-clicked(); }
+            }
+
+            bar-fullscreen := StatusButton {
+                icon: Icons.maximize;
+                label: "Full screen";
+                tooltip: "Full screen";
+                clicked => { root.fullscreen-clicked(); }
+            }
+
+            StatusZoom {
+                zoom-percent <=> root.zoom-percent;
+                zoom-changed(value) => { root.zoom-changed(value); }
+            }
+
+            bar-shortcuts := StatusButton {
+                icon: Icons.keyboard;
+                label: "Shortcuts";
+                tooltip: "Shortcuts";
+                clicked => {
+                    // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
+                    bar-shortcuts.focus-me();
+                    root.open-shortcuts();
+                }
+            }
+
+            bar-language := StatusLanguage {
+                language-index <=> root.language-index;
+                language-picked(index) => { root.language-picked(index); }
+            }
+
+            StatusButton {
+                icon: root.theme-icon;
+                label: root.theme-label;
+                tooltip: root.theme-label;
+                clicked => { root.theme-clicked(); }
+            }
+
+            if root.clock-text != "" : StatusClock {
+                text: root.clock-text;
+            }
+        }
 
         // The pinned-tab tooltip (gaps D4). Drawn here, at window level and last, so the strip's clip does not cut it. The
         // strips report the tab (window px) through `set-tip`. The zero-sized wrapper sits at the tab's top left, so the
@@ -2148,6 +2222,9 @@ export component AppWindow inherits Window {
 
     // Shortcuts dialog (IA section 9). Zero-sized in the layout; its popup covers the window. `shortcuts-open` is for the tests.
     out property <bool> shortcuts-open: shortcuts.is-open;
+    // Whether the About and Settings dialogs are on screen (the tests read them; `about-open` is only the request flag).
+    out property <bool> about-shown: about-modal.is-open;
+    out property <bool> settings-shown: settings-modal.is-open;
     // The shortcuts list's rows, by group (the drawn list is built from them).
     out property <[ShortcutSection]> shortcut-sections: shortcuts.sections;
     shortcuts := ShortcutsDialog {
@@ -2470,5 +2547,35 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
     }
+                            // About, Give Feedback and Report Issue are dialogs over the window. Rust sets the flags; a close
+                            // from the dialog clears them.
+                            about-modal := AboutModal {
+                                app-name: "Rimelight Space";
+                                version: root.app-version;
+                                credits: [
+                                    { name: "Rust", role: "Programming language", licence: "MIT or Apache-2.0", link: "rust-lang.org", url: "https://www.rust-lang.org" },
+                                    { name: "Slint", role: "User interface toolkit", licence: "Royalty-free", link: "slint.dev", url: "https://slint.dev" },
+                                    { name: "Lucide", role: "Icons", licence: "ISC", link: "lucide.dev", url: "https://lucide.dev" },
+                                ];
+                                can-check: root.about-can-check;
+                                checking: root.about-checking;
+                                update-state: root.about-status;
+                                check-clicked => { root.about-check-requested(); }
+                                open-link(url) => { root.open-link(url); }
+                                closed => { root.about-open = false; }
+                            }
+                            // Give Feedback and Report Issue: forms that open a GitHub issue in the browser (Rust builds the link).
+                            feedback-dlg := FeedbackDialog {
+                                status-code: root.feedback-status;
+                                status-detail: root.feedback-detail;
+                                submit(kind, message) => { root.feedback-submitted(kind, message); }
+                                closed => { root.feedback-open = false; }
+                            }
+                            report-dlg := ReportDialog {
+                                status-code: root.report-status;
+                                status-detail: root.report-detail;
+                                submit(title, description) => { root.report-submitted(title, description); }
+                                closed => { root.report-open = false; }
+                            }
 }
 

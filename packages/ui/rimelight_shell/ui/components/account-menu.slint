@@ -85,7 +85,7 @@ component PresenceRow inherits Rectangle {
 }
 
 // A plain action row with a leading icon (Profile, About, Give Feedback, Report Issue, Settings, Sign out).
-component MenuAction inherits Rectangle {
+export component MenuAction inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     // Drawn in the danger colour (Sign out).
@@ -146,6 +146,52 @@ component SectionHeading inherits Text {
     horizontal-alignment: left;
 }
 
+// The app's help menu (the hamburger button): About, Give Feedback, Report Issue and Settings, with the same icons as the
+// profile menu's bottom section. Each app places it in a Popover.
+export component AppMenuList inherits VerticalLayout {
+    callback about-clicked();
+    callback submit-feedback-clicked();
+    callback report-issue-clicked();
+    callback settings-clicked();
+    callback quit-clicked();
+
+    spacing: Tokens.space-1;
+    padding: 0px;
+
+    MenuAction {
+        text: "About";
+        icon: Icons.circle-question-mark;
+        clicked => { root.about-clicked(); }
+    }
+    MenuAction {
+        text: "Give Feedback";
+        icon: Icons.message-circle;
+        clicked => { root.submit-feedback-clicked(); }
+    }
+    MenuAction {
+        text: "Report Issue";
+        icon: Icons.bug;
+        clicked => { root.report-issue-clicked(); }
+    }
+    MenuAction {
+        text: "Settings";
+        icon: Icons.settings;
+        clicked => { root.settings-clicked(); }
+    }
+    // Its own section: Quit ends the app completely (it does not go to the tray).
+    Rectangle {
+        height: 1px;
+        horizontal-stretch: 1;
+        background: Tokens.border-subtle;
+    }
+    MenuAction {
+        text: "Quit";
+        icon: Icons.power;
+        danger: true;
+        clicked => { root.quit-clicked(); }
+    }
+}
+
 export component AccountMenu inherits VerticalLayout {
     // The signed-in person (a placeholder name until sign-in exists).
     in property <string> user-name: "You";
@@ -162,6 +208,7 @@ export component AccountMenu inherits VerticalLayout {
     callback report-issue-clicked();
     callback settings-clicked();
     callback sign-out-clicked();
+    callback quit-clicked();
 
     // The height the content takes, for the caller's panel height.
     out property <length> content-height: root.preferred-height;
@@ -314,10 +361,23 @@ export component AccountMenu inherits VerticalLayout {
         icon: Icons.settings;
         clicked => { root.settings-clicked(); }
     }
+    // Sign out and Quit are their own section, apart from the rows above.
+    Rectangle {
+        height: 1px;
+        horizontal-stretch: 1;
+        background: Tokens.border-subtle;
+    }
     sign-out-row := MenuAction {
         text: "Sign out";
         icon: Icons.log-out;
         danger: true;
         clicked => { root.sign-out-clicked(); }
+    }
+    // Quit ends the app completely (it does not go to the tray).
+    quit-row := MenuAction {
+        text: "Quit";
+        icon: Icons.power;
+        danger: true;
+        clicked => { root.quit-clicked(); }
     }
 }

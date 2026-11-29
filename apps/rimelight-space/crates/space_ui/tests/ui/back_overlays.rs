@@ -332,6 +332,51 @@ pub fn back_closes_about_report_and_settings_screens() {
     assert_back_closes_without_history(&app, route, "Settings", |ui| !ui.get_settings_open());
 }
 
+/// A pointer click (press and release) at `x`, `y`, then one update.
+fn click(ui: &AppWindow, x: f32, y: f32) {
+    let position = slint::LogicalPosition::new(x, y);
+    let button = slint::platform::PointerEventButton::Left;
+    ui.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    ui.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    slint::platform::update_timers_and_animations();
+}
+
+/// The owner's report: open About (or Settings), close it with a click outside the panel, open it again: it must show.
+pub fn about_and_settings_reopen_after_a_scrim_click() {
+    let (app, _route) = with_history();
+    let ui = &app.ui;
+    for round in 1..=3 {
+        ui.invoke_about_clicked();
+        slint::platform::update_timers_and_animations();
+        assert!(ui.get_about_shown(), "round {round}: About shows");
+        click(ui, 4.0, 4.0);
+        assert!(
+            !ui.get_about_shown(),
+            "round {round}: a scrim click closes About"
+        );
+        assert!(
+            !ui.get_about_open(),
+            "round {round}: the close clears the flag"
+        );
+
+        ui.invoke_settings_clicked();
+        slint::platform::update_timers_and_animations();
+        assert!(ui.get_settings_shown(), "round {round}: Settings shows");
+        click(ui, 4.0, 4.0);
+        assert!(
+            !ui.get_settings_shown(),
+            "round {round}: a scrim click closes Settings"
+        );
+        assert!(
+            !ui.get_settings_open(),
+            "round {round}: the close clears the flag"
+        );
+    }
+}
+
 pub fn back_with_nothing_open_steps_history_then_is_not_accepted() {
     let (app, _route) = with_history();
     let ui = &app.ui;
@@ -362,4 +407,38 @@ fn right_click_first_tab(ui: &AppWindow) {
         .id;
     ui.invoke_test_open_tab_menu(group, 0);
     slint::platform::update_timers_and_animations();
+}
+
+/// Clicks the centre of the element with accessible label `label` (the real pointer path, through the menu rows).
+fn click_labelled(ui: &AppWindow, label: &str) {
+    let element = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label)
+        .next()
+        .unwrap_or_else(|| panic!("no element labelled {label}"));
+    let (p, s) = (element.absolute_position(), element.size());
+    click(ui, p.x + s.width / 2.0, p.y + s.height / 2.0);
+}
+
+/// The menu path as a user takes it: the profile menu opens, its About row opens the dialog, a scrim click closes it,
+/// and the same again. Each step is a pointer click on the element on screen.
+pub fn about_reopens_through_the_profile_menu() {
+    let (app, _route) = with_history();
+    let ui = &app.ui;
+    for round in 1..=3 {
+        ui.invoke_test_open_profile();
+        slint::platform::update_timers_and_animations();
+        assert!(
+            ui.get_profile_open(),
+            "round {round}: the profile menu opens"
+        );
+        click_labelled(ui, "About");
+        assert!(
+            ui.get_about_shown(),
+            "round {round}: About opens from the menu"
+        );
+        click(ui, 4.0, 4.0);
+        assert!(
+            !ui.get_about_shown(),
+            "round {round}: a scrim click closes About"
+        );
+    }
 }

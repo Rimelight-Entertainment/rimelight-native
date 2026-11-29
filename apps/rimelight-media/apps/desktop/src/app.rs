@@ -132,6 +132,9 @@ fn wire_shell(app: &Rc<App>) {
     });
     shell.on_go(|page| with_app(|a| go(a, &page)));
     shell.on_toggle_full_screen(|| with_app(toggle_full_screen));
+    app.ui
+        .global::<ui::BarState>()
+        .on_fullscreen_clicked(|| with_app(toggle_full_screen));
     shell.on_apply_update(|| {
         with_app(|a| {
             let info = a.update.borrow().clone();
@@ -225,9 +228,6 @@ pub fn go(app: &Rc<App>, page: &str) {
     }
     if page == "voice" {
         capturectl::refresh_takes(app);
-    }
-    if page == "settings" {
-        settingsctl::refresh(app);
     }
     if page == "files" {
         filesctl::enter(app);

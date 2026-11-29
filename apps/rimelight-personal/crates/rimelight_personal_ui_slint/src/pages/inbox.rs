@@ -427,7 +427,7 @@ mod web {
         }
 
         fn connect(self: &Rc<Self>) {
-            let Some(url) = events_url(&self.api_base) else {
+            let Some(url) = super::events_url(&self.api_base) else {
                 self.retry_at.set(f64::INFINITY);
                 return;
             };

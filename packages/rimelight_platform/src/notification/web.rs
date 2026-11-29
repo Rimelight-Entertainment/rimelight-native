@@ -26,8 +26,8 @@ pub fn show(
     let title = clean_text(&notification.title, TITLE_MAX_CHARS);
     let body = clean_text(&notification.body, BODY_MAX_CHARS);
     let mut options = NotificationOptions::new();
-    options.body(&body);
-    options.tag(&tag_for(&notification.id));
+    options.set_body(&body);
+    options.set_tag(&tag_for(&notification.id));
     let shown = Notification::new_with_options(&title, &options)
         .map_err(|error| format!("the browser refused the notification: {error:?}"))?;
 

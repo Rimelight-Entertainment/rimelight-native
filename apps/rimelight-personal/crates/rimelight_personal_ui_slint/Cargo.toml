@@ -18,22 +18,30 @@ rimelight_picture.workspace = true
 rimelight_media = { workspace = true, features = ["slint"] }
 rimelight_personal_nav.workspace = true
 rimelight_personal_core.workspace = true
+# The shared Canvas (packages/canvas_ui): the editor, its list and pop-out window, on the Space client (space_client) that the
+# canvas live socket and the page data use. Personal builds its own DataSource (space_page_kit) for them.
+canvas_ui.workspace = true
+space_client.workspace = true
+space_proto = { path = "../../../rimelight-space/crates/space_proto" }
+space_page_kit = { path = "../../../rimelight-space/crates/space_page_kit" }
 # The shared shell models (tabs, history, tile groups, workspaces) and the status bar clock (the same line Rimelight Space uses).
 rimelight_shell.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The shared Mail page (packages/mail_ui): the controller, the transport trait and the markup.
 mail_ui.workspace = true
+tasks_ui.workspace = true
+# The shared Notes and Notebooks pages (packages/notebook_ui): the controllers, the transport trait and the markup.
+notebook_ui.workspace = true
 # Ids for new drafts (the mail page's new_id callback).
 uuid = { version = "1", features = ["v4"] }
 serde_json.workspace = true
 # Image header sizes for the attachment preview (src/pages/mail_preview.rs). The workspace entry has no decoders; those come from rimelight_picture.
 image.workspace = true
+# The HTTP transport of the Tasks page (src/pages/todos.rs), with the same signed requests as the other personal calls.
+ehttp.workspace = true
 rimelight_personal_feature_overview.workspace = true
-rimelight_personal_feature_todos.workspace = true
 rimelight_personal_feature_focus.workspace = true
 rimelight_personal_feature_habits.workspace = true
-rimelight_personal_feature_notebooks.workspace = true
-rimelight_personal_feature_notes.workspace = true
 rimelight_personal_feature_music.workspace = true
 rimelight_personal_feature_watchlist.workspace = true
 rimelight_personal_feature_projects.workspace = true
@@ -69,11 +77,8 @@ rimelight_design.workspace = true
 rimelight_ui.workspace = true
 rimelight_shell.workspace = true
 rimelight_personal_feature_overview.workspace = true
-rimelight_personal_feature_todos.workspace = true
 rimelight_personal_feature_focus.workspace = true
 rimelight_personal_feature_habits.workspace = true
-rimelight_personal_feature_notebooks.workspace = true
-rimelight_personal_feature_notes.workspace = true
 rimelight_personal_feature_music.workspace = true
 rimelight_personal_feature_watchlist.workspace = true
 rimelight_personal_feature_projects.workspace = true
@@ -82,6 +87,9 @@ rimelight_personal_feature_housing.workspace = true
 rimelight_personal_feature_health.workspace = true
 rimelight_personal_feature_storage.workspace = true
 mail_ui.workspace = true
+tasks_ui.workspace = true
+# The shared Notes and Notebooks pages (packages/notebook_ui): the controllers, the transport trait and the markup.
+notebook_ui.workspace = true
 
 [dev-dependencies]
 i-slint-backend-testing.workspace = true

@@ -1620,9 +1620,7 @@ impl Player {
                 return out;
             }
             let cur = sh.shown_ms.load(Relaxed);
-            let Some(idx) = sh.video_idx else {
-                return None;
-            };
+            let idx = sh.video_idx?;
             if cur <= 0 {
                 // Nothing is before the first frame.
                 sh.steps.store(0, Relaxed);

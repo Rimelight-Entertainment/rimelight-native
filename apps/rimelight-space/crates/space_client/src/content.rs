@@ -577,7 +577,7 @@ impl ApiClient {
         token: &str,
     ) -> Result<Vec<ContentCollection>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/content/collections", Some(token), None)
+            .send(Method::Get, "/content/collections", Some(token), None)
             .await?;
         let list: CollectionList = parse(&reply.body)?;
         Ok(list.collections)
@@ -592,7 +592,7 @@ impl ApiClient {
         let reply = self
             .send(
                 Method::Post,
-                "/v1/content/collections",
+                "/content/collections",
                 Some(token),
                 Some(to_json(input)?),
             )
@@ -607,7 +607,7 @@ impl ApiClient {
         slug: &str,
         input: &CollectionInput,
     ) -> Result<Value, ClientError> {
-        let path = format!("/v1/content/collections/{}", segment(slug, "collection")?);
+        let path = format!("/content/collections/{}", segment(slug, "collection")?);
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(to_json(input)?))
             .await?;
@@ -620,7 +620,7 @@ impl ApiClient {
         token: &str,
         slug: &str,
     ) -> Result<(), ClientError> {
-        let path = format!("/v1/content/collections/{}", segment(slug, "collection")?);
+        let path = format!("/content/collections/{}", segment(slug, "collection")?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -632,7 +632,7 @@ impl ApiClient {
         collection: &str,
     ) -> Result<Vec<ContentTemplate>, ClientError> {
         let query = join_query(&[("collection", collection)]);
-        let path = format!("/v1/content/templates{query}");
+        let path = format!("/content/templates{query}");
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: TemplateList = parse(&reply.body)?;
         Ok(list.templates)
@@ -658,7 +658,7 @@ impl ApiClient {
         if let Some(t) = page_type {
             pairs.push(("type", t));
         }
-        let path = format!("/v1/content/pages{}", join_query(&pairs));
+        let path = format!("/content/pages{}", join_query(&pairs));
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: PageList = parse(&reply.body)?;
         Ok(list.pages)
@@ -673,7 +673,7 @@ impl ApiClient {
         let reply = self
             .send(
                 Method::Post,
-                "/v1/content/pages",
+                "/content/pages",
                 Some(token),
                 Some(to_json(body)?),
             )
@@ -683,7 +683,7 @@ impl ApiClient {
 
     /// `GET /v1/content/pages/:id`: the page with the blocks the caller may see.
     pub async fn content_page(&self, token: &str, id: &str) -> Result<PageDetail, ClientError> {
-        let path = format!("/v1/content/pages/{}", segment(id, "page id")?);
+        let path = format!("/content/pages/{}", segment(id, "page id")?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -695,7 +695,7 @@ impl ApiClient {
         id: &str,
         body: &PatchPage,
     ) -> Result<PageSummary, ClientError> {
-        let path = format!("/v1/content/pages/{}", segment(id, "page id")?);
+        let path = format!("/content/pages/{}", segment(id, "page id")?);
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -704,7 +704,7 @@ impl ApiClient {
 
     /// `DELETE /v1/content/pages/:id`: soft delete. Manage only.
     pub async fn delete_content_page(&self, token: &str, id: &str) -> Result<Deleted, ClientError> {
-        let path = format!("/v1/content/pages/{}", segment(id, "page id")?);
+        let path = format!("/content/pages/{}", segment(id, "page id")?);
         let reply = self.send(Method::Delete, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -716,7 +716,7 @@ impl ApiClient {
         id: &str,
         body: &MovePage,
     ) -> Result<PageSummary, ClientError> {
-        let path = format!("/v1/content/pages/{}/scope", segment(id, "page id")?);
+        let path = format!("/content/pages/{}/scope", segment(id, "page id")?);
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -729,7 +729,7 @@ impl ApiClient {
         token: &str,
         page_id: &str,
     ) -> Result<DraftView, ClientError> {
-        let path = format!("/v1/content/pages/{}/drafts", segment(page_id, "page id")?);
+        let path = format!("/content/pages/{}/drafts", segment(page_id, "page id")?);
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -740,7 +740,7 @@ impl ApiClient {
         token: &str,
         page_id: &str,
     ) -> Result<Vec<DraftView>, ClientError> {
-        let path = format!("/v1/content/pages/{}/drafts", segment(page_id, "page id")?);
+        let path = format!("/content/pages/{}/drafts", segment(page_id, "page id")?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: DraftList = parse(&reply.body)?;
         Ok(list.drafts)
@@ -761,7 +761,7 @@ impl ApiClient {
         if let Some(r) = role {
             pairs.push(("role", r.as_str()));
         }
-        let path = format!("/v1/content/drafts{}", join_query(&pairs));
+        let path = format!("/content/drafts{}", join_query(&pairs));
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: DraftSummaryList = parse(&reply.body)?;
         Ok(list.drafts)
@@ -774,10 +774,7 @@ impl ApiClient {
         draft_id: &str,
         user_id: &str,
     ) -> Result<DraftView, ClientError> {
-        let path = format!(
-            "/v1/content/drafts/{}/members",
-            segment(draft_id, "draft id")?
-        );
+        let path = format!("/content/drafts/{}/members", segment(draft_id, "draft id")?);
         let body = serde_json::json!({ "userId": user_id });
         let reply = self
             .send(Method::Post, &path, Some(token), Some(to_json(&body)?))
@@ -793,7 +790,7 @@ impl ApiClient {
         user_id: &str,
     ) -> Result<DraftView, ClientError> {
         let path = format!(
-            "/v1/content/drafts/{}/members/{}",
+            "/content/drafts/{}/members/{}",
             segment(draft_id, "draft id")?,
             segment(user_id, "user id")?
         );
@@ -807,10 +804,7 @@ impl ApiClient {
         token: &str,
         draft_id: &str,
     ) -> Result<DraftView, ClientError> {
-        let path = format!(
-            "/v1/content/drafts/{}/discard",
-            segment(draft_id, "draft id")?
-        );
+        let path = format!("/content/drafts/{}/discard", segment(draft_id, "draft id")?);
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -822,10 +816,7 @@ impl ApiClient {
         draft_id: &str,
         summary: Option<&str>,
     ) -> Result<PublishResult, ClientError> {
-        let path = format!(
-            "/v1/content/drafts/{}/publish",
-            segment(draft_id, "draft id")?
-        );
+        let path = format!("/content/drafts/{}/publish", segment(draft_id, "draft id")?);
         let body = match summary {
             Some(text) => serde_json::json!({ "summary": text }),
             None => serde_json::json!({}),
@@ -843,7 +834,7 @@ impl ApiClient {
         version_id: &str,
     ) -> Result<VersionDecision, ClientError> {
         let path = format!(
-            "/v1/content/versions/{}/approve",
+            "/content/versions/{}/approve",
             segment(version_id, "version id")?
         );
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
@@ -857,7 +848,7 @@ impl ApiClient {
         version_id: &str,
     ) -> Result<VersionDecision, ClientError> {
         let path = format!(
-            "/v1/content/versions/{}/reject",
+            "/content/versions/{}/reject",
             segment(version_id, "version id")?
         );
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
@@ -870,10 +861,7 @@ impl ApiClient {
         token: &str,
         page_id: &str,
     ) -> Result<Vec<CommentView>, ClientError> {
-        let path = format!(
-            "/v1/content/pages/{}/comments",
-            segment(page_id, "page id")?
-        );
+        let path = format!("/content/pages/{}/comments", segment(page_id, "page id")?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: CommentList = parse(&reply.body)?;
         Ok(list.comments)
@@ -886,10 +874,7 @@ impl ApiClient {
         page_id: &str,
         body: &NewComment,
     ) -> Result<CommentView, ClientError> {
-        let path = format!(
-            "/v1/content/pages/{}/comments",
-            segment(page_id, "page id")?
-        );
+        let path = format!("/content/pages/{}/comments", segment(page_id, "page id")?);
         let reply = self
             .send(Method::Post, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -903,7 +888,7 @@ impl ApiClient {
         id: &str,
         text: &str,
     ) -> Result<CommentView, ClientError> {
-        let path = format!("/v1/content/comments/{}", segment(id, "comment id")?);
+        let path = format!("/content/comments/{}", segment(id, "comment id")?);
         let body = serde_json::json!({ "body": text });
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(to_json(&body)?))
@@ -917,10 +902,7 @@ impl ApiClient {
         token: &str,
         id: &str,
     ) -> Result<CommentView, ClientError> {
-        let path = format!(
-            "/v1/content/comments/{}/resolve",
-            segment(id, "comment id")?
-        );
+        let path = format!("/content/comments/{}/resolve", segment(id, "comment id")?);
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -931,7 +913,7 @@ impl ApiClient {
         token: &str,
         id: &str,
     ) -> Result<CommentView, ClientError> {
-        let path = format!("/v1/content/comments/{}/reopen", segment(id, "comment id")?);
+        let path = format!("/content/comments/{}/reopen", segment(id, "comment id")?);
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -942,7 +924,7 @@ impl ApiClient {
         token: &str,
         id: &str,
     ) -> Result<Deleted, ClientError> {
-        let path = format!("/v1/content/comments/{}", segment(id, "comment id")?);
+        let path = format!("/content/comments/{}", segment(id, "comment id")?);
         let reply = self.send(Method::Delete, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -990,7 +972,7 @@ impl ApiClient {
         if let Some(text) = limit_text.as_deref() {
             pairs.push(("limit", text));
         }
-        let path = format!("/v1/content/mentions{}", join_query(&pairs));
+        let path = format!("/content/mentions{}", join_query(&pairs));
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: MentionList = parse(&reply.body)?;
         Ok(list.results)
@@ -1003,7 +985,7 @@ impl ApiClient {
         folder: Option<&str>,
     ) -> Result<Vec<MediaAsset>, ClientError> {
         let pairs: Vec<(&str, &str)> = folder.map(|f| vec![("folder", f)]).unwrap_or_default();
-        let path = format!("/v1/content/media{}", join_query(&pairs));
+        let path = format!("/content/media{}", join_query(&pairs));
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: MediaList = parse(&reply.body)?;
         Ok(list.assets)
@@ -1033,7 +1015,7 @@ impl ApiClient {
             file_name: None,
         };
         let reply = self
-            .send_raw(Method::Post, "/v1/content/media", Some(token), raw)
+            .send_raw(Method::Post, "/content/media", Some(token), raw)
             .await?;
         let uploaded: MediaUploaded = parse(&reply.body)?;
         Ok(uploaded.asset)
@@ -1046,7 +1028,7 @@ impl ApiClient {
         id: &str,
         alt: &str,
     ) -> Result<MediaAsset, ClientError> {
-        let path = format!("/v1/content/media/{}", segment(id, "media id")?);
+        let path = format!("/content/media/{}", segment(id, "media id")?);
         let body = MediaAltBody { alt };
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(to_json(&body)?))
@@ -1057,7 +1039,7 @@ impl ApiClient {
 
     /// `DELETE /v1/content/media/:id` (guessed: the reply body is ignored).
     pub async fn delete_content_media(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/content/media/{}", segment(id, "media id")?);
+        let path = format!("/content/media/{}", segment(id, "media id")?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -1069,7 +1051,7 @@ impl ApiClient {
         draft_id: &str,
     ) -> Result<ContentLiveTicket, ClientError> {
         let path = format!(
-            "/v1/content/drafts/{}/live-ticket",
+            "/content/drafts/{}/live-ticket",
             segment(draft_id, "draft id")?
         );
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
@@ -1083,7 +1065,7 @@ impl ApiClient {
         page_id: &str,
     ) -> Result<ContentLiveTicket, ClientError> {
         let path = format!(
-            "/v1/content/pages/{}/live-ticket",
+            "/content/pages/{}/live-ticket",
             segment(page_id, "page id")?
         );
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
@@ -1103,7 +1085,7 @@ mod tests {
         replies: Vec<Result<HttpResponse, ClientError>>,
     ) -> (ApiClient, Arc<ScriptedTransport>) {
         let transport = Arc::new(ScriptedTransport::new(replies));
-        let api = ApiClient::with_transport("https://api.test/", transport.clone());
+        let api = ApiClient::with_transport("https://api.test/", "/v1", transport.clone());
         (api, transport)
     }
 

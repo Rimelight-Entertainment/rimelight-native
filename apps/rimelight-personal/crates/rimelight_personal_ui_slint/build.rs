@@ -27,14 +27,21 @@ fn main() {
         ),
         // The shared Mail page and its dialogs (packages/mail_ui), imported as `@mail_ui/mail.slint`.
         ("mail_ui".to_owned(), PathBuf::from(mail_ui::UI_DIR)),
+        // The shared Notes and Notebooks pages (packages/notebook_ui), imported as `@notebook_ui/notes.slint` and `notebooks.slint`.
+        ("notebook_ui".to_owned(), PathBuf::from(notebook_ui::UI_DIR)),
+        // The shared Tasks page (packages/tasks_ui), imported as `@tasks_ui/todos.slint`.
+        ("tasks_ui".to_owned(), PathBuf::from(tasks_ui::UI_DIR)),
+        // The shared Canvas (packages/canvas_ui), imported as `@canvas_ui/canvas.slint`, `canvas-list.slint` and so on. The path is
+        // by directory, not through the crate: the canvas crate links FFmpeg, whose DLLs a build script cannot load (as Space does).
+        (
+            "canvas_ui".to_owned(),
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/canvas_ui/ui"),
+        ),
     ]);
-    let features: [(&str, &str); 13] = [
+    let features: [(&str, &str); 10] = [
         ("overview", rimelight_personal_feature_overview::UI_DIR),
-        ("todos", rimelight_personal_feature_todos::UI_DIR),
         ("focus", rimelight_personal_feature_focus::UI_DIR),
         ("habits", rimelight_personal_feature_habits::UI_DIR),
-        ("notebooks", rimelight_personal_feature_notebooks::UI_DIR),
-        ("notes", rimelight_personal_feature_notes::UI_DIR),
         ("music", rimelight_personal_feature_music::UI_DIR),
         ("watchlist", rimelight_personal_feature_watchlist::UI_DIR),
         ("projects", rimelight_personal_feature_projects::UI_DIR),

@@ -97,7 +97,6 @@ impl<R: Routes> Group<R> {
     }
 
     /// The page tabs of this group, for changing.
-    #[cfg(test)]
     pub fn tabs_mut(&mut self) -> &mut PageTabs<R> {
         &mut self.tabs
     }

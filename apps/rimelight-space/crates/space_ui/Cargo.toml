@@ -47,8 +47,12 @@ space_area_company = { path = "../../areas/company" }
 space_area_management = { path = "../../areas/management" }
 space_area_admin = { path = "../../areas/admin" }
 space_area_projects = { path = "../../areas/projects" }
-space_area_canvas = { path = "../../areas/canvas" }
+canvas_ui = { path = "../../../../packages/canvas_ui" }
 space_area_home = { path = "../../areas/home" }
+# The shared Tasks page (packages/tasks_ui): the app shell builds its controller per session (src/slint_ui/app_shell.rs).
+tasks_ui = { workspace = true }
+# The shared Notes and Notebooks pages (packages/notebook_ui): its `wire_notes!` and `wire_notebooks!` are expanded in lib.rs.
+notebook_ui = { workspace = true }
 # The Content area (CMS.6): plain logic here, its markup through space_ui_slint, its glue through wire_content!.
 space_area_content = { path = "../../areas/content" }
 # The shared block editor (CMS.5): its markup is compiled by space_ui_slint; its glue is wire_block_editor! in glue.rs.
@@ -58,7 +62,7 @@ rimelight_content = { workspace = true }
 # The native web views the app owns for web-only blocks (rimelight-rs rimelight_platform, slint_ui/webviews.rs).
 rimelight_platform = { workspace = true }
 # Canvas logic (CV.6): geometry, item model, hit testing, undo, arrange.
-space_canvas = { path = "../space_canvas" }
+canvas_model.workspace = true
 
 # The web sign-in runs its client futures on the page (session_driver::spawn_task).
 # The attachment download (issue.rs save_attachment) saves a Blob through a temporary anchor on the page.

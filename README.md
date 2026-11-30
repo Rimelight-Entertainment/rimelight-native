@@ -11,9 +11,13 @@
 ```
 apps/
   rimelight-media/      ← Media: pictures, video, music, screenshots, screen recording
-  rimelight-space/      ← Space: collaborative whiteboard and canvas
-  rimelight-personal/   ← Personal: todos, notes, habits, focus, finances, health…
+  rimelight-space/      ← Space: company ERP workstation (people, projects, CMS, canvases)
+  rimelight-personal/   ← Personal: todos, notes, notebooks, habits, finances, health… (focus is a floating widget)
 packages/
+  canvas_ui/            ← Canvas page, pop-out and lists (Slint markup + glue)
+  canvas_model/         ← Canvas data model
+  tasks_ui/             ← Todos page (shared by Space and Personal)
+  notebook_ui/          ← Notebooks page
   rimelight_ui/         ← Slint component library (markup + fonts + icons)
   rimelight_ui_kit/     ← Slint glue: plain-Rust rules + macros
   rimelight_shell/      ← Shared shell markup

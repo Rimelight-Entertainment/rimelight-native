@@ -45,6 +45,11 @@
 
 ### 2.1 Features
 
+#### Home sidebar
+- **Personal:** Dashboard, Mail, Calendar, Tasks, Notebook, Canvas.
+- **Performance:** Metrics, Feedbacks, Reviews.
+- **Time & Pay:** Timesheet, Payslips.
+
 #### 2.1.1 Personal Workplace & Communication
 - **Personal Tasks & Todos:** Focus modes, task queues, daily schedules, and personal calendar.
 - **Unified Chat:** Real-time team messaging, channels, direct messages, and contextual thread discussions.
@@ -83,7 +88,8 @@
 
 | Context | Shortcut | Action |
 |---|---|---|
-| **Global** | `` | |
+| **Global** | `F11` | Toggle fullscreen |
+| **Global** | `F12` | Pin window on top / unpin |
 
 ## 3. Status
 

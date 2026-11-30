@@ -83,6 +83,7 @@
 | | `Shift + Print Screen` | Start screen recording |
 | | `Ctrl + O` / `Ctrl + N` | Open file / New canvas |
 | | `F11` | Toggle Fullscreen |
+| | `F12` | Pin window on top / unpin |
 | **Pictures** | `Left` / `Right` | Previous / Next picture |
 | | `+` / `-` / `0` / `1` | Zoom in / out / fit / 100% |
 | | `R` / `C` / `M` / `I` | Rotate / Crop / Markup / Details panel |

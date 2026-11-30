@@ -1,7 +1,7 @@
 //! Navigation for the Rimelight Personal app: the left rail's domains and each domain's sidebar rows, as data.
 //!
-//! The rail lists [`Domain::ALL`] in order. The sidebar lists [`Domain::rows`] for the active domain, and each row names
-//! the route it opens and its Lucide icon. The functions here decide what the shell shows: which rail domain a route
+//! The rail lists [`Domain::ALL`] in order. The sidebar lists [`Domain::entries`] for the active domain: section headings
+//! and route rows. Each row names the route it opens and its Lucide icon. The functions here decide what the shell shows: which rail domain a route
 //! belongs to, the page title, and the breadcrumbs (Area > Page). No UI dependency, so the desktop shell and these tests
 //! read the same data.
 
@@ -15,7 +15,14 @@ pub struct Link {
     pub icon: &'static str,
 }
 
-/// A left-rail domain. Its rows are the sidebar while it is active.
+/// One sidebar entry: a section heading (drawn, not a route) or a route row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    Heading(&'static str),
+    Row(Link),
+}
+
+/// A left-rail domain. Its entries are the sidebar while it is active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Domain {
     Home,
@@ -69,8 +76,8 @@ impl Domain {
         }
     }
 
-    /// The sidebar rows of the domain, in order.
-    pub fn rows(self) -> &'static [Link] {
+    /// The sidebar entries of the domain, in order: section headings and route rows.
+    pub fn entries(self) -> &'static [Entry] {
         match self {
             Domain::Home => tree::HOME,
             Domain::Finances => tree::FINANCES,
@@ -82,6 +89,34 @@ impl Domain {
             Domain::Assets => tree::ASSETS,
         }
     }
+
+    /// The route rows of the domain, in order. Section headings are left out.
+    pub fn rows(self) -> impl Iterator<Item = &'static Link> {
+        self.entries().iter().filter_map(|entry| match entry {
+            Entry::Row(link) => Some(link),
+            Entry::Heading(_) => None,
+        })
+    }
+
+    /// The route of the domain's first row: the page its rail button and phone tab open.
+    pub fn first_route(self) -> Option<&'static str> {
+        self.rows().next().map(|link| link.route)
+    }
+
+    /// The route of the sidebar entry at `index`. `None` for a heading or an index past the end.
+    pub fn route_at(self, index: usize) -> Option<&'static str> {
+        match self.entries().get(index)? {
+            Entry::Row(link) => Some(link.route),
+            Entry::Heading(_) => None,
+        }
+    }
+
+    /// The sidebar index of the row for `route`, counting headings. `None` when the domain has no row for it.
+    pub fn sidebar_index(self, route: &str) -> Option<usize> {
+        self.entries()
+            .iter()
+            .position(|entry| matches!(entry, Entry::Row(link) if link.route == route))
+    }
 }
 
 /// The row whose route is `route`, with its domain. `route` must already be canonical (see [`parse`]).
@@ -89,7 +124,6 @@ fn row_for(route: &str) -> Option<(Domain, &'static Link)> {
     Domain::ALL.iter().find_map(|&domain| {
         domain
             .rows()
-            .iter()
             .find(|row| row.route == route)
             .map(|row| (domain, row))
     })
@@ -133,7 +167,7 @@ pub fn parse(path: &str) -> Option<&'static str> {
     };
     Domain::ALL
         .iter()
-        .flat_map(|domain| domain.rows().iter())
+        .flat_map(|domain| domain.rows())
         .find(|row| row.route == path)
         .map(|row| row.route)
 }
@@ -176,7 +210,11 @@ mod tests {
     fn every_domain_and_row_names_an_icon() {
         for domain in Domain::ALL {
             assert!(!domain.icon().is_empty(), "{} has no icon", domain.title());
-            assert!(!domain.rows().is_empty(), "{} has no rows", domain.title());
+            assert!(
+                domain.rows().next().is_some(),
+                "{} has no rows",
+                domain.title()
+            );
             for row in domain.rows() {
                 assert!(!row.icon.is_empty(), "{} has no icon", row.route);
             }
@@ -184,8 +222,40 @@ mod tests {
     }
 
     #[test]
+    fn home_has_the_personal_and_lifestyle_sections() {
+        let entries: Vec<_> = Domain::Home
+            .entries()
+            .iter()
+            .map(|entry| match entry {
+                Entry::Heading(title) => *title,
+                Entry::Row(link) => link.label,
+            })
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                "Personal",
+                "Dashboard",
+                "Mail",
+                "Calendar",
+                "Tasks",
+                "Notebook",
+                "Canvas",
+                "Lifestyle",
+                "Habits"
+            ]
+        );
+        assert_eq!(Domain::Home.route_at(0), None);
+        assert_eq!(Domain::Home.route_at(1), Some("/"));
+        assert_eq!(Domain::Home.route_at(8), Some("/habits"));
+        assert_eq!(Domain::Home.route_at(9), None);
+        assert_eq!(Domain::Home.sidebar_index("/tasks"), Some(4));
+        assert_eq!(Domain::Home.sidebar_index("/nope"), None);
+    }
+
+    #[test]
     fn finances_rows_match_the_spec() {
-        let labels: Vec<_> = Domain::Finances.rows().iter().map(|r| r.label).collect();
+        let labels: Vec<_> = Domain::Finances.rows().map(|r| r.label).collect();
         assert_eq!(
             labels,
             [
@@ -199,9 +269,12 @@ mod tests {
                 "Wishlist"
             ]
         );
-        assert_eq!(Domain::Finances.rows()[1].route, "/finances/transactions");
-        assert_eq!(Domain::Home.rows()[0].route, "/");
-        assert_eq!(Domain::Assets.rows()[0].route, "/storage");
+        assert_eq!(
+            Domain::Finances.rows().nth(1).map(|row| row.route),
+            Some("/finances/transactions")
+        );
+        assert_eq!(Domain::Home.first_route(), Some("/"));
+        assert_eq!(Domain::Assets.first_route(), Some("/storage"));
     }
 
     #[test]
@@ -214,7 +287,10 @@ mod tests {
         assert_eq!(domain_for_route("/music/dj"), Some(5));
         assert_eq!(domain_for_route("/watchlist/books"), Some(6));
         assert_eq!(domain_for_route("/storage"), Some(7));
-        assert_eq!(domain_for_route("/todos/"), Some(0));
+        assert_eq!(domain_for_route("/tasks/"), Some(0));
+        assert_eq!(domain_for_route("/notebook"), Some(0));
+        assert_eq!(domain_for_route("/todos"), None);
+        assert_eq!(domain_for_route("/focus"), None);
         assert_eq!(domain_for_route("/finances/nope"), None);
         assert_eq!(domain_for_route("/nope"), None);
     }
@@ -223,9 +299,11 @@ mod tests {
     fn title_follows_the_row() {
         assert_eq!(title_for("/finances/transactions"), "Transactions");
         assert_eq!(title_for("/finances"), "Overview");
-        assert_eq!(title_for("/todos"), "Todos");
-        assert_eq!(title_for("/notebooks"), "Notebooks");
-        assert_eq!(title_for("/inbox"), "Inbox");
+        assert_eq!(title_for("/tasks"), "Tasks");
+        assert_eq!(title_for("/notebook"), "Notebook");
+        assert_eq!(title_for("/mail"), "Mail");
+        assert_eq!(title_for("/"), "Dashboard");
+        assert_eq!(title_for("/notes"), "Not ported yet");
         assert_eq!(title_for("/storage"), "Assets & Storage");
         assert_eq!(title_for("/watchlist"), "All Media");
         assert_eq!(title_for("/nope"), "Not ported yet");
@@ -234,13 +312,14 @@ mod tests {
     #[test]
     fn crumbs_are_area_then_page() {
         assert_eq!(crumbs("/finances/bills"), ["Finances", "Bills"]);
-        assert_eq!(crumbs("/"), ["Home", "Overview"]);
+        assert_eq!(crumbs("/"), ["Home", "Dashboard"]);
         assert_eq!(crumbs("/nope"), ["Not ported yet"]);
     }
 
     #[test]
     fn parse_ignores_a_trailing_slash_and_rejects_unknown_routes() {
-        assert_eq!(parse("/todos/"), Some("/todos"));
+        assert_eq!(parse("/tasks/"), Some("/tasks"));
+        assert_eq!(parse("/todos"), None);
         assert_eq!(parse("/"), Some("/"));
         assert_eq!(parse("/finances/bills"), Some("/finances/bills"));
         assert_eq!(parse("/storage"), Some("/storage"));
@@ -250,15 +329,15 @@ mod tests {
 
     #[test]
     fn every_route_of_the_egui_client_is_in_the_tree() {
-        // The routes dispatched in crates/app/src/lib.rs and tests/routes.rs, plus the Focus page.
+        // The routes dispatched in crates/app/src/lib.rs and tests/routes.rs.
         for route in [
             "/",
-            "/todos",
+            "/mail",
+            "/calendar",
+            "/tasks",
+            "/notebook",
+            "/canvas",
             "/habits",
-            "/notes",
-            "/inbox",
-            "/notebooks",
-            "/focus",
             "/watchlist",
             "/watchlist/movies",
             "/watchlist/series",

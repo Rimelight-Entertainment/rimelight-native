@@ -5,11 +5,11 @@
 
 use std::time::Duration;
 
+use canvas_ui::popout_platform::{self, PopoutPlatform};
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use slint::TimerMode;
 use slint::winit_030::{WinitWindowAccessor, winit};
-use space_area_canvas::popout_platform::{self, PopoutPlatform};
 #[cfg(windows)]
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::WindowLevel;

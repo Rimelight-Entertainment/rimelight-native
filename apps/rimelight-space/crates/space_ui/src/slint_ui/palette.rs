@@ -55,6 +55,7 @@ pub fn rows_for(query: &str, all: &[Entry]) -> Vec<PaletteRow> {
             route: all[index].route.as_str().into(),
             subtitle: "".into(),
             category: "".into(),
+            icon: Default::default(),
         })
         .collect()
 }

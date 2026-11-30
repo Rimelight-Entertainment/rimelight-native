@@ -47,6 +47,8 @@ pub struct HttpRequest {
     pub json_body: Option<String>,
     /// Set instead of `json_body` for a binary upload.
     pub raw_body: Option<RawBody>,
+    /// Extra headers, added by the client's header provider (see [`ApiClient::with_headers`]). Sent as they are.
+    pub headers: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,8 +81,12 @@ impl Transport for ReqwestTransport {
                 Method::Put => self.client.put(&request.url),
                 Method::Delete => self.client.delete(&request.url),
             };
-            if let Some(token) = &request.bearer {
+            // An empty token (a signed-out web session) sends no Authorization header at all.
+            if let Some(token) = request.bearer.as_ref().filter(|token| !token.is_empty()) {
                 builder = builder.bearer_auth(token);
+            }
+            for (name, value) in &request.headers {
+                builder = builder.header(name.as_str(), value.as_str());
             }
             if let Some(body) = request.json_body {
                 builder = builder
@@ -130,10 +136,17 @@ impl Transport for WebTransport {
                 Method::Put => gloo_net::http::Request::put(&request.url),
                 Method::Delete => gloo_net::http::Request::delete(&request.url),
             };
-            let builder = match &request.bearer {
+            // An empty token (a signed-out web session) sends no Authorization header at all.
+            let builder = match request.bearer.as_ref().filter(|token| !token.is_empty()) {
                 Some(token) => builder.header("Authorization", &format!("Bearer {token}")),
                 None => builder,
             };
+            let builder = request
+                .headers
+                .iter()
+                .fold(builder, |builder, (name, value)| {
+                    builder.header(name, value)
+                });
             let http = match (request.json_body, request.raw_body) {
                 (Some(body), _) => builder
                     .header("Content-Type", "application/json")
@@ -179,8 +192,14 @@ fn default_transport() -> Arc<dyn Transport> {
 /// Client for `/v1/auth/*` and `/v1/me`.
 pub struct ApiClient {
     base_url: String,
+    /// The path before every API path: `/v1` for Space, empty for Personal (whose paths sit under its `/api` base).
+    api_prefix: String,
     transport: Arc<dyn Transport>,
+    headers: Option<HeaderProvider>,
 }
+
+/// The headers a client adds to every request and WebSocket connect, read fresh each time (see [`ApiClient::with_headers`]).
+type HeaderProvider = Arc<dyn Fn() -> Vec<(String, String)> + Send + Sync>;
 
 /// `GET /v1/me` is documented as a session check. Accept either the bare
 /// user or the session envelope until the backend contract settles.
@@ -193,27 +212,64 @@ enum MeReply {
 
 impl ApiClient {
     /// Client over the platform transport: reqwest on native, fetch in the browser.
-    pub fn new(base_url: impl Into<String>) -> Self {
-        Self::with_transport(base_url, default_transport())
+    pub fn new(base_url: impl Into<String>, api_prefix: impl Into<String>) -> Self {
+        Self::with_transport(base_url, api_prefix, default_transport())
     }
 
     /// Client over any transport (used by tests).
-    pub fn with_transport(base_url: impl Into<String>, transport: Arc<dyn Transport>) -> Self {
+    pub fn with_transport(
+        base_url: impl Into<String>,
+        api_prefix: impl Into<String>,
+        transport: Arc<dyn Transport>,
+    ) -> Self {
         Self {
             base_url: base_url.into().trim_end_matches('/').to_string(),
+            api_prefix: api_prefix.into().trim_end_matches('/').to_string(),
             transport,
+            headers: None,
         }
+    }
+
+    /// Adds headers to every request this client sends, and to its live WebSocket connects. `provider` runs for each request
+    /// and each connect, so a value that changes (a rotated token) is sent as it is then. Personal sends its Cloudflare Access
+    /// header this way. A client without one sends no extra headers, as Space does.
+    pub fn with_headers(
+        mut self,
+        provider: impl Fn() -> Vec<(String, String)> + Send + Sync + 'static,
+    ) -> Self {
+        self.headers = Some(Arc::new(provider));
+        self
+    }
+
+    /// The extra headers now: empty when the client has no provider. The live socket sends them on its upgrade request.
+    pub fn extra_headers(&self) -> Vec<(String, String)> {
+        self.headers
+            .as_ref()
+            .map(|provider| provider())
+            .unwrap_or_default()
+    }
+
+    /// Sends a request through the transport, with the client's extra headers added. Every request goes through here.
+    async fn dispatch(&self, mut request: HttpRequest) -> Result<HttpResponse, ClientError> {
+        request.headers.extend(self.extra_headers());
+        self.transport.send(request).await
     }
 
     pub fn base_url(&self) -> &str {
         &self.base_url
     }
 
+    /// The full URL of an API path (`/canvases`), with the base and the version prefix.
+    fn url(&self, path: &str) -> String {
+        format!("{}{}{path}", self.base_url, self.api_prefix)
+    }
+
     /// Browser URL that starts the Auth0 login through the backend.
     pub fn login_url(&self, redirect_uri: &str, code_challenge: &str, state: &str) -> String {
         format!(
-            "{}/v1/auth/login?redirect_uri={}&code_challenge={}&state={}",
+            "{}{}/auth/login?redirect_uri={}&code_challenge={}&state={}",
             self.base_url,
+            self.api_prefix,
             encode_query_value(redirect_uri),
             encode_query_value(code_challenge),
             encode_query_value(state),
@@ -228,14 +284,14 @@ impl ApiClient {
         let body =
             serde_json::to_string(request).map_err(|e| ClientError::Protocol(e.to_string()))?;
         let reply = self
-            .send(Method::Post, "/v1/auth/exchange", None, Some(body))
+            .send(Method::Post, "/auth/exchange", None, Some(body))
             .await?;
         parse(&reply.body)
     }
 
     /// `GET /v1/me` with the session token.
     pub async fn me(&self, token: &str) -> Result<CurrentUser, ClientError> {
-        let reply = self.send(Method::Get, "/v1/me", Some(token), None).await?;
+        let reply = self.send(Method::Get, "/me", Some(token), None).await?;
         match parse::<MeReply>(&reply.body)? {
             MeReply::User(user) => Ok(user),
             MeReply::Session(session) => Ok(session.user),
@@ -244,14 +300,14 @@ impl ApiClient {
 
     /// `POST /v1/auth/signout` with the session token.
     pub async fn signout(&self, token: &str) -> Result<(), ClientError> {
-        self.send(Method::Post, "/v1/auth/signout", Some(token), None)
+        self.send(Method::Post, "/auth/signout", Some(token), None)
             .await
             .map(|_| ())
     }
 
     /// `GET /v1/health`.
     pub async fn health(&self) -> Result<(), ClientError> {
-        self.send(Method::Get, "/v1/health", None, None)
+        self.send(Method::Get, "/health", None, None)
             .await
             .map(|_| ())
     }
@@ -265,12 +321,13 @@ impl ApiClient {
     ) -> Result<HttpResponse, ClientError> {
         let request = HttpRequest {
             method,
-            url: format!("{}{path}", self.base_url),
+            headers: Vec::new(),
+            url: self.url(path),
             bearer: bearer.map(str::to_string),
             json_body,
             raw_body: None,
         };
-        let response = self.transport.send(request).await?;
+        let response = self.dispatch(request).await?;
         check(response)
     }
 
@@ -284,12 +341,13 @@ impl ApiClient {
     ) -> Result<HttpResponse, ClientError> {
         let request = HttpRequest {
             method,
-            url: format!("{}{path}", self.base_url),
+            headers: Vec::new(),
+            url: self.url(path),
             bearer: bearer.map(str::to_string),
             json_body: None,
             raw_body: Some(raw_body),
         };
-        let response = self.transport.send(request).await?;
+        let response = self.dispatch(request).await?;
         check(response)
     }
 }
@@ -299,7 +357,7 @@ const MAIL_BOUNDARY: &str = "rimelight-mail-upload";
 
 /// The mail API's root on the Space backend. The Mail page's paths (`/inboxes`, ...) are relative to it.
 fn mail_path(path: &str) -> String {
-    format!("/v1/mail{path}")
+    format!("/mail{path}")
 }
 
 impl ApiClient {
@@ -314,7 +372,52 @@ impl ApiClient {
     ) -> Result<serde_json::Value, MailCallError> {
         let request = HttpRequest {
             method,
-            url: format!("{}{}", self.base_url, mail_path(path)),
+            headers: Vec::new(),
+            url: self.url(&mail_path(path)),
+            bearer: Some(token.to_string()),
+            json_body: body,
+            raw_body: None,
+        };
+        let reply = self.mail_send(request).await?;
+        mail_value(&reply.body)
+    }
+
+    /// A JSON request to the tasks API (`path` such as `/todos?t=1`), under the `/v1` root. The paths and JSON are the ones
+    /// Personal serves under `/api`. `body` is sent as JSON when it is `Some`. An empty reply reads as `null`. Errors are as
+    /// [`ApiClient::mail_json`].
+    pub async fn todos_json(
+        &self,
+        token: &str,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<serde_json::Value, MailCallError> {
+        let request = HttpRequest {
+            method,
+            headers: Vec::new(),
+            url: self.url(path),
+            bearer: Some(token.to_string()),
+            json_body: body,
+            raw_body: None,
+        };
+        let reply = self.mail_send(request).await?;
+        mail_value(&reply.body)
+    }
+
+    /// A JSON request to the notes API (`path` such as `/notes`, `/notebooks?id=...` or `/notebooks/entries`), under the
+    /// `/v1` root. The paths and JSON are the ones Personal serves under `/api`. `body` is sent as JSON when it is `Some`.
+    /// An empty reply reads as `null`. Errors are as [`ApiClient::mail_json`].
+    pub async fn notes_json(
+        &self,
+        token: &str,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<serde_json::Value, MailCallError> {
+        let request = HttpRequest {
+            method,
+            headers: Vec::new(),
+            url: self.url(path),
             bearer: Some(token.to_string()),
             json_body: body,
             raw_body: None,
@@ -327,8 +430,7 @@ impl ApiClient {
     /// Mail page can show the details. A 401 is the session ending.
     async fn mail_send(&self, request: HttpRequest) -> Result<HttpResponse, MailCallError> {
         let response = self
-            .transport
-            .send(request)
+            .dispatch(request)
             .await
             .map_err(MailCallError::Client)?;
         match response.status {
@@ -369,7 +471,8 @@ impl ApiClient {
     ) -> Result<serde_json::Value, MailCallError> {
         let request = HttpRequest {
             method: Method::Post,
-            url: format!("{}{}", self.base_url, mail_path(path)),
+            headers: Vec::new(),
+            url: self.url(&mail_path(path)),
             bearer: Some(token.to_string()),
             json_body: None,
             raw_body: Some(RawBody {
@@ -386,7 +489,8 @@ impl ApiClient {
     pub async fn mail_download(&self, token: &str, path: &str) -> Result<Vec<u8>, MailCallError> {
         let request = HttpRequest {
             method: Method::Get,
-            url: format!("{}{}", self.base_url, mail_path(path)),
+            headers: Vec::new(),
+            url: self.url(&mail_path(path)),
             bearer: Some(token.to_string()),
             json_body: None,
             raw_body: None,
@@ -552,7 +656,7 @@ mod tests {
         replies: Vec<Result<HttpResponse, ClientError>>,
     ) -> (ApiClient, Arc<ScriptedTransport>) {
         let transport = Arc::new(ScriptedTransport::new(replies));
-        let api = ApiClient::with_transport("http://localhost:8787/", transport.clone());
+        let api = ApiClient::with_transport("http://localhost:8787/", "/v1", transport.clone());
         (api, transport)
     }
 

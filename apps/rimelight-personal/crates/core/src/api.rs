@@ -5,9 +5,6 @@ use ehttp::{Headers, Method, Request};
 
 use crate::finance::{FinanceData, decode_finances};
 use crate::habits::{HabitAction, HabitData, decode_habits};
-use crate::notes::{
-    NewNote, Note, NoteBatch, NoteBatchAction, NotePatch, decode_note, decode_notes,
-};
 use crate::notifications::{NotificationList, NotificationRead, decode_notifications};
 use crate::projects::{Card, CardPatch, NewProjectCard, Projects, decode_card, decode_projects};
 use crate::todo::{
@@ -146,14 +143,6 @@ impl ApiClient {
         self.delete_by_id("/todos", id, on_done);
     }
 
-    pub fn delete_note(
-        &self,
-        id: &str,
-        on_done: impl FnOnce(Result<(), ApiError>) + Send + 'static,
-    ) {
-        self.delete_by_id("/notes", id, on_done);
-    }
-
     fn delete_by_id(
         &self,
         path: &str,
@@ -284,50 +273,6 @@ impl ApiClient {
         self.send(
             json_request(Method::POST, self.url("/habits"), to_json(action)),
             decode_habits,
-            on_done,
-        );
-    }
-
-    pub fn notes(&self, on_done: impl FnOnce(Result<Vec<Note>, ApiError>) + Send + 'static) {
-        self.send(Request::get(self.url("/notes")), decode_notes, on_done);
-    }
-
-    pub fn create_note(
-        &self,
-        note: &NewNote<'_>,
-        on_done: impl FnOnce(Result<Note, ApiError>) + Send + 'static,
-    ) {
-        self.send(
-            json_request(Method::POST, self.url("/notes"), to_json(note)),
-            decode_note,
-            on_done,
-        );
-    }
-
-    pub fn update_note(
-        &self,
-        patch: &NotePatch<'_>,
-        on_done: impl FnOnce(Result<(), ApiError>) + Send + 'static,
-    ) {
-        self.send(
-            json_request(Method::PATCH, self.url("/notes"), to_json(patch)),
-            decode_ack,
-            on_done,
-        );
-    }
-
-    /// Batch actions share `POST /api/notes` with `create_note`. The response body is
-    /// ignored; only the status matters.
-    pub fn batch_notes(
-        &self,
-        action: NoteBatchAction,
-        ids: &[String],
-        on_done: impl FnOnce(Result<(), ApiError>) + Send + 'static,
-    ) {
-        let body = to_json(&NoteBatch { action, ids });
-        self.send(
-            json_request(Method::POST, self.url("/notes"), body),
-            |_: &[u8]| Ok(()),
             on_done,
         );
     }

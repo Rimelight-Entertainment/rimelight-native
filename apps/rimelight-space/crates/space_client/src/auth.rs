@@ -77,7 +77,7 @@ mod tests {
     ) -> (ApiClient, Arc<ScriptedTransport>) {
         let transport = Arc::new(ScriptedTransport::new(replies));
         (
-            ApiClient::with_transport("http://localhost:8787", transport.clone()),
+            ApiClient::with_transport("http://localhost:8787", "/v1", transport.clone()),
             transport,
         )
     }

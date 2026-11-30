@@ -20,8 +20,7 @@ use rimelight_personal_core::{
     ApiClient, BackendMeta, InstanceConfig, Notification, UserSettingsPatch,
 };
 use rimelight_personal_feature_focus::Stretch;
-use rimelight_personal_feature_todos::{QuickTodoController, QuickTodoView};
-use rimelight_personal_nav::{Domain, Link, crumbs, domain_for_route, parse, title_for};
+use rimelight_personal_nav::{Domain, Entry, crumbs, domain_for_route, parse, title_for};
 use rimelight_shell::routes::Routes;
 use rimelight_shell::tabs::{PageTab, PageTabs, StripMenu, TabMenuRow, action, reopen_shortcut};
 use rimelight_shell::tile_drop::{self, Hit, Plan, Zone};
@@ -38,11 +37,14 @@ use slint::{
     CloseRequestResponse, ComponentHandle as _, Model as _, ModelRc, SharedString, Timer,
     TimerMode, VecModel,
 };
+use tasks_ui::{QuickTodoController, QuickTodoView};
 
+use crate::CanvasListState;
 use crate::generated::{
-    AppWindow, FocusState, Icons, MenuChecked, MenuItem, MenuKind, MenuNav, NotificationRow,
-    OverviewState, PaletteRow, QuickCategory, QuickItem, RailItem, Session, SidebarItem,
-    SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState, TrayAction,
+    AppWindow, FocusState, Icons, MenuChecked, MenuItem, MenuKind, MenuNav, NotebookRouteState,
+    NotificationRow, OverviewState, PaletteRow, QuickCategory, QuickItem, RailItem, Session,
+    SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState,
+    TrayAction,
 };
 use crate::pages::{
     finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview, profile,
@@ -51,6 +53,14 @@ use crate::pages::{
 #[cfg(not(target_arch = "wasm32"))]
 use crate::platform::FileDrops;
 use crate::{session, theme};
+use canvas_ui::list::{self as canvas_list, CanvasList};
+use canvas_ui::page::{self as canvas_page, CanvasPage};
+use rimelight_personal_core::BearerSource;
+use space_client::api::ApiClient as CanvasApiClient;
+use space_client::error::ClientError;
+use space_client::session_store::{SessionStore, StoredSession};
+use space_page_kit::page_data::{DataCell, DataSource};
+use space_proto::auth::CurrentUser;
 
 /// The countdown step of the toast timer, in milliseconds. One timer drives every toast.
 const TICK_MS: u64 = 100;
@@ -108,22 +118,51 @@ fn canonical(path: &str) -> Option<&'static str> {
     })
 }
 
+/// The route `path` opens: a nav row or a shell screen (see `canonical`), or a canvas, which keeps its id (`/canvas/{id}`).
+fn open_path(path: &str) -> Option<String> {
+    if let Some(id) = canvas_page::canvas_id_of(path) {
+        return Some(canvas_list::canvas_route(None, &id));
+    }
+    canonical(path).map(str::to_owned)
+}
+
+thread_local! {
+    /// The names of the canvases the canvas page has loaded or renamed, by canvas id (lower case). A canvas tab shows its name.
+    static CANVAS_NAMES: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+}
+
 /// The page title of `route`: the shell screen's title, or the nav row's label. `None` for a route with no page.
 fn title_of(route: &str) -> Option<&'static str> {
+    if canvas_page::canvas_id_of(route).is_some() {
+        return Some("Canvas");
+    }
     match shell_page(route) {
         Some((title, _)) => Some(title),
         None => parse(route).map(title_for),
     }
 }
 
+/// The tab title of `route`: a canvas route shows the canvas's name once the canvas page has announced it, and `title_of`
+/// gives every other route its title.
+fn page_title_of(route: &str) -> Option<String> {
+    if let Some(id) = canvas_page::canvas_id_of(route) {
+        let name = CANVAS_NAMES.with(|names| names.borrow().get(&id).cloned());
+        return Some(name.unwrap_or_else(|| "Canvas".to_owned()));
+    }
+    title_of(route).map(str::to_owned)
+}
+
 /// The Lucide icon of `route`: a nav row's icon, or the shell screen's. "file" for a route with no icon.
 fn icon_of(route: &str) -> &'static str {
+    if canvas_page::canvas_id_of(route).is_some() || route == "/canvas" {
+        return "presentation";
+    }
     if let Some((_, icon)) = shell_page(route) {
         return icon;
     }
     Domain::ALL
         .iter()
-        .flat_map(|domain| domain.rows().iter())
+        .flat_map(|domain| domain.rows())
         .find(|row| row.route == route)
         .map_or("file", |row| row.icon)
 }
@@ -146,7 +185,7 @@ impl Routes for PersonalRoutes {
     const HOME_AREA: Domain = Domain::Home;
 
     fn title(route: &str) -> Option<String> {
-        title_of(route).map(str::to_owned)
+        page_title_of(route)
     }
 
     fn area_id(area: Domain) -> &'static str {
@@ -166,6 +205,40 @@ impl Routes for PersonalRoutes {
         Domain::ALL
             .into_iter()
             .find(|&domain| Self::area_id(domain) == id)
+    }
+}
+
+/// The session store of the canvas page data. The API client sends the Access token itself (its header hook), so the store
+/// answers `token()` with the same credential, or an empty one on the web, where the browser sends the Cloudflare cookie.
+struct PersonalSession {
+    bearer: Arc<dyn BearerSource>,
+}
+
+impl SessionStore for PersonalSession {
+    fn save(&self, _session: &StoredSession) -> Result<(), ClientError> {
+        Ok(())
+    }
+
+    fn load(&self) -> Result<Option<StoredSession>, ClientError> {
+        let token = self
+            .bearer
+            .credential()
+            .map(|h| h.value)
+            .unwrap_or_default();
+        Ok(Some(StoredSession {
+            session_token: token,
+            expires_at: String::new(),
+            user: CurrentUser {
+                id: String::new(),
+                email: String::new(),
+                display_name: String::new(),
+                auth0_sub: None,
+            },
+        }))
+    }
+
+    fn clear(&self) -> Result<(), ClientError> {
+        Ok(())
     }
 }
 
@@ -709,6 +782,12 @@ impl Tabs {
     /// Brings the window's tab models in line with the workspaces: the tile groups of the active workspace (each with its own
     /// page tab strip and header), the focused group's strip, the workspace strip and the back and forward flags. Every change
     /// ends here, so it is the save's choke point.
+    /// Re-reads the page tab titles from the routes (a canvas's name learned on load or rename) and shows them in the strip.
+    fn retitle(&self) {
+        self.workspaces.borrow_mut().refresh_titles();
+        self.sync();
+    }
+
     fn sync(&self) {
         let Some(ui) = self.ui.upgrade() else {
             return;
@@ -864,10 +943,10 @@ pub struct Shell {
     ui: AppWindow,
     tabs: Rc<Tabs>,
     copier: LinkCopier,
-    todos: todos::Todos,
+    todos: todos::tasks_glue::TodosPage,
     habits: habits::Habits,
     watchlist: watchlist::Watchlist,
-    notes: notes::Notes,
+    notes: notes::notes_glue::NotesPage,
     overview: overview::Overview,
     projects: projects::Projects,
     finances: finances::Finances,
@@ -875,10 +954,13 @@ pub struct Shell {
     health: health::Health,
     inbox: inbox::Inbox,
     music: music::Music,
-    notebooks: notebooks::Notebooks,
+    notebooks: notebooks::notebooks_glue::NotebooksPage,
     profile: profile::Profile,
     settings: settings::Settings,
     storage: Rc<storage::Storage>,
+    /// The canvas page and the canvas list (packages/canvas_ui), kept alive for the window.
+    _canvas: CanvasPage,
+    _canvas_lists: CanvasList<AppWindow>,
     /// The Focus card's glue. Kept alive for the window; its timer runs while the window is open.
     _focus: focus::Focus,
     /// The toast countdown. Dropping the timer stops the ticks, so it lives as long as the shell.
@@ -893,11 +975,13 @@ pub struct Shell {
 impl Shell {
     /// Opens `route` in the focused tab: the route is pushed onto that tab's history, and the page's data loads.
     pub fn navigate(&self, route: &str) {
-        let Some(route) = canonical(route) else {
+        let Some(route) = open_path(route) else {
             return;
         };
-        self.tabs
-            .navigate(route, title_of(route).unwrap_or("Not ported yet"));
+        self.tabs.navigate(
+            &route,
+            &page_title_of(&route).unwrap_or_else(|| "Not ported yet".to_owned()),
+        );
         self.show_active();
     }
 
@@ -913,21 +997,34 @@ impl Shell {
             "/report" => return self.ui.invoke_open_report(),
             _ => {}
         }
-        let Some(route) = canonical(route) else {
+        let Some(route) = open_path(route) else {
             return;
         };
-        self.tabs
-            .open(route, title_of(route).unwrap_or("Not ported yet"));
+        self.tabs.open(
+            &route,
+            &page_title_of(&route).unwrap_or_else(|| "Not ported yet".to_owned()),
+        );
         self.show_active();
+    }
+
+    /// Closes the focused tab (the canvas menu's Close canvas), then shows the tab that becomes focused.
+    pub fn close_focused_tab(&self) {
+        if let Some(index) = self.tabs.edit(|pages| pages.active)
+            && self.tabs.close(index)
+        {
+            self.show_active();
+        }
     }
 
     /// Opens `route` in a new tab, which becomes the focused one.
     fn open_new_tab(&self, route: &str) {
-        let Some(route) = canonical(route) else {
+        let Some(route) = open_path(route) else {
             return;
         };
-        self.tabs
-            .open_new_tab(route, title_of(route).unwrap_or("Not ported yet"));
+        self.tabs.open_new_tab(
+            &route,
+            &page_title_of(&route).unwrap_or_else(|| "Not ported yet".to_owned()),
+        );
         self.show_active();
     }
 
@@ -1170,12 +1267,14 @@ impl Shell {
     fn activate(&self, route: &str) {
         match route {
             "/" => self.overview.activate(),
-            "/todos" => self.todos.activate(),
-            "/notes" => self.notes.activate(),
+            "/tasks" => self.todos.activate(),
+            "/notebook" => {
+                self.notes.activate();
+                self.notebooks.activate();
+            }
             "/habits" => self.habits.activate(),
             "/projects" => self.projects.activate(),
             "/storage" => self.storage.activate(),
-            "/notebooks" => self.notebooks.activate(),
             "/profile" => self.profile.activate(),
             "/settings" => self.settings.activate(),
             _ => {}
@@ -1198,13 +1297,19 @@ impl Shell {
         }
     }
 
-    /// Opens the add form of a quick-action menu item on its page, once the page is shown. The to-do and the Focus items
-    /// are handled by the menu itself.
+    /// Opens the add form of a quick-action menu item on its page, once the page is shown. The to-do is handled by the
+    /// menu itself. The Notebook page's top tab shows the form's kind: Notes for a note, Notebooks for a notebook.
     fn open_add_form(&self, item: &str) {
         match item {
             "email" => self.inbox.compose_new(),
-            "note" => self.notes.open_quick(),
-            "notebook" => self.notebooks.open_create(),
+            "note" => {
+                self.ui.global::<NotebookRouteState>().set_tab(0);
+                self.notes.open_quick();
+            }
+            "notebook" => {
+                self.ui.global::<NotebookRouteState>().set_tab(1);
+                self.notebooks.open_create();
+            }
             "transaction" => self.finances.open_form("expense"),
             "income" => self.finances.open_form("income"),
             "bill" => self.finances.open_form("bill"),
@@ -1258,16 +1363,26 @@ fn more_items(ui: &AppWindow) -> Vec<RailItem> {
         .collect()
 }
 
-/// One sidebar row of a nav domain's link (no headings in Personal's domains).
-fn sidebar_item(icons: &Icons<'_>, link: &Link) -> SidebarItem {
-    SidebarItem {
-        label: link.label.into(),
-        header: false,
-        icon: icons.invoke_icon_for(link.icon.into()),
-        kind: SidebarKind::Page,
-        expanded: false,
-        indented: false,
-        ..Default::default()
+/// One sidebar entry of a nav domain: a section heading (drawn muted, always open) or a route row.
+fn sidebar_item(icons: &Icons<'_>, entry: &Entry) -> SidebarItem {
+    match entry {
+        Entry::Heading(title) => SidebarItem {
+            label: (*title).into(),
+            header: true,
+            kind: SidebarKind::Heading,
+            expanded: true,
+            indented: false,
+            ..Default::default()
+        },
+        Entry::Row(link) => SidebarItem {
+            label: link.label.into(),
+            header: false,
+            icon: icons.invoke_icon_for(link.icon.into()),
+            kind: SidebarKind::Page,
+            expanded: false,
+            indented: false,
+            ..Default::default()
+        },
     }
 }
 
@@ -1276,7 +1391,11 @@ fn sidebar_item(icons: &Icons<'_>, link: &Link) -> SidebarItem {
 /// not fetch the page's data; [`Shell::navigate`] does both.
 fn show_route(ui: &AppWindow, route: &str) {
     ui.set_route(route.into());
-    ui.set_page_title(title_of(route).unwrap_or("Not ported yet").into());
+    ui.set_page_title(
+        page_title_of(route)
+            .unwrap_or_else(|| "Not ported yet".to_owned())
+            .into(),
+    );
     let index = domain_for_route(route).unwrap_or(ui.get_shell_area().max(0) as usize);
     let Some(domain) = Domain::ALL.get(index).copied() else {
         return;
@@ -1287,16 +1406,12 @@ fn show_route(ui: &AppWindow, route: &str) {
     ui.set_sidebar_title(domain.title().into());
     ui.set_sidebar_icon(icons.invoke_icon_for(domain.icon().into()));
     let rows: Vec<SidebarItem> = domain
-        .rows()
+        .entries()
         .iter()
-        .map(|link| sidebar_item(&icons, link))
+        .map(|entry| sidebar_item(&icons, entry))
         .collect();
     ui.set_sidebar_rows(ModelRc::new(VecModel::from(rows)));
-    let selected = domain
-        .rows()
-        .iter()
-        .position(|link| link.route == route)
-        .map_or(-1, |row| row as i32);
+    let selected = domain.sidebar_index(route).map_or(-1, |row| row as i32);
     ui.set_sidebar_selected(selected);
 }
 
@@ -1319,6 +1434,7 @@ fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
         )),
     };
     vec![
+        group("Canvas", &[("canvas", "New Canvas", "presentation")]),
         group(
             "Home",
             &[
@@ -1329,6 +1445,7 @@ fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
                 ("focus", "Focus Timer", "timer"),
             ],
         ),
+        group("Music", &[("metronome", "Metronome", "music")]),
         group(
             "Finances",
             &[
@@ -1340,7 +1457,6 @@ fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
             ],
         ),
         group("Watchlist", &[("watchlist", "Watchlist Item", "film")]),
-        group("Music", &[("metronome", "Metronome", "music")]),
     ]
 }
 
@@ -1385,31 +1501,25 @@ pub struct Command {
     pub route: &'static str,
 }
 
-/// The palette's commands, in the web's order (its 21 entries).
+/// The palette's commands, in the web's order (its 20 entries, then Calendar and Canvas).
 pub const COMMANDS: &[Command] = &[
     Command {
         category: "Navigation",
-        title: "Dashboard Overview",
+        title: "Dashboard",
         subtitle: "Hub stats and modules",
         route: "/",
     },
     Command {
         category: "Navigation",
-        title: "Notes & Scratchpad",
-        subtitle: "Personal markdown notes and tags",
-        route: "/notes",
+        title: "Notebook",
+        subtitle: "Personal notes and topic threads for quick info dumping",
+        route: "/notebook",
     },
     Command {
         category: "Navigation",
-        title: "Notebooks",
-        subtitle: "Topic threads for quick info dumping",
-        route: "/notebooks",
-    },
-    Command {
-        category: "Navigation",
-        title: "Action Todos",
+        title: "Tasks",
         subtitle: "Task checklists and recurring tasks",
-        route: "/todos",
+        route: "/tasks",
     },
     Command {
         category: "Navigation",
@@ -1431,9 +1541,21 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         category: "Navigation",
-        title: "Inbox & Messages",
+        title: "Mail",
         subtitle: "Personal inbox messages",
-        route: "/inbox",
+        route: "/mail",
+    },
+    Command {
+        category: "Navigation",
+        title: "Calendar",
+        subtitle: "Days, events and the week ahead",
+        route: "/calendar",
+    },
+    Command {
+        category: "Navigation",
+        title: "Canvas",
+        subtitle: "Infinite canvases for notes, sketches and boards",
+        route: "/canvas",
     },
     Command {
         category: "Finances",
@@ -1529,6 +1651,8 @@ fn fill_palette(ui: &AppWindow, query: &str, routes: &RefCell<Vec<&'static str>>
         })
         .collect();
     *routes.borrow_mut() = matches.iter().map(|command| command.route).collect();
+    // Each row shows its route's sidebar icon, as the nav rows do.
+    let icons = ui.global::<Icons>();
     let rows: Vec<PaletteRow> = matches
         .iter()
         .map(|command| PaletteRow {
@@ -1536,6 +1660,7 @@ fn fill_palette(ui: &AppWindow, query: &str, routes: &RefCell<Vec<&'static str>>
             route: command.route.into(),
             subtitle: command.subtitle.into(),
             category: command.category.into(),
+            icon: icons.invoke_icon_for(icon_of(command.route).into()),
         })
         .collect();
     let highlight = if rows.is_empty() { -1 } else { 0 };
@@ -1909,6 +2034,8 @@ pub fn run(
     about: About,
     backend: Option<BackendUpdate>,
 ) -> Result<(), slint::PlatformError> {
+    // The canvas route names are Personal's (`/canvas`, `/canvas/{id}`). Set before any route is read (the tab titles too).
+    canvas_ui::set_route_scheme(canvas_ui::RouteScheme::Personal);
     let ui = AppWindow::new()?;
     // One running copy (desktop only): a later start shows this window and exits.
     #[cfg(windows)]
@@ -1949,10 +2076,11 @@ pub fn run(
     let client = ApiClient::new(instance.api_base.clone()).with_bearer(auth.session.clone());
     let api = Arc::new(client);
     // Todos and Projects make their own requests; they carry the same session header.
-    let todo_api = rimelight_personal_feature_todos::http_api_signed(
-        instance.api_base.clone(),
-        auth.session.clone(),
-    );
+    let todo_api = todos::http_api_signed(instance.api_base.clone(), auth.session.clone());
+    // Notes and Notebooks share one transport (packages/notebook_ui); the two pages each take their API over it.
+    let notes_transport = notes::http_transport(instance.api_base.clone(), auth.session.clone());
+    let notes_api = notebook_ui::notes::api(notes_transport.clone());
+    let notebooks_api = notebook_ui::notebooks::api(notes_transport);
     let projects_api = rimelight_personal_feature_projects::http_api_signed(
         instance.api_base.clone(),
         auth.session.clone(),
@@ -2037,7 +2165,7 @@ pub fn run(
     ui.set_quick_categories(ModelRc::new(VecModel::from(categories)));
 
     let focus = focus::Focus::new(&ui);
-    // The Focus controller is cloned for the health hook: a routine's stretch steps start the Focus page's timer.
+    // The Focus controller is cloned for the health hook: a routine's stretch steps start the Focus card's timer.
     let focus_controller = focus.controller().clone();
     let routine_ui = ui.as_weak();
     let storage = Rc::new(storage::Storage::new(&ui, api.clone()));
@@ -2046,9 +2174,28 @@ pub fn run(
     #[cfg(not(target_arch = "wasm32"))]
     let drops = FileDrops::install(ui.window());
     #[cfg(not(target_arch = "wasm32"))]
+    let drops_ui = ui.as_weak();
+    #[cfg(not(target_arch = "wasm32"))]
     let subscription = drops.subscribe(move |drop| {
-        if let crate::platform::FileDrop::Dropped(path) = drop {
-            storage_for_drops.files_dropped(&[path.to_string_lossy().into_owned()]);
+        // A canvas route takes the files (the canvas page's drop targets); the storage page takes them everywhere else.
+        let on_canvas = drops_ui
+            .upgrade()
+            .is_some_and(|ui| canvas_page::canvas_id_of(ui.get_route().as_str()).is_some());
+        match drop {
+            crate::platform::FileDrop::Hovered(_) => {
+                if on_canvas {
+                    canvas_page::drop_hover(true);
+                }
+            }
+            crate::platform::FileDrop::HoveredCancelled => canvas_page::drop_hover(false),
+            crate::platform::FileDrop::Dropped(path) => {
+                if on_canvas {
+                    canvas_page::drop_hover(false);
+                    canvas_page::files_dropped(vec![path.clone()], None);
+                } else {
+                    storage_for_drops.files_dropped(&[path.to_string_lossy().into_owned()]);
+                }
+            }
         }
     });
     // The subscription lives as long as the shell; dropping it would stop the file drops.
@@ -2089,7 +2236,7 @@ pub fn run(
                 ui.set_quick_todo_open(view.open);
                 ui.set_quick_todo_busy(view.busy);
                 ui.set_quick_todo_error(view.error.clone().unwrap_or_default().into());
-                if saved && ui.get_route() == "/todos" {
+                if saved && ui.get_route() == "/tasks" {
                     ui.global::<TodosState>().invoke_refresh_requested();
                 }
             });
@@ -2110,14 +2257,32 @@ pub fn run(
         queue: queue.clone(),
         toasts: toasts.clone(),
     };
+    // The canvas (packages/canvas_ui) runs on Space's client at Personal's API base (no version prefix), with the Access
+    // header of the session on each request. Its page data comes from the DataSource set here.
+    let canvas_bearer = auth.session.clone();
+    let canvas_client = CanvasApiClient::new(instance.api_base.clone(), "").with_headers(
+        move || match canvas_bearer.credential() {
+            Some(header) => vec![(header.name, header.value)],
+            None => vec![],
+        },
+    );
+    let data: DataCell = Rc::default();
+    *data.borrow_mut() = Some(Arc::new(DataSource::new(
+        Arc::new(canvas_client),
+        Arc::new(PersonalSession {
+            bearer: auth.session.clone(),
+        }),
+    )));
+    let canvas = canvas_page::wire(&ui, data.clone());
+    let canvas_lists = canvas_list::wire(&ui, data.clone());
     let shell = Rc::new(Shell {
         ui: ui.clone_strong(),
         tabs: tabs.clone(),
         copier,
-        todos: todos::Todos::new(&ui, todo_api.clone()),
+        todos: todos::tasks_glue::TodosPage::new(&ui, todo_api.clone()),
         habits: habits::Habits::new(&ui, api.clone(), rimelight_personal_feature_habits::today()),
         watchlist: watchlist::Watchlist::new(&ui, api.clone()),
-        notes: notes::Notes::new(&ui, api.clone()),
+        notes: notes::notes_glue::NotesPage::new(&ui, notes_api),
         overview: overview::Overview::new(&ui, api.clone()),
         projects: projects::Projects::new(&ui, projects_api.clone()),
         finances: finances::Finances::new(&ui, api.clone()),
@@ -2149,10 +2314,12 @@ pub fn run(
         ),
         #[cfg(target_arch = "wasm32")]
         music: music::Music::new(&ui, api.clone()),
-        notebooks: notebooks::Notebooks::new(&ui, api.clone()),
+        notebooks: notebooks::notebooks_glue::NotebooksPage::new(&ui, notebooks_api),
         profile: profile::Profile::new(&ui, api.clone()),
         settings: settings::Settings::new(&ui, api.clone()),
         storage,
+        _canvas: canvas,
+        _canvas_lists: canvas_lists,
         _focus: focus,
         _toasts: toast_timer,
         _clock: clock,
@@ -2297,8 +2464,7 @@ pub fn run(
         let route = usize::try_from(index)
             .ok()
             .and_then(|i| Domain::ALL.get(i))
-            .and_then(|domain| domain.rows().first())
-            .map(|link| link.route);
+            .and_then(|domain| domain.first_route());
         if let Some(route) = route {
             shell.navigate(route);
         }
@@ -2315,9 +2481,8 @@ pub fn run(
             .and_then(|domain| {
                 usize::try_from(index)
                     .ok()
-                    .and_then(|row| domain.rows().get(row))
-            })
-            .map(|link| link.route);
+                    .and_then(|row| domain.route_at(row))
+            });
         if let Some(route) = route {
             shell.navigate(route);
         }
@@ -2335,9 +2500,8 @@ pub fn run(
             .and_then(|domain| {
                 usize::try_from(index)
                     .ok()
-                    .and_then(|row| domain.rows().get(row))
-            })
-            .map(|link| link.route);
+                    .and_then(|row| domain.route_at(row))
+            });
         if let Some(route) = route {
             shell.open_new_tab(route);
         }
@@ -2351,8 +2515,8 @@ pub fn run(
         };
         match usize::try_from(index).ok().and_then(|i| Domain::ALL.get(i)) {
             Some(domain) if index >= 0 && (index as usize) < PHONE_TABS => {
-                if let Some(link) = domain.rows().first() {
-                    shell.navigate(link.route);
+                if let Some(route) = domain.first_route() {
+                    shell.navigate(route);
                 }
             }
             _ => {
@@ -2370,8 +2534,7 @@ pub fn run(
         let route = usize::try_from(index)
             .ok()
             .and_then(|i| Domain::ALL.get(PHONE_TABS + i))
-            .and_then(|domain| domain.rows().first())
-            .map(|link| link.route);
+            .and_then(|domain| domain.first_route());
         if let Some(route) = route {
             shell.navigate(route);
         }
@@ -2704,15 +2867,26 @@ pub fn run(
         let quick = quick_todo.clone();
         ui.on_fab_picked(move |id| {
             let route = match id.as_str() {
-                "email" => "/inbox",
-                "note" => "/notes",
-                "notebook" => "/notebooks",
+                "email" => "/mail",
+                "note" | "notebook" => "/notebook",
                 "transaction" => "/finances/transactions",
                 "income" => "/finances/incomes",
                 "bill" => "/finances/bills",
                 "wishlist" => "/finances/wishlist",
                 "account" => "/finances/accounts",
                 "watchlist" => "/watchlist",
+                "canvas" => {
+                    // A new canvas: the list opens, and its New canvas dialog with it.
+                    if let Some(shell) = weak_shell.upgrade() {
+                        shell.navigate("/canvas");
+                    }
+                    if let Some(ui) = weak_ui.upgrade() {
+                        let canvas = ui.global::<CanvasListState>();
+                        canvas.set_new_title("".into());
+                        canvas.set_create_open(true);
+                    }
+                    return;
+                }
                 "todo" => {
                     quick.open();
                     return;
@@ -2781,6 +2955,34 @@ pub fn run(
             }
         });
 
+    // Canvas routes (`/canvas` and `/canvas/{id}`): the window asks which routes are canvases, a canvas (a list row, or a new
+    // one) opens in the focused tab, and the canvas menu's Close canvas closes the focused tab.
+    ui.on_is_canvas_route(|route| canvas_page::canvas_id_of(route.as_str()).is_some());
+    ui.on_is_canvas_list_route(|route| canvas_list::list_scope_of(route.as_str()).is_some());
+    {
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_canvas_open_route(move |route| {
+            if let Some(shell) = weak_shell.upgrade() {
+                shell.navigate(&route);
+            }
+        });
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_canvas_close_tab(move || {
+            if let Some(shell) = weak_shell.upgrade() {
+                shell.close_focused_tab();
+            }
+        });
+        // A canvas's name (on load and rename) titles its tabs. The map is keyed by the lower-case id, as `canvas_id_of` reads it.
+        let weak_shell = Rc::downgrade(&shell);
+        ui.on_canvas_title_changed(move |id, title| {
+            let id = id.to_lowercase();
+            CANVAS_NAMES.with(|names| names.borrow_mut().insert(id, title.to_string()));
+            if let Some(shell) = weak_shell.upgrade() {
+                shell.tabs.retitle();
+            }
+        });
+    }
+
     // The route opens: the saved workspaces come back as they were, and a start route that is not the focused page opens as a
     // new tab. With nothing saved, the start route opens as the first tab.
     let start = canonical(start).unwrap_or("/");
@@ -2812,7 +3014,10 @@ fn wire_about(ui: &AppWindow, about: About) {
     // The About dialog's credit links open in the browser.
     ui.on_quit_clicked(|| std::process::exit(0));
     ui.on_open_link(|url| {
+        #[cfg(not(target_arch = "wasm32"))]
         let _ = crate::platform::open_url(&url);
+        #[cfg(target_arch = "wasm32")]
+        let _ = crate::pages::music::open_in_tab(&url);
     });
     // The Give Feedback and Report Issue forms: each submit opens a GitHub issue in the browser and reports whether it opened.
     let weak = ui.as_weak();
@@ -3047,9 +3252,9 @@ pub(crate) mod tests {
     }
 
     /// The rail has one item per domain, the first domain opens Overview and the last opens Assets. The palette has the web's
-    /// 21 entries.
+    /// 22 entries.
     pub(crate) fn scenario() {
-        assert_eq!(Domain::ALL[0].rows()[0].route, "/");
+        assert_eq!(Domain::ALL[0].first_route(), Some("/"));
         assert_eq!(
             Domain::ALL
                 .last()
@@ -3057,11 +3262,18 @@ pub(crate) mod tests {
                 .map(|link| link.route),
             Some("/storage")
         );
-        assert_eq!(COMMANDS.len(), 21);
+        assert_eq!(COMMANDS.len(), 22);
+    }
+
+    /// Reading a route asks `canvas_ui` whether it is a canvas, which panics until the app's route scheme is set (the window
+    /// build does that at start-up). Setting it again is a no-op.
+    fn set_route_scheme() {
+        canvas_ui::set_route_scheme(canvas_ui::RouteScheme::Personal);
     }
 
     #[test]
     fn shell_screens_are_routes_and_nav_rows_are_not_shell_screens() {
+        set_route_scheme();
         assert_eq!(canonical("/profile"), Some("/profile"));
         assert_eq!(canonical("/report"), Some("/report"));
         assert_eq!(canonical("/finances/bills"), Some("/finances/bills"));
@@ -3072,6 +3284,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_copied_link_opens_the_route_it_names() {
+        set_route_scheme();
         assert_eq!(
             link_for("/finances/bills"),
             "rimelight-personal://finances/bills"

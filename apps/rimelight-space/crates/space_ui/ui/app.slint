@@ -22,7 +22,7 @@ import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
-import { ContextMenu, MenuItem } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
 import { Breadcrumbs } from "@rimelight_ui/components/breadcrumbs.slint";
 import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
@@ -63,8 +63,8 @@ import { TeamsPage, OrgRow } from "@space_area_company/teams.slint";
 import { TeamPage, TeamView } from "@space_area_company/team.slint";
 import { DepartmentsPage, DeptView } from "@space_area_company/departments.slint";
 import { LocationsPage } from "@space_area_company/locations.slint";
-import { CanvasPage } from "@space_area_canvas/canvas.slint";
-import { CanvasListPage } from "@space_area_canvas/canvas-list.slint";
+import { CanvasPage } from "@canvas_ui/canvas.slint";
+import { CanvasListPage, CanvasListState, CanvasSharingDialogs } from "@canvas_ui/canvas-list.slint";
 import { AdminUsersPage } from "@space_area_admin/users.slint";
 import { AdminOrganisationPage } from "@space_area_admin/organisation.slint";
 import { AdminRolesPage } from "@space_area_admin/roles.slint";
@@ -72,6 +72,10 @@ import { AdminTypesTagsPage } from "@space_area_admin/types-tags.slint";
 import { AdminMailPage } from "@space_area_admin/mail.slint";
 // Home > Mail (`/mail`): the shared Mail page. Its dialogs are placed once, at the window root (see MailDialogs).
 import { MailPage, MailDialogs } from "@mail_ui/mail.slint";
+// Home > Tasks (`/home/tasks`): the shared Tasks page (packages/tasks_ui). Its state is wired by `wire_tasks!` (space_ui_slint).
+import { TodosRoute, QuickTodoModal } from "@tasks_ui/todos.slint";
+// Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page (packages/notebook_ui).
+import { NotebookRoute } from "@notebook_ui/notebooks.slint";
 import { ProjectSettingsPage } from "@space_area_management/settings.slint";
 import { ProjectMembersPage } from "@space_area_management/members.slint";
 import { ContentHomePage } from "@space_area_content/home.slint";
@@ -178,6 +182,12 @@ component WorkspaceSwitchRow inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
+    // The quick to-do modal (Home > Tasks, "New Task"): set by the app shell (src/slint_ui/app_shell.rs).
+    in property <bool> quick-todo-open: false;
+    in property <bool> quick-todo-busy: false;
+    in property <string> quick-todo-error: "";
+    callback quick-todo-save(string, string, string);
+    callback quick-todo-cancel();
     title: "Rimelight Space";
     icon: @image-url("../../../assets/logo/logo_color.svg");
     preferred-width: 1280px;
@@ -415,7 +425,13 @@ export component AppWindow inherits Window {
     // `/p/{KEY}/canvases`. Answered by Rust. canvas-open-route navigates the focused tab to a canvas route (Rust calls it).
     pure callback is-canvas-route(string) -> bool;
     pure callback is-canvas-list-route(string) -> bool;
+    // An empty image: the canvas list's menu items have no icon.
+    property <image> canvas-no-icon;
+    // Home > Notebook routes (`/home/notebook` and `/home/notebook/:id`), the shared Notes and Notebooks page.
+    pure callback is-notebook-route(string) -> bool;
     callback canvas-open-route(string);
+    // A canvas's name is known (on load and on rename): its id and name. Rust answers it by retitling the canvas's page tabs.
+    callback canvas-title-changed(string, string);
     // Closes the focused page tab (Rust calls it for the canvas menu's Close canvas item).
     callback canvas-close-tab();
     callback issue-opened(string);
@@ -785,6 +801,17 @@ export component AppWindow inherits Window {
                 alignment: start;
                 Button { text: root.theme-label; leading-icon: root.theme-icon; variant: ButtonVariant.ghost; clicked => { root.theme-clicked(); } }
             }
+            Text { text: "Keyboard shortcuts"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
+            HorizontalLayout {
+                spacing: Tokens.space-3;
+                Text { text: "Fullscreen"; color: Tokens.text-muted; font-size: Type.body.size; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: "F11"; color: Tokens.text-muted; font-family: Tokens.type-caption-family; font-size: Tokens.type-caption-size; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-3;
+                Text { text: "Pin on top"; color: Tokens.text-muted; font-size: Type.body.size; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: "F12"; color: Tokens.text-muted; font-family: Tokens.type-caption-family; font-size: Tokens.type-caption-size; vertical-alignment: center; }
+            }
         }
     }
     callback record-clicked();
@@ -794,6 +821,12 @@ export component AppWindow inherits Window {
     in-out property <bool> window-pinned: false;
     in property <bool> pin-supported: false;
     callback pin-toggled(bool);
+    // Flips the window's pin, as the status bar Pin button does (the button flips `window-pinned` and reports `pin-toggled`).
+    // F12 runs this too, so the button's look follows the key.
+    public function toggle-pin() {
+        root.window-pinned = !root.window-pinned;
+        root.pin-toggled(root.window-pinned);
+    }
     callback palette-requested();
     callback palette-query-changed(string);
     callback palette-move(int);
@@ -1216,6 +1249,16 @@ export component AppWindow inherits Window {
                 root.zoom-changed(root.zoom-percent);
                 return accept;
             }
+            // F11 toggles fullscreen and F12 pins the window on top: the same callbacks the status bar buttons run. Both are
+            // only taken where the app can pin (desktop, `pin-supported`), so on the web they stay with the browser.
+            if (root.pin-supported && event.text == Key.F11) {
+                root.fullscreen-clicked();
+                return accept;
+            }
+            if (root.pin-supported && event.text == Key.F12) {
+                root.toggle-pin();
+                return accept;
+            }
             // Ctrl+K (any layout). The text is the letter, or the Ctrl+K control character when the layout sends that. On
             // macOS Cmd+K is the same shortcut, the one the shortcuts list shows there.
             if ((event.modifiers.control || (root.mac-keys && event.modifiers.meta))
@@ -1598,7 +1641,7 @@ export component AppWindow inherits Window {
                                         tab-menu.open-at(x * 1px, y * 1px);
                                     }
 
-                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/mail" && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" : EmptyState {
+                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/mail" && tile.route != "/home/tasks" && !root.is-notebook-route(tile.route) && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" : EmptyState {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
@@ -1975,6 +2018,21 @@ export component AppWindow inherits Window {
                                             vertical-stretch: 1;
                                             width: parent.body-width;
                                         }
+                                        // Home > Tasks (`/home/tasks`): the shared Tasks page. The app shell loads it when the session starts.
+                                        if tile.route == "/home/tasks" : TodosRoute {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                        }
+
+                                        // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page. The app shell loads it when the
+                                        // session starts and opens a deep-linked note.
+                                        if root.is-notebook-route(tile.route) : NotebookRoute {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                        }
+
                                         // Home > Mail (`/mail`). The page fills its tile; its dialogs are at the window root.
                                         if tile.route == "/mail" : MailPage {
                                             height: parent.body-height;
@@ -1995,6 +2053,29 @@ export component AppWindow inherits Window {
                                             vertical-stretch: 1;
                                             width: parent.body-width;
                                             route: tile.route;
+                                            host-width: root.width;
+                                            host-height: root.height;
+                                            // Space's row menu: the shared entries, and Share and Move to project (the sharing dialogs below answer them).
+                                            row-menu-items: [
+                                                { id: "open", kind: MenuKind.item, label: "Open", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: "rename", kind: MenuKind.item, label: "Rename", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: CanvasListState.selected-archived ? "unarchive" : "archive", kind: MenuKind.item, label: CanvasListState.selected-archived ? "Unarchive" : "Archive", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: "share", kind: MenuKind.item, label: "Share…", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-share, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: "move", kind: MenuKind.item, label: "Move to project…", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-move, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: "sep-3", kind: MenuKind.separator, label: "", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+                                                { id: "delete", kind: MenuKind.item, label: "Delete…", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: true, checked: MenuChecked.none, parent: "" },
+                                            ];
+                                            menu-selected(id) => {
+                                                if id == "share" {
+                                                    CanvasListState.row-share(CanvasListState.selected-id);
+                                                } else if id == "move" {
+                                                    CanvasListState.row-move(CanvasListState.selected-id);
+                                                }
+                                            }
+                                        }
+                                        if root.is-canvas-list-route(tile.route) : CanvasSharingDialogs {
                                             host-width: root.width;
                                             host-height: root.height;
                                         }
@@ -2174,7 +2255,7 @@ export component AppWindow inherits Window {
             bar-fullscreen := StatusButton {
                 icon: Icons.maximize;
                 label: "Full screen";
-                tooltip: "Full screen";
+                tooltip: "Fullscreen (F11)";
                 clicked => { root.fullscreen-clicked(); }
             }
 
@@ -2549,6 +2630,50 @@ export component AppWindow inherits Window {
     // Home > Mail dialogs (compose, create inbox, delete confirmation, settings). Placed once, at the window root: the page can
     // be in a tile, and dialogs in the page would open twice. Zero-sized; each popup covers the window.
     MailDialogs {}
+
+    // The quick to-do modal (Home > Tasks, "New Task"), centred over the window. Its state and callbacks are wired by the app shell
+    // (app_shell.rs, the Tasks session).
+    if root.quick-todo-open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: Tokens.scrim;
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            clicked => {
+                root.quick-todo-cancel();
+            }
+        }
+        Rectangle {
+            x: (root.width - self.width) / 2;
+            y: 96px;
+            width: min(440px, root.width - 32px);
+            height: quick-card.preferred-height + 2 * Tokens.space-4;
+            background: Tokens.surface-base;
+            border-radius: Tokens.radius-surface;
+            quick-card := VerticalLayout {
+                x: Tokens.space-4;
+                y: Tokens.space-4;
+                width: parent.width - 2 * Tokens.space-4;
+                spacing: Tokens.space-2;
+                QuickTodoModal {
+                    open: root.quick-todo-open;
+                    busy: root.quick-todo-busy;
+                    error: root.quick-todo-error;
+                    save-requested(title, category, priority) => {
+                        root.quick-todo-save(title, category, priority);
+                    }
+                    cancel-requested => {
+                        root.quick-todo-cancel();
+                    }
+                }
+            }
+        }
+    }
 
     // Tooltips draw here, above everything in the window (TooltipLayer).
     TooltipOverlay {

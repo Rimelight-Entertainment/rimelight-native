@@ -130,6 +130,15 @@ impl<R: Routes> PageTabs<R> {
             .is_some_and(|t| t.history.can_forward())
     }
 
+    /// Refreshes every open tab's title from the app's routes, for a title the app learned since the tab opened (a canvas's
+    /// name). A route with no title keeps its title.
+    pub fn refresh_titles(&mut self) {
+        for tab in &mut self.pages {
+            let route = tab.history.current().to_owned();
+            refresh_title::<R>(tab, &route);
+        }
+    }
+
     /// The current route of tab `index`, if it is open.
     pub fn route(&self, index: usize) -> Option<String> {
         self.pages

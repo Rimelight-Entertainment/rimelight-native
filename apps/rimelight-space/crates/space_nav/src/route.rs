@@ -111,8 +111,8 @@ mod tests {
 
     #[test]
     fn parses_a_static_route() {
-        let m = parse("/home/todos").expect("matches");
-        assert_eq!(m.page.route, "/home/todos");
+        let m = parse("/home/tasks").expect("matches");
+        assert_eq!(m.page.route, "/home/tasks");
         assert!(m.params.is_empty());
     }
 

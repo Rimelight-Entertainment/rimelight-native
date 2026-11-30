@@ -68,6 +68,22 @@ space_area_admin::wire_admin!(
     AdminMailState,
 );
 
+// Home > Tasks window glue (`/home/tasks`): the shared Tasks page (`packages/tasks_ui`). `tasks_glue::TodosPage` is built per session by
+// space_ui's app shell.
+tasks_ui::wire_tasks!(AppWindow, TodosState, TodoRow, TodoTab);
+
+// Home > Notebook window glue (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks pages
+// (`packages/notebook_ui`). `notes_glue::NotesPage` and `notebooks_glue::NotebooksPage` are built per session by space_ui's app shell.
+notebook_ui::wire_notes!(AppWindow, NotesState, NoteCard);
+notebook_ui::wire_notebooks!(
+    AppWindow,
+    NotebooksState,
+    NotebookEntryRow,
+    PageLoadState,
+    TableColumn,
+    TableRow
+);
+
 // Home > Mail window glue (`/mail`): the shared Mail page's rows, state and events (`packages/mail_ui`, through space_area_home).
 space_area_home::wire_mail!(
     AppWindow,
@@ -119,8 +135,8 @@ space_area_projects::wire_projects!(
     crate::clipboard::write_link,
 );
 
-// Canvas area window glue: the canvas page, its pop-out window and the canvas lists (`space_area_canvas`).
-space_area_canvas::wire_canvas!(
+// Canvas area window glue: the canvas page, its pop-out window and the canvas lists (`canvas_ui`).
+canvas_ui::wire_canvas!(
     AppWindow,
     CanvasPopout,
     PageLoadState,
@@ -140,6 +156,8 @@ space_area_canvas::wire_canvas!(
     TableRow,
     SelectOption,
 );
+// The sharing parts of the canvas list (Share, Move to project): Space places them; Personal does not.
+canvas_ui::wire_canvas_sharing!(AppWindow, CanvasListState, SelectOption);
 
 // Content area window glue (CMS.6): the content pages (space_area_content).
 space_area_content::wire_content!(

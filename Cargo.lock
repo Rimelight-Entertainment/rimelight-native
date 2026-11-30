@@ -1051,6 +1051,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "canvas_model"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "space_proto",
+]
+
+[[package]]
+name = "canvas_ui"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "arboard",
+ "canvas_model",
+ "dirs 6.0.0",
+ "image",
+ "imageproc",
+ "open",
+ "pollster",
+ "rfd",
+ "rimelight_media",
+ "rimelight_picture",
+ "rimelight_ui",
+ "rimelight_ui_kit",
+ "serde_json",
+ "sha2 0.10.9",
+ "slint",
+ "space_client",
+ "space_page_kit",
+ "space_proto",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "cbc"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4959,7 +4994,7 @@ checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
 name = "media_desktop"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "arboard",
  "chrono",
@@ -5301,6 +5336,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b11ce00d2594068e8a27c9146fdc5cf9f3ac38eb42c7cd34d05fea618873ac9f"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "notebook_ui"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tasks_ui",
 ]
 
 [[package]]
@@ -6046,8 +6090,10 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "personal_desktop"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
+ "canvas_ui",
+ "global-hotkey",
  "rimelight_build",
  "rimelight_personal_core",
  "rimelight_personal_nav",
@@ -7144,23 +7190,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "rimelight_personal_feature_notebooks"
-version = "0.1.0"
-dependencies = [
- "rimelight_personal_core",
-]
-
-[[package]]
-name = "rimelight_personal_feature_notes"
-version = "0.1.0"
-dependencies = [
- "rimelight_personal_core",
-]
-
-[[package]]
 name = "rimelight_personal_feature_overview"
 version = "0.1.0"
 dependencies = [
+ "notebook_ui",
  "rimelight_personal_core",
 ]
 
@@ -7185,16 +7218,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rimelight_personal_feature_todos"
-version = "0.1.0"
-dependencies = [
- "ehttp",
- "rimelight_personal_core",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "rimelight_personal_feature_watchlist"
 version = "0.1.0"
 dependencies = [
@@ -7212,12 +7235,15 @@ name = "rimelight_personal_ui_slint"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "canvas_ui",
  "chrono",
+ "ehttp",
  "futures-util",
  "i-slint-backend-testing",
  "image",
  "js-sys",
  "mail_ui",
+ "notebook_ui",
  "open",
  "rimelight_design",
  "rimelight_media",
@@ -7228,12 +7254,9 @@ dependencies = [
  "rimelight_personal_feature_health",
  "rimelight_personal_feature_housing",
  "rimelight_personal_feature_music",
- "rimelight_personal_feature_notebooks",
- "rimelight_personal_feature_notes",
  "rimelight_personal_feature_overview",
  "rimelight_personal_feature_projects",
  "rimelight_personal_feature_storage",
- "rimelight_personal_feature_todos",
  "rimelight_personal_feature_watchlist",
  "rimelight_personal_nav",
  "rimelight_picture",
@@ -7245,6 +7268,10 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "space_client",
+ "space_page_kit",
+ "space_proto",
+ "tasks_ui",
  "tokio",
  "tokio-tungstenite",
  "uuid",
@@ -8222,32 +8249,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "space_area_canvas"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "arboard",
- "dirs 6.0.0",
- "image",
- "imageproc",
- "open",
- "pollster",
- "rfd",
- "rimelight_media",
- "rimelight_picture",
- "rimelight_ui",
- "rimelight_ui_kit",
- "serde_json",
- "sha2 0.10.9",
- "slint",
- "space_canvas",
- "space_client",
- "space_page_kit",
- "space_proto",
- "zip 2.6.1",
-]
-
-[[package]]
 name = "space_area_company"
 version = "0.1.0"
 dependencies = [
@@ -8282,6 +8283,7 @@ dependencies = [
  "chrono",
  "js-sys",
  "mail_ui",
+ "notebook_ui",
  "rfd",
  "rimelight_platform",
  "serde_json",
@@ -8289,6 +8291,7 @@ dependencies = [
  "space_client",
  "space_page_kit",
  "space_proto",
+ "tasks_ui",
  "uuid",
 ]
 
@@ -8320,15 +8323,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "space_canvas"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "space_proto",
-]
-
-[[package]]
 name = "space_client"
 version = "0.1.0"
 dependencies = [
@@ -8357,14 +8351,14 @@ dependencies = [
 
 [[package]]
 name = "space_desktop"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
+ "canvas_ui",
  "global-hotkey",
  "rimelight_build",
  "rimelight_platform",
  "rimelight_update",
  "slint",
- "space_area_canvas",
  "space_client",
  "space_nav",
  "space_ui",
@@ -8420,6 +8414,8 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "arboard",
+ "canvas_model",
+ "canvas_ui",
  "chrono",
  "dirs 6.0.0",
  "i-slint-backend-testing",
@@ -8428,6 +8424,7 @@ dependencies = [
  "jiff",
  "js-sys",
  "mail_ui",
+ "notebook_ui",
  "open",
  "pollster",
  "rfd",
@@ -8444,19 +8441,18 @@ dependencies = [
  "sha2 0.10.9",
  "slint",
  "space_area_admin",
- "space_area_canvas",
  "space_area_company",
  "space_area_content",
  "space_area_home",
  "space_area_management",
  "space_area_projects",
- "space_canvas",
  "space_client",
  "space_nav",
  "space_page_kit",
  "space_proto",
  "space_ui_slint",
  "space_ui_test_slint",
+ "tasks_ui",
  "ttf-parser",
  "uuid",
  "wasm-bindgen",
@@ -8469,7 +8465,9 @@ dependencies = [
 name = "space_ui_slint"
 version = "0.1.0"
 dependencies = [
+ "canvas_ui",
  "mail_ui",
+ "notebook_ui",
  "rimelight_design",
  "rimelight_editor",
  "rimelight_shell",
@@ -8477,12 +8475,12 @@ dependencies = [
  "slint",
  "slint-build",
  "space_area_admin",
- "space_area_canvas",
  "space_area_company",
  "space_area_content",
  "space_area_home",
  "space_area_management",
  "space_area_projects",
+ "tasks_ui",
 ]
 
 [[package]]
@@ -8794,6 +8792,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2972044a9e5e448a506a7ff6f0d03b566d8ef4cd6918a58fc59835a0f8666626"
 dependencies = [
  "pin-project-lite",
+]
+
+[[package]]
+name = "tasks_ui"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "js-sys",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

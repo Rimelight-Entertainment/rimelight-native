@@ -567,7 +567,7 @@ fn open_attachment(
 
 /// Opens a URL in a new browser tab (the web build's opener).
 #[cfg(target_arch = "wasm32")]
-fn open_in_tab(url: &str) -> Result<(), String> {
+pub(crate) fn open_in_tab(url: &str) -> Result<(), String> {
     let window = web_sys::window().ok_or_else(|| "no browser window".to_owned())?;
     window
         .open_with_url_and_target(url, "_blank")

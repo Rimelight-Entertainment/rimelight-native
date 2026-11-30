@@ -37,6 +37,7 @@ use update::about_check;
 fn about_check() -> Option<std::sync::Arc<dyn Fn() -> String + Send + Sync>> {
     None
 }
+mod popout;
 mod setup_window;
 /// Only the Windows installed copy has an update check.
 #[cfg(windows)]
@@ -146,6 +147,12 @@ fn main() -> ExitCode {
             start_hidden: background,
         },
     );
+    // The canvas pop-out window's platform hooks (window alpha, z-order, owner, click-through) and its hotkey (Ctrl+Alt+Shift+M).
+    // The hotkey is kept until the window closes: dropping the manager unregisters it.
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    canvas_ui::popout_platform::install(Box::new(popout::DesktopPopout));
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    let _popout_hotkey = popout::start_hotkey();
     match rimelight_personal_ui_slint::shell::run(&route, mode, instance, about, backend) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -39,12 +39,12 @@ use crate::slint_ui::{
     TrayAction,
 };
 use crate::theme::ThemeMode;
+use canvas_ui::list::{self as canvas_list, CanvasList};
+use canvas_ui::page::{self as canvas_page, CanvasPage};
 use rimelight_shell::tabs::{PageTab, StripMenu, TabMenuRow, action, reopen_shortcut, rule};
 use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_ui_kit::toast::{Record, Toast, ToastQueue, Tone, sync_model, take_announced};
 use space_area_admin::{organisation, roles, types_tags, users};
-use space_area_canvas::list::{self as canvas_list, CanvasList};
-use space_area_canvas::page::{self as canvas_page, CanvasPage};
 use space_area_company::departments::{self, Departments};
 use space_area_company::employees::{self, Employees};
 use space_area_company::locations::{self, Locations};
@@ -560,6 +560,12 @@ impl Tabs {
     /// True when no page is open (or no workspace is). The page area then shows the empty state.
     fn is_empty(&self) -> bool {
         self.view(|pages| pages.pages.is_empty()).unwrap_or(true)
+    }
+
+    /// Re-reads the page tab titles from the routes (a canvas's name learned on load or rename) and shows them in the strip.
+    fn retitle(&self, ui: &AppWindow) {
+        self.workspaces.borrow_mut().refresh_titles();
+        self.sync(ui);
     }
 
     /// Brings the tab strip, the active tab and the split pane's second page in line with the open pages, and pushes a new
@@ -1166,7 +1172,7 @@ pub fn run_built(app: &App, show: bool) -> Result<(), slint::PlatformError> {
 }
 
 /// Opens the shell with `mode`, the workspaces loaded from `store`, and runs the event loop until the window closes. `start` is
-/// the deep link to open (a concrete route, for example `/home/todos`), or `None` for no deep link.
+/// the deep link to open (a concrete route, for example `/home/tasks`), or `None` for no deep link.
 pub fn run(
     start: Option<&str>,
     mode: ThemeMode,
@@ -1203,6 +1209,8 @@ pub fn build_with_store(
     store: Rc<dyn Store>,
 ) -> Result<App, slint::PlatformError> {
     let ui = AppWindow::new()?;
+    // The canvas routes are Space's (`/home/canvases`, `/p/{KEY}/canvases`), set before the canvas pages are wired.
+    canvas_ui::set_route_scheme(canvas_ui::RouteScheme::Space);
     // The page data slot and the Employees page. Wired before the start route opens, so its first load is not missed.
     let data: DataCell = Rc::default();
     let home = home_dashboard::wire(&ui, data.clone());
@@ -1214,6 +1222,7 @@ pub fn build_with_store(
     let locations_page = locations::wire(&ui, data.clone());
     let canvas = canvas_page::wire(&ui, data.clone());
     let canvas_lists = canvas_list::wire(&ui, data.clone());
+    canvas_list::sharing::wire(&ui, &canvas_lists);
     let admin_users = users::wire(&ui, data.clone());
     let admin_org = organisation::wire(&ui, data.clone());
     let admin_roles = roles::wire(&ui, data.clone());
@@ -1221,6 +1230,24 @@ pub fn build_with_store(
     // quick action's "New Email".
     let mail = space_area_home::mail::wire(&ui, data.clone());
     space_area_home::mail::install(mail);
+    // Home > Tasks (`/home/tasks`): the window's slot. Its page is built at each session start (`tasks_session_started`).
+    TASKS.with(|slot| {
+        *slot.borrow_mut() = Some(TasksSlot {
+            ui: ui.as_weak(),
+            data: data.clone(),
+            page: None,
+            quick: None,
+        });
+    });
+    // Home > Notebook (`/home/notebook`): the window's slot. Its pages are built at each session start (`notebook_session_started`).
+    NOTEBOOK.with(|slot| {
+        *slot.borrow_mut() = Some(NotebookSlot {
+            ui: ui.as_weak(),
+            data: data.clone(),
+            notes: None,
+            notebooks: None,
+        });
+    });
     // Attachment previews (desktop): downloads go through the Home session.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     crate::slint_ui::attachment_preview::install(
@@ -1509,6 +1536,21 @@ pub fn show_route(ui: &AppWindow, route: &str) -> bool {
         Template::Detail | Template::Split | Template::Board
     ));
     set_overlay(ui, None);
+    // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): both pages reload each time the page opens, and a deep link
+    // opens its note on the Notes tab.
+    if page.route.starts_with("/home/notebook") {
+        let note = matched
+            .params
+            .iter()
+            .find(|(name, _)| name.as_str() == "id")
+            .map(|(_, id)| id.clone());
+        notebook_route_opened(note);
+    }
+    // Home > Tasks: the page reloads each time it is opened, as Personal's /tasks does.
+    if page.route == "/home/tasks" {
+        ui.global::<space_ui_slint::TodosState>()
+            .invoke_refresh_requested();
+    }
     true
 }
 
@@ -2167,12 +2209,22 @@ fn wire_navigation(ui: &AppWindow, tabs: Rc<Tabs>, copier: LinkCopier) {
     // Canvas routes (CV.6): the window asks which routes are canvases, and a canvas (a list row, or a new one) opens in the
     // same page tab.
     ui.on_is_canvas_route(|route| canvas_page::canvas_id_of(route.as_str()).is_some());
+    ui.on_is_notebook_route(|route| is_notebook_route(route.as_str()));
     ui.on_is_canvas_list_route(|route| canvas_list::list_scope_of(route.as_str()).is_some());
     let weak = ui.as_weak();
     let open = tabs.clone();
     ui.on_canvas_open_route(move |route| {
         if let Some(ui) = weak.upgrade() {
             navigate_to(&ui, &open, route.as_str());
+        }
+    });
+    // A canvas's name (on load and rename) titles its page tabs.
+    let weak = ui.as_weak();
+    let titled = tabs.clone();
+    ui.on_canvas_title_changed(move |id, title| {
+        crate::slint_ui::routes::set_canvas_name(id.as_str(), title.as_str());
+        if let Some(ui) = weak.upgrade() {
+            titled.retitle(&ui);
         }
     });
 
@@ -3049,6 +3101,17 @@ fn wire_quick_action(ui: &AppWindow) -> Rc<RefCell<Option<String>>> {
             ui.invoke_navigate_requested("/mail".into());
             space_area_home::mail::compose_new_requested();
         }
+        // "New Note" shows the Notebook page on its Notes tab with the quick-create form open, as Personal's "note" does.
+        if id == "new_note"
+            && let Some(ui) = weak.upgrade()
+        {
+            ui.invoke_navigate_requested("/home/notebook".into());
+            notebook_quick_note();
+        }
+        // "New Task" opens the quick to-do modal (the Tasks page's quick create, app_shell tail).
+        if id == "new_task" {
+            tasks_quick_open();
+        }
         *record.borrow_mut() = Some(id.to_string());
     });
     // The page's primary action (OQ21) opens the dialog of its id, as a quick action pick does.
@@ -3108,4 +3171,224 @@ mod tests {
             assert_eq!(first_route(area).is_some(), has_pages, "{area:?}");
         }
     }
+}
+
+thread_local! {
+    /// The Tasks page of the window (Home > Tasks, `/home/tasks`). `wire` sets it; the controller lives from one session start
+    /// to the next sign-out.
+    static TASKS: RefCell<Option<TasksSlot>> = const { RefCell::new(None) };
+}
+
+/// The Tasks page's window and data slot, and its controller while a session lasts.
+struct TasksSlot {
+    ui: slint::Weak<AppWindow>,
+    data: DataCell,
+    page: Option<space_ui_slint::tasks_glue::TodosPage>,
+    /// The quick-create controller of the session (`New Task`).
+    quick: Option<tasks_ui::QuickTodoController>,
+}
+
+/// A session began (sign-in or a user switch): the Tasks page starts a controller on the session's data and loads the list,
+/// and the quick to-do modal is wired to the same API. Called by the session driver on the UI thread.
+pub fn tasks_session_started() {
+    TASKS.with(|tasks| {
+        let mut tasks = tasks.borrow_mut();
+        let Some(slot) = tasks.as_mut() else {
+            return;
+        };
+        // The previous session's controllers go first, so their late replies are not shown.
+        slot.page = None;
+        slot.quick = None;
+        let Some(ui) = slot.ui.upgrade() else {
+            return;
+        };
+        let Some(source) = slot.data.borrow().clone() else {
+            return;
+        };
+        let api = tasks_ui::api(space_area_home::tasks::transport(source, slot.ui.clone()));
+        let page = space_ui_slint::tasks_glue::TodosPage::new(&ui, api.clone());
+        page.activate();
+        slot.page = Some(page);
+        slot.quick = Some(quick_todo_for(&ui, api));
+    });
+}
+
+/// The quick-create controller over `api`. Its state drives the window's quick to-do modal, and a saved to-do reloads the
+/// Tasks page when it is open. Its window callbacks are wired here, as the page's are.
+fn quick_todo_for(
+    ui: &AppWindow,
+    api: Arc<dyn tasks_ui::TodoApi>,
+) -> tasks_ui::QuickTodoController {
+    let weak = ui.as_weak();
+    let seen_saved = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let quick = tasks_ui::QuickTodoController::new(api, move |view: tasks_ui::QuickTodoView| {
+        let saved =
+            seen_saved.swap(view.saved_seq, std::sync::atomic::Ordering::SeqCst) != view.saved_seq;
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            ui.set_quick_todo_open(view.open);
+            ui.set_quick_todo_busy(view.busy);
+            ui.set_quick_todo_error(view.error.clone().unwrap_or_default().into());
+            if saved && ui.get_page_route().as_str() == "/home/tasks" {
+                ui.global::<space_ui_slint::TodosState>()
+                    .invoke_refresh_requested();
+            }
+        });
+    });
+    let q = quick.clone();
+    ui.on_quick_todo_save(move |title, category, priority| {
+        q.save(&title, &category, &priority);
+    });
+    let q = quick.clone();
+    ui.on_quick_todo_cancel(move || q.close());
+    quick
+}
+
+/// The session ended (sign-out): the Tasks page and the quick modal drop their controllers, and the window is cleared, so one
+/// person's tasks never show for another. Called by the session driver on the UI thread.
+pub fn tasks_session_ended() {
+    TASKS.with(|tasks| {
+        let mut tasks = tasks.borrow_mut();
+        let Some(slot) = tasks.as_mut() else {
+            return;
+        };
+        slot.page = None;
+        slot.quick = None;
+        if let Some(ui) = slot.ui.upgrade() {
+            ui.set_quick_todo_open(false);
+            space_ui_slint::tasks_glue::show_view(&ui, &tasks_ui::TodosView::default());
+        }
+    });
+}
+
+/// "New Task" (the quick action): opens the quick to-do modal when a session is open. Called on the UI thread.
+pub fn tasks_quick_open() {
+    TASKS.with(|tasks| {
+        let quick = tasks.borrow().as_ref().and_then(|slot| slot.quick.clone());
+        if let Some(quick) = quick {
+            quick.open();
+        }
+    });
+}
+
+thread_local! {
+    /// The Notebook pages of the window (Home > Notebook, `/home/notebook`). `wire` sets the slot; the page controllers live
+    /// from one session start to the next sign-out.
+    static NOTEBOOK: RefCell<Option<NotebookSlot>> = const { RefCell::new(None) };
+}
+
+/// The Notebook pages' window and data slot, and their controllers while a session lasts.
+struct NotebookSlot {
+    ui: slint::Weak<AppWindow>,
+    data: DataCell,
+    notes: Option<space_ui_slint::notes_glue::NotesPage>,
+    notebooks: Option<space_ui_slint::notebooks_glue::NotebooksPage>,
+}
+
+/// A session began (sign-in or a user switch): the Notes and Notebooks pages start controllers on the session's data and
+/// load their lists. Called by the session driver on the UI thread.
+pub fn notebook_session_started() {
+    NOTEBOOK.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(slot) = slot.as_mut() else {
+            return;
+        };
+        // The previous session's controllers go first, so their late replies are not shown.
+        slot.notes = None;
+        slot.notebooks = None;
+        let Some(ui) = slot.ui.upgrade() else {
+            return;
+        };
+        let Some(source) = slot.data.borrow().clone() else {
+            return;
+        };
+        let transport = space_area_home::notebook::transport(source, slot.ui.clone());
+        let notes = space_ui_slint::notes_glue::NotesPage::new(
+            &ui,
+            notebook_ui::notes::api(transport.clone()),
+        );
+        let notebooks = space_ui_slint::notebooks_glue::NotebooksPage::new(
+            &ui,
+            notebook_ui::notebooks::api(transport),
+        );
+        slot.notes = Some(notes);
+        slot.notebooks = Some(notebooks);
+    });
+    // The lists load with the session. A deep link the window already shows (/home/notebook/:id at start-up) opens its note.
+    let Some(ui) = NOTEBOOK.with(|slot| slot.borrow().as_ref().and_then(|slot| slot.ui.upgrade()))
+    else {
+        return;
+    };
+    let route = ui.get_page_route().to_string();
+    let note = parse(&route)
+        .filter(|matched| matched.page.route.starts_with("/home/notebook"))
+        .and_then(|matched| {
+            matched
+                .params
+                .into_iter()
+                .find(|(name, _)| name.as_str() == "id")
+        })
+        .map(|(_, id)| id);
+    notebook_route_opened(note);
+}
+
+/// The session ended (sign-out): both pages drop their controllers and show empty views, so one person's notes never show
+/// for another. Called by the session driver on the UI thread.
+pub fn notebook_session_ended() {
+    NOTEBOOK.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(slot) = slot.as_mut() else {
+            return;
+        };
+        slot.notes = None;
+        slot.notebooks = None;
+        if let Some(ui) = slot.ui.upgrade() {
+            space_ui_slint::notes_glue::show_view(&ui, &notebook_ui::notes::NotesView::default());
+            space_ui_slint::notebooks_glue::show_view(
+                &ui,
+                &notebook_ui::notebooks::NotebooksView::default(),
+            );
+        }
+    });
+}
+
+/// The Notebook page opened: both lists are fetched again. A deep link (`note` is the `:id` of `/home/notebook/:id`) opens
+/// that note on the Notes tab, once its list has loaded.
+fn notebook_route_opened(note: Option<String>) {
+    NOTEBOOK.with(|slot| {
+        let slot = slot.borrow();
+        let Some(slot) = slot.as_ref() else {
+            return;
+        };
+        let (Some(notes), Some(notebooks)) = (slot.notes.as_ref(), slot.notebooks.as_ref()) else {
+            return;
+        };
+        notebooks.activate();
+        notes.activate();
+        if let Some(id) = note {
+            if let Some(ui) = slot.ui.upgrade() {
+                ui.global::<space_ui_slint::NotebookRouteState>().set_tab(0);
+            }
+            notes.controller().open_when_loaded(&id);
+        }
+    });
+}
+
+/// "New Note" (the quick action): the Notes tab's quick-create form opens when a session is open. Called on the UI thread.
+pub fn notebook_quick_note() {
+    NOTEBOOK.with(|slot| {
+        let slot = slot.borrow();
+        let Some(slot) = slot.as_ref() else {
+            return;
+        };
+        let (Some(ui), Some(notes)) = (slot.ui.upgrade(), slot.notes.as_ref()) else {
+            return;
+        };
+        ui.global::<space_ui_slint::NotebookRouteState>().set_tab(0);
+        notes.open_quick();
+    });
+}
+
+/// Whether `route` is a Notebook page route (`/home/notebook` or `/home/notebook/:id`).
+fn is_notebook_route(route: &str) -> bool {
+    parse(route).is_some_and(|matched| matched.page.route.starts_with("/home/notebook"))
 }

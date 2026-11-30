@@ -45,6 +45,10 @@
 
 ### 2.1 Features
 
+#### Home sidebar
+* **Personal:** Dashboard, Mail, Calendar, Tasks, Notebook, Canvas.
+* **Lifestyle:** Habits.
+
 #### 2.1.1 Overview (`/`)
 * **Unified Command Center:** Dynamic hero dashboard bringing all active modules together.
 * **Quick Task Input:** Instant task capture submitting to the daily todo queue.
@@ -53,11 +57,13 @@
 * **Module Shortcuts:** Fast-action widgets for active fasting timers, workout logs, habits, and pinned notes.
 
 #### 2.1.2 Todos (`/todos`)
+* **Code:** `packages/tasks_ui` (shared with Space).
 * **Task Management:** Full task creation with title, priority (low, medium, high, urgent), categories, and scheduled due dates.
 * **Filter Views:** Dedicated views for Today, Upcoming, Completed, and Categorized tasks.
 * **Batch Operations:** Multi-select toolbar supporting batch completion and deletion.
 
-#### 2.1.3 Focus (`/focus`)
+#### 2.1.3 Focus (floating widget)
+* **Page removed:** there is no `/focus` page. The focus timer lives in a floating widget that stays on screen.
 * **Productivity Timer:** Pomodoro and interval focus timer with configurable work/break cycles.
 * **Ambient Audio:** Integrated background ambient noise player for deep work sessions.
 
@@ -78,6 +84,7 @@
 * **Audio Player:** Album drop zone, playlist queue, local audio playback, and metadata tags.
 
 #### 2.1.8 Notebooks (`/notebooks`)
+* **Code:** `packages/notebook_ui`.
 * **Hierarchical Documentation:** Structured multi-page notebooks divided into volumes and chapters for deep writing.
 
 #### 2.1.9 Projects (`/projects`)
@@ -105,7 +112,8 @@
 
 | Context | Shortcut | Action |
 |---|---|---|
-| **Global** | `` | |
+| **Global** | `F11` | Toggle fullscreen |
+| **Global** | `F12` | Pin window on top / unpin |
 
 ## 3. Status
 

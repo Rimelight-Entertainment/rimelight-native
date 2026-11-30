@@ -1,7 +1,7 @@
 # Feature crates: the page pattern
 
 One crate per page, named `rimelight_personal_feature_<page>` and placed at `crates/features/<page>`. The Todos page
-(`crates/features/todos`, package `rimelight_personal_feature_todos`) is the reference. Copy it and change the names.
+(`packages/tasks_ui`, package `tasks_ui`, shared with Space) is the reference for a page with a controller. Copy it and change the names.
 
 ## Why the split
 
@@ -67,7 +67,7 @@ One module per page, declared in `apps/desktop/src/pages/mod.rs`. It has three j
 ## Wiring the page into the shell
 
 1. `apps/desktop/build.rs`: add the feature's markup folder to the library map. The Todos line is:
-   `manifest.join("../../crates/features/todos/ui")`, under the key `rimelight_personal_todos`. Use the key `rimelight_personal_<page>` and
+   `manifest.join("../../packages/tasks_ui/ui")`, under the key `tasks_ui`. Use the key `rimelight_personal_<page>` and
    add a `rerun-if-changed` line for the folder. Keep the `with_debug_info(true)` call.
 2. `crates/rimelight_personal_ui_slint/ui/app.slint`: `import { <Page>Page, <Row> } from "@rimelight_personal_<page>/<page>.slint";`. Add the
    properties (`in property <[Row]>`, the flags, `in-out` for field text) and the forwarding callbacks. Then show the
@@ -100,8 +100,8 @@ One module per page, declared in `apps/desktop/src/pages/mod.rs`. It has three j
 
 ## Reference
 
-- Controller and tests: `crates/features/todos/src/lib.rs`
-- Markup: `crates/features/todos/ui/todos.slint`
+- Controller and tests: `packages/tasks_ui/src/lib.rs`
+- Markup: `packages/tasks_ui/ui/todos.slint`
 - Glue and headless test: `apps/desktop/src/pages/todos.rs`
 - The egui file a page is ported from is named by `Page::ported_from` in `crates/rimelight_personal_nav/src/manifest.rs`.
 
@@ -138,5 +138,5 @@ owns. Nothing else in the shell changes per page.
    - `crates/rimelight_personal_ui_slint/build.rs` already maps every `@rimelight_personal_feature_<page>` library. A new page adds its
      `UI_DIR` line there in the same step.
 
-Reference implementation for the controller: `crates/features/todos`. Its glue, in the old shape, is
+Reference implementation for the controller: `packages/tasks_ui`. Its glue, in the old shape, is
 `apps/desktop/src/pages/todos.rs`; move it to step 3 above when the shell moves.

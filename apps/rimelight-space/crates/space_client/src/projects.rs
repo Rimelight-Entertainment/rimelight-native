@@ -141,26 +141,21 @@ impl ApiClient {
         body: &CreateProject,
     ) -> Result<Project, ClientError> {
         let reply = self
-            .send(
-                Method::Post,
-                "/v1/projects",
-                Some(token),
-                Some(to_json(body)?),
-            )
+            .send(Method::Post, "/projects", Some(token), Some(to_json(body)?))
             .await?;
         parse_body(&reply.body)
     }
 
     pub async fn projects(&self, token: &str) -> Result<Vec<ProjectSummary>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/projects", Some(token), None)
+            .send(Method::Get, "/projects", Some(token), None)
             .await?;
         parse_body(&reply.body)
     }
 
     /// `GET /v1/projects/{key}`: one project with its workflow and members.
     pub async fn project(&self, token: &str, key: &str) -> Result<Project, ClientError> {
-        let path = format!("/v1/projects/{}", project_segment(key)?);
+        let path = format!("/projects/{}", project_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -171,7 +166,7 @@ impl ApiClient {
         token: &str,
         key: &str,
     ) -> Result<Vec<Member>, ClientError> {
-        let path = format!("/v1/projects/{}/members", project_segment(key)?);
+        let path = format!("/projects/{}/members", project_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -182,14 +177,14 @@ impl ApiClient {
         token: &str,
         key: &str,
     ) -> Result<Vec<WorkflowState>, ClientError> {
-        let path = format!("/v1/projects/{}/workflow", project_segment(key)?);
+        let path = format!("/projects/{}/workflow", project_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
 
     /// `GET /v1/projects/{key}/sprints`: the sprints of a project.
     pub async fn sprints(&self, token: &str, key: &str) -> Result<Vec<Sprint>, ClientError> {
-        let path = format!("/v1/projects/{}/sprints", project_segment(key)?);
+        let path = format!("/projects/{}/sprints", project_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -201,7 +196,7 @@ impl ApiClient {
         key: &str,
         body: &UpdateProject,
     ) -> Result<Project, ClientError> {
-        let path = format!("/v1/projects/{}", project_segment(key)?);
+        let path = format!("/projects/{}", project_segment(key)?);
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -217,7 +212,7 @@ impl ApiClient {
         role: &str,
     ) -> Result<Member, ClientError> {
         let path = format!(
-            "/v1/projects/{}/members/{}",
+            "/projects/{}/members/{}",
             project_segment(key)?,
             id_segment(user_id)?
         );
@@ -238,7 +233,7 @@ impl ApiClient {
         user_id: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/projects/{}/members/{}",
+            "/projects/{}/members/{}",
             project_segment(key)?,
             id_segment(user_id)?
         );
@@ -249,7 +244,7 @@ impl ApiClient {
 
     /// `DELETE /v1/admin/areas/{id}`: deletes an area. Admins only. Issues that carry it keep the name.
     pub async fn delete_area(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/areas/{}", id_segment(id)?);
+        let path = format!("/admin/areas/{}", id_segment(id)?);
         self.send(Method::Delete, &path, Some(token), None)
             .await
             .map(|_| ())
@@ -258,7 +253,7 @@ impl ApiClient {
     /// `GET /v1/issue-types`: the issue types with their colours. Any signed-in person may read them.
     pub async fn issue_types(&self, token: &str) -> Result<Vec<IssueType>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/issue-types", Some(token), None)
+            .send(Method::Get, "/issue-types", Some(token), None)
             .await?;
         parse_body(&reply.body)
     }
@@ -270,7 +265,7 @@ impl ApiClient {
         name: &str,
         colour: &str,
     ) -> Result<IssueType, ClientError> {
-        let path = format!("/v1/admin/issue-types/{}", name_segment(name)?);
+        let path = format!("/admin/issue-types/{}", name_segment(name)?);
         let body = SetColour {
             color: colour.to_owned(),
         };
@@ -287,7 +282,7 @@ impl ApiClient {
         id: &str,
         colour: &str,
     ) -> Result<Area, ClientError> {
-        let path = format!("/v1/admin/areas/{}", id_segment(id)?);
+        let path = format!("/admin/areas/{}", id_segment(id)?);
         let body = SetColour {
             color: colour.to_owned(),
         };
@@ -299,9 +294,7 @@ impl ApiClient {
 
     /// `GET /v1/areas`: the issue areas, by name. Any signed-in person may read them.
     pub async fn areas(&self, token: &str) -> Result<Vec<Area>, ClientError> {
-        let reply = self
-            .send(Method::Get, "/v1/areas", Some(token), None)
-            .await?;
+        let reply = self.send(Method::Get, "/areas", Some(token), None).await?;
         parse_body(&reply.body)
     }
 
@@ -310,7 +303,7 @@ impl ApiClient {
         let reply = self
             .send(
                 Method::Post,
-                "/v1/admin/areas",
+                "/admin/areas",
                 Some(token),
                 Some(to_json(body)?),
             )
@@ -325,7 +318,7 @@ impl ApiClient {
         key: &str,
         body: &CreateSprint,
     ) -> Result<Sprint, ClientError> {
-        let path = format!("/v1/projects/{}/sprints", project_segment(key)?);
+        let path = format!("/projects/{}/sprints", project_segment(key)?);
         let reply = self
             .send(Method::Post, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -342,7 +335,7 @@ impl ApiClient {
         body: &UpdateSprint,
     ) -> Result<Sprint, ClientError> {
         let path = format!(
-            "/v1/projects/{}/sprints/{}",
+            "/projects/{}/sprints/{}",
             project_segment(key)?,
             id_segment(sprint_id)?
         );
@@ -370,7 +363,7 @@ impl ApiClient {
             pairs.push(("limit", limit));
         }
         let path = format!(
-            "/v1/projects/{}/backlog{}",
+            "/projects/{}/backlog{}",
             project_segment(key)?,
             join_query(&pairs)
         );
@@ -385,7 +378,7 @@ impl ApiClient {
         key: &str,
         body: &RankIssue,
     ) -> Result<Issue, ClientError> {
-        let path = format!("/v1/projects/{}/backlog/rank", project_segment(key)?);
+        let path = format!("/projects/{}/backlog/rank", project_segment(key)?);
         let reply = self
             .send(Method::Post, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -400,7 +393,7 @@ impl ApiClient {
         filter: &IssueFilter,
     ) -> Result<Page<IssueSummary>, ClientError> {
         let path = format!(
-            "/v1/projects/{}/issues{}",
+            "/projects/{}/issues{}",
             project_segment(key)?,
             filter.to_query_string()
         );
@@ -423,7 +416,7 @@ impl ApiClient {
         if let Some(limit) = &limit {
             pairs.push(("limit", limit));
         }
-        let path = format!("/v1/issues/search{}", join_query(&pairs));
+        let path = format!("/issues/search{}", join_query(&pairs));
         self.issue_page(token, &path).await
     }
 
@@ -434,7 +427,7 @@ impl ApiClient {
 
     /// `GET /v1/issues/{key}`: one issue with its parent, subtasks, links and sprint.
     pub async fn issue(&self, token: &str, key: &str) -> Result<Issue, ClientError> {
-        let path = format!("/v1/issues/{}", issue_segment(key)?);
+        let path = format!("/issues/{}", issue_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -446,7 +439,7 @@ impl ApiClient {
         key: &str,
         body: &CreateIssue,
     ) -> Result<Issue, ClientError> {
-        let path = format!("/v1/projects/{}/issues", project_segment(key)?);
+        let path = format!("/projects/{}/issues", project_segment(key)?);
         let reply = self
             .send(Method::Post, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -460,7 +453,7 @@ impl ApiClient {
         key: &str,
         body: &UpdateIssue,
     ) -> Result<Issue, ClientError> {
-        let path = format!("/v1/issues/{}", issue_segment(key)?);
+        let path = format!("/issues/{}", issue_segment(key)?);
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -469,7 +462,7 @@ impl ApiClient {
 
     /// `DELETE /v1/issues/{key}`.
     pub async fn delete_issue(&self, token: &str, key: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/issues/{}", issue_segment(key)?);
+        let path = format!("/issues/{}", issue_segment(key)?);
         self.send(Method::Delete, &path, Some(token), None)
             .await
             .map(|_| ())
@@ -477,7 +470,7 @@ impl ApiClient {
 
     /// `GET /v1/issues/{key}/comments`.
     pub async fn comments(&self, token: &str, key: &str) -> Result<Vec<Comment>, ClientError> {
-        let path = format!("/v1/issues/{}/comments", issue_segment(key)?);
+        let path = format!("/issues/{}/comments", issue_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -489,7 +482,7 @@ impl ApiClient {
         key: &str,
         body: &str,
     ) -> Result<Comment, ClientError> {
-        let path = format!("/v1/issues/{}/comments", issue_segment(key)?);
+        let path = format!("/issues/{}/comments", issue_segment(key)?);
         let json = to_json(&CommentBody {
             body: body.to_string(),
         })?;
@@ -508,7 +501,7 @@ impl ApiClient {
         body: &str,
     ) -> Result<Comment, ClientError> {
         let path = format!(
-            "/v1/issues/{}/comments/{}",
+            "/issues/{}/comments/{}",
             issue_segment(key)?,
             id_segment(comment_id)?
         );
@@ -529,7 +522,7 @@ impl ApiClient {
         comment_id: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/issues/{}/comments/{}",
+            "/issues/{}/comments/{}",
             issue_segment(key)?,
             id_segment(comment_id)?
         );
@@ -545,7 +538,7 @@ impl ApiClient {
         key: &str,
         body: &CreateLink,
     ) -> Result<Issue, ClientError> {
-        let path = format!("/v1/issues/{}/links", issue_segment(key)?);
+        let path = format!("/issues/{}/links", issue_segment(key)?);
         let reply = self
             .send(Method::Post, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -560,7 +553,7 @@ impl ApiClient {
         link_id: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/issues/{}/links/{}",
+            "/issues/{}/links/{}",
             issue_segment(key)?,
             id_segment(link_id)?
         );
@@ -575,7 +568,7 @@ impl ApiClient {
         token: &str,
         key: &str,
     ) -> Result<Vec<ActivityEntry>, ClientError> {
-        let path = format!("/v1/issues/{}/activity", issue_segment(key)?);
+        let path = format!("/issues/{}/activity", issue_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -589,7 +582,7 @@ impl ApiClient {
         key: &str,
         on: bool,
     ) -> Result<VoteState, ClientError> {
-        let path = format!("/v1/issues/{}/vote", issue_segment(key)?);
+        let path = format!("/issues/{}/vote", issue_segment(key)?);
         let method = if on { Method::Put } else { Method::Delete };
         let reply = self.send(method, &path, Some(token), None).await?;
         parse_body(&reply.body)
@@ -602,7 +595,7 @@ impl ApiClient {
         key: &str,
         on: bool,
     ) -> Result<StarState, ClientError> {
-        let path = format!("/v1/issues/{}/star", issue_segment(key)?);
+        let path = format!("/issues/{}/star", issue_segment(key)?);
         let method = if on { Method::Put } else { Method::Delete };
         let reply = self.send(method, &path, Some(token), None).await?;
         parse_body(&reply.body)
@@ -610,7 +603,7 @@ impl ApiClient {
 
     /// `GET /v1/issues/{key}/work-items`: spent-time entries, oldest first.
     pub async fn work_items(&self, token: &str, key: &str) -> Result<Vec<WorkItem>, ClientError> {
-        let path = format!("/v1/issues/{}/work-items", issue_segment(key)?);
+        let path = format!("/issues/{}/work-items", issue_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -622,7 +615,7 @@ impl ApiClient {
         key: &str,
         body: &CreateWorkItem,
     ) -> Result<WorkItem, ClientError> {
-        let path = format!("/v1/issues/{}/work-items", issue_segment(key)?);
+        let path = format!("/issues/{}/work-items", issue_segment(key)?);
         let reply = self
             .send(Method::Post, &path, Some(token), Some(to_json(body)?))
             .await?;
@@ -637,7 +630,7 @@ impl ApiClient {
         work_item_id: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/issues/{}/work-items/{}",
+            "/issues/{}/work-items/{}",
             issue_segment(key)?,
             id_segment(work_item_id)?
         );
@@ -652,7 +645,7 @@ impl ApiClient {
         token: &str,
         key: &str,
     ) -> Result<Vec<Attachment>, ClientError> {
-        let path = format!("/v1/issues/{}/attachments", issue_segment(key)?);
+        let path = format!("/issues/{}/attachments", issue_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -667,7 +660,7 @@ impl ApiClient {
         content_type: &str,
         bytes: Vec<u8>,
     ) -> Result<Attachment, ClientError> {
-        let path = format!("/v1/issues/{}/attachments", issue_segment(key)?);
+        let path = format!("/issues/{}/attachments", issue_segment(key)?);
         let raw = RawBody {
             content_type: content_type.to_string(),
             bytes,
@@ -690,7 +683,7 @@ impl ApiClient {
         struct ImageReply {
             image_url: String,
         }
-        let path = format!("/v1/projects/{}/image", project_segment(key)?);
+        let path = format!("/projects/{}/image", project_segment(key)?);
         let raw = RawBody {
             content_type: content_type.to_string(),
             bytes,
@@ -709,7 +702,7 @@ impl ApiClient {
         attachment_id: &str,
     ) -> Result<Vec<u8>, ClientError> {
         let path = format!(
-            "/v1/issues/{}/attachments/{}",
+            "/issues/{}/attachments/{}",
             issue_segment(key)?,
             id_segment(attachment_id)?
         );
@@ -725,7 +718,7 @@ impl ApiClient {
         attachment_id: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/issues/{}/attachments/{}",
+            "/issues/{}/attachments/{}",
             issue_segment(key)?,
             id_segment(attachment_id)?
         );
@@ -742,7 +735,7 @@ impl ApiClient {
         summary: &str,
     ) -> Result<Vec<IssueSummary>, ClientError> {
         let path = format!(
-            "/v1/projects/{}/issues/similar?summary={}",
+            "/projects/{}/issues/similar?summary={}",
             project_segment(project_key)?,
             encode_query_value(summary)
         );
@@ -763,7 +756,7 @@ mod tests {
         replies: Vec<Result<crate::api::HttpResponse, ClientError>>,
     ) -> (ApiClient, Arc<ScriptedTransport>) {
         let transport = Arc::new(ScriptedTransport::new(replies));
-        let api = ApiClient::with_transport("https://api.test/", transport.clone());
+        let api = ApiClient::with_transport("https://api.test/", "/v1", transport.clone());
         (api, transport)
     }
 
@@ -1123,7 +1116,7 @@ mod extras_tests {
         replies: Vec<Result<crate::api::HttpResponse, ClientError>>,
     ) -> (ApiClient, Arc<ScriptedTransport>) {
         let transport = Arc::new(ScriptedTransport::new(replies));
-        let api = ApiClient::with_transport("https://api.test/", transport.clone());
+        let api = ApiClient::with_transport("https://api.test/", "/v1", transport.clone());
         (api, transport)
     }
 

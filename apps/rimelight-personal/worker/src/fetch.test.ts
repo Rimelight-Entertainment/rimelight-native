@@ -19,6 +19,7 @@ vi.mock("@rimelight/mail", () => ({
 vi.mock("#tasks/cleanup", () => ({ runTrashCleanup: mocks.runTrashCleanup }));
 vi.mock("#tasks/notifications", () => ({ runNotificationProducers: mocks.runNotificationProducers }));
 vi.mock("#api/lib/owner", () => ({ ownerId: () => "owner@example.com" }));
+vi.mock("#api/lib/canvas-room", () => ({ CanvasRoom: class CanvasRoom {} }));
 vi.mock("./mail", () => ({
   allInboxIds: mocks.allInboxIds,
   personalMailHost: () => ({}),
@@ -62,7 +63,7 @@ describe("the Worker's default export", () => {
 
   it("is the one handler object, and the only other exports are the Durable Object classes", async () => {
     const module = await import("./fetch");
-    expect(Object.keys(module).sort()).toEqual(["InboxDO", "MailEventsDO", "default"]);
+    expect(Object.keys(module).sort()).toEqual(["CanvasRoom", "InboxDO", "MailEventsDO", "default"]);
     const handler = module.default;
     expect(typeof handler.fetch).toBe("function");
     expect(typeof handler.scheduled).toBe("function");

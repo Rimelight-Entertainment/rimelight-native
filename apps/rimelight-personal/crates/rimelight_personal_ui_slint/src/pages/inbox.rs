@@ -66,7 +66,7 @@ pub fn close_preview() {
     });
 }
 
-/// Sets the function that opens a route in the shell (a notification click opens `/inbox`). Call it on the UI thread once
+/// Sets the function that opens a route in the shell (a notification click opens `/mail`). Call it on the UI thread once
 /// the shell exists.
 pub fn set_navigator(open: impl Fn(&str) + 'static) {
     NAVIGATE.with(|n| *n.borrow_mut() = Some(Box::new(open)));
@@ -217,7 +217,7 @@ fn os_notifier(
                 rimelight_platform::focus_window(window);
                 NAVIGATE.with(|n| {
                     if let Some(open) = n.borrow().as_ref() {
-                        open("/inbox");
+                        open("/mail");
                     }
                 });
                 if let Some(controller) = slot.get() {
@@ -323,7 +323,7 @@ fn events_url(api_base: &str) -> Option<String> {
 #[cfg(target_arch = "wasm32")]
 mod web {
     use std::cell::{Cell, RefCell};
-    use std::rc::{Rc, Weak};
+    use std::rc::Rc;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::time::Duration;

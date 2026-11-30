@@ -73,21 +73,21 @@ impl ApiClient {
         token: &str,
         query: &DirectoryQuery,
     ) -> Result<Page<PersonSummary>, ClientError> {
-        let path = format!("/v1/people{}", query.to_query_string());
+        let path = format!("/people{}", query.to_query_string());
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse(&reply.body)
     }
 
     /// `GET /v1/people/{id}`: one profile, with personal fields when the caller may see them.
     pub async fn person(&self, token: &str, id: &str) -> Result<PersonProfile, ClientError> {
-        let path = format!("/v1/people/{}", segment(id)?);
+        let path = format!("/people/{}", segment(id)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse(&reply.body)
     }
 
     /// `GET /v1/people/{id}/org`: the manager chain and direct reports.
     pub async fn org(&self, token: &str, id: &str) -> Result<OrgNode, ClientError> {
-        let path = format!("/v1/people/{}/org", segment(id)?);
+        let path = format!("/people/{}/org", segment(id)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -95,7 +95,7 @@ impl ApiClient {
     /// `GET /v1/org/tree`: every active person with their manager id, for the whole-company org chart.
     pub async fn org_tree(&self, token: &str) -> Result<Vec<OrgTreeEntry>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/org/tree", Some(token), None)
+            .send(Method::Get, "/org/tree", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -103,7 +103,7 @@ impl ApiClient {
     /// `GET /v1/me/profile`: the caller's own profile with all personal fields.
     pub async fn my_profile(&self, token: &str) -> Result<PersonProfile, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/me/profile", Some(token), None)
+            .send(Method::Get, "/me/profile", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -116,7 +116,7 @@ impl ApiClient {
     ) -> Result<PersonProfile, ClientError> {
         let json = serde_json::to_string(body).map_err(|e| ClientError::Protocol(e.to_string()))?;
         let reply = self
-            .send(Method::Patch, "/v1/me/profile", Some(token), Some(json))
+            .send(Method::Patch, "/me/profile", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -134,7 +134,7 @@ impl ApiClient {
             bytes,
         };
         let reply = self
-            .send_raw(Method::Put, "/v1/me/avatar", Some(token), raw)
+            .send_raw(Method::Put, "/me/avatar", Some(token), raw)
             .await?;
         parse(&reply.body)
     }
@@ -143,7 +143,7 @@ impl ApiClient {
     /// path the directory and profiles carry (`/v1/avatars/{key}`). Anything else is refused before a request is made.
     pub async fn avatar(&self, token: &str, avatar_url: &str) -> Result<Vec<u8>, ClientError> {
         avatar_url
-            .strip_prefix("/v1/avatars/")
+            .strip_prefix("/avatars/")
             .filter(|key| {
                 !key.is_empty()
                     && !key.contains("..")
@@ -161,7 +161,7 @@ impl ApiClient {
     /// `GET /v1/departments`: every department, flat, with member counts.
     pub async fn departments(&self, token: &str) -> Result<Vec<Department>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/departments", Some(token), None)
+            .send(Method::Get, "/departments", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -169,22 +169,20 @@ impl ApiClient {
     /// `GET /v1/departments/tree`: the department tree from the roots down.
     pub async fn department_tree(&self, token: &str) -> Result<Vec<DepartmentNode>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/departments/tree", Some(token), None)
+            .send(Method::Get, "/departments/tree", Some(token), None)
             .await?;
         parse(&reply.body)
     }
 
     /// `GET /v1/teams`: every team, with its lead id and member count.
     pub async fn teams(&self, token: &str) -> Result<Vec<Team>, ClientError> {
-        let reply = self
-            .send(Method::Get, "/v1/teams", Some(token), None)
-            .await?;
+        let reply = self.send(Method::Get, "/teams", Some(token), None).await?;
         parse(&reply.body)
     }
 
     /// `GET /v1/teams/{id}`: one team with its members.
     pub async fn team(&self, token: &str, id: &str) -> Result<TeamDetail, ClientError> {
-        let path = format!("/v1/teams/{}", segment(id)?);
+        let path = format!("/teams/{}", segment(id)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -192,7 +190,7 @@ impl ApiClient {
     /// `GET /v1/positions`: the job positions.
     pub async fn positions(&self, token: &str) -> Result<Vec<Position>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/positions", Some(token), None)
+            .send(Method::Get, "/positions", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -203,7 +201,7 @@ impl ApiClient {
         token: &str,
         query: &DirectoryQuery,
     ) -> Result<Page<Profile>, ClientError> {
-        let path = format!("/v1/admin/users{}", query.to_query_string());
+        let path = format!("/admin/users{}", query.to_query_string());
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse(&reply.body)
     }
@@ -216,7 +214,7 @@ impl ApiClient {
     ) -> Result<AdminCreatedUser, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(Method::Post, "/v1/admin/users", Some(token), Some(json))
+            .send(Method::Post, "/admin/users", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -230,7 +228,7 @@ impl ApiClient {
         id: &str,
         forward_inbox_id: Option<&str>,
     ) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/users/{}", segment(id)?);
+        let path = format!("/admin/users/{}", segment(id)?);
         let body = AdminDeleteUser {
             forward_inbox_id: forward_inbox_id.map(str::to_string),
         };
@@ -243,7 +241,7 @@ impl ApiClient {
     /// `GET /v1/admin/mail/inboxes` (admin only): every inbox, archived ones included.
     pub async fn admin_mail_inboxes(&self, token: &str) -> Result<Vec<MailInbox>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/admin/mail/inboxes", Some(token), None)
+            .send(Method::Get, "/admin/mail/inboxes", Some(token), None)
             .await?;
         let list: MailInboxList = parse(&reply.body)?;
         Ok(list.inboxes)
@@ -257,12 +255,7 @@ impl ApiClient {
     ) -> Result<MailInbox, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(
-                Method::Post,
-                "/v1/admin/mail/inboxes",
-                Some(token),
-                Some(json),
-            )
+            .send(Method::Post, "/admin/mail/inboxes", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -274,7 +267,7 @@ impl ApiClient {
         id: &str,
         body: &MailInboxUpdate,
     ) -> Result<MailInbox, ClientError> {
-        let path = format!("/v1/admin/mail/inboxes/{}", segment(id)?);
+        let path = format!("/admin/mail/inboxes/{}", segment(id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(json))
@@ -285,7 +278,7 @@ impl ApiClient {
     /// `GET /v1/admin/mail/aliases` (admin only).
     pub async fn admin_mail_aliases(&self, token: &str) -> Result<Vec<MailAlias>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/admin/mail/aliases", Some(token), None)
+            .send(Method::Get, "/admin/mail/aliases", Some(token), None)
             .await?;
         let list: MailAliasList = parse(&reply.body)?;
         Ok(list.aliases)
@@ -299,12 +292,7 @@ impl ApiClient {
     ) -> Result<MailAlias, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(
-                Method::Post,
-                "/v1/admin/mail/aliases",
-                Some(token),
-                Some(json),
-            )
+            .send(Method::Post, "/admin/mail/aliases", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -316,7 +304,7 @@ impl ApiClient {
         id: &str,
         inbox_id: &str,
     ) -> Result<MailAlias, ClientError> {
-        let path = format!("/v1/admin/mail/aliases/{}", segment(id)?);
+        let path = format!("/admin/mail/aliases/{}", segment(id)?);
         let body = MailAliasMove {
             inbox_id: inbox_id.to_string(),
         };
@@ -329,7 +317,7 @@ impl ApiClient {
 
     /// `DELETE /v1/admin/mail/aliases/{id}` (admin only). Replies 204 with no body.
     pub async fn admin_delete_mail_alias(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/mail/aliases/{}", segment(id)?);
+        let path = format!("/admin/mail/aliases/{}", segment(id)?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -341,7 +329,7 @@ impl ApiClient {
         id: &str,
         body: &AdminUpdateUser,
     ) -> Result<Profile, ClientError> {
-        let path = format!("/v1/admin/users/{}", segment(id)?);
+        let path = format!("/admin/users/{}", segment(id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(json))
@@ -360,7 +348,7 @@ impl ApiClient {
         if !ROLES.contains(&role) {
             return Err(ClientError::Protocol(format!("not a role: {role}")));
         }
-        let path = format!("/v1/admin/users/{}/roles/{role}", segment(id)?);
+        let path = format!("/admin/users/{}/roles/{role}", segment(id)?);
         let method = if granted { Method::Put } else { Method::Delete };
         let reply = self.send(method, &path, Some(token), None).await?;
         parse(&reply.body)
@@ -369,7 +357,7 @@ impl ApiClient {
     /// `GET /v1/admin/roles` (admin only): each built-in role with its members.
     pub async fn admin_roles(&self, token: &str) -> Result<Vec<RoleMembers>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/admin/roles", Some(token), None)
+            .send(Method::Get, "/admin/roles", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -382,12 +370,7 @@ impl ApiClient {
     ) -> Result<Department, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(
-                Method::Post,
-                "/v1/admin/departments",
-                Some(token),
-                Some(json),
-            )
+            .send(Method::Post, "/admin/departments", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -399,7 +382,7 @@ impl ApiClient {
         id: &str,
         body: &DepartmentInput,
     ) -> Result<Department, ClientError> {
-        let path = format!("/v1/admin/departments/{}", segment(id)?);
+        let path = format!("/admin/departments/{}", segment(id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(json))
@@ -409,7 +392,7 @@ impl ApiClient {
 
     /// `DELETE /v1/admin/departments/{id}` (admin only). Refused with 409 while it has people, teams or child departments.
     pub async fn delete_department(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/departments/{}", segment(id)?);
+        let path = format!("/admin/departments/{}", segment(id)?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -418,7 +401,7 @@ impl ApiClient {
     pub async fn create_team(&self, token: &str, body: &TeamInput) -> Result<Team, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(Method::Post, "/v1/admin/teams", Some(token), Some(json))
+            .send(Method::Post, "/admin/teams", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -430,7 +413,7 @@ impl ApiClient {
         id: &str,
         body: &TeamInput,
     ) -> Result<Team, ClientError> {
-        let path = format!("/v1/admin/teams/{}", segment(id)?);
+        let path = format!("/admin/teams/{}", segment(id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(json))
@@ -440,7 +423,7 @@ impl ApiClient {
 
     /// `DELETE /v1/admin/teams/{id}` (admin only). Refused with 409 while people are in it.
     pub async fn delete_team(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/teams/{}", segment(id)?);
+        let path = format!("/admin/teams/{}", segment(id)?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -453,7 +436,7 @@ impl ApiClient {
     ) -> Result<Position, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(Method::Post, "/v1/admin/positions", Some(token), Some(json))
+            .send(Method::Post, "/admin/positions", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -465,7 +448,7 @@ impl ApiClient {
         id: &str,
         body: &PositionInput,
     ) -> Result<Position, ClientError> {
-        let path = format!("/v1/admin/positions/{}", segment(id)?);
+        let path = format!("/admin/positions/{}", segment(id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(json))
@@ -475,7 +458,7 @@ impl ApiClient {
 
     /// `DELETE /v1/admin/positions/{id}` (admin only). Refused with 409 while people hold it.
     pub async fn delete_position(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/positions/{}", segment(id)?);
+        let path = format!("/admin/positions/{}", segment(id)?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -483,7 +466,7 @@ impl ApiClient {
     /// `GET /v1/locations`: every company location by name (any signed-in person).
     pub async fn locations(&self, token: &str) -> Result<Vec<Location>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/locations", Some(token), None)
+            .send(Method::Get, "/locations", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -496,7 +479,7 @@ impl ApiClient {
     ) -> Result<Location, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(Method::Post, "/v1/admin/locations", Some(token), Some(json))
+            .send(Method::Post, "/admin/locations", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -508,7 +491,7 @@ impl ApiClient {
         id: &str,
         body: &LocationInput,
     ) -> Result<Location, ClientError> {
-        let path = format!("/v1/admin/locations/{}", segment(id)?);
+        let path = format!("/admin/locations/{}", segment(id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(json))
@@ -518,7 +501,7 @@ impl ApiClient {
 
     /// `DELETE /v1/admin/locations/{id}` (admin only).
     pub async fn delete_location(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/locations/{}", segment(id)?);
+        let path = format!("/admin/locations/{}", segment(id)?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -526,7 +509,7 @@ impl ApiClient {
     /// `GET /v1/org/seats`: the org chart built from seats, without money (every employee).
     pub async fn org_seats(&self, token: &str) -> Result<Vec<SeatNode>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/org/seats", Some(token), None)
+            .send(Method::Get, "/org/seats", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -534,7 +517,7 @@ impl ApiClient {
     /// `GET /v1/admin/seats`: every seat with its salary range (admin and HR).
     pub async fn admin_seats(&self, token: &str) -> Result<Vec<Seat>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/admin/seats", Some(token), None)
+            .send(Method::Get, "/admin/seats", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -543,7 +526,7 @@ impl ApiClient {
     pub async fn create_seat(&self, token: &str, body: &SeatInput) -> Result<Seat, ClientError> {
         let json = to_json(body)?;
         let reply = self
-            .send(Method::Post, "/v1/admin/seats", Some(token), Some(json))
+            .send(Method::Post, "/admin/seats", Some(token), Some(json))
             .await?;
         parse(&reply.body)
     }
@@ -555,7 +538,7 @@ impl ApiClient {
         id: &str,
         body: &SeatInput,
     ) -> Result<Seat, ClientError> {
-        let path = format!("/v1/admin/seats/{}", segment(id)?);
+        let path = format!("/admin/seats/{}", segment(id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Patch, &path, Some(token), Some(json))
@@ -565,7 +548,7 @@ impl ApiClient {
 
     /// `DELETE /v1/admin/seats/{id}` (admin only). Refused while the seat is filled or has reports.
     pub async fn delete_seat(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/admin/seats/{}", segment(id)?);
+        let path = format!("/admin/seats/{}", segment(id)?);
         self.send(Method::Delete, &path, Some(token), None).await?;
         Ok(())
     }
@@ -573,7 +556,7 @@ impl ApiClient {
     /// `GET /v1/admin/team-budgets`: every team's cap, used and remaining (admin and HR).
     pub async fn team_budgets(&self, token: &str) -> Result<Vec<TeamBudget>, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/admin/team-budgets", Some(token), None)
+            .send(Method::Get, "/admin/team-budgets", Some(token), None)
             .await?;
         parse(&reply.body)
     }
@@ -585,7 +568,7 @@ impl ApiClient {
         team_id: &str,
         body: &TeamBudgetInput,
     ) -> Result<TeamBudget, ClientError> {
-        let path = format!("/v1/admin/teams/{}/budget", segment(team_id)?);
+        let path = format!("/admin/teams/{}/budget", segment(team_id)?);
         let json = to_json(body)?;
         let reply = self
             .send(Method::Put, &path, Some(token), Some(json))
@@ -616,7 +599,7 @@ mod tests {
         replies: Vec<Result<crate::api::HttpResponse, ClientError>>,
     ) -> (ApiClient, Arc<ScriptedTransport>) {
         let transport = Arc::new(ScriptedTransport::new(replies));
-        let api = ApiClient::with_transport("https://api.test/", transport.clone());
+        let api = ApiClient::with_transport("https://api.test/", "/v1", transport.clone());
         (api, transport)
     }
 
@@ -737,7 +720,7 @@ mod tests {
     fn avatar_get_sends_the_bearer_and_returns_the_bytes() {
         let png = [0x89, b'P', b'N', b'G', 0, 255];
         let (api, transport) = client(vec![crate::testing::bytes_response(200, &png)]);
-        let bytes = pollster::block_on(api.avatar("tok", "/v1/avatars/abc-1.png")).expect("bytes");
+        let bytes = pollster::block_on(api.avatar("tok", "/avatars/abc-1.png")).expect("bytes");
         assert_eq!(bytes, png.to_vec());
         let sent = &transport.requests()[0];
         assert_eq!(sent.method, Method::Get);
@@ -750,11 +733,11 @@ mod tests {
     fn a_bad_avatar_url_is_refused_before_any_request() {
         let (api, transport) = client(vec![]);
         for bad in [
-            "/v1/avatars/",
-            "/v1/avatars/../me",
-            "/v1/people/abc",
-            "/v1/avatars/a/b",
-            "/v1/avatars/a b",
+            "/avatars/",
+            "/avatars/../me",
+            "/people/abc",
+            "/avatars/a/b",
+            "/avatars/a b",
         ] {
             let err = pollster::block_on(api.avatar("tok", bad)).expect_err("refused");
             assert!(matches!(err, ClientError::Protocol(_)), "{bad}");
@@ -1192,7 +1175,7 @@ mod tests {
         assert!(
             sent[4]
                 .url
-                .ends_with("/v1/admin/teams/7e000000-0000-4000-8000-000000000001/budget")
+                .ends_with("/admin/teams/7e000000-0000-4000-8000-000000000001/budget")
         );
         assert!(pollster::block_on(api.delete_seat("tok", "../x")).is_err());
     }

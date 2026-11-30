@@ -19,7 +19,7 @@ import { Tooltip, TooltipBounds, TooltipHub, TooltipPlacement, TooltipOverlay } 
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
 import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
-import { QuickTodoModal } from "@rimelight_personal_feature_todos/todos.slint";
+import { QuickTodoModal } from "@tasks_ui/todos.slint";
 import { BackendUpdateOverlay } from "about.slint";
 import { AboutModal, CreditEntry } from "@rimelight_shell/about.slint";
 import { ContextMenu, MenuItem, MenuKind, MenuChecked, MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
@@ -42,7 +42,7 @@ import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Session } from "sign-in.slint";
 import { TodosRoute, TodosState, TodoRow, TodoTab } from "pages/todos.slint";
-import { NotesRoute, NotesState, NoteCard } from "pages/notes.slint";
+import { NotesState, NoteCard } from "pages/notes.slint";
 import { HabitsRoute, HabitsState, HabitYearTab, HabitDay, HabitWeek, HabitRow, HabitCategoryRow } from "pages/habits.slint";
 import { WatchlistRoute, WatchlistState, WatchlistCategory, WatchlistColumn } from "pages/watchlist.slint";
 import { FocusState, FocusRoute, FocusMode } from "pages/focus.slint";
@@ -55,12 +55,20 @@ import { InboxRoute } from "pages/inbox.slint";
 import { MailState, MailDialogs } from "@mail_ui/mail.slint";
 import { StorageRoute, StorageState, StorageFolderRow, StorageCrumb, StorageFolderCard, StorageFileRow, StorageInspector } from "pages/storage.slint";
 import { MusicState, MusicRoute } from "pages/music.slint";
-import { NotebooksState, NotebooksRoute } from "pages/notebooks.slint";
+import { NotebookRoute } from "pages/notebooks.slint";
+import { PlaceholderPage } from "pages/placeholder.slint";
+import { CanvasPage } from "@canvas_ui/canvas.slint";
+import { CanvasListPage } from "@canvas_ui/canvas-list.slint";
 import { ProfileState, ProfileRoute } from "pages/profile.slint";
 import { SettingsState, SettingsModal } from "pages/settings.slint";
 import { FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 export { Icons } from "@rimelight_ui/icons.slint";
+// The Canvas types and globals (packages/canvas_ui) that the canvas window glue (src/lib.rs, `wire_canvas!`) names.
+export { CanvasItemView, CanvasGuide, CanvasPalette, CanvasState, CanvasMenuPanel, CanvasMenuRow } from "@canvas_ui/canvas.slint";
+export { CanvasPeer, CanvasPeerBox, CanvasHierarchyRow, CanvasAssetRow, CanvasWindowItem, CanvasVideoControl } from "@canvas_ui/canvas-types.slint";
+export { CanvasPopout } from "@canvas_ui/canvas-popout.slint";
+export { CanvasListState } from "@canvas_ui/canvas-list.slint";
 
 // Re-exports for the Rust side (crate::generated). Every type the glue names must be listed here.
 import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
@@ -96,7 +104,7 @@ export { HealthState, HealthSetRow, HealthExerciseRow, HealthExerciseDay, Health
 export { MailState, MailInboxRow, MailFolderRow, MailThreadRow, MailAttachmentRow, MailMessageRow, MailComposeData, MailLabelRow } from "@mail_ui/mail.slint";
 export { StorageState, StorageFolderRow, StorageCrumb, StorageFolderCard, StorageFileRow, StorageInspector } from "pages/storage.slint";
 export { MusicState, MusicExerciseRow, MusicAttachmentRow, MusicPieceRow, MusicBlockItemRow, MusicBlockRow, MusicBlockPair, MusicBeatCell } from "pages/music.slint";
-export { NotebooksState, NotebookEntryRow } from "pages/notebooks.slint";
+export { NotebooksState, NotebookEntryRow, NotebookRouteState } from "pages/notebooks.slint";
 export { ProfileState } from "pages/profile.slint";
 export { SettingsState } from "pages/settings.slint";
 export { NotificationRow } from "@rimelight_shell/app-shell.slint";
@@ -224,7 +232,7 @@ export component AppWindow inherits Window {
 
     // The open route (a concrete path such as "/finances/bills") of the focused page, and its navbar title, set by the Rust shell.
     in-out property <string> route: "/";
-    in-out property <string> page-title: "Overview";
+    in-out property <string> page-title: "Dashboard";
 
     // Rail and sidebar. `shell-area` is the active rail domain (its index in Domain::ALL); `sidebar-selected` the highlighted row.
     in property <[RailItem]> rail-items;
@@ -397,6 +405,14 @@ export component AppWindow inherits Window {
     callback about-clicked();
     callback open-link(string);
     // Give Feedback and Report Issue open as dialogs (Rust calls these from the palette and the routes).
+    // Canvas routes: `/canvas` is the list, `/canvas/{id}` a canvas. Answered by Rust (src/shell.rs).
+    pure callback is-canvas-route(string) -> bool;
+    pure callback is-canvas-list-route(string) -> bool;
+    // Opens a canvas route in the focused tab (Rust calls it); closes the focused tab (the canvas menu's Close canvas).
+    callback canvas-open-route(string);
+    callback canvas-close-tab();
+    // A canvas's name is known (on load and on rename): its id and name. Rust answers it by retitling the canvas's page tabs.
+    callback canvas-title-changed(string, string);
     callback open-feedback();
     callback open-report();
     callback open-settings();
@@ -439,6 +455,12 @@ export component AppWindow inherits Window {
     in-out property <bool> window-pinned: false;
     in property <bool> pin-supported: false;
     callback pin-toggled(bool);
+    // Flips the window's pin, as the status bar Pin button does (the button flips `window-pinned` and reports `pin-toggled`).
+    // F12 runs this too, so the button's look follows the key.
+    public function toggle-pin() {
+        root.window-pinned = !root.window-pinned;
+        root.pin-toggled(root.window-pinned);
+    }
 
     // Modifier keys held down, set from the key events of the modifier keys themselves (see `keys`). Slint clears Ctrl and Alt for
     // a character made with AltGr on Windows, so the held keys are the reliable source for the shortcuts that use them.
@@ -619,6 +641,13 @@ export component AppWindow inherits Window {
                     { label: "Notebook threads: new line in the entry", keys: ["Shift", "Enter"], planned: false, has-other: false, other-keys: [] },
                 ],
             },
+            {
+                title: "Window",
+                rows: [
+                    { label: "Fullscreen", keys: ["F11"], planned: false, has-other: false, other-keys: [] },
+                    { label: "Pin on top", keys: ["F12"], planned: false, has-other: false, other-keys: [] },
+                ],
+            },
         ];
     }
 
@@ -683,6 +712,16 @@ export component AppWindow inherits Window {
                 root.zoom-percent = max(50, root.zoom-percent - 10);
                 root.zoom-applied = root.zoom-percent;
                 root.zoom-changed(root.zoom-percent);
+                return accept;
+            }
+            // F11 toggles fullscreen and F12 pins the window on top: the same callbacks the status bar buttons run. Both are
+            // only taken where the app can pin (desktop, `pin-supported`), so on the web they stay with the browser.
+            if (root.pin-supported && event.text == Key.F11) {
+                root.fullscreen-clicked();
+                return accept;
+            }
+            if (root.pin-supported && event.text == Key.F12) {
+                root.toggle-pin();
                 return accept;
             }
             // Ctrl+K (Cmd+K on macOS): the palette.
@@ -1019,18 +1058,20 @@ export component AppWindow inherits Window {
                     }
 
                     if Session.signed-in && tile.route == "/" : OverviewRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/todos" : TodosRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/notes" : NotesRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/tasks" : TodosRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/habits" : HabitsRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/watchlist" || tile.route == "/watchlist/movies" || tile.route == "/watchlist/series" || tile.route == "/watchlist/books") : WatchlistRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/inbox" : InboxRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/mail" : InboxRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/projects" : ProjectsRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/finances" || tile.route == "/finances/transactions" || tile.route == "/finances/accounts" || tile.route == "/finances/incomes" || tile.route == "/finances/bills" || tile.route == "/finances/budgets" || tile.route == "/finances/debts" || tile.route == "/finances/wishlist") : FinancesRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/housing" || tile.route == "/housing/pets" || tile.route == "/housing/groceries" || tile.route == "/housing/wishlist") : HousingRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/health" || tile.route == "/health/fasting" || tile.route == "/health/workouts" || tile.route == "/health/measurements") : HealthRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/storage" : StorageRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/music" || tile.route == "/music/piano" || tile.route == "/music/guitar" || tile.route == "/music/dj") : MusicRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/notebooks" : NotebooksRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/notebook" : NotebookRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/calendar" : PlaceholderPage { width: parent.body-width; height: parent.body-height; title: @tr("Calendar"); }
+                    if Session.signed-in && root.is-canvas-list-route(tile.route) : CanvasListPage { width: parent.body-width; height: parent.body-height; route: tile.route; host-width: root.width; host-height: root.height; }
+                    if Session.signed-in && root.is-canvas-route(tile.route) : CanvasPage { width: parent.body-width; height: parent.body-height; route: tile.route; }
 
                     // The shell screens (Profile, Settings) open as tabs (src/shell.rs). Give Feedback and Report Issue are modals.
                     if Session.signed-in && tile.route == "/profile" : ProfileRoute { width: parent.body-width; height: parent.body-height; }
@@ -1106,7 +1147,7 @@ export component AppWindow inherits Window {
         StatusButton {
             icon: Icons.maximize;
             label: "Full screen";
-            tooltip: "Full screen";
+            tooltip: "Fullscreen (F11)";
             clicked => { root.fullscreen-clicked(); }
         }
 
@@ -1142,6 +1183,7 @@ export component AppWindow inherits Window {
             text: root.clock-text;
         }
     }
+
 
     // The Focus timer card, drawn over the page at the top right (egui anchored it there).
     if FocusState.open && Session.signed-in : Rectangle {

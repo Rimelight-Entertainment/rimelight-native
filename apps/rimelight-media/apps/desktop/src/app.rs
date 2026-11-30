@@ -552,6 +552,14 @@ pub fn toggle_full_screen(app: &Rc<App>) {
     shell.set_full_screen(on);
 }
 
+/// F12: flips the pin. Goes through BarState like the status bar's Pin button, so the button shows the new state.
+pub fn toggle_pinned(app: &Rc<App>) {
+    let bar = app.ui.global::<ui::BarState>();
+    let on = !bar.get_pinned();
+    bar.set_pinned(on);
+    set_pinned(app, on);
+}
+
 pub fn open_dialog(app: &Rc<App>) {
     let mut all: Vec<&str> = files::IMAGE_EXTS.to_vec();
     all.extend_from_slice(files::VIDEO_EXTS);
@@ -688,6 +696,10 @@ fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool, alt: bool) -> bool
     }
     if k(Key::F11) {
         toggle_full_screen(app);
+        return true;
+    }
+    if k(Key::F12) {
+        toggle_pinned(app);
         return true;
     }
     if k(Key::Escape) {

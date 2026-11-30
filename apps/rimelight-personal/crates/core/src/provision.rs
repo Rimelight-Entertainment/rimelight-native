@@ -123,6 +123,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0002_mail",
         include_str!("../../../worker/drizzle/0002_mail.sql"),
     ),
+    (
+        "0003_canvases",
+        include_str!("../../../worker/drizzle/0003_canvases.sql"),
+    ),
 ];
 
 /// The ledger that records applied migrations.
@@ -491,6 +495,7 @@ pub fn bindings(
         json!({ "type": "r2_bucket", "name": "MAIL_BLOB", "bucket_name": NAME }),
         json!({ "type": "durable_object_namespace", "name": "INBOX", "class_name": "InboxDO" }),
         json!({ "type": "durable_object_namespace", "name": "MAIL_EVENTS", "class_name": "MailEventsDO" }),
+        json!({ "type": "durable_object_namespace", "name": "CANVAS_ROOM", "class_name": "CanvasRoom" }),
         json!({ "type": "send_email", "name": "EMAIL" }),
         json!({ "type": "plain_text", "name": "POLICY_AUD", "text": policy_aud }),
         json!({ "type": "plain_text", "name": "TEAM_DOMAIN", "text": team_domain }),
@@ -518,6 +523,7 @@ pub fn worker_metadata(bindings: Value, migrations: Option<Value>) -> Value {
         "exports": {
             "InboxDO": { "type": "durable-object", "storage": "sqlite" },
             "MailEventsDO": { "type": "durable-object", "storage": "sqlite" },
+            "CanvasRoom": { "type": "durable-object", "storage": "sqlite" },
         },
         "observability": { "enabled": true },
     });
@@ -528,22 +534,30 @@ pub fn worker_metadata(bindings: Value, migrations: Option<Value>) -> Value {
 }
 
 /// The Durable Object migration to send, given the migration tag the Worker is deployed at (None when it has none yet).
-/// A new Worker creates both mail classes. A v1 Worker deletes `MailboxDO` and creates them. A v2 Worker needs nothing.
+/// A new Worker creates the mail and canvas classes. A v1 Worker deletes `MailboxDO` and creates them. A v2 Worker creates
+/// `CanvasRoom`. A v3 Worker needs nothing.
 pub fn migration_metadata(tag: Option<&str>) -> Result<Option<Value>, CfError> {
     match tag {
         None => Ok(Some(json!({
-            "new_tag": "v2",
-            "new_sqlite_classes": ["InboxDO", "MailEventsDO"],
+            "new_tag": "v3",
+            "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"],
         }))),
         Some("v1") => Ok(Some(json!({
             "old_tag": "v1",
-            "new_tag": "v2",
+            "new_tag": "v3",
             "steps": [
                 { "deleted_classes": ["MailboxDO"] },
-                { "new_sqlite_classes": ["InboxDO", "MailEventsDO"] },
+                { "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] },
             ],
         }))),
-        Some("v2") => Ok(None),
+        Some("v2") => Ok(Some(json!({
+            "old_tag": "v2",
+            "new_tag": "v3",
+            "steps": [
+                { "new_sqlite_classes": ["CanvasRoom"] },
+            ],
+        }))),
+        Some("v3") => Ok(None),
         Some(other) => Err(CfError::Shape(format!("unknown migration tag {other}"))),
     }
 }
@@ -2279,8 +2293,8 @@ mod tests {
         assert!(without["exports"].get("InboxDO").is_some());
         assert!(without["exports"].get("MailEventsDO").is_some());
         assert!(without["exports"].get("MailboxDO").is_none());
-        let with = worker_metadata(json!([]), Some(json!({ "new_tag": "v2" })));
-        assert_eq!(with["migrations"]["new_tag"], "v2");
+        let with = worker_metadata(json!([]), Some(json!({ "new_tag": "v3" })));
+        assert_eq!(with["migrations"]["new_tag"], "v3");
     }
 
     #[test]
@@ -2288,33 +2302,43 @@ mod tests {
         assert_eq!(
             migration_metadata(None),
             Ok(Some(json!({
-                "new_tag": "v2",
-                "new_sqlite_classes": ["InboxDO", "MailEventsDO"],
+                "new_tag": "v3",
+                "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"],
             })))
         );
         assert_eq!(
             migration_metadata(Some("v1")),
             Ok(Some(json!({
                 "old_tag": "v1",
-                "new_tag": "v2",
+                "new_tag": "v3",
                 "steps": [
                     { "deleted_classes": ["MailboxDO"] },
-                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO"] },
+                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] },
                 ],
             })))
         );
-        assert_eq!(migration_metadata(Some("v2")), Ok(None));
+        assert_eq!(
+            migration_metadata(Some("v2")),
+            Ok(Some(json!({
+                "old_tag": "v2",
+                "new_tag": "v3",
+                "steps": [
+                    { "new_sqlite_classes": ["CanvasRoom"] },
+                ],
+            })))
+        );
+        assert_eq!(migration_metadata(Some("v3")), Ok(None));
         assert!(migration_metadata(Some("v9")).is_err());
     }
 
     #[test]
-    fn a_new_worker_is_created_with_the_mail_classes() {
+    fn a_new_worker_is_created_with_the_mail_and_canvas_classes() {
         let fake = Fake::new();
         provision(&fake, &plan()).expect("provisioned");
         let uploads = fake.uploads.borrow();
         assert_eq!(
             uploads[0]["migrations"],
-            json!({ "new_tag": "v2", "new_sqlite_classes": ["InboxDO", "MailEventsDO"] })
+            json!({ "new_tag": "v3", "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] })
         );
         assert!(
             uploads[1].get("migrations").is_none(),
@@ -2335,10 +2359,10 @@ mod tests {
             uploads[0]["migrations"],
             json!({
                 "old_tag": "v1",
-                "new_tag": "v2",
+                "new_tag": "v3",
                 "steps": [
                     { "deleted_classes": ["MailboxDO"] },
-                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO"] },
+                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] },
                 ],
             })
         );
@@ -2346,10 +2370,30 @@ mod tests {
     }
 
     #[test]
-    fn a_v2_worker_is_uploaded_without_any_migration() {
+    fn a_v2_worker_gets_the_canvas_class_and_nothing_else() {
         let fake = Fake {
             worker_exists: true,
             migration_tag: Some("v2"),
+            ..Fake::new()
+        };
+        provision(&fake, &plan()).expect("provisioned");
+        let uploads = fake.uploads.borrow();
+        assert_eq!(
+            uploads[0]["migrations"],
+            json!({
+                "old_tag": "v2",
+                "new_tag": "v3",
+                "steps": [{ "new_sqlite_classes": ["CanvasRoom"] }],
+            })
+        );
+        assert!(uploads[1].get("migrations").is_none());
+    }
+
+    #[test]
+    fn a_v3_worker_is_uploaded_without_any_migration() {
+        let fake = Fake {
+            worker_exists: true,
+            migration_tag: Some("v3"),
             ..Fake::new()
         };
         provision(&fake, &plan()).expect("provisioned");

@@ -227,6 +227,18 @@ impl<R: Routes> Workspaces<R> {
         }
     }
 
+    /// Refreshes the titles of the open page tabs in every workspace (see [`PageTabs::refresh_titles`]).
+    pub fn refresh_titles(&mut self) {
+        for workspace in &mut self.items {
+            let tiles = &mut workspace.tiles;
+            for id in tiles.groups() {
+                if let Some(group) = tiles.group_mut(id) {
+                    group.tabs_mut().refresh_titles();
+                }
+            }
+        }
+    }
+
     /// The pinned flag of each open workspace, in strip order.
     pub fn pinned_flags(&self) -> Vec<bool> {
         self.items.iter().map(|tab| tab.pinned).collect()

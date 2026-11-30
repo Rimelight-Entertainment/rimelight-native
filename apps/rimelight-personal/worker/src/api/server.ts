@@ -15,12 +15,18 @@ import storageRoutes from "./routes/storage";
 import todosRoutes from "./routes/todos";
 import watchlistRoutes from "./routes/watchlist";
 import { personalMailApi } from "../mail";
+import canvasAssetRoutes from "./routes/canvas-assets";
+import canvasRoutes from "./routes/canvases";
+import { liveSocketRoutes, liveTicketRoutes } from "./routes/canvas-live";
 import { requireAccess } from "#api/lib/auth";
 import { meta } from "#api/meta";
 
 // Every route is behind Cloudflare Access (checked again here, defence in depth). The paths are the same as the native
 // client expects, under /api: /api/todos, /api/notes, and so on. The mail API is mounted at /api/mail.
 const api = new Hono()
+  // The live socket is authorised by its single-use ticket, not by an Access identity: a native WebSocket cannot send
+  // the Access token. It is mounted before requireAccess, so only this route skips the check.
+  .route("/", liveSocketRoutes)
   .use("*", requireAccess)
   .route("/meta", meta)
   .route("/finances", financesRoutes)
@@ -38,6 +44,9 @@ const api = new Hono()
   .route("/storage", storageRoutes)
   .route("/todos", todosRoutes)
   .route("/watchlist", watchlistRoutes)
+  .route("/", canvasRoutes)
+  .route("/", canvasAssetRoutes)
+  .route("/", liveTicketRoutes)
   .route("/mail", personalMailApi());
 
 export type ApiType = typeof api;

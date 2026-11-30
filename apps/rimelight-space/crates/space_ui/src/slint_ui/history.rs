@@ -69,7 +69,7 @@ mod tests {
             BackKey::System,
             "no history: the system handles Back"
         );
-        h.push("/home/todos");
+        h.push("/home/tasks");
         assert_eq!(back_key(h.can_back()), BackKey::Step);
         assert_eq!(h.back(), Some("/home"));
         assert_eq!(
@@ -81,10 +81,10 @@ mod tests {
 
     #[test]
     fn route_from_location_keeps_known_pages_and_their_view_query() {
-        assert_eq!(route_from_location("/home/todos"), "/home/todos");
+        assert_eq!(route_from_location("/home/tasks"), "/home/tasks");
         assert_eq!(
-            route_from_location("/home/todos?view=mine"),
-            "/home/todos?view=mine"
+            route_from_location("/home/tasks?view=mine"),
+            "/home/tasks?view=mine"
         );
     }
 
@@ -94,8 +94,9 @@ mod tests {
             "",
             "/",
             "/no-such-page",
-            "/home/todos?bad",
-            "/home/todos?view=",
+            "/home/tasks?bad",
+            "/home/tasks?view=",
+            "/home/todos",
         ] {
             assert_eq!(route_from_location(location), HOME_ROUTE, "{location:?}");
         }
@@ -104,8 +105,8 @@ mod tests {
     #[test]
     fn location_from_route_is_the_route_for_known_pages_only() {
         assert_eq!(
-            location_from_route("/home/todos?view=mine").as_deref(),
-            Some("/home/todos?view=mine")
+            location_from_route("/home/tasks?view=mine").as_deref(),
+            Some("/home/tasks?view=mine")
         );
         assert_eq!(location_from_route("/no-such-page"), None);
     }
@@ -115,8 +116,8 @@ mod tests {
         assert_eq!(APP_BASE_URL, "https://space.rimelight.com");
         assert_eq!(link_for("/home"), "https://space.rimelight.com/home");
         assert_eq!(
-            link_for("/home/todos?view=mine"),
-            "https://space.rimelight.com/home/todos?view=mine"
+            link_for("/home/tasks?view=mine"),
+            "https://space.rimelight.com/home/tasks?view=mine"
         );
         assert_eq!(link_for("/"), "https://space.rimelight.com/");
         assert_eq!(

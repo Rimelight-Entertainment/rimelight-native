@@ -20,3 +20,32 @@ mod generated {
 }
 
 pub use generated::{AppWindow, SidebarItem, SidebarKind, ThemeChoice, Tokens};
+
+use generated::{
+    CanvasAssetRow, CanvasGuide, CanvasHierarchyRow, CanvasItemView, CanvasListState,
+    CanvasMenuPanel, CanvasMenuRow, CanvasPeer, CanvasPeerBox, CanvasPopout, CanvasState,
+    CanvasVideoControl, CanvasWindowItem, PageLoadState, SelectOption, TableColumn, TableRow,
+};
+
+// The canvas window glue (packages/canvas_ui): the canvas page, its pop-out window and the canvas list, for this window. Its
+// generated names are the ones imported above; shell.rs reaches `CanvasListState` through this module.
+canvas_ui::wire_canvas!(
+    AppWindow,
+    CanvasPopout,
+    PageLoadState,
+    CanvasState,
+    CanvasItemView,
+    CanvasGuide,
+    CanvasMenuPanel,
+    CanvasMenuRow,
+    CanvasHierarchyRow,
+    CanvasPeer,
+    CanvasPeerBox,
+    CanvasVideoControl,
+    CanvasAssetRow,
+    CanvasWindowItem,
+    CanvasListState,
+    TableColumn,
+    TableRow,
+    SelectOption,
+);

@@ -360,7 +360,7 @@ mod tests {
             200,
             &session_body(),
         )]));
-        let api = ApiClient::with_transport("http://localhost:8787", transport.clone());
+        let api = ApiClient::with_transport("http://localhost:8787", "/v1", transport.clone());
         let browser = CallbackBrowser {
             seen_url: Mutex::new(None),
             state_override: None,
@@ -388,7 +388,7 @@ mod tests {
     #[test]
     fn state_mismatch_stops_sign_in_before_exchange() {
         let transport = Arc::new(ScriptedTransport::new(vec![]));
-        let api = ApiClient::with_transport("http://localhost:8787", transport.clone());
+        let api = ApiClient::with_transport("http://localhost:8787", "/v1", transport.clone());
         let browser = CallbackBrowser {
             seen_url: Mutex::new(None),
             state_override: Some("forged"),

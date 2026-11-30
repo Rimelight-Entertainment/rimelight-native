@@ -11,10 +11,11 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use notebook_ui::notes::{Note, decode_notes};
 use rimelight_personal_core::finance::{Account, Bill, FinanceData};
 use rimelight_personal_core::local_date::{Day, local_day_of, today, utc_today_iso};
 use rimelight_personal_core::{
-    ApiClient, ApiError, NewDatedTodo, Note, Rates, Todo, convert_to_brl, fetch_rates,
+    ApiClient, ApiError, NewDatedTodo, Rates, Todo, convert_to_brl, fetch_rates,
 };
 
 /// The page's Slint markup, for the shell's build script (added as `@rimelight_personal_feature_overview`).
@@ -49,7 +50,20 @@ impl OverviewApi for ApiClient {
     }
 
     fn notes(&self, on_done: Done<Vec<Note>>) {
-        ApiClient::notes(self, on_done);
+        // The notes endpoint, read as the raw reply: a non-2xx answer keeps its status and body, as the typed calls do.
+        ApiClient::raw(self, "GET", "/notes", None, Vec::new(), move |result| {
+            let notes = match result {
+                Ok((code, body)) if (200..300).contains(&code) => {
+                    decode_notes(&body).map_err(|e| ApiError::Decode(e.to_string()))
+                }
+                Ok((code, body)) => Err(ApiError::Status {
+                    code,
+                    body: String::from_utf8_lossy(&body).into_owned(),
+                }),
+                Err(e) => Err(e),
+            };
+            on_done(notes);
+        });
     }
 
     fn rates(&self, on_done: Done<Option<Rates>>) {

@@ -1,6 +1,6 @@
 [package]
 name = "personal_desktop"
-version = "0.1.7"
+version = "0.1.8"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -19,6 +19,14 @@ rimelight_personal_ui_slint.workspace = true
 rimelight_personal_nav.workspace = true
 rimelight_personal_core.workspace = true
 rimelight_ui_kit.workspace = true
+# The canvas (packages/canvas_ui): its pop-out window's platform hooks, installed in src/main.rs.
+canvas_ui.workspace = true
+
+# The canvas pop-out window (CV.12, src/popout.rs): winit window calls and the click-through hotkey (Ctrl+Alt+Shift+M). Desktop
+# targets only, as Rimelight Space's desktop app. The Win32 calls are Windows only (rimelight_platform, below).
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+slint = { workspace = true, features = ["unstable-winit-030"] }
+global-hotkey = "0.7"
 
 # Windows only: the installed-copy update gate (rimelight_update), the update window (its Slint markup is compiled by
 # build.rs), and the log file (rimelight_platform). The same pins as rimelight-space's desktop app.

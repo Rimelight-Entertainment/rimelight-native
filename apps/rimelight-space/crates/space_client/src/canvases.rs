@@ -95,7 +95,7 @@ impl ApiClient {
         if archived {
             pairs.push(("archived", "true"));
         }
-        let path = format!("/v1/canvases{}", join_query(&pairs));
+        let path = format!("/canvases{}", join_query(&pairs));
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: CanvasList = parse_body(&reply.body)?;
         Ok(list.canvases)
@@ -108,19 +108,14 @@ impl ApiClient {
         body: &CreateCanvas,
     ) -> Result<CanvasView, ClientError> {
         let reply = self
-            .send(
-                Method::Post,
-                "/v1/canvases",
-                Some(token),
-                Some(to_json(body)?),
-            )
+            .send(Method::Post, "/canvases", Some(token), Some(to_json(body)?))
             .await?;
         parse_body(&reply.body)
     }
 
     /// `GET /v1/canvases/{id}`: one canvas.
     pub async fn canvas(&self, token: &str, id: &str) -> Result<CanvasView, ClientError> {
-        let path = format!("/v1/canvases/{}", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}", plain_segment(id, "canvas id")?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -132,7 +127,7 @@ impl ApiClient {
         id: &str,
         title: &str,
     ) -> Result<CanvasView, ClientError> {
-        let path = format!("/v1/canvases/{}", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}", plain_segment(id, "canvas id")?);
         let body = RenameCanvas {
             title: title.to_owned(),
         };
@@ -144,21 +139,21 @@ impl ApiClient {
 
     /// `POST /v1/canvases/{id}/archive`: archives a canvas (no body). Returns it as stored.
     pub async fn archive_canvas(&self, token: &str, id: &str) -> Result<CanvasView, ClientError> {
-        let path = format!("/v1/canvases/{}/archive", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}/archive", plain_segment(id, "canvas id")?);
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
 
     /// `POST /v1/canvases/{id}/unarchive`: brings an archived canvas back (no body). Returns it as stored.
     pub async fn unarchive_canvas(&self, token: &str, id: &str) -> Result<CanvasView, ClientError> {
-        let path = format!("/v1/canvases/{}/unarchive", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}/unarchive", plain_segment(id, "canvas id")?);
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
 
     /// `DELETE /v1/canvases/{id}`: permanent. Removes the canvas and its images.
     pub async fn delete_canvas(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/v1/canvases/{}", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}", plain_segment(id, "canvas id")?);
         self.send(Method::Delete, &path, Some(token), None)
             .await
             .map(|_| ())
@@ -171,7 +166,7 @@ impl ApiClient {
         id: &str,
         project_key: &str,
     ) -> Result<CanvasView, ClientError> {
-        let path = format!("/v1/canvases/{}/move", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}/move", plain_segment(id, "canvas id")?);
         let body = MoveCanvas {
             project_key: project_segment(project_key)?.to_owned(),
         };
@@ -183,7 +178,7 @@ impl ApiClient {
 
     /// `GET /v1/canvases/{id}/shares`: who the canvas is shared with.
     pub async fn canvas_shares(&self, token: &str, id: &str) -> Result<Vec<Share>, ClientError> {
-        let path = format!("/v1/canvases/{}/shares", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}/shares", plain_segment(id, "canvas id")?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: ShareList = parse_body(&reply.body)?;
         Ok(list.shares)
@@ -198,7 +193,7 @@ impl ApiClient {
         role: &str,
     ) -> Result<Share, ClientError> {
         let path = format!(
-            "/v1/canvases/{}/shares/{}",
+            "/canvases/{}/shares/{}",
             plain_segment(id, "canvas id")?,
             plain_segment(user_id, "user id")?
         );
@@ -219,7 +214,7 @@ impl ApiClient {
         user_id: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/canvases/{}/shares/{}",
+            "/canvases/{}/shares/{}",
             plain_segment(id, "canvas id")?,
             plain_segment(user_id, "user id")?
         );
@@ -230,7 +225,7 @@ impl ApiClient {
 
     /// `GET /v1/canvases/{id}/snapshot`: the canvas as the live room last saw it.
     pub async fn canvas_snapshot(&self, token: &str, id: &str) -> Result<Snapshot, ClientError> {
-        let path = format!("/v1/canvases/{}/snapshot", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}/snapshot", plain_segment(id, "canvas id")?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -245,7 +240,7 @@ impl ApiClient {
         content_type: &str,
         bytes: Vec<u8>,
     ) -> Result<AssetView, ClientError> {
-        let path = format!("/v1/canvases/{}/assets", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}/assets", plain_segment(id, "canvas id")?);
         let raw = RawBody {
             content_type: content_type.to_string(),
             bytes,
@@ -263,7 +258,7 @@ impl ApiClient {
         url: &str,
     ) -> Result<AssetView, ClientError> {
         let path = format!(
-            "/v1/canvases/{}/assets/from-url",
+            "/canvases/{}/assets/from-url",
             plain_segment(id, "canvas id")?
         );
         let body = ImportUrl {
@@ -281,7 +276,7 @@ impl ApiClient {
         token: &str,
         id: &str,
     ) -> Result<Vec<AssetUsage>, ClientError> {
-        let path = format!("/v1/canvases/{}/assets", plain_segment(id, "canvas id")?);
+        let path = format!("/canvases/{}/assets", plain_segment(id, "canvas id")?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         let list: AssetUsageList = parse_body(&reply.body)?;
         Ok(list.assets)
@@ -295,7 +290,7 @@ impl ApiClient {
         asset_id: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/canvases/{}/assets/{}",
+            "/canvases/{}/assets/{}",
             plain_segment(id, "canvas id")?,
             plain_segment(asset_id, "asset id")?
         );
@@ -312,7 +307,7 @@ impl ApiClient {
         asset_id: &str,
     ) -> Result<Vec<u8>, ClientError> {
         let path = format!(
-            "/v1/canvases/{}/assets/{}",
+            "/canvases/{}/assets/{}",
             plain_segment(id, "canvas id")?,
             plain_segment(asset_id, "asset id")?
         );
@@ -331,7 +326,7 @@ impl ApiClient {
     ) -> Result<Vec<u8>, ClientError> {
         let px = thumb_size(px)?;
         let path = format!(
-            "/v1/canvases/{}/assets/{}/thumbs/{px}",
+            "/canvases/{}/assets/{}/thumbs/{px}",
             plain_segment(id, "canvas id")?,
             plain_segment(asset_id, "asset id")?
         );
@@ -350,7 +345,7 @@ impl ApiClient {
     ) -> Result<AssetView, ClientError> {
         let px = thumb_size(px)?;
         let path = format!(
-            "/v1/canvases/{}/assets/{}/thumbs/{px}",
+            "/canvases/{}/assets/{}/thumbs/{px}",
             plain_segment(id, "canvas id")?,
             plain_segment(asset_id, "asset id")?
         );
@@ -366,14 +361,14 @@ impl ApiClient {
     /// `GET /v1/me/quota`: the caller's canvas storage quota.
     pub async fn my_canvas_quota(&self, token: &str) -> Result<Quota, ClientError> {
         let reply = self
-            .send(Method::Get, "/v1/me/quota", Some(token), None)
+            .send(Method::Get, "/me/quota", Some(token), None)
             .await?;
         parse_body(&reply.body)
     }
 
     /// `GET /v1/projects/{key}/quota`: a project's canvas storage quota.
     pub async fn project_canvas_quota(&self, token: &str, key: &str) -> Result<Quota, ClientError> {
-        let path = format!("/v1/projects/{}/quota", project_segment(key)?);
+        let path = format!("/projects/{}/quota", project_segment(key)?);
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -384,10 +379,7 @@ impl ApiClient {
         token: &str,
         id: &str,
     ) -> Result<LiveTicket, ClientError> {
-        let path = format!(
-            "/v1/canvases/{}/live-ticket",
-            plain_segment(id, "canvas id")?
-        );
+        let path = format!("/canvases/{}/live-ticket", plain_segment(id, "canvas id")?);
         let reply = self.send(Method::Post, &path, Some(token), None).await?;
         parse_body(&reply.body)
     }
@@ -401,7 +393,7 @@ impl ApiClient {
         video: &VideoUpload,
     ) -> Result<VideoUploadStart, ClientError> {
         let path = format!(
-            "/v1/canvases/{}/uploads",
+            "/canvases/{}/uploads",
             plain_segment(canvas_id, "canvas id")?
         );
         let reply = self
@@ -424,7 +416,7 @@ impl ApiClient {
         bytes: Vec<u8>,
     ) -> Result<UploadedPart, ClientError> {
         let path = format!(
-            "/v1/canvases/{}/uploads/{}/parts/{part}{}",
+            "/canvases/{}/uploads/{}/parts/{part}{}",
             plain_segment(canvas_id, "canvas id")?,
             plain_segment(upload_id, "upload id")?,
             join_query(&[("sha256", sha256), ("mime", mime)])
@@ -448,7 +440,7 @@ impl ApiClient {
         body: &VideoUploadComplete,
     ) -> Result<AssetView, ClientError> {
         let path = format!(
-            "/v1/canvases/{}/uploads/{}/complete",
+            "/canvases/{}/uploads/{}/complete",
             plain_segment(canvas_id, "canvas id")?,
             plain_segment(upload_id, "upload id")?
         );
@@ -468,7 +460,7 @@ impl ApiClient {
         mime: &str,
     ) -> Result<(), ClientError> {
         let path = format!(
-            "/v1/canvases/{}/uploads/{}{}",
+            "/canvases/{}/uploads/{}{}",
             plain_segment(canvas_id, "canvas id")?,
             plain_segment(upload_id, "upload id")?,
             join_query(&[("sha256", sha256), ("mime", mime)])
@@ -492,7 +484,7 @@ mod tests {
         replies: Vec<Result<HttpResponse, ClientError>>,
     ) -> (ApiClient, Arc<ScriptedTransport>) {
         let transport = Arc::new(ScriptedTransport::new(replies));
-        let api = ApiClient::with_transport("https://api.test/", transport.clone());
+        let api = ApiClient::with_transport("https://api.test/", "/v1", transport.clone());
         (api, transport)
     }
 

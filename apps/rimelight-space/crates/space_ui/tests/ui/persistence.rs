@@ -83,7 +83,7 @@ pub fn a_corrupt_save_starts_with_one_workspace_and_does_not_crash() {
     crate::support::init();
     let spy = SpyStore::holding("v9\nthis is not a workspace file");
     let app = app_shell::build_with_store(
-        Some("/home/todos"),
+        Some("/home/tasks"),
         ThemeMode::Light,
         Rc::new(NoLocation),
         spy.clone(),

@@ -259,6 +259,8 @@ fn apply(ui: &AppWindow, update: Update) {
         Update::SignedOut(problem) => {
             // Mail drops its session and clears the page, so one person's mail never shows for another (Home > Mail).
             space_area_home::mail::session_ended();
+            super::app_shell::tasks_session_ended();
+            super::app_shell::notebook_session_ended();
             // An open attachment preview belongs to this session, so it closes with it.
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             crate::slint_ui::attachment_preview::close_current();
@@ -286,6 +288,8 @@ fn apply(ui: &AppWindow, update: Update) {
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             crate::slint_ui::attachment_preview::close_current();
             space_area_home::mail::session_started();
+            super::app_shell::tasks_session_started();
+            super::app_shell::notebook_session_started();
             reload_pages(ui);
         }
         Update::Online(online) => {

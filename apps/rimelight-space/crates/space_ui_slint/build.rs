@@ -54,13 +54,20 @@ fn main() {
                 PathBuf::from(rimelight_editor::UI_DIR),
             ),
             (
-                "space_area_canvas".to_string(),
+                "canvas_ui".to_string(),
                 // By path, not through the crate: the canvas crate links FFmpeg, whose DLLs a build script cannot load.
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../areas/canvas/ui"),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/canvas_ui/ui"),
             ),
             // The shared Mail page (packages/mail_ui): `@mail_ui/mail.slint`. Every Space app compiles this crate, so the
             // desktop, web, Android and gallery builds all get it from here.
             ("mail_ui".to_string(), PathBuf::from(mail_ui::UI_DIR)),
+            // The shared Tasks page (packages/tasks_ui): `@tasks_ui/todos.slint`.
+            ("tasks_ui".to_string(), PathBuf::from(tasks_ui::UI_DIR)),
+            // The shared Notes and Notebooks pages (packages/notebook_ui): `@notebook_ui/notes.slint` and `notebooks.slint`.
+            (
+                "notebook_ui".to_string(),
+                PathBuf::from(notebook_ui::UI_DIR),
+            ),
         ]));
     slint_build::compile_with_config("../space_ui/ui/main.slint", config)
         .expect("slint: ui/main.slint failed to compile");

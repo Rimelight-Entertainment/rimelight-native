@@ -438,7 +438,7 @@ pub fn canvas_list_share_dialog_opens() {
         Ok(vec![canvas_view(CANVAS, "Plan", "2026-11-18T10:30:00Z")]),
     );
     assert!(!state.get_share_open());
-    state.invoke_row_action(CANVAS.into(), "share".into());
+    state.invoke_row_share(CANVAS.into());
     assert!(state.get_share_open(), "Share opens its dialog");
     assert_eq!(state.get_share_title().as_str(), "Plan");
 }

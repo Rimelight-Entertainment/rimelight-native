@@ -1,0 +1,25 @@
+[package]
+name = "tasks_ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The shared Tasks (todos) page: plain Rust for the controller, the transport trait and the wire types, and the markup in
+# ui/todos.slint. It depends on no app crate. Each app supplies a `TodoTransport` (its HTTP) and registers `UI_DIR` as the
+# Slint library `tasks_ui` in its build script, so its markup can `import "@tasks_ui/todos.slint";`. The window glue is the
+# `wire_tasks!` macro, expanded in the app crate where the generated Slint types are in scope.
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+# Calendar days (src/local_date.rs): jiff on native, js-sys in the browser.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jiff = "0.2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"

@@ -13,14 +13,17 @@
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
 
-// One row. `subtitle` is a second line under the title, and `category` a caption above the route. Each is drawn only when
+// One row. `icon` is drawn before the title when it has a size (an empty image draws nothing and takes no room).
+// `subtitle` is a second line under the title, and `category` a caption above the route. Each is drawn only when
 // it is not empty, so a row with both empty looks as it did before they existed.
 export struct PaletteRow {
     title: string,
     route: string,
     subtitle: string,
     category: string,
+    icon: image,
 }
 
 export component CommandPalette inherits Rectangle {
@@ -136,10 +139,21 @@ export component CommandPalette inherits Rectangle {
                         border-radius: Tokens.radius-control;
                         background: i == root.highlight ? Tokens.accent-fill : transparent;
 
-                        // The title, with the subtitle under it when the row has one.
-                        Text {
+                        // The row's icon, when it has one, then the title with the subtitle under it when the row has one.
+                        property <length> icon-slot: row.icon.width > 0 ? Icons.small-size + Tokens.space-2 : 0px;
+
+                        if row.icon.width > 0 : Image {
                             x: Tokens.space-3;
-                            width: parent.width * 0.6 - Tokens.space-3;
+                            y: (parent.height - self.height) / 2;
+                            width: Icons.small-size;
+                            height: Icons.small-size;
+                            source: row.icon;
+                            colorize: i == root.highlight ? Tokens.text-on-accent : Tokens.text-muted;
+                        }
+
+                        Text {
+                            x: Tokens.space-3 + parent.icon-slot;
+                            width: parent.width * 0.6 - Tokens.space-3 - parent.icon-slot;
                             y: 0px;
                             height: row.subtitle == "" ? parent.height : parent.height / 2;
                             text: row.title;
@@ -152,8 +166,8 @@ export component CommandPalette inherits Rectangle {
                         }
 
                         if row.subtitle != "" : Text {
-                            x: Tokens.space-3;
-                            width: parent.width * 0.6 - Tokens.space-3;
+                            x: Tokens.space-3 + parent.icon-slot;
+                            width: parent.width * 0.6 - Tokens.space-3 - parent.icon-slot;
                             y: parent.height / 2;
                             height: parent.height / 2;
                             text: row.subtitle;

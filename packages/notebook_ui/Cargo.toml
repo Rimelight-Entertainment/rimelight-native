@@ -1,0 +1,21 @@
+[package]
+name = "notebook_ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The shared Notes and Notebooks pages: plain Rust for the two controllers, the transport trait and the wire types, and the
+# markup in ui/notes.slint and ui/notebooks.slint. It depends on no app crate. Each app supplies a `JsonTransport` (its HTTP)
+# and registers `UI_DIR` as the Slint library `notebook_ui` in its build script, so its markup can
+# `import "@notebook_ui/notes.slint";`. The window glue is the `wire_notes!` and `wire_notebooks!` macros, expanded in the app
+# crate where the generated Slint types are in scope.
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Calendar days for the notebook dates (`local_date::local_day_of`), the same module the Tasks page uses.
+tasks_ui.workspace = true

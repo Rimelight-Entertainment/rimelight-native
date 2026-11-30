@@ -64,6 +64,29 @@ component SettingsSection inherits VerticalLayout {
     @children
 }
 
+// One keyboard shortcut of the Keyboard shortcuts group: its action, and the key on the right.
+component ShortcutInfoRow inherits HorizontalLayout {
+    in property <string> action;
+    in property <string> keys;
+    spacing: Tokens.space-3;
+
+    Text {
+        text: root.action;
+        color: Tokens.text-primary;
+        font-size: Type.body.size;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+    Text {
+        text: root.keys;
+        color: Tokens.text-muted;
+        font-family: Tokens.type-caption-family;
+        font-size: Tokens.type-caption-size;
+        vertical-alignment: center;
+    }
+}
+
 // A small label over a group inside a section.
 component SettingsSubheader inherits Text {
     color: Tokens.text-primary;
@@ -186,6 +209,13 @@ export component SettingsModal inherits ModalDialog {
                         clicked => { SettingsState.notification-permission-requested(); }
                     }
                 }
+            }
+
+            SettingsSection {
+                title: @tr("Keyboard shortcuts");
+
+                ShortcutInfoRow { action: @tr("Fullscreen"); keys: "F11"; }
+                ShortcutInfoRow { action: @tr("Pin on top"); keys: "F12"; }
             }
         }
     }

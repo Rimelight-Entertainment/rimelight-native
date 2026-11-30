@@ -155,7 +155,7 @@ mod tests {
             200,
             &session_body(),
         )]));
-        let api = ApiClient::with_transport("http://10.0.2.2:8787", transport.clone());
+        let api = ApiClient::with_transport("http://10.0.2.2:8787", "/v1", transport.clone());
         let opened = RefCell::new(None::<String>);
         begin(&api, &dir, &|url: &str| {
             *opened.borrow_mut() = Some(url.to_string());
@@ -191,7 +191,7 @@ mod tests {
     fn a_return_with_the_wrong_state_is_refused_before_the_exchange() {
         let dir = test_dir("forged");
         let transport = Arc::new(ScriptedTransport::new(vec![]));
-        let api = ApiClient::with_transport("http://10.0.2.2:8787", transport.clone());
+        let api = ApiClient::with_transport("http://10.0.2.2:8787", "/v1", transport.clone());
         begin(&api, &dir, &|_| Ok(())).expect("begin");
 
         let back = format!("{RETURN_ADDRESS}?code=c&state=forged");
@@ -205,7 +205,7 @@ mod tests {
     fn a_denial_is_reported_with_its_code() {
         let dir = test_dir("denied");
         let transport = Arc::new(ScriptedTransport::new(vec![]));
-        let api = ApiClient::with_transport("http://10.0.2.2:8787", transport.clone());
+        let api = ApiClient::with_transport("http://10.0.2.2:8787", "/v1", transport.clone());
         let state = RefCell::new(String::new());
         begin(&api, &dir, &|url: &str| {
             *state.borrow_mut() = param(url, "state");
@@ -229,7 +229,7 @@ mod tests {
     fn a_return_with_nothing_pending_is_ignored() {
         let dir = test_dir("stale");
         let transport = Arc::new(ScriptedTransport::new(vec![]));
-        let api = ApiClient::with_transport("http://10.0.2.2:8787", transport.clone());
+        let api = ApiClient::with_transport("http://10.0.2.2:8787", "/v1", transport.clone());
         let back = format!("{RETURN_ADDRESS}?code=c&state=s");
         assert!(pollster::block_on(finish_return(&api, &dir, &back)).is_none());
         assert!(
@@ -244,6 +244,7 @@ mod tests {
         let dir = test_dir("open-fails");
         let api = ApiClient::with_transport(
             "http://10.0.2.2:8787",
+            "/v1",
             Arc::new(ScriptedTransport::new(vec![])),
         );
         let result = begin(&api, &dir, &|_| {

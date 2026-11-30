@@ -12,3 +12,4 @@ export * from "./notebooks.ts";
 export * from "./notifications.ts";
 export * from "./user-settings.ts";
 export * from "./mail.ts";
+export * from "./canvas.ts";

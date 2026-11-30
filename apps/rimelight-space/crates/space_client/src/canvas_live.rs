@@ -30,7 +30,8 @@ pub fn retry_delay(attempt: u32) -> Duration {
     Duration::from_millis(ms.min(15_000))
 }
 
-/// The WebSocket URL for a ticket path: https -> wss, http -> ws, base_url with any trailing '/' removed, then path.
+/// The WebSocket URL for a ticket path: https -> wss, http -> ws, then `base_url` with any trailing slash removed, then `path`, which the server gives
+/// relative to that base (Space: from the origin with `/v1`; Personal: under its `/api` base).
 pub fn live_url(base_url: &str, path: &str) -> Result<String, ClientError> {
     let base = base_url.trim_end_matches('/');
     let (scheme, rest) = if let Some(rest) = base.strip_prefix("https://") {
@@ -249,6 +250,29 @@ impl Drop for LiveSession {
     }
 }
 
+/// The upgrade request for the live socket: the URL with the client's extra headers. They are read again for every connect,
+/// so a reconnect sends the current values.
+#[cfg(not(target_arch = "wasm32"))]
+fn upgrade_request(
+    url: &str,
+    headers: &[(String, String)],
+) -> Result<tokio_tungstenite::tungstenite::handshake::client::Request, ClientError> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
+
+    let mut request = url
+        .into_client_request()
+        .map_err(|e| ClientError::Protocol(e.to_string()))?;
+    for (name, value) in headers {
+        let name = HeaderName::from_bytes(name.as_bytes())
+            .map_err(|e| ClientError::Protocol(e.to_string()))?;
+        let value =
+            HeaderValue::from_str(value).map_err(|e| ClientError::Protocol(e.to_string()))?;
+        request.headers_mut().insert(name, value);
+    }
+    Ok(request)
+}
+
 /// The session's loop on its own thread: ticket, connect, pump messages, reconnect with backoff.
 #[cfg(not(target_arch = "wasm32"))]
 async fn run(
@@ -297,7 +321,16 @@ async fn run(
             }
         };
         install_crypto_provider();
-        let ws = match tokio_tungstenite::connect_async(url.as_str()).await {
+        let request = match upgrade_request(&url, &api.extra_headers()) {
+            Ok(request) => request,
+            Err(_) => {
+                events(LiveEvent::Ended {
+                    reason: "protocol".into(),
+                });
+                return;
+            }
+        };
+        let ws = match tokio_tungstenite::connect_async(request).await {
             Ok((ws, _)) => ws,
             Err(e) => {
                 if !wait_or_close(&mut rx, &mut pending, &events, &mut attempt, e.to_string()).await
@@ -621,12 +654,13 @@ mod tests {
         let transport = Arc::new(ScriptedTransport::new(vec![
             json_response(
                 200,
-                r#"{"ticket":"t1","expires_in_s":60,"path":"/live?ticket=t1"}"#,
+                r#"{"ticket":"t1","expires_in_s":60,"path":"/v1/live?ticket=t1"}"#,
             ),
             json_response(401, r#"{"error":"unauthorized","message":"x"}"#),
         ]));
         let api = Arc::new(ApiClient::with_transport(
             format!("http://127.0.0.1:{port}"),
+            "/v1",
             transport,
         ));
 

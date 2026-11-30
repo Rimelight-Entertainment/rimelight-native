@@ -7,6 +7,7 @@ import { ownerId } from "#api/lib/owner";
 import { allInboxIds, personalMailHost } from "./mail";
 
 export { InboxDO, MailEventsDO } from "@rimelight/mail";
+export { CanvasRoom } from "#api/lib/canvas-room";
 
 /** The mail module reads these bindings from the worker's env. */
 const mailEnv = (env: Env): MailEnv => ({

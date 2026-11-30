@@ -243,22 +243,21 @@ type Row = (
     &'static str,
 );
 
-/// Home > Personal (owner direction 5): Dashboard, Mail, Calendar, Tasks, Notes, Canvases, in that order. Mail is one general page (`/mail`), and Calendar is `/calendar`; neither has sub-routes.
+/// Home > Personal: Dashboard, Mail, Calendar, Tasks, Notebook, Canvas, in that order. Mail is one general page (`/mail`), and Calendar is `/calendar`; neither has sub-routes.
 const HOME_PERSONAL: &[Row] = &[
     ("/home", "Dashboard", &[T::Dash], 2, "layout-dashboard"),
     ("/mail", "Mail", &[T::Split], 4, "mail"),
     ("/calendar", "Calendar", &[T::Cal], 2, "calendar-days"),
-    ("/home/todos", "Tasks", &[T::List], 2, "list-checks"),
+    ("/home/tasks", "Tasks", &[T::List], 2, "list-checks"),
     (
-        "/home/notes",
-        "Notes",
+        "/home/notebook",
+        "Notebook",
         &[T::Split, T::Doc],
         2,
         "notebook-pen",
     ),
-    ("/home/notes/:id", "Note", &[T::Doc], 2, "file-pen-line"),
-    ("/home/reviews", "Reviews", &[T::List], 2, "clipboard-check"),
-    ("/home/canvases", "Canvases", &[T::List], 2, "presentation"),
+    ("/home/notebook/:id", "Note", &[T::Doc], 2, "file-pen-line"),
+    ("/home/canvases", "Canvas", &[T::List], 2, "presentation"),
     (
         "/home/canvases/:id",
         "Canvas",
@@ -280,7 +279,7 @@ const HOME_TIME: &[Row] = &[
     ),
 ];
 
-/// Home > Performance: Metrics and Feedbacks, each a page of its own.
+/// Home > Performance: Metrics, Feedbacks and Reviews, each a page of its own.
 const HOME_PERFORMANCE: &[Row] = &[
     (
         "/home/performance/metrics",
@@ -296,6 +295,7 @@ const HOME_PERFORMANCE: &[Row] = &[
         2,
         "megaphone",
     ),
+    ("/home/reviews", "Reviews", &[T::List], 2, "clipboard-check"),
 ];
 
 /// Chat (owner redefinition): the landing page is the only sidebar row. The three record routes have parameters, so

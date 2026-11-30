@@ -791,3 +791,192 @@ macro_rules! wire_mail {
         }
     };
 }
+
+/// Home > Tasks (`/home/tasks`): the shared Tasks page (`packages/tasks_ui`) over Space's API. The controller and its markup are
+/// shared; the window glue is `wire_tasks!`, expanded in space_ui_slint. [`transport`] is the page's transport: the same JSON
+/// as Personal's `/api/todos`, under `/v1`, through the session's [`DataSource`] (the 401 handling and the session token).
+pub mod tasks {
+    use std::sync::{Arc, Mutex};
+
+    use serde_json::Value;
+    use slint::ComponentHandle;
+    use space_client::api::{MailCallError, Method};
+    use space_client::error::ClientError;
+    use space_page_kit::lock::lock;
+    use space_page_kit::page_data::{DataSource, error_text};
+    use tasks_ui::{TaskError, TodoTransport};
+
+    /// The transport for the Tasks page: each request runs through the session's data source. The window is held weakly,
+    /// so a closed window drops the reply, and the reply is delivered on the UI thread.
+    struct SpaceTodoTransport<C: ComponentHandle + 'static> {
+        source: Arc<DataSource>,
+        /// The window's weak handle, behind a mutex so the transport is `Sync`.
+        ui: Mutex<slint::Weak<C>>,
+    }
+
+    /// The Tasks transport for `source`, delivering its replies to `ui`.
+    pub fn transport<C: ComponentHandle + 'static>(
+        source: Arc<DataSource>,
+        ui: slint::Weak<C>,
+    ) -> Arc<dyn TodoTransport> {
+        Arc::new(SpaceTodoTransport {
+            source,
+            ui: Mutex::new(ui),
+        })
+    }
+
+    impl<C: ComponentHandle + 'static> TodoTransport for SpaceTodoTransport<C> {
+        fn request(
+            &self,
+            method: &str,
+            path: &str,
+            body: Option<Value>,
+            done: Box<dyn FnOnce(Result<Value, TaskError>) + Send>,
+        ) {
+            let Some(method) = method_of(method) else {
+                done(Err(TaskError::Transport(
+                    "This request is not supported.".to_owned(),
+                )));
+                return;
+            };
+            let path = path.to_string();
+            let body = body.map(|value| value.to_string());
+            let weak = lock(&self.ui).clone();
+            self.source.fetch(
+                &weak,
+                move |api, token| async move {
+                    Ok::<_, ClientError>(api.todos_json(&token, method, &path, body).await)
+                },
+                move |_ui: &C, result: Result<Result<Value, MailCallError>, ClientError>| {
+                    match result {
+                        Ok(inner) => done(inner.map_err(to_task_error)),
+                        Err(error) => done(Err(to_task_error(MailCallError::Client(error)))),
+                    }
+                },
+            );
+        }
+    }
+
+    /// The request's method name as the HTTP method. The tasks API uses these four.
+    fn method_of(name: &str) -> Option<Method> {
+        match name {
+            "GET" => Some(Method::Get),
+            "POST" => Some(Method::Post),
+            "PATCH" => Some(Method::Patch),
+            "DELETE" => Some(Method::Delete),
+            _ => None,
+        }
+    }
+
+    /// A failed call as the page's error. The server's message is the text; a 401 is the session ending.
+    fn to_task_error(error: MailCallError) -> TaskError {
+        match error {
+            MailCallError::Server {
+                status, message, ..
+            } => TaskError::Status {
+                code: status,
+                body: message,
+            },
+            MailCallError::Client(ClientError::Unauthorized) => TaskError::Status {
+                code: 401,
+                body: error_text(&ClientError::Unauthorized).to_string(),
+            },
+            MailCallError::Client(other) => TaskError::Transport(error_text(&other).to_string()),
+        }
+    }
+}
+
+/// Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks pages (`packages/notebook_ui`)
+/// over Space's API. The controllers and their markup are shared; the window glue is `wire_notes!` and `wire_notebooks!`,
+/// expanded in space_ui_slint. [`transport`] is the pages' transport: the same JSON as Personal's `/api/notes` and
+/// `/api/notebooks`, under `/v1`, through the session's [`DataSource`] (the 401 handling and the session token).
+pub mod notebook {
+    use std::sync::{Arc, Mutex};
+
+    use notebook_ui::{JsonTransport, WireError};
+    use serde_json::Value;
+    use slint::ComponentHandle;
+    use space_client::api::{MailCallError, Method};
+    use space_client::error::ClientError;
+    use space_page_kit::lock::lock;
+    use space_page_kit::page_data::{DataSource, error_text};
+
+    /// The transport for the Notes and Notebooks pages: each request runs through the session's data source. The window is
+    /// held weakly, so a closed window drops the reply, and the reply is delivered on the UI thread.
+    struct SpaceNotebookTransport<C: ComponentHandle + 'static> {
+        source: Arc<DataSource>,
+        /// The window's weak handle, behind a mutex so the transport is `Sync`.
+        ui: Mutex<slint::Weak<C>>,
+    }
+
+    /// The Notes and Notebooks transport for `source`, delivering its replies to `ui`. Both pages take their API over it.
+    pub fn transport<C: ComponentHandle + 'static>(
+        source: Arc<DataSource>,
+        ui: slint::Weak<C>,
+    ) -> Arc<dyn JsonTransport> {
+        Arc::new(SpaceNotebookTransport {
+            source,
+            ui: Mutex::new(ui),
+        })
+    }
+
+    impl<C: ComponentHandle + 'static> JsonTransport for SpaceNotebookTransport<C> {
+        fn request(
+            &self,
+            method: &str,
+            path: &str,
+            body: Option<Value>,
+            done: Box<dyn FnOnce(Result<Value, WireError>) + Send>,
+        ) {
+            let Some(method) = method_of(method) else {
+                done(Err(WireError::Transport(
+                    "This request is not supported.".to_owned(),
+                )));
+                return;
+            };
+            let path = path.to_string();
+            let body = body.map(|value| value.to_string());
+            let weak = lock(&self.ui).clone();
+            self.source.fetch(
+                &weak,
+                move |api, token| async move {
+                    Ok::<_, ClientError>(api.notes_json(&token, method, &path, body).await)
+                },
+                move |_ui: &C, result: Result<Result<Value, MailCallError>, ClientError>| {
+                    match result {
+                        Ok(inner) => done(inner.map_err(to_wire_error)),
+                        Err(error) => done(Err(to_wire_error(MailCallError::Client(error)))),
+                    }
+                },
+            );
+        }
+    }
+
+    /// The request's method name as the HTTP method. The notes API uses these four.
+    fn method_of(name: &str) -> Option<Method> {
+        match name {
+            "GET" => Some(Method::Get),
+            "POST" => Some(Method::Post),
+            "PATCH" => Some(Method::Patch),
+            "DELETE" => Some(Method::Delete),
+            _ => None,
+        }
+    }
+
+    /// A failed call as the page's error. The server's message is the text; a 401 is the session ending.
+    fn to_wire_error(error: MailCallError) -> WireError {
+        match error {
+            MailCallError::Server {
+                status, message, ..
+            } => WireError::Status {
+                code: status,
+                body: message,
+            },
+            MailCallError::Client(ClientError::Unauthorized) => WireError::Status {
+                code: 401,
+                body: error_text(&ClientError::Unauthorized).to_string(),
+            },
+            MailCallError::Client(other) => WireError::Transport(error_text(&other).to_string()),
+        }
+    }
+}

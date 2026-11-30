@@ -416,6 +416,7 @@ fn palette_rows(entries: &[palette::Entry]) -> ModelRc<PaletteRow> {
             route: entry.route.clone().into(),
             subtitle: "".into(),
             category: "".into(),
+            icon: Default::default(),
         })
         .collect();
     ModelRc::new(VecModel::from(rows))

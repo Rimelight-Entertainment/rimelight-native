@@ -232,12 +232,10 @@ fn main() -> ExitCode {
     // each dropped file is added on its own call.
     app.ui.window().on_winit_window_event(|_window, event| {
         match event {
-            winit::event::WindowEvent::HoveredFile(_) => space_area_canvas::page::drop_hover(true),
-            winit::event::WindowEvent::HoveredFileCancelled => {
-                space_area_canvas::page::drop_hover(false)
-            }
+            winit::event::WindowEvent::HoveredFile(_) => canvas_ui::page::drop_hover(true),
+            winit::event::WindowEvent::HoveredFileCancelled => canvas_ui::page::drop_hover(false),
             winit::event::WindowEvent::DroppedFile(path) => {
-                space_area_canvas::page::files_dropped(vec![path.clone()], None)
+                canvas_ui::page::files_dropped(vec![path.clone()], None)
             }
             _ => {}
         }
@@ -245,12 +243,12 @@ fn main() -> ExitCode {
     });
     // The canvas pop-out window's platform hooks (CV.12): window alpha, z-order, owner, click-through and the hotkey.
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    space_area_canvas::popout_platform::install(Box::new(popout::DesktopPopout));
+    canvas_ui::popout_platform::install(Box::new(popout::DesktopPopout));
     // Kept until the loop ends: dropping the manager unregisters the hotkey and dropping the timer stops its poll.
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     let _popout_hotkey = popout::start_hotkey();
     let base = std::env::var("RIMELIGHT_API_URL").unwrap_or_else(|_| DEFAULT_API_URL.to_string());
-    let api = Arc::new(ApiClient::new(base));
+    let api = Arc::new(ApiClient::new(base, "/v1"));
     let sessions: Arc<dyn SessionStore> = Arc::new(KeyringStore);
     // Kept until the loop ends: dropping it stops the periodic server check.
     let _session = session_driver::attach(&app, api, sessions);

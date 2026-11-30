@@ -1,5 +1,5 @@
 //! Shortcuts dialog (IA section 9, owner direction 2026-11-12). It opens from the status bar Shortcuts button and from "?"
-//! (only with no text field focused and no palette open), lists the shortcuts in three groups, marks the planned ones
+//! (only with no text field focused and no palette open), lists the shortcuts in their groups, marks the planned ones
 //! with a Planned tag, and closes on Escape. It is not on a phone (OQ29), so the status bar button and "?" do nothing there.
 //!
 //! Driven by real key and pointer events through `Window::dispatch_event`, and the list is read from its row model (the

@@ -119,7 +119,7 @@ fn android_main(app: slint::android::AndroidApp) {
     // The window opens on the loading phase; the session driver checks the stored session and sets the next phase.
     app.ui.set_session_phase(SessionPhase::Loading);
     let base = option_env!("RIMELIGHT_API_URL").unwrap_or(DEFAULT_API_URL);
-    let api = Arc::new(ApiClient::new(base));
+    let api = Arc::new(ApiClient::new(base, "/v1"));
     let attached = match data_dir {
         Some(dir) => {
             let opener: BrowserOpener = Rc::new(move |url: &str| {

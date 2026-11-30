@@ -1,5 +1,5 @@
 //! S9.4 app shell test. The window is built with the same wiring as `apps/desktop`, on the
-//! headless testing backend, and driven through its callbacks: an unknown start route falls back to Home's first page (Tasks); the palette
+//! headless testing backend, and driven through its callbacks: an unknown start route falls back to Home's first page (Dashboard); the palette
 //! opens, filters and opens a page; About and the theme switch update the window.
 //!
 //! One test function: the testing backend can be initialised once per process, so the steps run in order here.

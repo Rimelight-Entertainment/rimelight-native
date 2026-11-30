@@ -198,7 +198,7 @@ mod browser {
         // Sign-in (SA.6), wired the same way as apps/desktop: the window opens on the loading phase, the driver finishes a
         // sign-in return or restores the stored session, and sets the next phase.
         app.ui.set_session_phase(SessionPhase::Loading);
-        let api = Arc::new(ApiClient::new(API_URL));
+        let api = Arc::new(ApiClient::new(API_URL, "/v1"));
         let sessions: Arc<dyn SessionStore> = Arc::new(WebSessionStore);
         let session = session_driver::attach(&app, api, sessions);
         // The periodic server check lives as long as the page does (dropping the timer would stop it).

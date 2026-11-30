@@ -13,6 +13,7 @@ use crate::picture;
 use crate::ui;
 use rimelight_picture::Picture;
 use rimelight_platform::{ScreenRect, TopWindow};
+use rimelight_ui_kit::toast::Tone;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Purpose {
@@ -172,7 +173,7 @@ fn begin(app: &Rc<App>, mode: &str, purpose: Purpose) {
                     if main_was_visible {
                         show_main(a);
                     }
-                    toast(a, e);
+                    toast(Tone::Danger, "Could not take the snip", e);
                 }
             }
         });
@@ -395,7 +396,7 @@ fn finish_snip(app: &Rc<App>, pic: Picture, main_was_visible: bool) {
         if let Some(c) = text.get_mut(0..1) {
             c.make_ascii_uppercase();
         }
-        toast(app, format!("Snip {text}"));
+        toast(Tone::Success, "Snip", text);
     }
 }
 
@@ -437,12 +438,12 @@ fn start_screen(app: &Rc<App>, rect: ScreenRect, _main_was_visible: bool) {
             show_bar(app, rect);
             set_recording_flag(app, true);
             if !notes.is_empty() {
-                toast(app, notes);
+                toast(Tone::Warning, "The recording has notes", notes);
             }
         }
         Err(e) => {
             show_main(app);
-            toast(app, e);
+            toast(Tone::Danger, "The recording didn't start", e);
         }
     }
 }
@@ -550,18 +551,18 @@ pub fn stop_screen(app: &Rc<App>) {
         return;
     };
     close_bar(app);
-    toast(app, "Finishing the recording…");
+    toast(Tone::Info, "Finishing the recording…", "");
     std::thread::spawn(move || {
         let result = rec.finish();
         post(move |a| match result {
             Ok(path) => {
                 show_main(a);
                 open_path(a, &path);
-                toast(a, format!("Saved {}", files::file_name(&path)));
+                toast(Tone::Success, "Saved", files::file_name(&path));
             }
             Err(e) => {
                 show_main(a);
-                toast(a, format!("The recording failed: {e}"));
+                toast(Tone::Danger, "The recording failed", e.to_string());
             }
         });
     });
@@ -574,7 +575,7 @@ fn discard_screen(app: &Rc<App>) {
     close_bar(app);
     std::thread::spawn(move || rec.discard());
     show_main(app);
-    toast(app, "Recording discarded");
+    toast(Tone::Info, "Recording discarded", "");
 }
 
 /// Quitting: finish anything that is recording, so no file is left broken.
@@ -608,9 +609,9 @@ fn toggle_voice(app: &Rc<App>) {
                             write_marks(&path, &marks);
                         }
                         remember(a, &path);
-                        toast(a, format!("Saved {}", files::file_name(&path)));
+                        toast(Tone::Success, "Saved", files::file_name(&path));
                     }
-                    Err(e) => toast(a, format!("The recording failed: {e}")),
+                    Err(e) => toast(Tone::Danger, "The recording failed", e.to_string()),
                 }
                 refresh_takes(a);
             });
@@ -643,7 +644,7 @@ fn toggle_voice(app: &Rc<App>) {
             set_marker_list(app);
             v.set_recording(true);
         }
-        Err(e) => toast(app, e),
+        Err(e) => toast(Tone::Danger, "The recording didn't start", e),
     }
 }
 
@@ -754,7 +755,7 @@ fn rename_take(app: &Rc<App>, index: i32, name: String) {
     };
     let name = name.trim().to_string();
     if name.is_empty() || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) {
-        toast(app, "That name can't be used.");
+        toast(Tone::Warning, "That name can't be used", "");
         return;
     }
     let file = match old.extension().and_then(|e| e.to_str()) {
@@ -766,18 +767,22 @@ fn rename_take(app: &Rc<App>, index: i32, name: String) {
         return;
     }
     if new.exists() {
-        toast(app, "A recording with that name already exists.");
+        toast(
+            Tone::Warning,
+            "Name already taken",
+            "A recording with that name already exists.",
+        );
         return;
     }
     if let Err(e) = crate::app::rename_file(&old, &new) {
-        toast(app, format!("Could not rename it: {e}"));
+        toast(Tone::Danger, "Could not rename", format!("{e}"));
         return;
     }
     let old_json = old.with_extension("json");
     if old_json.is_file() {
         let _ = crate::app::rename_file(&old_json, &new.with_extension("json"));
     }
-    toast(app, format!("Renamed to {}", files::file_name(&new)));
+    toast(Tone::Success, "Renamed", files::file_name(&new));
     refresh_takes(app);
 }
 
@@ -794,14 +799,15 @@ fn delete_take(app: &Rc<App>, index: i32) {
     if gone {
         gone = !p.exists();
     }
-    toast(
-        app,
-        if gone {
-            format!("{} moved to the Recycle Bin", files::file_name(&p))
-        } else {
-            "Could not delete it.".to_string()
-        },
-    );
+    if gone {
+        toast(
+            Tone::Success,
+            "Moved to the Recycle Bin",
+            files::file_name(&p),
+        );
+    } else {
+        toast(Tone::Danger, "Could not delete it", "");
+    }
     refresh_takes(app);
 }
 
@@ -1089,14 +1095,15 @@ fn color_picked(app: &Rc<App>, x: f32, y: f32) {
     if s.main_was_visible {
         show_main(app);
     }
-    toast(
-        app,
-        if copied {
-            format!("Copied {hex} (rgb {r}, {g}, {b})")
-        } else {
-            format!("{hex}: could not copy it")
-        },
-    );
+    if copied {
+        toast(
+            Tone::Success,
+            "Copied the colour",
+            format!("{hex} (rgb {r}, {g}, {b})"),
+        );
+    } else {
+        toast(Tone::Danger, "Could not copy the colour", hex.to_string());
+    }
 }
 
 /// Text extractor: Windows' text recognition on the area, copied to the clipboard.
@@ -1106,21 +1113,19 @@ fn copy_text(app: &Rc<App>, pic: &Picture, main_was_visible: bool) {
         show_main(app);
     }
     match result {
-        Ok(text) if text.trim().is_empty() => toast(app, "No text found there"),
+        Ok(text) if text.trim().is_empty() => toast(Tone::Warning, "No text found there", ""),
         Ok(text) => {
             let lines = text.lines().count();
             match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text)) {
                 Ok(()) => toast(
-                    app,
-                    format!(
-                        "Copied {lines} line{} of text",
-                        if lines == 1 { "" } else { "s" }
-                    ),
+                    Tone::Success,
+                    "Copied the text",
+                    format!("{lines} line{} of text", if lines == 1 { "" } else { "s" }),
                 ),
-                Err(e) => toast(app, format!("Could not copy the text: {e}")),
+                Err(e) => toast(Tone::Danger, "Could not copy the text", format!("{e}")),
             }
         }
-        Err(e) => toast(app, format!("Could not read the text: {e}")),
+        Err(e) => toast(Tone::Danger, "Could not read the text", e.to_string()),
     }
 }
 /// Lets go of a hidden snip overlay, so its native window and GPU surface are freed. The last handle is dropped on the

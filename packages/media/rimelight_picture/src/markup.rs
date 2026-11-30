@@ -23,10 +23,41 @@ pub struct Mark {
     pub filled: bool,
     /// A picture mark: its pixels, drawn into the rectangle from points[0] to points[1].
     pub image: Option<Arc<Picture>>,
+    /// Rotation in radians, clockwise on the picture, about the centre of the box round the mark. `points` are kept in
+    /// the unrotated frame: everything drawn, hit-tested or burned maps them through this angle.
+    pub angle: f32,
 }
 
 impl Mark {
-    /// The box round the mark: x, y, width, height (picture pixels).
+    /// The centre of the unrotated box: the point the mark turns about.
+    pub fn centre(&self) -> (f32, f32) {
+        let (x, y, w, h) = self.bounds();
+        (x + w / 2.0, y + h / 2.0)
+    }
+
+    /// A point of the unrotated frame, turned into picture space.
+    pub fn to_world(&self, x: f32, y: f32) -> (f32, f32) {
+        if self.angle == 0.0 {
+            return (x, y);
+        }
+        let (cx, cy) = self.centre();
+        let (dx, dy) = (x - cx, y - cy);
+        let (s, c) = self.angle.sin_cos();
+        (cx + dx * c - dy * s, cy + dx * s + dy * c)
+    }
+
+    /// A picture-space point, turned back into the unrotated frame (the inverse of `to_world`).
+    pub fn to_local(&self, x: f32, y: f32) -> (f32, f32) {
+        if self.angle == 0.0 {
+            return (x, y);
+        }
+        let (cx, cy) = self.centre();
+        let (dx, dy) = (x - cx, y - cy);
+        let (s, c) = self.angle.sin_cos();
+        (cx + dx * c + dy * s, cy - dx * s + dy * c)
+    }
+
+    /// The box round the mark: x, y, width, height (picture pixels, in the unrotated frame).
     pub fn bounds(&self) -> (f32, f32, f32, f32) {
         let Some(&(x0, y0)) = self.points.first() else {
             return (0.0, 0.0, 0.0, 0.0);
@@ -50,16 +81,22 @@ impl Mark {
     }
 
     /// The path the mark draws, in the SVG path syntax.
+    /// The path is in picture space: the unrotated points turned by the mark's angle.
     pub fn commands(&self) -> String {
         let p = &self.points;
         if p.is_empty() {
             return String::new();
         }
+        // One point of the path, turned into picture space and formatted.
+        let r = |x: f32, y: f32| {
+            let (x, y) = self.to_world(x, y);
+            format!("{x:.1} {y:.1}")
+        };
         let (x0, y0) = p[0];
         let (x1, y1) = *p.last().unwrap_or(&p[0]);
         match self.kind {
             5 => String::new(),
-            7 => format!("M {x0:.1} {y0:.1} L {x1:.1} {y1:.1}"),
+            7 => format!("M {} L {}", r(x0, y0), r(x1, y1)),
             6 => {
                 // An ellipse in four cubic curves inside the box from (x0, y0) to (x1, y1).
                 const K: f32 = 0.5523;
@@ -67,28 +104,20 @@ impl Mark {
                 let (rx, ry) = ((x1 - x0).abs() / 2.0, (y1 - y0).abs() / 2.0);
                 let (kx, ky) = (rx * K, ry * K);
                 format!(
-                    "M {cx:.1} {:.1} C {:.1} {:.1} {:.1} {:.1} {:.1} {cy:.1} C {:.1} {:.1} {:.1} {:.1} {cx:.1} {:.1} C {:.1} {:.1} {:.1} {:.1} {:.1} {cy:.1} C {:.1} {:.1} {:.1} {:.1} {cx:.1} {:.1} Z",
-                    cy - ry,
-                    cx + kx,
-                    cy - ry,
-                    cx + rx,
-                    cy - ky,
-                    cx + rx,
-                    cx + rx,
-                    cy + ky,
-                    cx + kx,
-                    cy + ry,
-                    cy + ry,
-                    cx - kx,
-                    cy + ry,
-                    cx - rx,
-                    cy + ky,
-                    cx - rx,
-                    cx - rx,
-                    cy - ky,
-                    cx - kx,
-                    cy - ry,
-                    cy - ry,
+                    "M {} C {} {} {} C {} {} {} C {} {} {} C {} {} {} Z",
+                    r(cx, cy - ry),
+                    r(cx + kx, cy - ry),
+                    r(cx + rx, cy - ky),
+                    r(cx + rx, cy),
+                    r(cx + rx, cy + ky),
+                    r(cx + kx, cy + ry),
+                    r(cx, cy + ry),
+                    r(cx - kx, cy + ry),
+                    r(cx - rx, cy + ky),
+                    r(cx - rx, cy),
+                    r(cx - rx, cy - ky),
+                    r(cx - kx, cy - ry),
+                    r(cx, cy - ry),
                 )
             }
             2 => {
@@ -97,23 +126,28 @@ impl Mark {
                 let a1 = ang + 2.6;
                 let a2 = ang - 2.6;
                 format!(
-                    "M {x0:.1} {y0:.1} L {x1:.1} {y1:.1} M {:.1} {:.1} L {x1:.1} {y1:.1} L {:.1} {:.1}",
-                    x1 + head * a1.cos(),
-                    y1 + head * a1.sin(),
-                    x1 + head * a2.cos(),
-                    y1 + head * a2.sin()
+                    "M {} L {} M {} L {} L {}",
+                    r(x0, y0),
+                    r(x1, y1),
+                    r(x1 + head * a1.cos(), y1 + head * a1.sin()),
+                    r(x1, y1),
+                    r(x1 + head * a2.cos(), y1 + head * a2.sin())
                 )
             }
-            3 => {
-                format!("M {x0:.1} {y0:.1} L {x1:.1} {y0:.1} L {x1:.1} {y1:.1} L {x0:.1} {y1:.1} Z")
-            }
+            3 => format!(
+                "M {} L {} L {} L {} Z",
+                r(x0, y0),
+                r(x1, y0),
+                r(x1, y1),
+                r(x0, y1)
+            ),
             _ => {
-                let mut s = format!("M {x0:.1} {y0:.1}");
+                let mut s = format!("M {}", r(x0, y0));
                 if p.len() == 1 {
-                    s.push_str(&format!(" L {:.1} {y0:.1}", x0 + 0.1));
+                    s.push_str(&format!(" L {}", r(x0 + 0.1, y0)));
                 }
-                for (x, y) in &p[1..] {
-                    s.push_str(&format!(" L {x:.1} {y:.1}"));
+                for &(x, y) in &p[1..] {
+                    s.push_str(&format!(" L {}", r(x, y)));
                 }
                 s
             }
@@ -136,6 +170,13 @@ impl Mark {
 
     /// Rough distance from (x, y) to the mark, for the eraser, the move tool and the picture marks (0 inside those).
     pub fn distance(&self, x: f32, y: f32) -> f32 {
+        // Turning the mark and the point together keeps the distances, so the point is taken into the unrotated frame.
+        let (x, y) = self.to_local(x, y);
+        self.distance_unrotated(x, y)
+    }
+
+    /// `distance` for the unrotated frame.
+    fn distance_unrotated(&self, x: f32, y: f32) -> f32 {
         if self.points.is_empty() {
             return f32::MAX;
         }
@@ -285,8 +326,15 @@ fn draw_run(layer: &mut tiny_skia::Pixmap, marks: &[&Mark]) -> Result<(), String
         if m.kind == 4 {
             let (x, y) = m.points.first().copied().unwrap_or_default();
             let size = m.font_size();
+            // A turned text is turned about the centre of its box (the box is the unrotated one).
+            let turn = if m.angle == 0.0 {
+                String::new()
+            } else {
+                let (cx, cy) = m.centre();
+                format!(" transform=\"rotate({} {cx} {cy})\"", m.angle.to_degrees())
+            };
             svg.push_str(&format!(
-                "<text x=\"{x}\" y=\"{}\" font-family=\"{TEXT_FONT}\" font-weight=\"600\" font-size=\"{size}\" fill=\"#{r:02x}{g:02x}{b:02x}\" fill-opacity=\"{opacity}\">{}</text>",
+                "<text{turn} x=\"{x}\" y=\"{}\" font-family=\"{TEXT_FONT}\" font-weight=\"600\" font-size=\"{size}\" fill=\"#{r:02x}{g:02x}{b:02x}\" fill-opacity=\"{opacity}\">{}</text>",
                 y + size * 0.92,
                 xml_escape(&m.text)
             ));
@@ -311,15 +359,17 @@ fn draw_run(layer: &mut tiny_skia::Pixmap, marks: &[&Mark]) -> Result<(), String
 
 /// A pixel eraser stroke on the layer: a photo's layer clears (Clear), a canvas paints its background (Source).
 fn erase(layer: &mut tiny_skia::Pixmap, m: &Mark, on_canvas: bool) {
-    let Some(&(x0, y0)) = m.points.first() else {
+    let Some(&first) = m.points.first() else {
         return;
     };
+    let (x0, y0) = m.to_world(first.0, first.1);
     let mut pb = tiny_skia::PathBuilder::new();
     pb.move_to(x0, y0);
     if m.points.len() == 1 {
         pb.line_to(x0 + 0.1, y0);
     }
     for &(x, y) in m.points.iter().skip(1) {
+        let (x, y) = m.to_world(x, y);
         pb.line_to(x, y);
     }
     let Some(path) = pb.finish() else { return };
@@ -357,27 +407,35 @@ fn composite(out: &mut Picture, m: &Mark) {
     if m.points.len() < 2 {
         return;
     }
-    let (x0, y0) = m.points[0];
-    let (x1, y1) = m.points[m.points.len() - 1];
-    let (left, top) = (x0.min(x1).round() as i64, y0.min(y1).round() as i64);
-    let w = ((x1 - x0).abs().round() as u32).max(1);
-    let h = ((y1 - y0).abs().round() as u32).max(1);
+    // The unrotated rectangle: its pixels are sampled for each picture pixel that falls inside it once turned.
+    let (bx, by, bw, bh) = m.bounds();
+    let (left, top) = (bx.round() as i64, by.round() as i64);
+    let w = bw.round().max(1.0) as u32;
+    let h = bh.round().max(1.0) as u32;
     let scaled = if w == src.w && h == src.h {
         src.clone()
     } else {
         crate::edit::resize(src, w, h)
     };
-    for sy in 0..h {
-        let dy = top + i64::from(sy);
-        if dy < 0 || dy >= i64::from(out.h) {
-            continue;
-        }
-        for sx in 0..w {
-            let dx = left + i64::from(sx);
-            if dx < 0 || dx >= i64::from(out.w) {
+    let (cx, cy) = (left as f32 + w as f32 / 2.0, top as f32 + h as f32 / 2.0);
+    let (sin, cos) = m.angle.sin_cos();
+    // The picture-space box that holds the turned rectangle.
+    let ex = (w as f32 / 2.0) * cos.abs() + (h as f32 / 2.0) * sin.abs();
+    let ey = (w as f32 / 2.0) * sin.abs() + (h as f32 / 2.0) * cos.abs();
+    let y_from = ((cy - ey).floor() as i64).max(0);
+    let y_to = ((cy + ey).ceil() as i64).min(i64::from(out.h) - 1);
+    let x_from = ((cx - ex).floor() as i64).max(0);
+    let x_to = ((cx + ex).ceil() as i64).min(i64::from(out.w) - 1);
+    for dy in y_from..=y_to {
+        for dx in x_from..=x_to {
+            // The destination pixel's centre, turned back into the rectangle's frame to find its source pixel.
+            let (u, v) = (dx as f32 + 0.5 - cx, dy as f32 + 0.5 - cy);
+            let (lu, lv) = (u * cos + v * sin, -u * sin + v * cos);
+            let (sx, sy) = ((lu + w as f32 / 2.0).floor(), (lv + h as f32 / 2.0).floor());
+            if sx < 0.0 || sy < 0.0 || sx >= w as f32 || sy >= h as f32 {
                 continue;
             }
-            let si = ((sy * w + sx) * 4) as usize;
+            let si = ((sy as u32 * w + sx as u32) * 4) as usize;
             let di = ((dy as u32 * out.w + dx as u32) * 4) as usize;
             let a = u32::from(scaled.rgba[si + 3]);
             if a == 0 {
@@ -413,9 +471,58 @@ mod tests {
             text: String::new(),
             filled: false,
             image: None,
+            angle: 0.0,
         };
         let out = burn_marks(&p, &[m], false).unwrap();
         let px = &out.rgba[((5 * 40 + 20) * 4) as usize..][..4];
         assert!(px[0] > 200 && px[1] < 80, "the box edge is red: {px:?}");
+    }
+
+    #[test]
+    fn rotated_distance_follows_the_turned_box() {
+        // A 30 x 10 box centred on (20, 20), turned a quarter turn: its long side now runs up and down.
+        let m = Mark {
+            kind: 3,
+            rgba: [255, 0, 0, 255],
+            width: 2.0,
+            points: vec![(5.0, 15.0), (35.0, 25.0)],
+            text: String::new(),
+            filled: false,
+            image: None,
+            angle: std::f32::consts::FRAC_PI_2,
+        };
+        // The top edge of the turned box is at x = 25 (the old right edge's place), so (25, 20) is on it.
+        assert!(m.distance(25.0, 20.0) < 0.5, "on the turned edge");
+        // (20, 20) is the centre, 5 px from the turned edges.
+        assert!(
+            (m.distance(20.0, 20.0) - 5.0).abs() < 0.5,
+            "centre is 5 px in"
+        );
+        // The unturned left-right edge position is now far away.
+        assert!(m.distance(5.0, 15.0) > 5.0, "the old corner moved");
+    }
+
+    #[test]
+    fn rotated_box_burns_on_the_turned_outline() {
+        let p = Picture {
+            w: 40,
+            h: 40,
+            rgba: vec![255; 40 * 40 * 4],
+        };
+        let m = Mark {
+            kind: 3,
+            rgba: [255, 0, 0, 255],
+            width: 4.0,
+            points: vec![(10.0, 15.0), (30.0, 25.0)],
+            text: String::new(),
+            filled: false,
+            image: None,
+            angle: std::f32::consts::FRAC_PI_2,
+        };
+        let out = burn_marks(&p, &[m], false).unwrap();
+        // The right edge of the unturned box (x = 30) is turned to the bottom: (20, 30) is red, (30, 20) is not.
+        let at = |x: u32, y: u32| &out.rgba[((y * 40 + x) * 4) as usize..][..4];
+        assert!(at(20, 30)[1] < 80, "the turned box's bottom edge is red");
+        assert!(at(30, 20)[1] > 200, "the unturned right edge is gone");
     }
 }

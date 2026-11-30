@@ -12,6 +12,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { ListView } from "std-widgets.slint";
+import { ScrollThumb } from "scroll-area.slint";
 
 export struct ListRow {
     label: string,
@@ -123,6 +124,9 @@ export component List inherits Rectangle {
         lv := ListView {
             width: parent.width;
             height: parent.height;
+            // The shared thumb (below) draws the scrollbar; the platform bars are off.
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
 
             for entry[i] in root.rows : Rectangle {
                 height: root.row-height;
@@ -157,6 +161,14 @@ export component List inherits Rectangle {
                     }
                 }
             }
+        }
+
+        ScrollThumb {
+            width: lv.width;
+            height: lv.height;
+            content-length: lv.content-height;
+            visible-length: lv.visible-height;
+            content-offset <=> lv.content-y;
         }
     }
 }

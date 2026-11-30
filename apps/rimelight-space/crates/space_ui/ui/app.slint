@@ -15,7 +15,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Rail, RailItem, RailBadge } from "@rimelight_shell/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice, SidebarSize } from "@rimelight_shell/components/sidebar.slint";
 import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
-import { JobItem, StatusBar, StatusTimer, StatusJobs, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
+import { JobItem, StatusBar, StatusTimer, StatusJobs, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { TabBar } from "@rimelight_shell/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
@@ -44,7 +44,7 @@ import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-
 import { ShortcutsDialog, ShortcutSection } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Sheet, SheetPlacement, SheetSize } from "@rimelight_ui/components/sheet.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { EmployeesPage, EmployeeRow } from "@space_area_company/employees.slint";
 import { HomePage } from "@space_area_home/home.slint";
@@ -789,6 +789,11 @@ export component AppWindow inherits Window {
     }
     callback record-clicked();
     callback fullscreen-clicked();
+    // The status bar Pin button. `window-pinned` is its state (two-way); the app sets the window level on `pin-toggled`.
+    // `pin-supported` is false where the app cannot pin (then the button is not drawn).
+    in-out property <bool> window-pinned: false;
+    in property <bool> pin-supported: false;
+    callback pin-toggled(bool);
     callback palette-requested();
     callback palette-query-changed(string);
     callback palette-move(int);
@@ -2138,7 +2143,7 @@ export component AppWindow inherits Window {
             }
 
         // The status bar, along the bottom of the window (desktop only). Space's own bar, from the shared parts: the timer and
-        // the jobs on the left; then Record, Full screen, the zoom, Shortcuts, Language, Theme and the clock.
+        // the jobs on the left; then Record, the zoom, Pin, Full screen, Shortcuts, Language, Theme and the clock.
         bar-status := StatusBar {
             visible: !root.phone;
             y: root.height - self.height;
@@ -2161,16 +2166,16 @@ export component AppWindow inherits Window {
                 clicked => { root.record-clicked(); }
             }
 
+            StatusZoom {
+                zoom-percent <=> root.zoom-percent;
+                zoom-changed(value) => { root.zoom-changed(value); }
+            }
+
             bar-fullscreen := StatusButton {
                 icon: Icons.maximize;
                 label: "Full screen";
                 tooltip: "Full screen";
                 clicked => { root.fullscreen-clicked(); }
-            }
-
-            StatusZoom {
-                zoom-percent <=> root.zoom-percent;
-                zoom-changed(value) => { root.zoom-changed(value); }
             }
 
             bar-shortcuts := StatusButton {
@@ -2194,6 +2199,11 @@ export component AppWindow inherits Window {
                 label: root.theme-label;
                 tooltip: root.theme-label;
                 clicked => { root.theme-clicked(); }
+            }
+
+            if root.pin-supported : bar-pin := StatusPin {
+                pinned <=> root.window-pinned;
+                toggled(on) => { root.pin-toggled(on); }
             }
 
             if root.clock-text != "" : StatusClock {

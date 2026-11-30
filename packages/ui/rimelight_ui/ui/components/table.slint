@@ -21,6 +21,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { ListView } from "std-widgets.slint";
+import { ScrollThumb } from "scroll-area.slint";
 import { Icons } from "../icons.slint";
 import { IconButton } from "icon-button.slint";
 import { ButtonVariant, ButtonSize } from "button.slint";
@@ -312,6 +313,9 @@ export component Table inherits Rectangle {
                 lv := ListView {
                     width: parent.width;
                     height: parent.height;
+                    // The shared thumb (below) draws the scrollbar; the platform bars are off.
+                    vertical-scrollbar-policy: always-off;
+                    horizontal-scrollbar-policy: always-off;
 
                     for entry[i] in root.rows : Rectangle {
                         height: root.row-height;
@@ -390,6 +394,14 @@ export component Table inherits Rectangle {
                             }
                         }
                     }
+                }
+
+                ScrollThumb {
+                    width: lv.width;
+                    height: lv.height;
+                    content-length: lv.content-height;
+                    visible-length: lv.visible-height;
+                    content-offset <=> lv.content-y;
                 }
             }
         }

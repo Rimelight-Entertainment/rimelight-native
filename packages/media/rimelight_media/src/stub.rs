@@ -90,6 +90,11 @@ impl Player {
         match self.never {}
     }
 
+    /// Steps one frame forward or back and pauses. Always unreachable on this platform.
+    pub fn step_frame(&self, _forward: bool) {
+        match self.never {}
+    }
+
     /// True when playback reached the end and is not looping.
     pub fn ended(&self) -> bool {
         match self.never {}

@@ -1,10 +1,11 @@
 // Foundations stories for the Slint gallery (S2). Each story is one component that reads only
 // the Tokens, Type and Icons globals; no literal colour, size or font. The gallery (gallery.slint) shows one at a time,
 // in the order of the Rust story registry (apps/gallery/src/registry.rs). `pt` switches the sample text to Portuguese.
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type, TextStyle } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { AboutModal } from "@rimelight_shell/about.slint";
 
 struct SwatchData {
@@ -343,9 +344,12 @@ export component AboutStory inherits VerticalLayout {
     alignment: start;
 
     Heading { text: root.pt ? "Sobre" : "About"; }
-    AboutModal {
+    Button {
+        text: root.pt ? "Abrir Sobre" : "Open About";
+        clicked => { about.open(); }
+    }
+    about := AboutModal {
         app-name: "Rimelight";
         version: "0.1.0";
-        init => { self.open(); }
     }
 }

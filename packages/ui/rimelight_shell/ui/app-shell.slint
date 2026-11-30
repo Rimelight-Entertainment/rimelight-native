@@ -21,7 +21,7 @@ import { TabBar } from "@rimelight_shell/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
 import { QuickAction, QuickCategory } from "@rimelight_shell/components/quick-action.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 
 // One notification row of the bell's panel. `unread` draws the dot; `route` is the page a click opens ("" for none); `time` is the
 // relative time the host wrote. Space passes no rows.
@@ -1261,10 +1261,11 @@ export component AppShell inherits Rectangle {
             picked(index) => { root.palette-picked(index); }
             closed => { root.palette-closed(); }
         }
-    // Toasts sit bottom-right of the whole window, over every area.
+    // Toasts sit bottom-right of the whole window, over every area, and above the status bar (the app's bottom bar, if it has
+    // one: `bottom-bar-height`).
     ToastStack {
         x: root.width - self.width - Tokens.space-4;
-        y: root.height - self.height - Tokens.space-4;
+        y: root.height - root.bottom-bar-height - self.height - Tokens.space-4;
                                 host-width: root.width;
                                 toasts: root.toasts;
                                 action-clicked(id) => { root.toast-action(id); }

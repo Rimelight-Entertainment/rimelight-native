@@ -1,6 +1,6 @@
 // The video and music player: the top trim row, the waveform track and seek bar, one control row, and the shared
 // StatusBar at the bottom (the playlist and details tools and the file facts on the left).
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -180,6 +180,7 @@ component SpeedPopup inherits PopupWindow {
 // A trim marker on the timeline. Drag it to move the start or end of the kept range.
 component TrimHandle inherits Rectangle {
     callback drag(length); // the pointer's x on the window
+    callback released(); // the left button came up on the handle (a click, or the end of a drag)
     width: 10px;
     height: 24px;
     border-radius: 3px;
@@ -190,6 +191,9 @@ component TrimHandle inherits Rectangle {
         mouse-cursor: ew-resize;
         moved => {
             if self.pressed { root.drag(self.absolute-position.x + self.mouse-x); }
+        }
+        pointer-event(pe) => {
+            if pe.kind == PointerEventKind.up && pe.button == PointerEventButton.left { root.released(); }
         }
     }
 }
@@ -581,6 +585,7 @@ export component MediaPage inherits Rectangle {
                             x: Player.trim-start * timeline.width - 5px;
                             y: root.seek-y + (24px - self.height) / 2;
                             drag(ax) => { Player.trim-drag(true, (ax - timeline.absolute-position.x) / timeline.width); }
+                            released => { Player.trim-restart(); }
                         }
                         if Player.trim-mode: TrimHandle {
                             x: Player.trim-end * timeline.width - 5px;
@@ -591,11 +596,19 @@ export component MediaPage inherits Rectangle {
                 }
 
                 // One control row, all controls the same height (Tokens.size-control-md), so they centre on one line. Left:
-                // transport and the time. Right: volume, speed, tracks, repeat, waveform. ToolDividers separate the groups.
-                HorizontalLayout {
+                // transport, pinned to the row's left edge. Right: volume, speed, tracks, repeat, waveform, pinned to the
+                // right edge. The time is centred on the whole row, independent of the side groups (they never push it).
+                // The row's min width leaves room for the wider group on each side plus the time, so the time is only
+                // hidden if a host forces the row narrower than that.
+                Rectangle {
                     height: Tokens.size-control-md;
-                    spacing: Tokens.space-2;
-                    HorizontalLayout {
+                    horizontal-stretch: 1;
+                    property <length> side-w: max(ctrl-left.preferred-width, ctrl-right.preferred-width);
+                    min-width: 2 * (self.side-w + Tokens.space-2) + 104px;
+                    ctrl-left := HorizontalLayout {
+                        x: 0px;
+                        width: self.preferred-width;
+                        height: parent.height;
                         spacing: Tokens.space-2;
                         // Previous and Next: the other files in the playlist (disabled at either end).
                         StageIconButton { icon: Icons.chevron-left; label: "Previous file"; enabled: Player.has-prev; clicked => { Player.play-prev(); } }
@@ -607,16 +620,28 @@ export component MediaPage inherits Rectangle {
                         }
                         StageIconButton { icon: Icons.undo-2; label: "Back 10 s (Left)"; clicked => { Player.skip(-10); } }
                         StageIconButton { icon: Icons.redo-2; label: "Forward 10 s (Right)"; clicked => { Player.skip(10); } }
-                        Text {
-                            text: Player.time-text;
-                            color: Tokens.extension-media-text-on-stage;
-                            font-size: Type.body.size;
-                            min-width: 72px;
-                            vertical-alignment: center;
-                        }
+                        // Frame steps (video only): pause and move one frame.
+                        if Player.has-video: StageIconButton { icon: Icons.step-back; label: "Previous frame (,)"; clicked => { Player.step-frame(false); } }
+                        if Player.has-video: StageIconButton { icon: Icons.step-forward; label: "Next frame (.)"; clicked => { Player.step-frame(true); } }
                     }
-                    Rectangle { horizontal-stretch: 1; }
-                    HorizontalLayout {
+                    ctrl-time := Text {
+                        x: (parent.width - self.width) / 2;
+                        y: 0px;
+                        width: 104px;
+                        height: parent.height;
+                        visible: parent.width >= 2 * (parent.side-w + Tokens.space-2) + self.width;
+                        text: Player.time-text;
+                        color: Tokens.extension-media-text-on-stage;
+                        font-size: Type.body.size;
+                        min-width: 0px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    ctrl-right := HorizontalLayout {
+                        x: parent.width - self.width;
+                        width: self.preferred-width;
+                        height: parent.height;
                         spacing: Tokens.space-2;
                         StageIconButton {
                             icon: Player.muted || Player.volume == 0 ? Icons.volume-x : Icons.volume-2;

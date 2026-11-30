@@ -123,6 +123,10 @@ fn main() -> ExitCode {
         }
     };
     app_shell::set_tray_setting(tray_setting());
+    // The status bar Pin button's window level (winit). Installed before the window is built: the shell draws the button only
+    // where a hook is installed.
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    app_shell::install_pin_hook(Box::new(popout::set_on_top));
     let app = match app_shell::build_with_store(
         route.as_deref(),
         mode,

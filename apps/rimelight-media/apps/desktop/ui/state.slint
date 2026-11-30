@@ -4,7 +4,9 @@ import { RecentItem } from "@rimelight_ui/components/recent-list.slint";
 export { RecentItem }
 
 // One markup mark, in picture pixels. kind: 0 pen, 1 highlighter, 2 arrow, 3 box, 4 text, 5 picture, 6 ellipse, 7 line.
-// x, y, w, h: the box round it (its top-left corner and size).
+// x, y, w, h: the box round it (its top-left corner and size), in the unrotated frame.
+// commands: the vector shape already turned into picture space. angle: the turn in degrees (text and pictures are turned
+// by the element itself, about the centre of their box).
 export struct Mark {
     kind: int,
     colour: color,
@@ -17,6 +19,14 @@ export struct Mark {
     text: string,
     picture: image,
     filled: bool,
+    angle: float,
+}
+
+// One handle of the picked mark, in picture pixels (already turned): a resize square, or the rotate knob.
+export struct MarkHandle {
+    x: float,
+    y: float,
+    rotate: bool,
 }
 
 // One file in the playlist (the other files of the same kind in its folder): its name, whether it is playing, and its
@@ -39,9 +49,6 @@ export global Shell {
     // "home", "image", "audio", "video", "voice", "camera", "settings"
     in-out property <string> page: "home";
     in property <string> title: "Rimelight Media";
-    // A downloaded update waiting for a restart (its version), or empty.
-    in property <string> update-ready;
-    in property <string> toast;
     in property <bool> full-screen;
     // Recent files: all of them (Home), and each tab's kind only (the tab's empty state). Each item's index is its
     // place in `recents`, which open-recent takes.
@@ -68,7 +75,6 @@ export global Shell {
     callback record-screen(string); // "region", "window", "screen"
     callback stop-recording();
     callback toggle-full-screen();
-    callback apply-update();
     // Back to the empty version of the current tab.
     callback close-tab();
     // The in-app "Save changes to ...?" question (Text tab). confirm-answer: 0 Save, 1 Don't save, 2 Cancel.
@@ -157,11 +163,19 @@ export global Viewer {
     in property <float> sel-y;
     in property <float> sel-w;
     in property <float> sel-h;
+    // The picked mark's outline (a path in picture pixels, turned with the mark) and its handles.
     in property <bool> has-box;
-    in property <float> box-x;
-    in property <float> box-y;
-    in property <float> box-w;
-    in property <float> box-h;
+    in property <string> box-commands;
+    in property <[MarkHandle]> box-handles;
+    // The cursor over the picked mark: 0 the tool's own, 1 ew, 2 ns, 3 nwse, 4 nesw, 5 grab (rotate), 6 move.
+    in property <int> hover-cursor;
+    // The pointer over the markup stage (picture pixels), with no button down: Rust sets the cursor for it.
+    callback mark-hover(float, float);
+    // The eyedropper's loupe: the pointer over the picture (picture pixels), and the rendered picture it samples.
+    callback loupe-at(float, float);
+    in property <image> loupe-image;
+    in property <string> loupe-hex;
+    in property <color> loupe-swatch;
     in property <bool> can-undo;
     in property <bool> can-redo;
     // Where the text tool is typing (picture pixels); -1 when not typing.
@@ -345,6 +359,7 @@ export global Player {
     callback seek-preview(float);
     callback seek-marker(int); // index into marker-ticks
     callback skip(int); // seconds
+    callback step-frame(bool); // true: the next frame, false: the frame before
     callback set-volume(float);
     callback toggle-mute();
     callback toggle-loop();
@@ -364,6 +379,7 @@ export global Player {
     callback speed-step(int);
     callback set-speed(float); // 0.25 to 3 (Rust rounds to steps of 0.05)
     callback trim-drag(bool, float); // true: start; the fraction of the timeline
+    callback trim-restart(); // the start handle was clicked or dragged: play again from the trim start
     callback sub-delay(int); // change in ms; 0 resets
     callback sub-size(int); // -1 smaller, +1 larger, 0 resets
 }

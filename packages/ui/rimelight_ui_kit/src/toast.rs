@@ -16,17 +16,22 @@ pub const VISIBLE: usize = 5;
 
 thread_local! {
     /// Toasts announced by pages, waiting for the app shell's timer to move them into the queue.
-    static ANNOUNCED: RefCell<Vec<(Tone, String)>> = const { RefCell::new(Vec::new()) };
+    static ANNOUNCED: RefCell<Vec<Toast>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Asks for a toast from code that has no access to the queue (a page's result handler). The app shell's timer moves it
 /// into the queue on its next tick, via [`take_announced`]. Call it on the UI thread.
+pub fn announce_toast(toast: Toast) {
+    ANNOUNCED.with(|pending| pending.borrow_mut().push(toast));
+}
+
+/// Asks for a title-only toast with the default close label and dismissal. See [`announce_toast`] for the rest.
 pub fn announce(tone: Tone, title: impl Into<String>) {
-    ANNOUNCED.with(|pending| pending.borrow_mut().push((tone, title.into())));
+    announce_toast(Toast::new(tone, title, "Close"));
 }
 
 /// Takes every toast announced since the last call, oldest first.
-pub fn take_announced() -> Vec<(Tone, String)> {
+pub fn take_announced() -> Vec<Toast> {
     ANNOUNCED.with(|pending| std::mem::take(&mut *pending.borrow_mut()))
 }
 
@@ -64,23 +69,26 @@ impl Dismiss {
 }
 
 /// One toast as the caller asks for it. `action` is an optional label; the callback given with it runs once when the
-/// action is chosen, and the toast then closes.
+/// action is chosen, and the toast then closes. `icon` is the name of an icon the app draws in place of the tone's icon
+/// (for example "pin"); the app resolves the name, the queue only carries it. `None` keeps the tone's icon.
 pub struct Toast {
     pub tone: Tone,
     pub title: String,
     pub description: String,
+    pub icon: Option<String>,
     pub action: Option<(String, Box<dyn FnMut()>)>,
     pub close_label: String,
     pub dismiss: Dismiss,
 }
 
 impl Toast {
-    /// A toast with a title, the tone's default dismissal, and no description or action.
+    /// A toast with a title, the tone's default dismissal, and no description, icon or action.
     pub fn new(tone: Tone, title: impl Into<String>, close_label: impl Into<String>) -> Self {
         Self {
             tone,
             title: title.into(),
             description: String::new(),
+            icon: None,
             action: None,
             close_label: close_label.into(),
             dismiss: Dismiss::ToneDefault,
@@ -94,6 +102,8 @@ pub struct Record {
     pub tone: Tone,
     pub title: String,
     pub description: String,
+    /// The icon name the app draws in place of the tone's icon, when the toast has one.
+    pub icon: Option<String>,
     pub action_label: Option<String>,
     pub close_label: String,
     pub dismiss: Dismiss,
@@ -130,6 +140,7 @@ impl ToastQueue {
             tone: toast.tone,
             title: toast.title,
             description: toast.description,
+            icon: toast.icon,
             action_label,
             close_label: toast.close_label,
             dismiss: toast.dismiss,
@@ -186,22 +197,28 @@ impl ToastQueue {
         }
     }
 
-    /// Runs the action of a toast once and marks it leaving. A toast that is already leaving does nothing. Returns false
-    /// when nothing ran.
-    pub fn action(&mut self, id: i32) -> bool {
-        let Some(record) = self.records.iter_mut().find(|r| r.id == id) else {
-            return false;
-        };
+    /// Takes the action of a toast and marks it leaving, so the action runs once. The caller runs the returned callback
+    /// after it releases the queue (a callback that reaches the queue would otherwise borrow it twice). `None` when the
+    /// toast is missing, already leaving, or has no action.
+    pub fn take_action(&mut self, id: i32) -> Option<Box<dyn FnMut()>> {
+        let record = self.records.iter_mut().find(|r| r.id == id)?;
         if record.closing {
-            return false;
+            return None;
         }
-        if let Some(callback) = record.action.as_mut() {
-            callback();
-        }
-        // The action is taken: it cannot run again, and the toast closes.
-        record.action = None;
+        let callback = record.action.take()?;
         record.closing = true;
-        true
+        Some(callback)
+    }
+
+    /// Runs the action of a toast once and marks it leaving. Returns false when nothing ran. See [`ToastQueue::take_action`].
+    pub fn action(&mut self, id: i32) -> bool {
+        match self.take_action(id) {
+            Some(mut callback) => {
+                callback();
+                true
+            }
+            None => false,
+        }
     }
 
     /// Removes a toast from the queue. Called when its exit animation is done.
@@ -345,14 +362,22 @@ mod tests {
     fn announced_toasts_are_taken_once_in_order() {
         announce(Tone::Success, "Position created");
         announce(Tone::Success, "Team deleted");
-        assert_eq!(
-            take_announced(),
-            vec![
-                (Tone::Success, "Position created".to_string()),
-                (Tone::Success, "Team deleted".to_string()),
-            ]
-        );
+        let titles: Vec<String> = take_announced().into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["Position created", "Team deleted"]);
         assert!(take_announced().is_empty(), "a second take is empty");
+    }
+
+    #[test]
+    fn announced_toast_keeps_description_icon_and_tone() {
+        let mut toast = Toast::new(Tone::Info, "Pinned", "Close");
+        toast.description = "The window stays on top.".into();
+        toast.icon = Some("pin".into());
+        announce_toast(toast);
+        let taken = take_announced();
+        assert_eq!(taken.len(), 1);
+        assert_eq!(taken[0].tone, Tone::Info);
+        assert_eq!(taken[0].description, "The window stays on top.");
+        assert_eq!(taken[0].icon.as_deref(), Some("pin"));
     }
 
     #[test]

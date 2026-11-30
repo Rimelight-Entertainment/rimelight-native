@@ -1,7 +1,7 @@
 // Capture windows: the full-screen snip overlay, the small recording bar and the tray icon.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
-import { StageIconButton } from "widgets.slint";
+import { StageIconButton, ColourLoupe } from "widgets.slint";
 import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
 
 // A window on screen, as fractions of the frozen screenshot.
@@ -204,43 +204,16 @@ export component SnipWindow inherits Window {
     }
 
     // Colour picker loupe: the pixels around the pointer, 9x larger, with the colour's value.
-    if root.mode == "color" && root.hex != "": Rectangle {
-        property <int> cx: floor(root.px / root.width * root.shot-w);
-        property <int> cy: floor(root.py / root.height * root.shot-h);
-        x: root.px + 24px + self.width > root.width ? root.px - 24px - self.width : root.px + 24px;
-        y: root.py + 24px + self.height > root.height ? root.py - 24px - self.height : root.py + 24px;
-        width: 135px;
-        height: 167px;
-        border-radius: 8px;
-        background: #1B1E24F0;
-        border-width: 1px;
-        border-color: #2F3540;
-        clip: true;
-        Image {
-            x: 0;
-            y: 0;
-            width: 135px;
-            height: 135px;
-            source: root.shot;
-            source-clip-x: parent.cx - 7;
-            source-clip-y: parent.cy - 7;
-            source-clip-width: 15;
-            source-clip-height: 15;
-            image-fit: fill;
-            image-rendering: pixelated;
-        }
-        Rectangle { x: 63px; y: 63px; width: 9px; height: 9px; border-width: 1px; border-color: #FFFFFF; }
-        HorizontalLayout {
-            y: 135px;
-            height: 32px;
-            padding-left: 8px;
-            spacing: 8px;
-            Rectangle {
-                width: 16px;
-                Rectangle { width: 16px; height: 16px; border-radius: 3px; background: root.swatch; border-width: 1px; border-color: #FFFFFF60; }
-            }
-            Text { text: root.hex; color: #F2F1EE; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-        }
+    if root.mode == "color" && root.hex != "": ColourLoupe {
+        source: root.shot;
+        pixel-x: floor(root.px / root.width * root.shot-w);
+        pixel-y: floor(root.py / root.height * root.shot-h);
+        hex: root.hex;
+        swatch: root.swatch;
+        pointer-x: root.px;
+        pointer-y: root.py;
+        limit-w: root.width;
+        limit-h: root.height;
     }
 
     // Mode bar.

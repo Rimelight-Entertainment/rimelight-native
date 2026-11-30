@@ -995,6 +995,22 @@ pub const STORIES: &[Story] = &[
             },
         ],
     },
+    Story {
+        id: "components/segmented-control",
+        title: "Segmented control",
+        section: Section::Components,
+        variants: &[
+            DEFAULT,
+            Variant {
+                name: "icons",
+                after_render: AfterRender::None,
+            },
+            Variant {
+                name: "disabled",
+                after_render: AfterRender::None,
+            },
+        ],
+    },
 ];
 
 /// The sidebar heading of the app stories.

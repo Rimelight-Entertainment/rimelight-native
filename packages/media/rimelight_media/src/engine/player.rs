@@ -131,6 +131,12 @@ fn samples_of(frame: &ff::frame::Audio, channels: usize) -> Vec<f32> {
 // so this is the biggest part of the memory while a video plays. 5 covers the decoder's hiccups; the clock drops late
 // frames anyway, so a longer queue only adds memory.
 const MAX_QUEUED_FRAMES: usize = 5;
+/// The most frame steps that may wait at once (further presses are dropped).
+const STEP_BACKLOG: i64 = 64;
+/// Pictures kept for backward steps (the history): at most this many frames and this many bytes of picture data.
+/// With the `slint` feature a kept picture is shared, not copied, so the budget is the memory held.
+const HISTORY_FRAMES: usize = 60;
+const HISTORY_BYTES: usize = 256 * 1024 * 1024;
 /// The sound output is retried at most this often after it was lost.
 const OUTPUT_RETRY: Duration = Duration::from_secs(1);
 const NO_DEVICE_RATE: u32 = 48_000;
@@ -615,6 +621,23 @@ struct Shared {
     error: Mutex<Option<String>>,
     /// The decoding threads of the current and earlier spots (a seek starts new ones; old ones stop by themselves).
     workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    /// Time (ms) of the frame on screen, -1 before the first. Every frame handed out sets it.
+    shown_ms: AtomicI64,
+    /// Frame steps still to do while paused: +n forward, -n back (see `Player::step_frame`).
+    steps: AtomicI64,
+    /// Paused: the next queued frame is shown (after a seek or the open).
+    show_first: AtomicBool,
+    /// A forward step moved the picture but not the sound; `Player::play` restarts the decoders there first.
+    resync: AtomicBool,
+    /// A backward step is decoding the frames before the one on screen.
+    back_busy: AtomicBool,
+    /// Those frames, in order (empty when there are none). Set only while `back_epoch` is still the one it started with.
+    back_done: Mutex<Option<Vec<VideoFrame>>>,
+    /// Pictures that were on screen or passed by a step, oldest first, in time order without gaps since the last
+    /// seek. Backward steps are served from here. Lock order: `frames` before `history`.
+    history: Mutex<VecDeque<VideoFrame>>,
+    /// Bumped to cancel a backward decode that is still running.
+    back_epoch: AtomicU64,
 }
 
 /// Waits up to `limit` for the threads to finish, joining the ones that did. Threads still busy after that (a read
@@ -764,6 +787,41 @@ impl Shared {
                 picture: Some(Arc::new(p)),
                 open,
             });
+        }
+    }
+}
+
+fn picture_bytes(f: &VideoFrame) -> usize {
+    f.picture.width as usize * f.picture.height as usize * 4
+}
+
+/// How many pictures of this size the history can hold (the budget in frames and in bytes).
+fn history_frames(size: (u32, u32)) -> usize {
+    (HISTORY_BYTES / (size.0 as usize * size.1 as usize * 4).max(1)).clamp(1, HISTORY_FRAMES)
+}
+
+/// Adds `f` at the new end of the history. A picture at or before the newest one is already there (a restart at the
+/// picture on screen) and is not added again. A picture of another size starts the history over. The oldest go when
+/// the frame count or the bytes are over budget.
+fn remember(h: &mut VecDeque<VideoFrame>, f: VideoFrame) {
+    let (again, other_size) = match h.back() {
+        Some(last) => (
+            f.pts_ms <= last.pts_ms,
+            last.picture.width != f.picture.width || last.picture.height != f.picture.height,
+        ),
+        None => (false, false),
+    };
+    if again {
+        return;
+    }
+    if other_size {
+        h.clear();
+    }
+    h.push_back(f);
+    let mut bytes: usize = h.iter().map(picture_bytes).sum();
+    while h.len() > HISTORY_FRAMES || (bytes > HISTORY_BYTES && h.len() > 1) {
+        if let Some(old) = h.pop_front() {
+            bytes -= picture_bytes(&old);
         }
     }
 }
@@ -1066,6 +1124,94 @@ fn audio_run(sh: &Shared, start_ms: u64, epoch: u64, idx: usize) -> Result<(), S
     Ok(())
 }
 
+/// Decodes the frames before `cur_ms` into `ring`, keeping only the last `keep` (the older ones are dropped unscaled).
+/// Returns true at the first frame at or after `cur_ms`, which ends the search.
+fn keep_before(
+    dec: &mut ff::decoder::Video,
+    decoded: &mut ff::frame::Video,
+    tb: f64,
+    cur_ms: u64,
+    keep: usize,
+    ring: &mut VecDeque<(u64, ff::frame::Video)>,
+) -> bool {
+    while dec.receive_frame(decoded).is_ok() {
+        // The time stamp of each frame, not a frame rate guess, so variable frame rate works.
+        let pts_ms = secs_to_ms(pts_secs(decoded.timestamp(), tb));
+        if pts_ms >= cur_ms {
+            return true;
+        }
+        if ring.len() == keep {
+            ring.pop_front();
+        }
+        // A copy of the decoded frame: the decoder reuses its own buffer for the next one.
+        ring.push_back((pts_ms, decoded.clone()));
+    }
+    false
+}
+
+/// The frames before `cur_ms`, in time order, at most `keep` of them (the last ones before `cur_ms`). Decoding starts
+/// at a keyframe about a second before, so they are found in decode order. Only the kept frames are scaled and
+/// copied to pictures. Empty when there is no earlier frame.
+fn frames_before(
+    path: &Path,
+    idx: usize,
+    cur_ms: u64,
+    max: (u32, u32),
+    keep: usize,
+) -> Result<Vec<VideoFrame>, String> {
+    let mut ictx = open_input(path)?;
+    let (tb, ctx) = {
+        let st = ictx.stream(idx).ok_or("the video stream is gone")?;
+        (
+            f64::from(st.time_base()),
+            ff::codec::context::Context::from_parameters(st.parameters())
+                .map_err(|e| e.to_string())?,
+        )
+    };
+    let mut dec = ctx.decoder().video().map_err(|e| e.to_string())?;
+    let from = cur_ms.saturating_sub(1000);
+    if from > 0 {
+        ictx.seek(to_av_ts(from as f64 / 1000.0), ..)
+            .map_err(|e| e.to_string())?;
+    }
+    let size = fit(dec.width(), dec.height(), max);
+    let mut sc = scaler(&dec, size)?;
+    let mut decoded = ff::frame::Video::empty();
+    let mut ring = VecDeque::with_capacity(keep);
+    let mut reached = false;
+    for (st, pkt) in ictx.packets() {
+        if st.index() != idx {
+            continue;
+        }
+        // A broken packet is skipped, as in playback.
+        if dec.send_packet(&pkt).is_err() {
+            continue;
+        }
+        if keep_before(&mut dec, &mut decoded, tb, cur_ms, keep, &mut ring) {
+            reached = true;
+            break;
+        }
+    }
+    if !reached {
+        let _ = dec.send_eof();
+        keep_before(&mut dec, &mut decoded, tb, cur_ms, keep, &mut ring);
+    }
+    let mut scaled = ff::frame::Video::empty();
+    let mut run = Vec::with_capacity(ring.len());
+    for (pts_ms, raw) in ring {
+        sc.run(&raw, &mut scaled).map_err(|e| e.to_string())?;
+        run.push(VideoFrame {
+            picture: Rgba {
+                width: size.0,
+                height: size.1,
+                pixels: copy_rgba(&scaled, size),
+            },
+            pts_ms,
+        });
+    }
+    Ok(run)
+}
+
 fn spawn_workers(sh: &Arc<Shared>, start_ms: u64, epoch: u64) {
     let mut handles = Vec::new();
     if let Some(idx) = sh.video_idx {
@@ -1215,6 +1361,14 @@ impl Player {
             sub_delay_ms: AtomicI64::new(0),
             error: Mutex::new(None),
             workers: Mutex::new(Vec::new()),
+            shown_ms: AtomicI64::new(-1),
+            steps: AtomicI64::new(0),
+            show_first: AtomicBool::new(info.video.is_some()),
+            resync: AtomicBool::new(false),
+            back_busy: AtomicBool::new(false),
+            back_done: Mutex::new(None),
+            history: Mutex::new(VecDeque::new()),
+            back_epoch: AtomicU64::new(0),
         });
         let stream = device.and_then(|(d, c)| build_stream(&d, &c, &shared));
         shared.audio_on.store(stream.is_some(), Relaxed);
@@ -1268,11 +1422,16 @@ impl Player {
     }
 
     pub fn play(&self) {
-        if self.shared.ended.load(Relaxed) {
+        let sh = &self.shared;
+        self.clear_steps();
+        if sh.ended.load(Relaxed) {
             self.seek(0);
+        } else if sh.resync.load(Relaxed) {
+            // A frame step moved the picture, not the sound: the decoders start again at the picture.
+            self.seek(self.position_ms());
         }
-        self.shared.playing.store(true, Relaxed);
-        self.shared.start_wall();
+        sh.playing.store(true, Relaxed);
+        sh.start_wall();
     }
 
     pub fn pause(&self) {
@@ -1294,6 +1453,31 @@ impl Player {
     }
 
     pub fn seek(&self, ms: u64) {
+        self.clear_steps();
+        // The decoding starts over: the pictures kept so far no longer lead on from the new spot.
+        lock(&self.shared.history).clear();
+        self.restart(ms, true);
+        self.shared.shown_ms.store(-1, Relaxed);
+    }
+
+    /// Steps one frame forward (`forward`) or back, and pauses. Presses queue up and are done one by one as the
+    /// picture is taken (the UI timer). Does nothing for a sound-only file. Steps are served from the history of
+    /// pictures when it holds the frame; a backward step that is not there decodes the frames before it from the
+    /// keyframe, keeping a run of them so the next backward steps are served from memory.
+    pub fn step_frame(&self, forward: bool) {
+        let sh = &self.shared;
+        if sh.video_idx.is_none() {
+            return;
+        }
+        self.pause();
+        let d = if forward { 1 } else { -1 };
+        let _ = sh.steps.try_update(Relaxed, Relaxed, |s| {
+            Some((s + d).clamp(-STEP_BACKLOG, STEP_BACKLOG))
+        });
+    }
+
+    /// Stops the decoders and starts them again at `ms`, keeping the play or pause state.
+    fn restart(&self, ms: u64, show_first: bool) {
         let sh = &self.shared;
         let ms = ms.min(sh.duration_ms.max(1));
         let epoch = {
@@ -1307,10 +1491,168 @@ impl Player {
             sh.played.store(0, Relaxed);
             sh.prerolled.store(false, Relaxed);
             sh.ended.store(false, Relaxed);
+            sh.resync.store(false, Relaxed);
+            sh.show_first
+                .store(show_first && sh.video_idx.is_some(), Relaxed);
             sh.generation.fetch_add(1, Relaxed) + 1
         };
         *lock(&sh.wall) = None;
         spawn_workers(sh, ms, epoch);
+    }
+
+    /// Drops the frame steps that wait, and cancels a backward decode that runs.
+    fn clear_steps(&self) {
+        let sh = &self.shared;
+        sh.steps.store(0, Relaxed);
+        sh.back_epoch.fetch_add(1, Relaxed);
+        sh.back_busy.store(false, Relaxed);
+        *lock(&sh.back_done) = None;
+    }
+
+    /// A frame step moved the picture to `f`: the clock follows it (the sound follows on the next play).
+    fn land_on(&self, f: &VideoFrame) {
+        let sh = &self.shared;
+        sh.shown_ms.store(f.pts_ms as i64, Relaxed);
+        let target = f.pts_ms.saturating_mul(1000) as i64;
+        let delta = target - sh.clock_us() as i64;
+        let base = sh.clock_base_us.load(Relaxed) as i64;
+        sh.clock_base_us
+            .store((base + delta).max(0) as u64, Relaxed);
+        sh.resync.store(true, Relaxed);
+    }
+
+    /// The picture while paused: the first frame after a seek or the open, then the frame steps one by one.
+    fn take_paused_frame(&self) -> Option<VideoFrame> {
+        let sh = &self.shared;
+        if sh.back_busy.load(Relaxed) {
+            // The backward decode is still running (None until it is done).
+            let run = lock(&sh.back_done).take()?;
+            sh.back_busy.store(false, Relaxed);
+            let Some(newest) = run.last().cloned() else {
+                sh.steps.store(0, Relaxed);
+                return None;
+            };
+            {
+                // The run replaces the history: the frames after the new picture are decoded again by the restart.
+                let mut h = lock(&sh.history);
+                h.clear();
+                for f in run {
+                    remember(&mut h, f);
+                }
+            }
+            sh.shown_ms.store(newest.pts_ms as i64, Relaxed);
+            // The decoders restart at this frame, so the frames after it come from the queue again.
+            self.restart(newest.pts_ms, false);
+            // The backward step is used up; the net count of waiting steps goes up by one.
+            sh.steps.fetch_add(1, Relaxed);
+            return Some(newest);
+        }
+        if sh.show_first.load(Relaxed) {
+            let first = lock(&sh.frames).pop_front();
+            if let Some(f) = first {
+                sh.show_first.store(false, Relaxed);
+                sh.shown_ms.store(f.pts_ms as i64, Relaxed);
+                remember(&mut lock(&sh.history), f.clone());
+                return Some(f);
+            }
+        }
+        let steps = sh.steps.load(Relaxed);
+        if steps > 0 {
+            let (out, left) = {
+                let mut q = lock(&sh.frames);
+                let mut h = lock(&sh.history);
+                let mut cur = sh.shown_ms.load(Relaxed);
+                let mut out = None;
+                let mut left = steps;
+                while left > 0 {
+                    // A frame after the picture on screen that is in the history (it was stepped back from) comes
+                    // first; the queue holds only frames after the newest one in the history.
+                    let ahead = h.iter().find(|f| f.pts_ms as i64 > cur).cloned();
+                    let next = match ahead {
+                        Some(f) => Some(f),
+                        None => {
+                            let mut found = None;
+                            while let Some(f) = q.pop_front() {
+                                if f.pts_ms as i64 > cur {
+                                    found = Some(f);
+                                    break;
+                                }
+                            }
+                            if let Some(f) = &found {
+                                remember(&mut h, f.clone());
+                            }
+                            found
+                        }
+                    };
+                    let Some(f) = next else { break };
+                    cur = f.pts_ms as i64;
+                    out = Some(f);
+                    left -= 1;
+                }
+                (out, left)
+            };
+            sh.steps.fetch_sub(steps - left, Relaxed);
+            if out.is_none() && sh.video_done.load(Relaxed) && lock(&sh.frames).is_empty() {
+                // The last frame is already on screen: nothing more to step to.
+                sh.steps.store(0, Relaxed);
+            }
+            return out.inspect(|f| {
+                self.land_on(f);
+            });
+        }
+        if steps < 0 {
+            // Backward steps first take the picture before the one on screen from the history (no decoding).
+            let mut out = None;
+            while sh.steps.load(Relaxed) < 0 {
+                let cur = sh.shown_ms.load(Relaxed);
+                let before = lock(&sh.history)
+                    .iter()
+                    .rev()
+                    .find(|f| (f.pts_ms as i64) < cur)
+                    .cloned();
+                let Some(f) = before else { break };
+                // The backward step is used up; the net count of waiting steps goes up by one.
+                sh.steps.fetch_add(1, Relaxed);
+                self.land_on(&f);
+                out = Some(f);
+            }
+            if out.is_some() {
+                return out;
+            }
+            let cur = sh.shown_ms.load(Relaxed);
+            let Some(idx) = sh.video_idx else {
+                return None;
+            };
+            if cur <= 0 {
+                // Nothing is before the first frame.
+                sh.steps.store(0, Relaxed);
+                return None;
+            }
+            // Not in the history: decode the frames before the picture from the keyframe, keeping as many as the
+            // history holds.
+            sh.back_busy.store(true, Relaxed);
+            let shared = Arc::clone(&self.shared);
+            let path = sh.path.clone();
+            let epoch = sh.back_epoch.load(Relaxed);
+            let size = unpack_size(sh.output_size.load(Relaxed));
+            let keep = history_frames(size);
+            let cur = cur as u64;
+            std::thread::spawn(move || {
+                let result = frames_before(&path, idx, cur, size, keep);
+                let mut slot = lock(&shared.back_done);
+                if shared.back_epoch.load(Relaxed) != epoch {
+                    return;
+                }
+                *slot = Some(match result {
+                    Ok(run) => run,
+                    Err(e) => {
+                        shared.set_error(e);
+                        Vec::new()
+                    }
+                });
+            });
+        }
+        None
     }
 
     pub fn set_volume(&self, v: f32) {
@@ -1328,7 +1670,11 @@ impl Player {
     }
 
     pub fn set_output_size(&self, w: u32, h: u32) {
-        self.shared.output_size.store(pack_size(w, h), Relaxed);
+        let packed = pack_size(w, h);
+        if self.shared.output_size.swap(packed, Relaxed) != packed {
+            // The kept pictures are at the old size.
+            lock(&self.shared.history).clear();
+        }
     }
 
     /// Picks an embedded subtitle stream (or SUB_OFF / SUB_EXTERNAL with `cues`). Re-reads from the current spot.
@@ -1383,29 +1729,38 @@ impl Player {
     }
 
     /// The newest frame that is due (older ones are dropped). Also ends or loops playback when everything ran out.
+    /// Paused, the clock makes no frame due: the picture changes only for the first frame after a seek or the open,
+    /// and for frame steps (`step_frame`).
     pub fn take_frame(&self) -> Option<VideoFrame> {
         let sh = &self.shared;
         sh.update_preroll();
+        if !sh.playing.load(Relaxed) {
+            return self.take_paused_frame();
+        }
+        sh.show_first.store(false, Relaxed);
         let clock = sh.clock_us();
         let picked = {
             let mut q = lock(&sh.frames);
-            let mut pick = None;
-            // While paused before the first frame is shown, show the first one at once.
-            while q.front().is_some_and(|f| {
-                f.pts_ms.saturating_mul(1000) <= clock
-                    || (pick.is_none()
-                        && !sh.playing.load(Relaxed)
-                        && f.pts_ms.saturating_mul(1000) <= clock + 60_000)
-            }) {
-                pick = q.pop_front();
-                if !sh.playing.load(Relaxed) {
-                    break;
+            let mut h = lock(&sh.history);
+            let mut pick: Option<VideoFrame> = None;
+            while q
+                .front()
+                .is_some_and(|f| f.pts_ms.saturating_mul(1000) <= clock)
+            {
+                // A frame skipped for being late is still part of the run: a backward step may need it.
+                if let Some(late) = pick.take() {
+                    remember(&mut h, late);
                 }
+                pick = q.pop_front();
+            }
+            if let Some(f) = &pick {
+                remember(&mut h, f.clone());
             }
             pick
         };
-        if picked.is_none() {
-            self.check_end();
+        match &picked {
+            Some(f) => sh.shown_ms.store(f.pts_ms as i64, Relaxed),
+            None => self.check_end(),
         }
         picked
     }

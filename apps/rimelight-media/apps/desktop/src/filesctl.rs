@@ -17,6 +17,7 @@ use crate::fileops::{self, BatchRule, PlannedRename, Undo};
 use crate::files::{self, Kind};
 use crate::prefs;
 use crate::ui;
+use rimelight_ui_kit::toast::Tone;
 
 /// One row of the table: a file or folder on disk, or an entry inside the open archive.
 #[derive(Clone)]
@@ -257,7 +258,7 @@ fn reload(app: &Rc<App>) {
         load(&mut st)
     };
     if let Err(e) = result {
-        toast(app, format!("Could not open the folder: {e}"));
+        toast(Tone::Danger, "Could not open the folder", e.to_string());
     }
     push(app);
 }
@@ -497,7 +498,8 @@ fn read_only(st: &ExplorerState) -> bool {
 fn refuse_read_only(app: &Rc<App>) {
     let in_archive = explorer(app).archive.is_some();
     toast(
-        app,
+        Tone::Warning,
+        "Can't change these files",
         if in_archive {
             "Extract the archive first to change its files."
         } else {
@@ -1015,7 +1017,7 @@ fn pin_toggle(app: &Rc<App>) {
         }
     };
     let Some(target) = target else {
-        toast(app, "Select one folder to pin it.");
+        toast(Tone::Warning, "Select one folder to pin it.", "");
         return;
     };
     {
@@ -1423,7 +1425,11 @@ fn pick(app: &Rc<App>, row: usize, shift: bool, ctrl: bool) {
 /// a file opens in its own tab. Inside an archive a file is extracted to a temporary folder and then opened.
 fn activate(app: &Rc<App>, row: usize) {
     if explorer(app).recycle {
-        toast(app, "Restoring and opening recycled files isn't here yet.");
+        toast(
+            Tone::Info,
+            "Restoring and opening recycled files isn't here yet.",
+            "",
+        );
         return;
     }
     let target = {
@@ -1482,7 +1488,7 @@ fn enter_archive(app: &Rc<App>, path: PathBuf, password: Option<String>) {
             open_password_dialog(app, "The password is wrong.");
         }
         Err(ArchiveError::Failed(text)) => {
-            toast(app, format!("Could not open the archive: {text}"))
+            toast(Tone::Danger, "Could not open the archive", text.to_string())
         }
     }
 }
@@ -1512,7 +1518,7 @@ fn open_from_archive(app: &Rc<App>, entry: String) {
         move || archive::extract_all(&archive_path, &job_dest, password.as_deref()),
         move |a, result| match result {
             Ok(_) => open_path(a, &file),
-            Err(e) => toast(a, format!("Could not extract the file: {e}")),
+            Err(e) => toast(Tone::Danger, "Could not extract the file", format!("{e}")),
         },
     );
 }
@@ -1550,13 +1556,14 @@ fn clipboard_op(app: &Rc<App>, cut: bool) {
     }
     let paths = selected_paths(&explorer(app));
     if paths.is_empty() {
-        toast(app, "Select files or folders first.");
+        toast(Tone::Warning, "Select files or folders first.", "");
         return;
     }
     let n = paths.len();
     explorer(app).clipboard = Some((paths, cut));
     toast(
-        app,
+        Tone::Success,
+        if cut { "Cut" } else { "Copied" },
         if cut {
             format!("Cut {n} item(s). Paste them into a folder to move them.")
         } else {
@@ -1616,9 +1623,9 @@ fn paste(app: &Rc<App>) {
         }
     }
     if let Some(e) = first_error {
-        toast(app, format!("Some items were not pasted: {e}"));
+        toast(Tone::Danger, "Some items were not pasted", e.to_string());
     } else if done > 0 {
-        toast(app, format!("Pasted {done} item(s)."));
+        toast(Tone::Success, "Pasted", format!("{done} item(s)."));
     }
     reload(app);
 }
@@ -1651,7 +1658,7 @@ fn rename_start(app: &Rc<App>) {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
             _ => {
-                toast(app, "Select one file or folder to rename.");
+                toast(Tone::Warning, "Select one file or folder to rename.", "");
                 return;
             }
         }
@@ -1684,7 +1691,7 @@ fn delete_start(app: &Rc<App>) {
         .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
         .collect();
     match names.len() {
-        0 => toast(app, "Select files or folders first."),
+        0 => toast(Tone::Warning, "Select files or folders first.", ""),
         1 => open_dialog(app, 6, &names[0]),
         n => open_dialog(app, 6, &format!("{n} items")),
     }
@@ -1701,7 +1708,8 @@ fn delete_submit(app: &Rc<App>) {
     close_dialog(app);
     if failed > 0 {
         toast(
-            app,
+            Tone::Danger,
+            "Some items didn't go to the Recycle Bin",
             format!("{failed} item(s) could not go to the Recycle Bin."),
         );
     }
@@ -1714,7 +1722,7 @@ fn undo(app: &Rc<App>) {
         return;
     };
     if let Err(e) = fileops::undo(&record) {
-        toast(app, format!("Could not undo: {e}"));
+        toast(Tone::Danger, "Could not undo", e.to_string());
     }
     reload(app);
 }
@@ -1727,7 +1735,7 @@ fn batch_start(app: &Rc<App>) {
         return;
     }
     if selected_paths(&explorer(app)).is_empty() {
-        toast(app, "Select files or folders first.");
+        toast(Tone::Warning, "Select files or folders first.", "");
         return;
     }
     explorer(app).batch.clear();
@@ -1830,10 +1838,15 @@ fn batch_apply(app: &Rc<App>, pattern: &str, find: &str, replace: &str, start: &
     }
     close_dialog(app);
     match error {
-        Some(e) => toast(app, format!("Renamed {count}, but some failed: {e}")),
+        Some(e) => toast(
+            Tone::Warning,
+            "Some items weren't renamed",
+            format!("Renamed {count}, but some failed: {e}"),
+        ),
         None => toast(
-            app,
-            format!("Renamed {count} item(s). Undo can bring the names back."),
+            Tone::Success,
+            "Renamed",
+            format!("{count} item(s). Undo can bring the names back."),
         ),
     }
     reload(app);
@@ -1863,7 +1876,7 @@ fn archive_start(app: &Rc<App>) {
     };
     match suggested {
         Some(name) => open_dialog(app, 4, &name),
-        None => toast(app, "Select files or folders first."),
+        None => toast(Tone::Warning, "Select files or folders first.", ""),
     }
 }
 
@@ -1904,11 +1917,15 @@ fn archive_submit(app: &Rc<App>, name: &str, password: &str) {
         move || archive::create_zip(&sources, &dest, pw.as_deref()),
         move |a, result: Result<usize, ArchiveError>| match result {
             Ok(n) => {
-                toast(a, format!("Created {shown} with {n} file(s)."));
+                toast(
+                    Tone::Success,
+                    "Archive created",
+                    format!("{shown} with {n} file(s)."),
+                );
                 reload(a);
             }
             Err(e) => {
-                toast(a, format!("Could not create the archive: {e}"));
+                toast(Tone::Danger, "Could not create the archive", format!("{e}"));
                 reload(a);
             }
         },
@@ -1936,7 +1953,7 @@ fn extract_here(app: &Rc<App>) {
                 .filter(|p| archive::format_of(p).is_some())
                 .collect();
             let Some(path) = picked.first().cloned() else {
-                toast(app, "Select an archive first.");
+                toast(Tone::Warning, "Select an archive first.", "");
                 return;
             };
             let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -1960,7 +1977,7 @@ fn extract_to(app: &Rc<App>) {
                 .into_iter()
                 .find(|p| archive::format_of(p).is_some());
             let Some(path) = picked else {
-                toast(app, "Select an archive first.");
+                toast(Tone::Warning, "Select an archive first.", "");
                 return;
             };
             (path, None, st.dir.clone())
@@ -1990,7 +2007,7 @@ fn start_extract(app: &Rc<App>, archive_path: PathBuf, dest: PathBuf, password: 
         move || archive::extract_all(&archive_for_job, &dest_for_job, pw_for_job.as_deref()),
         move |a, result: Result<usize, ArchiveError>| match result {
             Ok(n) => {
-                toast(a, format!("Extracted {n} file(s)."));
+                toast(Tone::Success, "Extracted", format!("{n} file(s)."));
                 reload(a);
             }
             Err(ArchiveError::PasswordRequired) => {
@@ -2008,7 +2025,7 @@ fn start_extract(app: &Rc<App>, archive_path: PathBuf, dest: PathBuf, password: 
                 open_password_dialog(a, "The password is wrong.");
             }
             Err(ArchiveError::Failed(text)) => {
-                toast(a, format!("Could not extract: {text}"));
+                toast(Tone::Danger, "Could not extract", text.to_string());
                 reload(a);
             }
         },

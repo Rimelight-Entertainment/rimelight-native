@@ -13,6 +13,7 @@ use crate::app::{App, go, open_path, post, remember, toast, with_app};
 use crate::capture::{camera, recorder};
 use crate::files::{self, Kind};
 use crate::ui;
+use rimelight_ui_kit::toast::Tone;
 
 /// The timer choices in the page, in seconds (index 0 is off).
 const TIMER_SECS: [u64; 4] = [0, 3, 5, 10];
@@ -198,7 +199,7 @@ fn count_down(app: &Rc<App>) {
 
 fn take_photo(app: &Rc<App>) {
     let Some(frame) = grab_latest(app) else {
-        toast(app, "No picture from the camera yet");
+        toast(Tone::Warning, "No picture from the camera yet", "");
         return;
     };
     let mirror = app.camera.borrow().mirror;
@@ -214,9 +215,9 @@ fn take_photo(app: &Rc<App>) {
         Ok(()) => {
             set_last(app, &path, &frame, mirror);
             remember(app, &path);
-            toast(app, format!("Saved {}", files::file_name(&path)));
+            toast(Tone::Success, "Saved", files::file_name(&path));
         }
-        Err(e) => toast(app, format!("Could not save the photo: {e}")),
+        Err(e) => toast(Tone::Danger, "Could not save the photo", e.to_string()),
     }
 }
 
@@ -226,7 +227,7 @@ fn start_video(app: &Rc<App>) {
         c.cam.as_ref().map(|cm| (Arc::clone(&cm.feed), cm.w, cm.h))
     };
     let Some((feed, w, h)) = source else {
-        toast(app, "No camera is open");
+        toast(Tone::Warning, "No camera is open", "");
         return;
     };
     let path = stamped("VID", "mp4");
@@ -248,7 +249,7 @@ fn start_video(app: &Rc<App>) {
             app.camera.borrow_mut().rec = Some(rec);
             app.ui.global::<ui::Camera>().set_recording(true);
         }
-        Err(e) => toast(app, e),
+        Err(e) => toast(Tone::Danger, "The recording didn't start", e),
     }
 }
 
@@ -269,16 +270,16 @@ fn stop_video(app: &Rc<App>) {
                     a.camera.borrow_mut().last_path = Some(path.clone());
                 }
                 remember(a, &path);
-                toast(a, format!("Saved {}", files::file_name(&path)));
+                toast(Tone::Success, "Saved", files::file_name(&path));
             }
-            Err(e) => toast(a, format!("The recording failed: {e}")),
+            Err(e) => toast(Tone::Danger, "The recording failed", e.to_string()),
         });
     });
 }
 
 fn set_device(app: &Rc<App>, index: usize) {
     if app.camera.borrow().rec.is_some() {
-        toast(app, "Stop the video first");
+        toast(Tone::Info, "Stop the video first", "");
         app.ui
             .global::<ui::Camera>()
             .set_device_index(app.camera.borrow().device as i32);
@@ -311,7 +312,7 @@ fn start(app: &Rc<App>, index: usize) {
         Err(e) => {
             cam.set_resolution("".into());
             cam.set_status("The camera could not be opened".into());
-            toast(app, format!("Could not open the camera: {e}"));
+            toast(Tone::Danger, "Could not open the camera", e.to_string());
         }
     }
 }

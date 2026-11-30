@@ -1,11 +1,12 @@
 // Settings, as a modal: appearance, background keys, screenshots, screen recording. Install, updates, default apps and About
 // are in the About dialog (the help menu), shared by all three apps.
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { ModalDialog } from "@rimelight_shell/about.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ToolButton } from "widgets.slint";
@@ -72,13 +73,20 @@ export component SettingsModal inherits ModalDialog {
             Section {
                 title: "Appearance";
                 Text { text: "Theme"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; }
-                HorizontalLayout {
-                    spacing: Tokens.space-2;
-                    alignment: start;
-                    // Theme values: 0 light, 1 dark, 2 system (stored in the prefs; the order here is the display order).
-                    Button { text: "System"; leading-icon: Icons.monitor; variant: Settings.theme == 2 ? ButtonVariant.secondary : ButtonVariant.ghost; clicked => { Settings.theme = 2; Settings.changed(); } }
-                    Button { text: "Light"; leading-icon: Icons.sun; variant: Settings.theme == 0 ? ButtonVariant.secondary : ButtonVariant.ghost; clicked => { Settings.theme = 0; Settings.changed(); } }
-                    Button { text: "Dark"; leading-icon: Icons.moon; variant: Settings.theme == 1 ? ButtonVariant.secondary : ButtonVariant.ghost; clicked => { Settings.theme = 1; Settings.changed(); } }
+                // Theme values stored in the prefs: 0 light, 1 dark, 2 system. The segments are in display order
+                // (System, Light, Dark), so the index maps: 0 -> 2, 1 -> 0, 2 -> 1, and back.
+                SegmentedControl {
+                    segments: [
+                        { label: "System", icon: Icons.monitor, tooltip: "Follow the system theme" },
+                        { label: "Light", icon: Icons.sun, tooltip: "Light theme" },
+                        { label: "Dark", icon: Icons.moon, tooltip: "Dark theme" },
+                    ];
+                    selected: Settings.theme == 2 ? 0 : (Settings.theme == 0 ? 1 : 2);
+                    accessible-name: "Theme";
+                    picked(i) => {
+                        Settings.theme = i == 0 ? 2 : (i == 1 ? 0 : 1);
+                        Settings.changed();
+                    }
                 }
             }
 

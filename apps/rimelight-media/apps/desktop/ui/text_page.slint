@@ -1,12 +1,14 @@
 // Text tab: an editor for plain text (Notepad's job), the Markdown preview beside it or alone, and the JSON tools with a
 // collapsible tree. Rust (src/textctl.rs) fills the status line, the preview blocks and the tree.
-import { ScrollView, LineEdit, ComboBox } from "std-widgets.slint";
+import { LineEdit, ComboBox } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { StatusBar, EmptyState, ToolButton } from "widgets.slint";
 import { Button, ButtonSize, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
+import { SegmentedControl, Segment } from "@rimelight_ui/components/segmented-control.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_ui/components/action-row.slint";
 import { Shell, TextDoc, MdBlock, MdCell, JsonRow } from "state.slint";
@@ -302,6 +304,21 @@ export component TextPage inherits Rectangle {
     background: Tokens.surface-base;
     property <string> find-text;
     property <string> repl-text;
+    // Segment lists of the view and font switches. Each segment's index is the value TextDoc holds (view 0, 1, 2; font 0, 1, 2).
+    property <[Segment]> md-views: [
+        { label: "Editor", icon: Icons.md-editor, tooltip: "Editor only" },
+        { label: "Split", icon: Icons.columns-2, tooltip: "Split: editor and preview" },
+        { label: "Preview", icon: Icons.eye, tooltip: "Preview only" },
+    ];
+    property <[Segment]> json-views: [
+        { label: "Editor", icon: Icons.file-code, tooltip: "Editor: edit the JSON text" },
+        { label: "Tree", icon: Icons.list-tree, tooltip: "Tree: browse the JSON, folding its objects and arrays" },
+    ];
+    property <[Segment]> text-fonts: [
+        { label: "Mono", icon: Icons.type-mono, tooltip: "Monospace font" },
+        { label: "Sans", icon: Icons.type-sans, tooltip: "Sans-serif font" },
+        { label: "Serif", icon: Icons.type-serif, tooltip: "Serif font" },
+    ];
 
     VerticalLayout {
         // Main toolbar, as the picture page's: file actions on the left (icons with tooltips), the views and the
@@ -318,32 +335,36 @@ export component TextPage inherits Rectangle {
             ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.undo-2; label: "Undo (Ctrl+Z)"; tooltip: "Undo (Ctrl+Z)"; enabled: TextDoc.has-doc && TextDoc.can-undo; clicked => { TextDoc.undo(); } }
             ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.redo-2; label: "Redo (Ctrl+Y)"; tooltip: "Redo (Ctrl+Y)"; enabled: TextDoc.has-doc && TextDoc.can-redo; clicked => { TextDoc.redo(); } }
             ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.x; label: "Discard changes"; tooltip: "Discard changes"; enabled: TextDoc.has-doc && TextDoc.dirty; clicked => { TextDoc.revert(); } }
-            Text {
-                text: !TextDoc.has-doc ? "" : TextDoc.file-name == "" ? "Untitled" : TextDoc.file-name;
-                color: Tokens.text-primary;
-                font-size: Type.body.size;
-                font-weight: 600;
-                vertical-alignment: center;
-                overflow: elide;
-                max-width: 260px;
-            }
             Rectangle { horizontal-stretch: 1; }
-            // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only.
-            if TextDoc.markdown: ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.md-editor; label: "Editor only"; tooltip: "Editor only"; selected: TextDoc.view == 0; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.view = 0; } }
-            if TextDoc.markdown: ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.columns-2; label: "Split: editor and preview"; tooltip: "Split: editor and preview"; selected: TextDoc.view == 1; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.view = 1; } }
-            if TextDoc.markdown: ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.eye; label: "Preview only"; tooltip: "Preview only"; selected: TextDoc.view == 2; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.view = 2; } }
-            // JSON views, as the Markdown ones: the text editor, or the collapsible tree.
-            if TextDoc.json: ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.file-code; label: "Editor: edit the JSON text"; tooltip: "Editor: edit the JSON text"; selected: TextDoc.view == 0; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.view = 0; } }
-            if TextDoc.json: ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.list-tree; label: "Tree: browse the JSON, folding its objects and arrays"; tooltip: "Tree: browse the JSON, folding its objects and arrays"; selected: TextDoc.view == 1; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.view = 1; } }
-            if TextDoc.markdown || TextDoc.json: ToolDivider { }
-            // The font of plain text (hidden for a code file, which is always mono).
-            if !TextDoc.code-file: ComboBox {
-                model: ["Mono", "Sans", "Serif"];
-                current-index <=> TextDoc.text-font;
+            // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control's
+            // selection is TextDoc.view itself (two-way), so Rust's changes (a new file, a kind change) show too.
+            if TextDoc.markdown: SegmentedControl {
+                segments: root.md-views;
+                selected <=> TextDoc.view;
+                show-labels: false;
                 enabled: TextDoc.has-doc;
-                width: 100px;
-                height: Tokens.size-control-md;
-                changed current-index => { TextDoc.set-text-font(self.current-index); }
+                accessible-name: "Markdown view";
+                control-height: Tokens.size-control-md;
+            }
+            // JSON views, as the Markdown ones: the text editor, or the collapsible tree.
+            if TextDoc.json: SegmentedControl {
+                segments: root.json-views;
+                selected <=> TextDoc.view;
+                show-labels: false;
+                enabled: TextDoc.has-doc;
+                accessible-name: "JSON view";
+                control-height: Tokens.size-control-md;
+            }
+            if TextDoc.markdown || TextDoc.json: ToolDivider { }
+            // The font of plain text (hidden for a code file, which is always mono). Saved as the font preference by set-text-font.
+            if !TextDoc.code-file: SegmentedControl {
+                segments: root.text-fonts;
+                selected <=> TextDoc.text-font;
+                show-labels: false;
+                enabled: TextDoc.has-doc;
+                accessible-name: "Text font";
+                control-height: Tokens.size-control-md;
+                picked(i) => { TextDoc.set-text-font(i); }
             }
             if !TextDoc.code-file: ToolDivider { }
             ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.text-wrap; label: "Word wrap"; tooltip: "Word wrap"; selected: TextDoc.word-wrap; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.word-wrap = !TextDoc.word-wrap; } }

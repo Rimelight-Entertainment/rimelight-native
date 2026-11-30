@@ -7,6 +7,7 @@ use slint::ComponentHandle as _;
 use crate::app::{App, toast, with_app};
 use crate::install;
 use crate::ui;
+use rimelight_ui_kit::toast::Tone;
 
 /// Tells a help-menu form whether the browser opened its issue page (status 1), or not (status 2, with the reason).
 fn report_opened(opened: bool, set: impl FnOnce(i32, &str)) {
@@ -68,12 +69,17 @@ pub fn wire(app: &Rc<App>) {
             |a| match install::register_defaults(a.prefs.borrow().file_types) {
                 Ok(()) => {
                     toast(
-                        a,
-                        "File types registered. Now pick Rimelight Media in Windows' default apps.",
+                        Tone::Success,
+                        "File types registered",
+                        "Now pick Rimelight Media in Windows' default apps.",
                     );
                     refresh(a);
                 }
-                Err(e) => toast(a, format!("Could not register the file types: {e}")),
+                Err(e) => toast(
+                    Tone::Danger,
+                    "Could not register the file types",
+                    e.to_string(),
+                ),
             },
         )
     });
@@ -190,7 +196,12 @@ fn save_from_ui(app: &Rc<App>) {
         let on = app.prefs.borrow().background;
         crate::capturectl::ensure_tray(app, on);
         toast(
-            app,
+            Tone::Info,
+            if on {
+                "Stays in the tray"
+            } else {
+                "Quits when closed"
+            },
             if on {
                 "Rimelight Media now stays in the tray when you close the window."
             } else {

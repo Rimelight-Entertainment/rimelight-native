@@ -17,6 +17,10 @@ cargo run -p rimelight_gallery   # Design system component gallery
 - `packages/` — Shared Rust/Slint libraries (`rimelight_ui`, `rimelight_media`, `rimelight_platform`, etc.)
 - `vendor/` — Vendored third-party crates (`ffmpeg-sys-next` with checked-in bindings)
 
+## Scrolling
+
+- Use the shared `ScrollView` from `@rimelight_ui/components/scroll-area.slint` for every scroll area, never `ScrollView` from `std-widgets.slint` (its platform scrollbar breaks the one style; `packages/ui_check` enforces this).
+
 ## References
 
 - **README.md**: Overview of the repository with local development and build instructions.

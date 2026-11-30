@@ -1,11 +1,12 @@
 // Settings, as a modal (the account menu's Settings row): the theme as icon buttons, the language and zoom, the time zone and
 // the notification preferences. Every value is loaded from and saved to the server through the settings API. The Rust glue
 // (src/pages/settings.rs) fills the option lists and the current values, and saves each pick. Sign out is in the account menu.
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
@@ -70,17 +71,6 @@ component SettingsSubheader inherits Text {
     font-weight: 600;
 }
 
-// A theme choice: the same button as Rimelight Media's Appearance (the icon and the label). Selected: the current theme.
-component ThemeChoice inherits Button {
-    in property <string> value;
-    in property <string> name;
-    in property <image> glyph;
-    text: root.name;
-    leading-icon: root.glyph;
-    variant: SettingsState.theme == root.value ? ButtonVariant.secondary : ButtonVariant.ghost;
-    clicked => { SettingsState.theme-picked(root.value); }
-}
-
 export component SettingsModal inherits ModalDialog {
     title: @tr("Settings");
     close-label: @tr("Close Settings");
@@ -111,12 +101,18 @@ export component SettingsModal inherits ModalDialog {
                 title: @tr("Appearance");
 
                 SettingsSubheader { text: @tr("Theme"); }
-                HorizontalLayout {
-                    spacing: Tokens.space-2;
-                    alignment: start;
-                    ThemeChoice { value: "system"; name: @tr("System"); glyph: Icons.monitor; }
-                    ThemeChoice { value: "light"; name: @tr("Light"); glyph: Icons.sun; }
-                    ThemeChoice { value: "dark"; name: @tr("Dark"); glyph: Icons.moon; }
+                // The theme values are "system", "light" and "dark", in this display order.
+                SegmentedControl {
+                    segments: [
+                        { label: @tr("System"), icon: Icons.monitor, tooltip: @tr("Follow the system theme") },
+                        { label: @tr("Light"), icon: Icons.sun, tooltip: @tr("Light theme") },
+                        { label: @tr("Dark"), icon: Icons.moon, tooltip: @tr("Dark theme") },
+                    ];
+                    selected: SettingsState.theme == "system" ? 0 : (SettingsState.theme == "light" ? 1 : 2);
+                    accessible-name: @tr("Theme");
+                    picked(i) => {
+                        SettingsState.theme-picked(i == 0 ? "system" : (i == 1 ? "light" : "dark"));
+                    }
                 }
 
                 Field {

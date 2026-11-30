@@ -409,17 +409,18 @@ fn right_click_first_tab(ui: &AppWindow) {
     slint::platform::update_timers_and_animations();
 }
 
-/// Clicks the centre of the element with accessible label `label` (the real pointer path, through the menu rows).
-fn click_labelled(ui: &AppWindow, label: &str) {
-    let element = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label)
-        .next()
-        .unwrap_or_else(|| panic!("no element labelled {label}"));
-    let (p, s) = (element.absolute_position(), element.size());
-    click(ui, p.x + s.width / 2.0, p.y + s.height / 2.0);
+/// Activates the control with accessible label `label` (its default action). Not a click at its position: ElementHandle
+/// reports a popup's elements relative to the popup, not the window.
+fn activate_labelled(ui: &AppWindow, label: &str) {
+    i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label)
+        .find(|e| e.type_name().as_deref() == Some("TouchArea"))
+        .unwrap_or_else(|| panic!("no element labelled {label}"))
+        .invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
 }
 
-/// The menu path as a user takes it: the profile menu opens, its About row opens the dialog, a scrim click closes it,
-/// and the same again. Each step is a pointer click on the element on screen.
+/// The menu path: the profile menu opens, its About row opens the dialog, a scrim click closes it,
+/// and the same again.
 pub fn about_reopens_through_the_profile_menu() {
     let (app, _route) = with_history();
     let ui = &app.ui;
@@ -430,7 +431,7 @@ pub fn about_reopens_through_the_profile_menu() {
             ui.get_profile_open(),
             "round {round}: the profile menu opens"
         );
-        click_labelled(ui, "About");
+        activate_labelled(ui, "About");
         assert!(
             ui.get_about_shown(),
             "round {round}: About opens from the menu"

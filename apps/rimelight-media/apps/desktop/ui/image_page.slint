@@ -1,25 +1,17 @@
 // The picture viewer and editor: zoom and pan, folder browsing, crop, rotate, flip, resize and markup.
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LineEdit } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { MediaTokens } from "media-tokens.slint";
-import { StageIconButton, StatusBar, EmptyState, ToolButton } from "widgets.slint";
+import { StageIconButton, StatusBar, EmptyState, ToolButton, ColourLoupe } from "widgets.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Button, ButtonSize, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_ui/components/action-row.slint";
 import { Viewer, Shell } from "state.slint";
-
-/// One handle on the picked mark's box (a small white square with an accent edge).
-component BoxHandle inherits Rectangle {
-    width: 8px;
-    height: 8px;
-    background: #FFFFFF;
-    border-width: 1px;
-    border-color: Tokens.accent-default;
-}
 
 component Swatch inherits Rectangle {
     in property <color> colour;
@@ -148,7 +140,13 @@ export component ImagePage inherits Rectangle {
         width: 0px;
         height: 0px;
         key-pressed(e) => {
+            // Shift is read here too, so a rotation in progress snaps to 15 degrees while Shift is held.
+            Viewer.mark-shift = e.modifiers.shift;
             if Shell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt) { return accept; }
+            reject
+        }
+        key-released(e) => {
+            Viewer.mark-shift = e.modifiers.shift;
             reject
         }
     }
@@ -278,26 +276,26 @@ export component ImagePage inherits Rectangle {
             cancel => { Viewer.set-mode(""); }
             confirm => { Viewer.apply-marks(); }
             // The hand pans the view (drag with the left button; the middle button pans in every tool).
-            ToolButton { icon: Icons.hand; label: "Hand (drag to pan the view)"; tooltip: "Hand (drag to pan the view)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 11; ghost-toggle: true; clicked => { Viewer.set-tool(11); } }
+            ToolButton { icon: Icons.hand; label: "Hand (H): drag to pan the view"; tooltip: "Hand (H): drag to pan the view"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 11; ghost-toggle: true; clicked => { Viewer.set-tool(11); } }
             ToolDivider { }
-            ToolButton { icon: Icons.pencil; label: "Pen"; tooltip: "Pen"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 0; ghost-toggle: true; clicked => { Viewer.set-tool(0); } }
-            ToolButton { icon: Icons.highlighter; label: "Highlighter"; tooltip: "Highlighter"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 1; ghost-toggle: true; clicked => { Viewer.set-tool(1); } }
-            ToolButton { icon: Icons.move-up-right; label: "Arrow"; tooltip: "Arrow"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 2; ghost-toggle: true; clicked => { Viewer.set-tool(2); } }
-            ToolButton { icon: Icons.square; label: "Box"; tooltip: "Box"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 3; ghost-toggle: true; clicked => { Viewer.set-tool(3); } }
-            ToolButton { icon: Icons.circle; label: "Ellipse"; tooltip: "Ellipse"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 6; ghost-toggle: true; clicked => { Viewer.set-tool(6); } }
-            ToolButton { icon: Icons.minus; label: "Line"; tooltip: "Line"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 7; ghost-toggle: true; clicked => { Viewer.set-tool(7); } }
-            ToolButton { icon: Icons.type; label: "Text"; tooltip: "Text"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 4; ghost-toggle: true; clicked => { Viewer.set-tool(4); } }
-            ToolButton { icon: Icons.eraser; label: Viewer.pixel-eraser ? "Pixel eraser: paints out markup ink only" : "Object eraser: click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser: paints out markup ink only" : "Object eraser: click a mark to remove it"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 5; ghost-toggle: true; clicked => { Viewer.set-tool(5); } }
+            ToolButton { icon: Icons.pencil; label: "Pen (P)"; tooltip: "Pen (P)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 0; ghost-toggle: true; clicked => { Viewer.set-tool(0); } }
+            ToolButton { icon: Icons.highlighter; label: "Highlighter (Y)"; tooltip: "Highlighter (Y)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 1; ghost-toggle: true; clicked => { Viewer.set-tool(1); } }
+            ToolButton { icon: Icons.move-up-right; label: "Arrow (A)"; tooltip: "Arrow (A)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 2; ghost-toggle: true; clicked => { Viewer.set-tool(2); } }
+            ToolButton { icon: Icons.square; label: "Box (R)"; tooltip: "Box (R)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 3; ghost-toggle: true; clicked => { Viewer.set-tool(3); } }
+            ToolButton { icon: Icons.circle; label: "Ellipse (O)"; tooltip: "Ellipse (O)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 6; ghost-toggle: true; clicked => { Viewer.set-tool(6); } }
+            ToolButton { icon: Icons.minus; label: "Line (L)"; tooltip: "Line (L)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 7; ghost-toggle: true; clicked => { Viewer.set-tool(7); } }
+            ToolButton { icon: Icons.type; label: "Text (T)"; tooltip: "Text (T)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 4; ghost-toggle: true; clicked => { Viewer.set-tool(4); } }
+            ToolButton { icon: Icons.eraser; label: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 5; ghost-toggle: true; clicked => { Viewer.set-tool(5); } }
             // The eraser's mode: whole marks, or a pixel eraser that paints out only the ink.
             if Viewer.tool == 5: Button { text: "Object"; variant: Viewer.pixel-eraser ? ButtonVariant.ghost : ButtonVariant.secondary; clicked => { Viewer.pixel-eraser = false; } }
             if Viewer.tool == 5: Button { text: "Pixel"; variant: Viewer.pixel-eraser ? ButtonVariant.secondary : ButtonVariant.ghost; clicked => { Viewer.pixel-eraser = true; } }
             ToolDivider { }
-            ToolButton { icon: Icons.brush; label: "Fill the box or ellipse with the colour"; tooltip: "Fill the box or ellipse with the colour"; tooltip-placement: TooltipPlacement.top; selected: Viewer.fill-shape; ghost-toggle: true; enabled: Viewer.tool == 3 || Viewer.tool == 6; clicked => { Viewer.fill-shape = !Viewer.fill-shape; } }
+            ToolButton { icon: Icons.brush; label: "Fill the box or ellipse with the colour (F)"; tooltip: "Fill the box or ellipse with the colour (F)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.fill-shape; ghost-toggle: true; enabled: Viewer.tool == 3 || Viewer.tool == 6; clicked => { Viewer.fill-shape = !Viewer.fill-shape; } }
             ToolDivider { }
-            ToolButton { icon: Icons.pipette; label: "Eyedropper (take a colour from the picture)"; tooltip: "Eyedropper (take a colour from the picture)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 8; ghost-toggle: true; clicked => { Viewer.set-tool(8); } }
-            ToolButton { icon: Icons.paint-bucket; label: "Paint bucket (fill an area)"; tooltip: "Paint bucket (fill an area)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 9; ghost-toggle: true; clicked => { Viewer.set-tool(9); } }
+            ToolButton { icon: Icons.pipette; label: "Eyedropper (I): take a colour from the picture"; tooltip: "Eyedropper (I): take a colour from the picture"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 8; ghost-toggle: true; clicked => { Viewer.set-tool(8); } }
+            ToolButton { icon: Icons.paint-bucket; label: "Paint bucket (G): fill an area"; tooltip: "Paint bucket (G): fill an area"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 9; ghost-toggle: true; clicked => { Viewer.set-tool(9); } }
             // The select tool also picks a mark and drags it (what the Move tool did), so moves stay here.
-            ToolButton { icon: Icons.square-dashed; label: "Select (drag out a selection, or drag a mark)"; tooltip: "Select (drag out a selection, or drag a mark)"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 10; ghost-toggle: true; clicked => { Viewer.set-tool(10); } }
+            ToolButton { icon: Icons.square-dashed; label: "Select (V): drag out a selection, or drag a mark"; tooltip: "Select (V): drag out a selection, or drag a mark"; tooltip-placement: TooltipPlacement.top; selected: Viewer.tool == 10; ghost-toggle: true; clicked => { Viewer.set-tool(10); } }
             ToolDivider { }
             // Thickness, 1 to 40 px: the slider and its label centred on the row, the label hugging its text.
             Rectangle {
@@ -394,6 +392,13 @@ export component ImagePage inherits Rectangle {
                 background: (Viewer.info-name == "" && !Viewer.canvas) ? Tokens.surface-base : Tokens.extension-media-stage;
                 clip: true;
 
+                // The eyedropper's loupe: whether the pointer is over the markup stage, its place in the stage, and the
+                // picture pixel under it (as floats; the loupe samples the pixel the float is in).
+                property <bool> loupe-on: false;
+                property <length> loupe-x;
+                property <length> loupe-y;
+                property <float> loupe-pic-x;
+                property <float> loupe-pic-y;
                 property <float> fit-scale: min((self.width - 48px) / 1px / Viewer.pic-w, (self.height - 48px) / 1px / Viewer.pic-h, 1.0);
                 init => { Viewer.fit-scale = self.fit-scale; }
                 changed fit-scale => { Viewer.fit-scale = self.fit-scale; }
@@ -500,15 +505,24 @@ export component ImagePage inherits Rectangle {
                             stroke-line-cap: round;
                             fill: m.filled ? m.colour : transparent;
                         }
-                        if m.kind == 4: Text {
+                        // A text mark: its box turns about its own centre, and the text sits at the box's top-left (unclipped).
+                        if m.kind == 4: Rectangle {
                             x: m.x * stage.s * 1px;
                             y: m.y * stage.s * 1px;
-                            text: m.text;
-                            color: m.colour;
-                            font-size: max(1px, m.width * stage.s * 1px);
-                            font-weight: 600;
+                            width: m.w * stage.s * 1px;
+                            height: m.h * stage.s * 1px;
+                            transform-rotation: m.angle * 1deg;
+                            Text {
+                                x: 0px;
+                                y: 0px;
+                                wrap: no-wrap;
+                                text: m.text;
+                                color: m.colour;
+                                font-size: max(1px, m.width * stage.s * 1px);
+                                font-weight: 600;
+                            }
                         }
-                        // A picture mark: its pixels in its rectangle.
+                        // A picture mark: its pixels in its rectangle, turned about the rectangle's centre.
                         if m.kind == 5: Image {
                             x: m.x * stage.s * 1px;
                             y: m.y * stage.s * 1px;
@@ -516,6 +530,7 @@ export component ImagePage inherits Rectangle {
                             height: m.h * stage.s * 1px;
                             source: m.picture;
                             image-fit: fill;
+                            transform-rotation: m.angle * 1deg;
                         }
                     }
                 }
@@ -537,22 +552,36 @@ export component ImagePage inherits Rectangle {
                         border-color: #FFFFFFC0;
                     }
                 }
+                // The picked mark's box: its outline and the rotate knob's stalk, turned with the mark (Rust gives the path).
+                // Its handles (the 8 resize squares and the rotate knob) are placed where Rust says they are; Rust takes the
+                // press and works out what the handle does.
                 if Viewer.has-box: Rectangle {
-                    x: stage.px + Viewer.box-x * stage.s * 1px;
-                    y: stage.py + Viewer.box-y * stage.s * 1px;
-                    width: max(2px, Viewer.box-w * stage.s * 1px);
-                    height: max(2px, Viewer.box-h * stage.s * 1px);
-                    border-width: 1px;
-                    border-color: Tokens.accent-default;
-                    // Handles: the 4 corners and the 4 edge middles (Rust takes the press and resizes from the one hit).
-                    BoxHandle { x: -4px; y: -4px; }
-                    BoxHandle { x: parent.width / 2 - 4px; y: -4px; }
-                    BoxHandle { x: parent.width - 4px; y: -4px; }
-                    BoxHandle { x: -4px; y: parent.height / 2 - 4px; }
-                    BoxHandle { x: parent.width - 4px; y: parent.height / 2 - 4px; }
-                    BoxHandle { x: -4px; y: parent.height - 4px; }
-                    BoxHandle { x: parent.width / 2 - 4px; y: parent.height - 4px; }
-                    BoxHandle { x: parent.width - 4px; y: parent.height - 4px; }
+                    x: stage.px;
+                    y: stage.py;
+                    width: stage.pw;
+                    height: stage.ph;
+                    Path {
+                        width: stage.pw;
+                        height: stage.ph;
+                        viewbox-x: 0;
+                        viewbox-y: 0;
+                        viewbox-width: Viewer.pic-w;
+                        viewbox-height: Viewer.pic-h;
+                        commands: Viewer.box-commands;
+                        stroke: Tokens.accent-default;
+                        stroke-width: 1px;
+                        fill: transparent;
+                    }
+                    for h in Viewer.box-handles: Rectangle {
+                        x: h.x * stage.s * 1px - (h.rotate ? 7px : 4px);
+                        y: h.y * stage.s * 1px - (h.rotate ? 7px : 4px);
+                        width: h.rotate ? 14px : 8px;
+                        height: h.rotate ? 14px : 8px;
+                        border-radius: h.rotate ? 7px : 0px;
+                        background: #FFFFFF;
+                        border-width: 1px;
+                        border-color: Tokens.accent-default;
+                    }
                 }
 
                 // Markup input.
@@ -561,7 +590,16 @@ export component ImagePage inherits Rectangle {
                     y: stage.py;
                     width: stage.pw;
                     height: stage.ph;
-                    mouse-cursor: Viewer.tool == 11 ? (stage.hand-pan ? grabbing : grab) : crosshair;
+                    // Over the picked mark, Rust says what its handle does (a resize axis, the rotate knob, or the body); the
+                    // markup cursor is the tool's own otherwise. The handles themselves sit under this area, so Rust reports.
+                    mouse-cursor: Viewer.hover-cursor == 1 ? ew-resize
+                        : Viewer.hover-cursor == 2 ? ns-resize
+                        : Viewer.hover-cursor == 3 ? nwse-resize
+                        : Viewer.hover-cursor == 4 ? nesw-resize
+                        : Viewer.hover-cursor == 5 ? (self.pressed ? grabbing : grab)
+                        : Viewer.hover-cursor == 6 ? move
+                        : Viewer.tool == 11 ? (stage.hand-pan ? grabbing : grab) : crosshair;
+                    changed has-hover => { stage.loupe-on = self.has-hover; }
                     // Where the left press was: in stage space (which stays put while the view pans) and in picture space.
                     property <length> press-x;
                     property <length> press-y;
@@ -570,6 +608,22 @@ export component ImagePage inherits Rectangle {
                     // The middle button always pans. The left button goes to Rust, which marks up, picks or moves a mark,
                     // or (hand tool, on empty space) pans the view.
                     pointer-event(e) => {
+                        // Moves come here with or without a button down (TouchArea `moved` fires only while pressed). They
+                        // update the loupe and, with no button down, the hover cursor; they never reach the button branches.
+                        if e.kind == PointerEventKind.move {
+                            // The loupe follows the pointer, dragging or not. Stage space, the same space as the loupe's limits.
+                            stage.loupe-pic-x = self.mouse-x / stage.s / 1px;
+                            stage.loupe-pic-y = self.mouse-y / stage.s / 1px;
+                            stage.loupe-x = self.mouse-x + self.x;
+                            stage.loupe-y = self.mouse-y + self.y;
+                            if Viewer.tool == 8 {
+                                Viewer.loupe-at(stage.loupe-pic-x, stage.loupe-pic-y);
+                            }
+                            if !self.pressed {
+                                Viewer.mark-hover(stage.loupe-pic-x, stage.loupe-pic-y);
+                            }
+                            return;
+                        }
                         if e.kind == PointerEventKind.down {
                             pick.focus();
                         }
@@ -614,6 +668,18 @@ export component ImagePage inherits Rectangle {
                                              press-pic-y + (self.mouse-y + self.y - press-y) / 1px / stage.s);
                         }
                     }
+                }
+                // The eyedropper's loupe: the rendered pixels under the pointer (the picture with its marks).
+                if Viewer.mode == "markup" && Viewer.tool == 8 && stage.loupe-on: ColourLoupe {
+                    source: Viewer.loupe-image;
+                    pixel-x: floor(stage.loupe-pic-x);
+                    pixel-y: floor(stage.loupe-pic-y);
+                    hex: Viewer.loupe-hex;
+                    swatch: Viewer.loupe-swatch;
+                    pointer-x: stage.loupe-x;
+                    pointer-y: stage.loupe-y;
+                    limit-w: stage.width;
+                    limit-h: stage.height;
                 }
                 if Viewer.mode == "markup" && Viewer.text-x >= 0: Rectangle {
                     x: stage.px + Viewer.text-x * stage.s * 1px;

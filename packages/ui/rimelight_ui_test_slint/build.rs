@@ -56,7 +56,9 @@ fn main() {
 fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
     // `@rimelight_design/tokens.slint` is the shared design tokens (rimelight_design crate).
     // `@rimelight_ui/...` is the shared component library; `@rimelight_shell/...` the shared shell.
+    // The ElementHandle API (finding elements by accessible label) needs debug info in the generated code.
     let config = slint_build::CompilerConfiguration::new()
+        .with_debug_info(true)
         .with_include_paths(vec![ui_crate.to_path_buf()])
         .with_library_paths(HashMap::from([
             (

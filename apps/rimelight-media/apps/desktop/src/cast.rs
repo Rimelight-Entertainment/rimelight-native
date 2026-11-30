@@ -14,6 +14,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::app::{App, toast, with_app};
 use crate::ui;
+use rimelight_ui_kit::toast::Tone;
 
 const SSDP_ADDR: &str = "239.255.255.250:1900";
 const RENDERER: &str = "urn:schemas-upnp-org:device:MediaRenderer:1";
@@ -78,14 +79,22 @@ pub fn refresh(app: &Rc<App>) {
 /// Casts the file that is open (the player's or the viewer's) to the device picked in the list.
 pub fn pick(app: &Rc<App>, index: usize) {
     let Some(path) = current_file(app) else {
-        toast(app, "Open a picture, video or song to cast it");
+        toast(
+            Tone::Warning,
+            "Nothing to cast",
+            "Open a picture, video or song to cast it",
+        );
         return;
     };
     let Some(device) = STATE.with(|s| s.borrow().devices.get(index).cloned()) else {
         return;
     };
     let Some(server) = server() else {
-        toast(app, "Could not start the file server for casting");
+        toast(
+            Tone::Danger,
+            "Could not start the file server for casting",
+            "",
+        );
         return;
     };
     *server.file.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.clone());
@@ -105,7 +114,11 @@ pub fn pick(app: &Rc<App>, index: usize) {
                     });
                     show(a);
                 }
-                Err(e) => toast(a, format!("Could not cast to {name}: {e}")),
+                Err(e) => toast(
+                    Tone::Danger,
+                    format!("Could not cast to {name}"),
+                    e.to_string(),
+                ),
             })
         });
     });
@@ -132,8 +145,13 @@ pub fn toggle_play() {
                     show(a);
                 }
                 Err(e) => toast(
-                    a,
-                    format!("Could not {}: {e}", if playing { "pause" } else { "play" }),
+                    Tone::Danger,
+                    if playing {
+                        "Could not pause the cast"
+                    } else {
+                        "Could not play the cast"
+                    },
+                    e.to_string(),
                 ),
             })
         });
@@ -157,7 +175,7 @@ pub fn stop() {
                 });
                 show(a);
                 if let Err(e) = result {
-                    toast(a, format!("Could not stop: {e}"));
+                    toast(Tone::Danger, "Could not stop the cast", e.to_string());
                 }
             })
         });

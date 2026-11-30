@@ -132,6 +132,7 @@ export component MenuAction inherits Rectangle {
     ta := TouchArea {
         accessible-role: button;
         accessible-label: root.text;
+        accessible-action-default => { root.clicked(); }
         clicked => { root.clicked(); }
     }
 }
@@ -209,9 +210,6 @@ export component AccountMenu inherits VerticalLayout {
     callback settings-clicked();
     callback sign-out-clicked();
     callback quit-clicked();
-
-    // The height the content takes, for the caller's panel height.
-    out property <length> content-height: root.preferred-height;
 
     // Test hook: a click on the presence row `value`, as the row's picked handler does (it sets the presence).
     public function test-pick-presence(value: UserPresence) {

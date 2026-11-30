@@ -11,6 +11,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Tag } from "@rimelight_ui/components/tag.slint";
 import { BadgeTone } from "@rimelight_ui/components/badge.slint";
 
@@ -55,28 +56,35 @@ component ShortcutRow inherits HorizontalLayout {
         accessible-label: root.label;
     }
 
-    if root.planned : Tag {
-        label: "Planned";
-        tone: BadgeTone.neutral;
-    }
+    // The chips (and the Planned tag before them) sit in one group at the right edge, so the description keeps the left.
+    HorizontalLayout {
+        horizontal-stretch: 0;
+        alignment: end;
+        spacing: Tokens.space-3;
 
-    Kbd {
-        keys: root.keys;
-    }
+        if root.planned : Tag {
+            label: "Planned";
+            tone: BadgeTone.neutral;
+        }
 
-    if root.has-other : Text {
-        text: "or";
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-        vertical-alignment: center;
-        accessible-role: text;
-        accessible-label: "or";
-    }
+        Kbd {
+            keys: root.keys;
+        }
 
-    if root.has-other : Kbd {
-        keys: root.other-keys;
+        if root.has-other : Text {
+            text: "or";
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+            font-weight: Type.caption.weight;
+            vertical-alignment: center;
+            accessible-role: text;
+            accessible-label: "or";
+        }
+
+        if root.has-other : Kbd {
+            keys: root.other-keys;
+        }
     }
 }
 
@@ -99,6 +107,26 @@ component ShortcutGroup inherits VerticalLayout {
     @children
 }
 
+// The groups as one column of rows. Drawn in the dialog's scroll area, and once more hidden to measure its height.
+component ShortcutList inherits VerticalLayout {
+    in property <[ShortcutSection]> sections;
+
+    horizontal-stretch: 1;
+    spacing: Tokens.space-5;
+
+    for section in root.sections : ShortcutGroup {
+        title: section.title;
+
+        for row in section.rows : ShortcutRow {
+            label: row.label;
+            keys: row.keys;
+            planned: row.planned;
+            has-other: row.has-other;
+            other-keys: row.other-keys;
+        }
+    }
+}
+
 export component ShortcutsDialog inherits Rectangle {
     // True on macOS: Cmd and Option replace Ctrl and Alt in the key chips (set from the window).
     in property <bool> mac-keys: false;
@@ -112,6 +140,8 @@ export component ShortcutsDialog inherits Rectangle {
     // The key names for the platform.
     property <string> ctrl: root.mac-keys ? "Cmd" : "Ctrl";
     property <string> alt: root.mac-keys ? "Option" : "Alt";
+    // The width of the list: the dialog's panel (as Dialog sizes it, lg) less its padding on both sides.
+    property <length> list-width: min(Tokens.size-dialog-lg, root.host-width - 2 * Tokens.space-4) - 2 * Tokens.space-6;
 
     // The dialog's heading and its one-line note under it.
     in property <string> title: "Keyboard Shortcuts";
@@ -151,6 +181,9 @@ export component ShortcutsDialog inherits Rectangle {
         },
     ];
 
+    // Told once the dialog closes, by any means (Escape, "?", its close button or a click outside).
+    callback closed();
+
     // Shows the dialog. Focus the opener first (the caller does, as the Dialog contract asks).
     public function open() {
         dlg.open();
@@ -174,22 +207,28 @@ export component ShortcutsDialog inherits Rectangle {
         toggle-key: "?";
         host-width: root.host-width;
         host-height: root.host-height;
+        closed => { root.closed(); }
 
-        VerticalLayout {
+        // The list, as tall as it is up to the room the window leaves: a short list has no blank space under it, and a long one
+        // (about 25 rows) scrolls inside the dialog. The room is the window less the panel's margins, the padding, and the
+        // heading, the note and the spacing between them.
+        ScrollArea {
+            accessible-name: "Keyboard shortcuts";
             horizontal-stretch: 1;
-            spacing: Tokens.space-5;
+            height: max(0px, min(measure.preferred-height, root.host-height - 2 * Tokens.space-4 - 2 * Tokens.space-6 - 120px));
 
-            for section in root.sections : ShortcutGroup {
-                title: section.title;
-
-                for row in section.rows : ShortcutRow {
-                    label: row.label;
-                    keys: row.keys;
-                    planned: row.planned;
-                    has-other: row.has-other;
-                    other-keys: row.other-keys;
-                }
+            ShortcutList {
+                sections: root.sections;
             }
         }
+    }
+
+    // The list's natural height, measured by a hidden copy at the list's width (the rows wrap at that width). Not drawn.
+    measure := ShortcutList {
+        x: 0px;
+        y: 0px;
+        visible: false;
+        width: root.list-width;
+        sections: root.sections;
     }
 }

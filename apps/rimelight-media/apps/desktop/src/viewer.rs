@@ -12,12 +12,14 @@ use crate::files;
 use crate::picture;
 use crate::ui;
 use rimelight_picture::{Mark, Picture};
+use rimelight_ui_kit::toast::Tone;
 
 /// A mark being moved, or one of its box handles dragged to resize it.
 #[derive(Clone)]
 struct Grab {
     index: usize,
-    /// The handle held: -1 left or top, 0 middle, 1 right or bottom, for x and y (None moves the mark).
+    /// The handle held: -1 left or top, 0 middle, 1 right or bottom, for x and y, or ROTATE for the rotate knob (None
+    /// moves the mark).
     handle: Option<(i8, i8)>,
     start: (f32, f32),
     origin: Mark,
@@ -25,15 +27,17 @@ struct Grab {
     keep_ratio: bool,
 }
 
-/// The handle of a mark's box under (x, y), if any: the 4 corners and the 4 edge middles. An axis the box has no
-/// extent along (a straight horizontal or vertical line) has no handles across it.
-fn handle_at(m: &Mark, x: f32, y: f32, reach: f32) -> Option<(i8, i8)> {
-    if m.points.is_empty() {
-        return None;
-    }
+/// The code of a mark's rotate knob, where a resize handle's code is (-1..=1, -1..=1).
+const ROTATE: (i8, i8) = (9, 9);
+
+/// How far above the box the rotate knob sits, in reach units (the reach is a handle's hit radius).
+const ROTATE_GAP: f32 = 1.5;
+
+/// The handles of a mark, in its unrotated frame: the resize squares (the 4 corners and the 4 edge middles; an axis the box
+/// has no extent along has none across it) and the rotate knob above the box. Each has its code and its position.
+fn local_handles(m: &Mark, reach: f32) -> Vec<((i8, i8), (f32, f32))> {
     let (bx, by, bw, bh) = m.bounds();
-    let mut best = None;
-    let mut best_d = reach;
+    let mut out = Vec::new();
     for hx in -1i8..=1 {
         for hy in -1i8..=1 {
             if (hx == 0 && hy == 0) || (hx != 0 && bw < 1.0) || (hy != 0 && bh < 1.0) {
@@ -41,14 +45,101 @@ fn handle_at(m: &Mark, x: f32, y: f32, reach: f32) -> Option<(i8, i8)> {
             }
             let px = bx + bw * (hx + 1) as f32 / 2.0;
             let py = by + bh * (hy + 1) as f32 / 2.0;
-            let d = (px - x).hypot(py - y);
-            if d <= best_d {
-                best_d = d;
-                best = Some((hx, hy));
-            }
+            out.push(((hx, hy), (px, py)));
+        }
+    }
+    out.push((ROTATE, (bx + bw / 2.0, by - reach * ROTATE_GAP)));
+    out
+}
+
+/// The handle of a mark's box under (x, y), if any, within `reach`: a resize square, or ROTATE for the rotate knob. The
+/// pointer is taken into the mark's unrotated frame, where the handles sit.
+fn handle_at(m: &Mark, x: f32, y: f32, reach: f32) -> Option<(i8, i8)> {
+    if m.points.is_empty() {
+        return None;
+    }
+    let (lx, ly) = m.to_local(x, y);
+    let mut best = None;
+    let mut best_d = reach;
+    for (code, (px, py)) in local_handles(m, reach) {
+        let d = (px - lx).hypot(py - ly);
+        if d <= best_d {
+            best_d = d;
+            best = Some(code);
         }
     }
     best
+}
+
+/// A picture-space drag taken into a mark's unrotated frame (the frame turns back by the mark's angle).
+fn unturn(m: &Mark, dx: f32, dy: f32) -> (f32, f32) {
+    let (s, c) = (-m.angle).sin_cos();
+    (dx * c - dy * s, dx * s + dy * c)
+}
+
+/// The point of a mark's unrotated box that stays put while a resize handle drags: the side or corner opposite it.
+fn anchor_of(m: &Mark, hx: i8, hy: i8) -> (f32, f32) {
+    let (x, y, w, h) = m.bounds();
+    let ax = match hx {
+        -1 => x + w,
+        1 => x,
+        _ => x + w / 2.0,
+    };
+    let ay = match hy {
+        -1 => y + h,
+        1 => y,
+        _ => y + h / 2.0,
+    };
+    (ax, ay)
+}
+
+/// The mark's box outline (turned with it) and the stalk from its top edge to the rotate knob: a path in picture pixels.
+fn box_commands(m: &Mark, reach: f32) -> String {
+    let (x, y, w, h) = m.bounds();
+    let at = |px: f32, py: f32| {
+        let (wx, wy) = m.to_world(px, py);
+        format!("{wx:.1} {wy:.1}")
+    };
+    format!(
+        "M {} L {} L {} L {} Z M {} L {}",
+        at(x, y),
+        at(x + w, y),
+        at(x + w, y + h),
+        at(x, y + h),
+        at(x + w / 2.0, y),
+        at(x + w / 2.0, y - reach * ROTATE_GAP)
+    )
+}
+
+/// The resize cursor for a handle of a mark turned by `angle`: the nearest of the four resize cursors to the handle's
+/// direction on screen (1 ew, 2 ns, 3 nwse, 4 nesw; the Viewer.hover-cursor codes).
+fn resize_cursor(angle: f32, hx: i8, hy: i8) -> i32 {
+    let (dx, dy) = (f32::from(hx), f32::from(hy));
+    let (s, c) = angle.sin_cos();
+    let (vx, vy) = (dx * c - dy * s, dx * s + dy * c);
+    // A resize line has no direction, so its angle is taken over half a turn.
+    let deg = vy.atan2(vx).to_degrees().rem_euclid(180.0);
+    let gap = |a: f32| {
+        let d = (deg - a).abs();
+        d.min(180.0 - d)
+    };
+    [(0.0, 1), (90.0, 2), (45.0, 3), (135.0, 4)]
+        .into_iter()
+        .min_by(|a, b| gap(a.0).total_cmp(&gap(b.0)))
+        .map_or(0, |a| a.1)
+}
+
+/// The pixel of `pic` under the picture-space point (x, y), if it is inside the picture.
+fn pixel_at(pic: &Picture, x: f32, y: f32) -> Option<[u8; 3]> {
+    if x < 0.0 || y < 0.0 {
+        return None;
+    }
+    let (px, py) = (x as u32, y as u32);
+    if px >= pic.w || py >= pic.h {
+        return None;
+    }
+    let i = ((py * pic.w + px) * 4) as usize;
+    Some([pic.rgba[i], pic.rgba[i + 1], pic.rgba[i + 2]])
 }
 
 /// The mark resized by dragging its handle (hx, hy) by (dx, dy) picture pixels: the opposite side stays put and every
@@ -172,6 +263,9 @@ pub struct ViewState {
     recent: Vec<[u8; 4]>,
     /// Slint images of the picture marks (made once per picture, kept while the mark exists).
     mark_images: Vec<(Arc<Picture>, slint::Image)>,
+    /// The eyedropper's picture: the rendered picture (marks burned in), flattened once when the tool is up and the
+    /// picture or marks change, with its Slint image for the loupe. None when the eyedropper is not up.
+    loupe: Option<(Picture, slint::Image)>,
     /// What to do after the in-app question about unsaved canvas changes.
     pending: Option<Then>,
     /// The slideshow: running (on) and the timer that moves on to the next picture every SLIDESHOW_SECS.
@@ -245,11 +339,15 @@ pub fn wire(app: &Rc<App>) {
                 v.get_resize_w().trim().parse::<u32>(),
                 v.get_resize_h().trim().parse::<u32>(),
             ) else {
-                toast(a, "Type a width and a height in pixels.");
+                toast(Tone::Warning, "Type a width and a height in pixels.", "");
                 return;
             };
             if w == 0 || h == 0 || w > 30_000 || h > 30_000 {
-                toast(a, "Width and height must be between 1 and 30000 pixels.");
+                toast(
+                    Tone::Warning,
+                    "Width and height must be between 1 and 30000 pixels.",
+                    "",
+                );
                 return;
             }
             edit(a, move |p| rimelight_picture::resize(p, w, h));
@@ -259,6 +357,8 @@ pub fn wire(app: &Rc<App>) {
     v.on_mark_begin(|x, y| with_app(move |a| mark_begin(a, x, y)));
     v.on_mark_move(|x, y| with_app(move |a| mark_move(a, x, y)));
     v.on_mark_end(|| with_app(mark_end));
+    v.on_mark_hover(|x, y| with_app(move |a| mark_hover(a, x, y)));
+    v.on_loupe_at(|x, y| with_app(move |a| loupe_at(a, x, y)));
     v.on_commit_text(|| with_app(commit_text));
     v.on_undo(|| with_app(undo));
     v.on_redo(|| with_app(redo));
@@ -617,7 +717,11 @@ pub fn step(app: &Rc<App>, delta: i32) {
         (i >= 0 && (i as usize) < s.folder.len()).then(|| s.folder[i as usize].clone())
     };
     if viewer(app).get_dirty() {
-        toast(app, "Changes not saved: save them, or undo them, first.");
+        toast(
+            Tone::Warning,
+            "Changes not saved",
+            "Save them, or undo them, first.",
+        );
         return;
     }
     if let Some(p) = next {
@@ -628,7 +732,11 @@ pub fn step(app: &Rc<App>, delta: i32) {
 fn edit(app: &Rc<App>, f: impl FnOnce(&Picture) -> Picture) {
     if app.view.borrow().anim.is_some() {
         freeze_anim(app);
-        toast(app, "Editing keeps only this frame, as a still picture.");
+        toast(
+            Tone::Info,
+            "Editing keeps only this frame, as a still picture.",
+            "",
+        );
     }
     let changed = {
         let mut s = app.view.borrow_mut();
@@ -647,6 +755,7 @@ fn edit(app: &Rc<App>, f: impl FnOnce(&Picture) -> Picture) {
         slideshow_stop(app);
         viewer(app).set_dirty(true);
         show_picture(app, false);
+        refresh_loupe(app);
         refresh_undo(app);
     }
 }
@@ -664,15 +773,17 @@ pub fn slideshow_toggle(app: &Rc<App>) {
     };
     if canvas || count < 2 {
         toast(
-            app,
+            Tone::Warning,
             "The slideshow needs a folder with two or more pictures.",
+            "",
         );
         return;
     }
     if viewer(app).get_dirty() || !viewer(app).get_mode().is_empty() {
         toast(
-            app,
+            Tone::Warning,
             "Finish or undo the change first, then start the slideshow.",
+            "",
         );
         return;
     }
@@ -811,7 +922,11 @@ fn pick_hex(app: &Rc<App>, text: &str) {
             pick_colour(app, [(v >> 16) as u8, (v >> 8) as u8, v as u8, 255]);
             picker_sync(app);
         }
-        None => toast(app, "Type a colour as six hex digits, like #3FD6B8."),
+        None => toast(
+            Tone::Warning,
+            "Type a colour as six hex digits, like #3FD6B8.",
+            "",
+        ),
     }
 }
 
@@ -1049,7 +1164,11 @@ fn canvas_resize_typed(app: &Rc<App>, w: &str, h: &str, transparent: bool) {
         .zip(h.trim().parse::<u32>().ok());
     let Some((w, h)) = parsed.filter(|(w, h)| (1..=10_000).contains(w) && (1..=10_000).contains(h))
     else {
-        toast(app, "Type a width and a height from 1 to 10000 pixels.");
+        toast(
+            Tone::Warning,
+            "Type a width and a height from 1 to 10000 pixels.",
+            "",
+        );
         return;
     };
     canvas_resize(
@@ -1248,6 +1367,7 @@ fn mark_begin(app: &Rc<App>, x: f32, y: f32) {
                 text: String::new(),
                 filled,
                 image: None,
+                angle: 0.0,
             });
             refresh_marks(app);
         }
@@ -1268,9 +1388,36 @@ fn mark_move(app: &Rc<App>, x: f32, y: f32) {
     }
     if let Some(g) = s.grab.clone() {
         let (dx, dy) = (x - g.start.0, y - g.start.1);
+        // Shift (read live, so it can be held during the drag) snaps a turn to 15 degrees.
+        let snap = viewer(app).get_mark_shift();
         if let Some(m) = s.marks.get_mut(g.index) {
             match g.handle {
-                Some((hx, hy)) => *m = resized(&g.origin, hx, hy, dx, dy, g.keep_ratio),
+                Some(ROTATE) => {
+                    // The mark turns by the pointer's swing about its centre since the press.
+                    let (cx, cy) = g.origin.centre();
+                    let before = (g.start.1 - cy).atan2(g.start.0 - cx);
+                    let now = (y - cy).atan2(x - cx);
+                    let mut angle = g.origin.angle + (now - before);
+                    if snap {
+                        let step = 15f32.to_radians();
+                        angle = (angle / step).round() * step;
+                    }
+                    m.angle = angle;
+                }
+                Some((hx, hy)) => {
+                    // The drag is taken into the mark's frame; the side opposite the handle then stays where it is on
+                    // screen (the turned frame's centre moved, so the points move back by the difference).
+                    let (ldx, ldy) = unturn(&g.origin, dx, dy);
+                    let mut turned = resized(&g.origin, hx, hy, ldx, ldy, g.keep_ratio);
+                    let (ax, ay) = anchor_of(&g.origin, hx, hy);
+                    let (bx, by) = g.origin.to_world(ax, ay);
+                    let (nx, ny) = turned.to_world(ax, ay);
+                    for p in turned.points.iter_mut() {
+                        p.0 += bx - nx;
+                        p.1 += by - ny;
+                    }
+                    *m = turned;
+                }
                 None => {
                     m.points = g
                         .origin
@@ -1314,10 +1461,9 @@ fn mark_end(app: &Rc<App>) {
     }
     if let Some(g) = s.grab.take() {
         // A move or resize that changed the mark is one Undo step: the marks as they were before the drag.
-        if s.marks
-            .get(g.index)
-            .is_some_and(|m| m.points != g.origin.points || m.width != g.origin.width)
-        {
+        if s.marks.get(g.index).is_some_and(|m| {
+            m.points != g.origin.points || m.width != g.origin.width || m.angle != g.origin.angle
+        }) {
             let mut before = s.marks.clone();
             before[g.index] = g.origin;
             push_marks_undo(&mut s, before);
@@ -1369,6 +1515,7 @@ pub fn commit_text(app: &Rc<App>) {
             text,
             filled: false,
             image: None,
+            angle: 0.0,
         });
     }
     refresh_marks(app);
@@ -1410,6 +1557,7 @@ fn undo(app: &Rc<App>) {
         let dirty = !app.view.borrow().history.is_empty();
         viewer(app).set_dirty(dirty);
         show_picture(app, false);
+        refresh_loupe(app);
     }
     refresh_undo(app);
 }
@@ -1448,6 +1596,7 @@ fn redo(app: &Rc<App>) {
     if changed {
         viewer(app).set_dirty(true);
         show_picture(app, false);
+        refresh_loupe(app);
     }
     refresh_undo(app);
 }
@@ -1494,6 +1643,7 @@ fn to_ui(m: &Mark, images: &[(Arc<Picture>, slint::Image)]) -> ui::Mark {
         text: m.text.clone().into(),
         picture,
         filled: m.filled,
+        angle: m.angle.to_degrees(),
     }
 }
 
@@ -1571,6 +1721,69 @@ fn refresh_marks(app: &Rc<App>) {
     drop(s);
     refresh_selection(app);
     refresh_undo(app);
+    refresh_loupe(app);
+}
+
+/// The size factor of the marks and their handles: marks scale with the picture, so they read the same on any picture.
+fn mark_scale(app: &Rc<App>) -> f32 {
+    let v = viewer(app);
+    (v.get_pic_w().max(v.get_pic_h()) as f32 / 1600.0).max(1.0)
+}
+
+/// The pointer over the markup stage with no button down: the cursor shows what a press would do at it (a resize axis,
+/// the rotate knob, or the body of the picked mark). Rust sets the cursor code the stage reads.
+fn mark_hover(app: &Rc<App>, x: f32, y: f32) {
+    let reach = 16.0 * mark_scale(app);
+    let cursor = {
+        let s = app.view.borrow();
+        match s.selected.and_then(|i| s.marks.get(i)) {
+            Some(m) => match handle_at(m, x, y, reach) {
+                Some(ROTATE) => 5,
+                Some((hx, hy)) => resize_cursor(m.angle, hx, hy),
+                None if m.distance(x, y) <= reach => 6,
+                None => 0,
+            },
+            None => 0,
+        }
+    };
+    let v = viewer(app);
+    if v.get_hover_cursor() != cursor {
+        v.set_hover_cursor(cursor);
+    }
+}
+
+/// The eyedropper's loupe: the colour of the cached picture under the pointer (picture pixels), shown with the loupe.
+fn loupe_at(app: &Rc<App>, x: f32, y: f32) {
+    let picked = {
+        let s = app.view.borrow();
+        s.loupe.as_ref().and_then(|(flat, _)| pixel_at(flat, x, y))
+    };
+    if let Some([r, g, b]) = picked {
+        let v = viewer(app);
+        v.set_loupe_swatch(slint::Color::from_rgb_u8(r, g, b));
+        v.set_loupe_hex(format!("#{r:02X}{g:02X}{b:02X}").into());
+    }
+}
+
+/// The eyedropper's picture: the rendered picture (marks burned in) is flattened once while the eyedropper is up, and
+/// again when the picture or the marks change. It is never flattened on a pointer move.
+fn refresh_loupe(app: &Rc<App>) {
+    let v = viewer(app);
+    let up = v.get_mode() == "markup" && v.get_tool() == 8;
+    let loupe = if up {
+        current(app).map(|flat| {
+            let image = picture::to_slint(&flat);
+            (flat, image)
+        })
+    } else {
+        None
+    };
+    let image = loupe
+        .as_ref()
+        .map(|(_, img)| img.clone())
+        .unwrap_or_default();
+    app.view.borrow_mut().loupe = loupe;
+    v.set_loupe_image(image);
 }
 
 /// The rectangle selection and the picked mark's box, for the outlines on the picture.
@@ -1589,12 +1802,21 @@ fn refresh_selection(app: &Rc<App>) {
     }
     match s.selected.and_then(|i| s.marks.get(i)) {
         Some(m) => {
-            let (x, y, w, h) = m.bounds();
+            let reach = 16.0 * mark_scale(app);
+            let handles: Vec<ui::MarkHandle> = local_handles(m, reach)
+                .into_iter()
+                .map(|(code, (x, y))| {
+                    let (x, y) = m.to_world(x, y);
+                    ui::MarkHandle {
+                        x,
+                        y,
+                        rotate: code == ROTATE,
+                    }
+                })
+                .collect();
             v.set_has_box(true);
-            v.set_box_x(x);
-            v.set_box_y(y);
-            v.set_box_w(w);
-            v.set_box_h(h);
+            v.set_box_commands(box_commands(m, reach).into());
+            v.set_box_handles(ModelRc::new(VecModel::from(handles)));
         }
         None => v.set_has_box(false),
     }
@@ -1642,18 +1864,15 @@ fn bucket(app: &Rc<App>, x: f32, y: f32) {
     refresh_marks(app);
 }
 
-/// The eyedropper: the rendered pixel under the pointer becomes the ink.
+/// The eyedropper: the rendered pixel under the pointer (the loupe's picture) becomes the ink.
 fn eyedrop(app: &Rc<App>, x: f32, y: f32) {
-    if x < 0.0 || y < 0.0 {
-        return;
+    let picked = {
+        let s = app.view.borrow();
+        s.loupe.as_ref().and_then(|(flat, _)| pixel_at(flat, x, y))
+    };
+    if let Some([r, g, b]) = picked {
+        pick_colour(app, [r, g, b, 255]);
     }
-    let Some(flat) = current(app) else { return };
-    let (px, py) = (x as u32, y as u32);
-    if px >= flat.w || py >= flat.h {
-        return;
-    }
-    let i = ((py * flat.w + px) * 4) as usize;
-    pick_colour(app, [flat.rgba[i], flat.rgba[i + 1], flat.rgba[i + 2], 255]);
 }
 
 /// Crop to the rectangle selection.
@@ -1680,7 +1899,7 @@ fn remove_selection(app: &Rc<App>, cut: bool) {
     if cut {
         let part = rimelight_picture::crop_px(&flat, x, y, w, h);
         if let Err(e) = picture::copy_to_clipboard(&part) {
-            toast(app, format!("Could not copy: {e}"));
+            toast(Tone::Danger, "Could not copy", e.to_string());
             return;
         }
     }
@@ -1694,7 +1913,7 @@ fn remove_selection(app: &Rc<App>, cut: bool) {
     edit(app, move |_| filled);
     refresh_marks(app);
     if cut {
-        toast(app, "Cut to the clipboard");
+        toast(Tone::Success, "Cut to the clipboard", "");
     }
 }
 
@@ -1730,7 +1949,7 @@ pub fn clipboard_image() -> Option<Picture> {
 pub fn paste_new(app: &Rc<App>) {
     match clipboard_image() {
         Some(pic) => settle_canvas(app, move |a| install_canvas(a, pic, [255, 255, 255, 255])),
-        None => toast(app, "There's no picture on the clipboard."),
+        None => toast(Tone::Warning, "There's no picture on the clipboard.", ""),
     }
 }
 
@@ -1738,7 +1957,7 @@ pub fn paste_new(app: &Rc<App>) {
 fn paste_clipboard(app: &Rc<App>) {
     match clipboard_image() {
         Some(pic) => place_picture(app, pic),
-        None => toast(app, "There's no picture on the clipboard."),
+        None => toast(Tone::Warning, "There's no picture on the clipboard.", ""),
     }
 }
 
@@ -1782,6 +2001,7 @@ pub fn place_picture(app: &Rc<App>, pic: Picture) {
             text: String::new(),
             filled: false,
             image: Some(Arc::new(pic)),
+            angle: 0.0,
         });
         s.selected = Some(s.marks.len() - 1);
         s.grab = None;
@@ -1793,7 +2013,7 @@ pub fn place_picture(app: &Rc<App>, pic: Picture) {
 pub fn drop_picture(app: &Rc<App>, path: &Path) {
     match rimelight_picture::load(path) {
         Ok(pic) => place_picture(app, pic),
-        Err(e) => toast(app, format!("That picture can't be used: {e}")),
+        Err(e) => toast(Tone::Danger, "That picture can't be used", e.to_string()),
     }
 }
 
@@ -1893,9 +2113,9 @@ fn write_to(app: &Rc<App>, path: &Path) {
             show_picture(app, false);
             update_position(app);
             remember(app, path);
-            toast(app, format!("Saved {}", files::file_name(path)));
+            toast(Tone::Success, "Saved", files::file_name(path));
         }
-        Err(e) => toast(app, format!("Could not save: {e}")),
+        Err(e) => toast(Tone::Danger, "Could not save", e.to_string()),
     }
 }
 
@@ -1908,8 +2128,8 @@ fn copy(app: &Rc<App>) {
         None => pic,
     };
     match picture::copy_to_clipboard(&pic) {
-        Ok(()) => toast(app, "Copied to the clipboard"),
-        Err(e) => toast(app, format!("Could not copy: {e}")),
+        Ok(()) => toast(Tone::Success, "Copied to the clipboard", ""),
+        Err(e) => toast(Tone::Danger, "Could not copy", e.to_string()),
     }
 }
 
@@ -1999,6 +2219,32 @@ pub fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool) -> bool {
             }
             return true;
         }
+        // The markup tools by their letters (no Ctrl here: Ctrl keys were handled above), while no text box is open.
+        if mode == "markup" && app.view.borrow().text_at.is_none() {
+            let tool = match text.to_ascii_lowercase().as_str() {
+                "v" => Some(10),
+                "h" => Some(11),
+                "p" => Some(0),
+                "y" => Some(1),
+                "a" => Some(2),
+                "r" => Some(3),
+                "o" => Some(6),
+                "l" => Some(7),
+                "t" => Some(4),
+                "e" => Some(5),
+                "i" => Some(8),
+                "g" => Some(9),
+                _ => None,
+            };
+            if let Some(tool) = tool {
+                set_tool(app, tool);
+                return true;
+            }
+            if text.eq_ignore_ascii_case("f") {
+                v.set_fill_shape(!v.get_fill_shape());
+                return true;
+            }
+        }
         return false;
     }
     if k(Key::Delete) {
@@ -2066,8 +2312,9 @@ fn start_anim(app: &Rc<App>, anim: rimelight_picture::Animation) {
     v.set_animated(true);
     if cut {
         toast(
-            app,
-            "This animation is very large: only its first part is shown.",
+            Tone::Warning,
+            "This animation is very large",
+            "Only its first part is shown.",
         );
     }
     show_frame(app, 0);
@@ -2196,8 +2443,8 @@ fn save_frame(app: &Rc<App>) {
         .to_string();
     let out = files::free_path(&dir, &format!("{stem} frame {}", frame + 1), "png");
     match rimelight_picture::save(&pic, &out) {
-        Ok(()) => toast(app, format!("Frame saved: {}", files::file_name(&out))),
-        Err(e) => toast(app, format!("Could not save the frame: {e}")),
+        Ok(()) => toast(Tone::Success, "Frame saved", files::file_name(&out)),
+        Err(e) => toast(Tone::Danger, "Could not save the frame", e.to_string()),
     }
 }
 
@@ -2216,12 +2463,17 @@ fn delete_current(app: &Rc<App>) {
     match path {
         Some(p) => {
             if !rimelight_platform::recycle(&p) {
-                toast(app, "Could not delete it (is it open in another app?)");
+                toast(
+                    Tone::Danger,
+                    "Could not delete it",
+                    "Is it open in another app?",
+                );
                 return;
             }
             toast(
-                app,
-                format!("{} moved to the Recycle Bin", files::file_name(&p)),
+                Tone::Success,
+                "Moved to the Recycle Bin",
+                files::file_name(&p),
             );
             app.recents.borrow_mut().retain(|r| r != &p);
             crate::prefs::save_recents(&app.recents.borrow());
@@ -2233,7 +2485,7 @@ fn delete_current(app: &Rc<App>) {
             }
         }
         None => settle_canvas(app, |a| {
-            toast(a, "Snip discarded");
+            toast(Tone::Info, "Snip discarded", "");
             close(a);
         }),
     }
@@ -2375,7 +2627,11 @@ pub fn answer(app: &Rc<App>, choice: i32) {
 fn new_canvas(app: &Rc<App>, preset: i32, w: &str, h: &str, transparent: bool) {
     slideshow_stop(app);
     let Some((w, h)) = canvas_size(app, preset, w, h) else {
-        toast(app, "Type a width and a height from 1 to 10000 pixels.");
+        toast(
+            Tone::Warning,
+            "Type a width and a height from 1 to 10000 pixels.",
+            "",
+        );
         return;
     };
     let bg = if transparent {
@@ -2458,27 +2714,28 @@ fn print(app: &Rc<App>) {
         pic.h,
         &title,
     ) {
-        Ok(true) => toast(app, "Sent to the printer"),
+        Ok(true) => toast(Tone::Success, "Sent to the printer", ""),
         Ok(false) => {}
-        Err(e) => toast(app, format!("Could not print: {e}")),
+        Err(e) => toast(Tone::Danger, "Could not print", e.to_string()),
     }
 }
 
 fn share(app: &Rc<App>) {
     let Some(path) = app.view.borrow().path.clone().filter(|p| p.exists()) else {
-        toast(app, "Save the picture first, then share it.");
+        toast(Tone::Warning, "Save the picture first, then share it.", "");
         return;
     };
     if viewer(app).get_dirty() {
         toast(
-            app,
-            "Sharing the saved file: changes not saved yet aren't included.",
+            Tone::Info,
+            "Sharing the saved file",
+            "Changes not saved yet aren't included.",
         );
     }
     if let Err(e) =
         rimelight_platform::share_file(crate::app::main_hwnd(app), &path, &files::file_name(&path))
     {
-        toast(app, format!("Could not share: {e}"));
+        toast(Tone::Danger, "Could not share", e.to_string());
     }
 }
 
@@ -2580,7 +2837,11 @@ fn thumb_clicked(app: &Rc<App>, i: usize, add: bool) {
     };
     if !add {
         if viewer(app).get_dirty() {
-            toast(app, "Changes not saved: save them, or undo them, first.");
+            toast(
+                Tone::Warning,
+                "Changes not saved",
+                "Save them, or undo them, first.",
+            );
             return;
         }
         app.view.borrow_mut().picked.clear();

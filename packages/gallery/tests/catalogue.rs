@@ -29,6 +29,10 @@ const NO_STORY_ALLOWED: &[(&str, &str)] = &[];
 /// Stories whose component the catalogue does not mark done on Slint: (story id, reason). One line each.
 const STORY_NOT_DONE_ALLOWED: &[(&str, &str)] = &[
     (
+        "components/segmented-control",
+        "catalogue has no done Slint entry for it yet",
+    ),
+    (
         "components/toolbar-row",
         "catalogue has no done Slint entry for it yet",
     ),

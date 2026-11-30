@@ -14,6 +14,7 @@ use crate::files;
 use crate::ui;
 use rimelight_media::engine::player::{self, MediaInfo, Player, SUB_EXTERNAL, SUB_OFF};
 use rimelight_media::engine::{export, subs};
+use rimelight_ui_kit::toast::Tone;
 
 #[derive(Clone, PartialEq)]
 enum SubChoice {
@@ -38,6 +39,8 @@ pub struct MediaState {
     trim_redo: Vec<(u64, u64)>,
     /// When the trim was last edited (edits close together are one undo step).
     trim_edit_at: Option<Instant>,
+    /// When the trim loop last sought back to the start. Until the seek settles, the loop does not seek again.
+    trim_wrap_at: Option<Instant>,
     muted: bool,
     /// Repeat: 0 off, 1 once more, 2 forever.
     loop_mode: i32,
@@ -80,6 +83,10 @@ const SPEEDS: [f32; 9] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0];
 /// Trim edits within this long of each other (a drag) count as one undo step.
 const TRIM_STEP_GAP: Duration = Duration::from_millis(500);
 
+/// After the trim loop seeks back to the start, it waits this long before it may seek again, so a position that is still
+/// the old one is not taken as a new wrap.
+const TRIM_WRAP_GUARD: Duration = Duration::from_millis(150);
+
 /// How many bars the waveform track draws.
 const WAVE_BARS: usize = 300;
 
@@ -103,6 +110,7 @@ impl Default for MediaState {
             trim_undo: Vec::new(),
             trim_redo: Vec::new(),
             trim_edit_at: None,
+            trim_wrap_at: None,
             muted: false,
             loop_mode: 0,
             repeated: false,
@@ -169,6 +177,7 @@ pub fn wire(app: &Rc<App>) {
     });
     p.on_seek_marker(|i| with_app(move |a| seek_marker(a, i as usize)));
     p.on_skip(|secs| with_app(move |a| skip(a, i64::from(secs) * 1000)));
+    p.on_step_frame(|forward| with_app(move |a| step_frame(a, forward)));
     p.on_set_volume(|v| {
         with_app(move |a| {
             player_ui(a).set_volume(v);
@@ -218,6 +227,7 @@ pub fn wire(app: &Rc<App>) {
         })
     });
     p.on_trim_drag(|start, frac| with_app(move |a| trim_drag(a, start, frac)));
+    p.on_trim_restart(|| with_app(trim_restart));
     p.on_sub_delay(|ms| with_app(move |a| sub_delay(a, i64::from(ms))));
     p.on_sub_size(|d| with_app(move |a| sub_size(a, d)));
     refresh_speeds(app);
@@ -516,6 +526,8 @@ fn start(app: &Rc<App>, path: &Path, info: MediaInfo) {
 }
 
 fn tick(app: &Rc<App>) {
+    // While trimming, the trim range is the loop (the engine's own loop would go to the file's start instead).
+    let trimming = player_ui(app).get_trim_mode();
     let mut m = app.media.borrow_mut();
     if m.preview.is_some()
         && m.preview_at
@@ -529,8 +541,9 @@ fn tick(app: &Rc<App>) {
     if size != m.last_size {
         pl.set_output_size(size.0, size.1);
     }
-    // Repeat once: play it one more time after it ends.
-    let replay = m.loop_mode == 1 && !m.repeated && pl.ended();
+    pl.set_looping(m.loop_mode == 2 && !trimming);
+    // Repeat once: play it one more time after it ends (not while trimming: the trim loop takes over).
+    let replay = m.loop_mode == 1 && !m.repeated && pl.ended() && !trimming;
     if replay {
         pl.play();
     }
@@ -544,8 +557,28 @@ fn tick(app: &Rc<App>) {
     let ended = pl.ended();
     let (subtitle, sub_picture) = pl.subtitle_now();
     let error = pl.error();
+    // The trim loop: while trimming and playing, reaching the trim end (or the file's end, when that is the trim end) or
+    // being before the trim start sends playback back to the start, and it keeps playing. A paused player stays paused.
+    // The seek is asynchronous, so the loop waits TRIM_WRAP_GUARD after a seek before it seeks again.
+    let (trim_s, trim_e) = m.trim;
+    let guarded = m
+        .trim_wrap_at
+        .is_some_and(|t| t.elapsed() < TRIM_WRAP_GUARD);
+    let wrap = trimming
+        && !guarded
+        && trim_e > trim_s
+        && (ended || (playing && (pos >= trim_e || pos < trim_s)));
+    if wrap {
+        pl.seek(trim_s);
+        pl.play();
+    }
+    let (pos, playing, ended) = if wrap {
+        (trim_s, true, false)
+    } else {
+        (pos, playing, ended)
+    };
     // Auto-advance: when the item ends, and nothing repeats it or waits on an unsaved trim, the next item plays.
-    let advance = if ended && m.auto_next && m.loop_mode == 0 && !trim_dirty(&m) {
+    let advance = if ended && m.auto_next && m.loop_mode == 0 && !trimming && !trim_dirty(&m) {
         m.playlist.get(m.playlist_index + 1).cloned()
     } else {
         None
@@ -553,6 +586,9 @@ fn tick(app: &Rc<App>) {
     m.last_size = size;
     if replay {
         m.repeated = true;
+    }
+    if wrap {
+        m.trim_wrap_at = Some(Instant::now());
     }
     let preview = m.preview;
     let text = format!("{} / {}", files::clock(pos), files::clock(dur));
@@ -685,6 +721,17 @@ fn seek_fraction(app: &Rc<App>, f: f32) {
     }
 }
 
+/// One frame forward (`forward`) or back, and pauses (the `,` and `.` keys and the buttons). Audio-only files do
+/// nothing. The picture and the position update on the next UI tick.
+fn step_frame(app: &Rc<App>, forward: bool) {
+    let m = app.media.borrow();
+    if let Some(pl) = m.player.as_ref()
+        && pl.has_video()
+    {
+        pl.step_frame(forward);
+    }
+}
+
 fn skip(app: &Rc<App>, delta_ms: i64) {
     let m = app.media.borrow();
     if let Some(pl) = m.player.as_ref() {
@@ -705,7 +752,7 @@ fn toggle_mute(app: &Rc<App>) {
 fn change_volume(app: &Rc<App>, delta: f32) {
     let v = (player_ui(app).get_volume() + delta).clamp(0.0, 1.0);
     player_ui(app).invoke_set_volume(v);
-    toast(app, format!("Volume {}%", (v * 100.0).round()));
+    toast(Tone::Info, format!("Volume {}%", (v * 100.0).round()), "");
 }
 
 fn refresh_tracks(app: &Rc<App>) {
@@ -810,7 +857,7 @@ fn set_sub(app: &Rc<App>, choice: SubChoice) {
             Ok(cues) => pl.set_subtitles(SUB_EXTERNAL, cues),
             Err(e) => {
                 drop(m);
-                toast(app, format!("Could not read the subtitles: {e}"));
+                toast(Tone::Danger, "Could not read the subtitles", e.to_string());
                 return;
             }
         },
@@ -892,9 +939,9 @@ fn snapshot(app: &Rc<App>) {
             };
             rimelight_picture::save(&pic, &out).map(|()| out)
         });
-        post(move |a| match result {
-            Ok(out) => toast(a, format!("Frame saved: {}", files::file_name(&out))),
-            Err(e) => toast(a, format!("Could not save the frame: {e}")),
+        post(move |_| match result {
+            Ok(out) => toast(Tone::Success, "Frame saved", files::file_name(&out)),
+            Err(e) => toast(Tone::Danger, "Could not save the frame", e.to_string()),
         });
     });
 }
@@ -1001,7 +1048,7 @@ fn share(app: &Rc<App>) {
     if let Err(e) =
         rimelight_platform::share_file(crate::app::main_hwnd(app), &path, &files::file_name(&path))
     {
-        toast(app, format!("Could not share: {e}"));
+        toast(Tone::Danger, "Could not share", e.to_string());
     }
 }
 
@@ -1052,12 +1099,12 @@ fn replace_with_trim(app: &Rc<App>, path: PathBuf, s: u64, e: u64) {
             player_ui(a).set_exporting(false);
             match result {
                 Ok(()) => {
-                    toast(a, format!("Saved {}", files::file_name(&path)));
+                    toast(Tone::Success, "Saved", files::file_name(&path));
                     open(a, &path);
                 }
                 Err(err) => {
                     // Nothing was replaced: the player comes back on the same file.
-                    toast(a, format!("Could not save: {err}"));
+                    toast(Tone::Danger, "Could not save", err.to_string());
                     open(a, &path);
                 }
             }
@@ -1088,8 +1135,9 @@ fn trim_save(app: &Rc<App>) {
     let Some(out) = d.save_file() else { return };
     if out == path {
         toast(
-            app,
-            "Pick another name: the trimmed copy can't replace the file that is open.",
+            Tone::Warning,
+            "Pick another name",
+            "The trimmed copy can't replace the file that is open.",
         );
         return;
     }
@@ -1101,10 +1149,10 @@ fn trim_save(app: &Rc<App>) {
             match result {
                 Ok(()) => {
                     player_ui(a).set_trim_mode(false);
-                    toast(a, format!("Saved {}", files::file_name(&out)));
+                    toast(Tone::Success, "Saved", files::file_name(&out));
                     remember(a, &out);
                 }
-                Err(err) => toast(a, format!("Could not trim: {err}")),
+                Err(err) => toast(Tone::Danger, "Could not trim", err.to_string()),
             }
         });
     });
@@ -1155,6 +1203,10 @@ pub fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool) -> bool {
         play_step(app, 1);
     } else if text == "p" || text == "P" {
         play_step(app, -1);
+    } else if text == "," {
+        step_frame(app, false);
+    } else if text == "." {
+        step_frame(app, true);
     } else if k(Key::Home) {
         seek_fraction(app, 0.0);
     } else {
@@ -1194,7 +1246,7 @@ fn apply_speed(app: &Rc<App>, speed: f32) {
 
 fn set_speed(app: &Rc<App>, speed: f32) {
     apply_speed(app, speed);
-    toast(app, format!("Speed {}", speed_label(speed)));
+    toast(Tone::Info, format!("Speed {}", speed_label(speed)), "");
 }
 
 /// Moves the start or the end of the trim range to a fraction of the timeline (from a drag on a handle).
@@ -1215,6 +1267,17 @@ fn trim_drag(app: &Rc<App>, start: bool, frac: f32) {
         }
     }
     update_trim_text(app);
+}
+
+/// The start handle was clicked or dragged: plays again from the trim start.
+fn trim_restart(app: &Rc<App>) {
+    let mut m = app.media.borrow_mut();
+    let start = m.trim.0;
+    if let Some(pl) = m.player.as_ref() {
+        pl.seek(start);
+        pl.play();
+    }
+    m.trim_wrap_at = Some(Instant::now());
 }
 
 /// The speaker layout of a channel count ("stereo", "5.1", or "3 ch").
@@ -1345,7 +1408,7 @@ fn sub_delay(app: &Rc<App>, change_ms: i64) {
         format!("{ms:+} ms")
     };
     player_ui(app).set_sub_delay_text(text.clone().into());
-    toast(app, format!("Subtitle delay {text}"));
+    toast(Tone::Info, format!("Subtitle delay {text}"), "");
 }
 
 fn sub_size(app: &Rc<App>, delta: i32) {
@@ -1359,7 +1422,11 @@ fn sub_size(app: &Rc<App>, delta: i32) {
         m.sub_scale
     };
     player_ui(app).set_sub_scale(scale);
-    toast(app, format!("Subtitle size {}%", (scale * 100.0).round()));
+    toast(
+        Tone::Info,
+        format!("Subtitle size {}%", (scale * 100.0).round()),
+        "",
+    );
 }
 
 /// V: subtitles off, and back to the last choice.
@@ -1371,10 +1438,10 @@ fn toggle_subs(app: &Rc<App>) {
     if current != SubChoice::Off {
         app.media.borrow_mut().sub_before_off = Some(current);
         set_sub(app, SubChoice::Off);
-        toast(app, "Subtitles off");
+        toast(Tone::Info, "Subtitles off", "");
     } else if let Some(b) = before {
         set_sub(app, b);
-        toast(app, "Subtitles on");
+        toast(Tone::Info, "Subtitles on", "");
     } else {
         // Nothing chosen yet: the first text track, else a file beside the video.
         let first = {
@@ -1388,11 +1455,12 @@ fn toggle_subs(app: &Rc<App>) {
         match first {
             Some(c) => {
                 set_sub(app, c);
-                toast(app, "Subtitles on");
+                toast(Tone::Info, "Subtitles on", "");
             }
             None => toast(
-                app,
-                "This video has no subtitles. Add a file from the subtitles menu.",
+                Tone::Warning,
+                "This video has no subtitles",
+                "Add a file from the subtitles menu.",
             ),
         }
     }
@@ -1438,8 +1506,9 @@ fn cycle_loop(app: &Rc<App>) {
     };
     player_ui(app).set_loop_mode(mode);
     toast(
-        app,
+        Tone::Info,
         ["Repeat off", "Repeat once", "Repeat forever"][mode as usize],
+        "",
     );
 }
 

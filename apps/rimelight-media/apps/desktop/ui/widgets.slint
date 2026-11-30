@@ -10,7 +10,7 @@
 // - StatusBar: the shared rimelight_shell StatusBar with Media's wiring (BarState, no Record, the Ctrl+? list).
 // - BarState: Media's theme and language state for the status bar.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -19,7 +19,7 @@ import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Tooltip, TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { RecentList, RecentItem, FileKindStyle, FileKindStyles } from "@rimelight_ui/components/recent-list.slint";
-import { StatusButton, StatusLanguage } from "@rimelight_shell/components/status-bar.slint";
+import { StatusButton, StatusLanguage, StatusPin } from "@rimelight_shell/components/status-bar.slint";
 
 export struct Choice {
     label: string,
@@ -127,22 +127,27 @@ export component ConfirmDialog inherits Rectangle {
     }
 }
 
-// The Ctrl+? shortcut list: `open` is true while it is shown. Every status bar sets it; the app window shows the list.
+// The Ctrl+? shortcut list: `open` is true while it is shown. Setting it shows the window's shortcut list
+// (shortcuts.slint), which clears it when it closes.
 export global ShortcutsCtl {
     in-out property <bool> open;
 }
 
 // Media's bottom bar, from the shared status bar parts (rimelight_shell status-bar.slint): the page's own row (its tools,
-// file facts and picture zoom) fills the middle, then Shortcuts, Language, Theme and Full screen. It has no record button.
-// The Shortcuts button opens the Ctrl+? list, and the theme and the full screen button are answered by Rust (BarState).
+// file facts and picture zoom) fills the middle, then Pin, Full screen, Shortcuts, Language and Theme. It has no record button.
+// The Shortcuts button asks for the Ctrl+? list; Pin, the theme and the full screen button are answered by Rust (BarState).
 
 // The bar's own state. `theme` is 0 light, 1 dark, 2 system (the same as Settings.theme; Rust keeps it in step and handles
 // `theme-clicked`, which cycles it). `language-index` is 0 English, 1 Português; the translation is not wired yet.
+// `pinned` keeps the window on top of the others; every status bar shares it, and Rust applies it to the window on
+// `pin-toggled`.
 export global BarState {
     in-out property <int> theme: 2;
     in-out property <int> language-index: 0;
+    in-out property <bool> pinned: false;
     callback theme-clicked();
     callback fullscreen-clicked();
+    callback pin-toggled(bool);
 }
 
 export component StatusBar inherits Rectangle {
@@ -167,6 +172,13 @@ export component StatusBar inherits Rectangle {
         }
 
         StatusButton {
+            icon: Icons.maximize;
+            label: "Full screen";
+            tooltip: "Full screen";
+            clicked => { BarState.fullscreen-clicked(); }
+        }
+
+        StatusButton {
             icon: Icons.keyboard;
             label: "Shortcuts";
             tooltip: "Shortcuts";
@@ -184,11 +196,10 @@ export component StatusBar inherits Rectangle {
             clicked => { BarState.theme-clicked(); }
         }
 
-        StatusButton {
-            icon: Icons.maximize;
-            label: "Full screen";
-            tooltip: "Full screen";
-            clicked => { BarState.fullscreen-clicked(); }
+        // Shared by every status bar (BarState.pinned); a click reaches the window through pin-toggled. Last of the group.
+        StatusPin {
+            pinned <=> BarState.pinned;
+            toggled(on) => { BarState.pin-toggled(on); }
         }
     }
 }
@@ -197,6 +208,55 @@ export component StatusBar inherits Rectangle {
 // the supported file types, the Open button and, when new-text is set, the New button beside it. The tab's Recent list
 // (already filtered to its kind by the host) sits under the buttons, with a Clear button that clears that kind.
 // on-stage: the light-on-dark look for the picture and video stage. The host supplies the background.
+// The colour picker's loupe: the pixels round the pointer, 9x larger, with the centre pixel marked and its swatch and hex.
+// It sits beside the pointer (flipped to the other side near the edges of limit-w x limit-h). source is the picture the
+// pixels come from; pixel-x and pixel-y are the pixel under the pointer, in that picture's pixels.
+export component ColourLoupe inherits Rectangle {
+    in property <image> source;
+    in property <int> pixel-x;
+    in property <int> pixel-y;
+    in property <string> hex;
+    in property <color> swatch;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+    in property <length> limit-w;
+    in property <length> limit-h;
+    x: root.pointer-x + 24px + self.width > root.limit-w ? root.pointer-x - 24px - self.width : root.pointer-x + 24px;
+    y: root.pointer-y + 24px + self.height > root.limit-h ? root.pointer-y - 24px - self.height : root.pointer-y + 24px;
+    width: 135px;
+    height: 167px;
+    border-radius: 8px;
+    background: #1B1E24F0;
+    border-width: 1px;
+    border-color: #2F3540;
+    clip: true;
+    Image {
+        x: 0;
+        y: 0;
+        width: 135px;
+        height: 135px;
+        source: root.source;
+        source-clip-x: root.pixel-x - 7;
+        source-clip-y: root.pixel-y - 7;
+        source-clip-width: 15;
+        source-clip-height: 15;
+        image-fit: fill;
+        image-rendering: pixelated;
+    }
+    Rectangle { x: 63px; y: 63px; width: 9px; height: 9px; border-width: 1px; border-color: #FFFFFF; }
+    HorizontalLayout {
+        y: 135px;
+        height: 32px;
+        padding-left: 8px;
+        spacing: 8px;
+        Rectangle {
+            width: 16px;
+            Rectangle { width: 16px; height: 16px; border-radius: 3px; background: root.swatch; border-width: 1px; border-color: #FFFFFF60; }
+        }
+        Text { text: root.hex; color: #F2F1EE; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+    }
+}
+
 export component EmptyState inherits Rectangle {
     in property <image> icon;
     in property <color> icon-colour: Tokens.text-muted;

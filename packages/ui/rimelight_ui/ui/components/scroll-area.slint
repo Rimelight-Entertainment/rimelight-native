@@ -1,19 +1,138 @@
-// ScrollArea (P0.17 batch 3). A vertical scroll container with a token-coloured scrollbar. It wraps Slint's ScrollView, with
-// the built-in scrollbars turned off (their colours come from the platform, not from tokens). The scrollbar is drawn here:
-// a thumb at the right edge, shown only when the content is taller than the area.
+// Scrolling for the whole ecosystem (one scrollbar style). Three parts, all token-coloured:
 //
-// Content. The caller puts its content in the area as children, and sets the content's height; the area scrolls it.
+// - `ScrollView`: a drop-in replacement for std-widgets' ScrollView (same content-*, visible-*, policy and `scrolled` surface,
+//   and @children go straight into the scrolled area). Its built-in bars are off; `ScrollThumb` draws both bars instead.
+//   Every app imports ScrollView from here, not from std-widgets (ui_check enforces it).
+// - `ScrollThumb`: one scrollbar thumb along one axis, drawn over a scrolled area. It is a full-size overlay: the bar sits
+//   at the right (or bottom) edge and only a strip beside it takes pointer events, so the content stays clickable.
+// - `ScrollArea`: a vertical scroll container with a keyboard Tab stop, built on ScrollView.
+//
+// ScrollArea. The caller puts its content in the area as children, and sets the content's height; the area scrolls it.
 //
 // Keyboard: the area is ONE Tab stop. Down and Up scroll one step (space-6). Page Down and Page Up scroll one visible
 // height. Home and End go to the top and the bottom. The focus ring is drawn around the area.
 //
-// Pointer: the mouse wheel and touch drag scroll the ScrollView. The thumb can be dragged; a press on the track beside it
+// Pointer: the mouse wheel and touch drag scroll the view. The thumb can be dragged; a press on the track beside it
 // centres it on the pointer and drags from there.
 //
 // Read-only state. `scroll-fraction` is 0 at the top and 1 at the bottom (0 when nothing scrolls). `scrollable` is true when
 // the content is taller than the area. Both are read by tests and captures.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView as StdScrollView } from "std-widgets.slint";
+
+// One scrollbar thumb along one axis. Shown per `policy`: always-on, or as-needed (only when the content overflows).
+// The thumb's offset is `content-offset`, two-way: a drag writes it. It is 0 at the start and negative when scrolled.
+export component ScrollThumb inherits Rectangle {
+    // false: a vertical bar at the right edge. true: a horizontal bar at the bottom edge.
+    in property <bool> horizontal: false;
+    in property <ScrollBarPolicy> policy: ScrollBarPolicy.as-needed;
+    // The content's length along the axis, and the visible length.
+    in property <length> content-length;
+    in property <length> visible-length;
+    in-out property <length> content-offset;
+
+    out property <bool> shown: root.policy == ScrollBarPolicy.always-on || (root.policy == ScrollBarPolicy.as-needed && root.overflow > 0px);
+    out property <length> overflow: max(0px, root.content-length - root.visible-length);
+    // The track the thumb moves along: the area less a gap at each end.
+    out property <length> track: (root.horizontal ? root.width : root.height) - Tokens.space-2;
+    out property <length> thumb-length: root.overflow > 0px ? max(Tokens.space-6, root.track * (root.visible-length / root.content-length)) : root.track;
+    out property <length> thumb-offset: root.overflow > 0px ? (-root.content-offset) / root.overflow * (root.track - root.thumb-length) : 0px;
+
+    // Where on the thumb the drag holds it (from the thumb's start).
+    property <length> grab: 0px;
+
+    // Puts the thumb's start at `top` (from the start of the track) and scrolls the content to match.
+    function seek(top: length) {
+        if (root.track - root.thumb-length <= 0px) {
+            return;
+        }
+        root.content-offset = -max(0px, min(root.track - root.thumb-length, top)) / (root.track - root.thumb-length) * root.overflow;
+    }
+
+    background: transparent;
+
+    // The bar itself.
+    if root.shown : Rectangle {
+        x: root.horizontal ? Tokens.space-1 + root.thumb-offset : root.width - Tokens.space-2 - Tokens.space-1;
+        y: root.horizontal ? root.height - Tokens.space-2 - Tokens.space-1 : Tokens.space-1 + root.thumb-offset;
+        width: root.horizontal ? root.thumb-length : Tokens.space-2;
+        height: root.horizontal ? Tokens.space-2 : root.thumb-length;
+        border-radius: Tokens.radius-pill;
+        background: Tokens.border-strong;
+    }
+
+    // Dragging the thumb: a strip along the edge, a little wider than the bar so it is easy to grip.
+    if root.shown : TouchArea {
+        x: root.horizontal ? 0px : root.width - Tokens.space-2 - Tokens.space-2;
+        y: root.horizontal ? root.height - Tokens.space-2 - Tokens.space-2 : 0px;
+        width: root.horizontal ? root.width : Tokens.space-2 + Tokens.space-2;
+        height: root.horizontal ? Tokens.space-2 + Tokens.space-2 : root.height;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                let p = root.horizontal ? self.mouse-x : self.mouse-y;
+                let on-thumb = p >= Tokens.space-1 + root.thumb-offset && p <= Tokens.space-1 + root.thumb-offset + root.thumb-length;
+                root.grab = on-thumb ? p - Tokens.space-1 - root.thumb-offset : root.thumb-length / 2;
+                root.seek(p - Tokens.space-1 - root.grab);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.seek((root.horizontal ? self.mouse-x : self.mouse-y) - Tokens.space-1 - root.grab);
+            }
+        }
+    }
+}
+
+// A scroll view with token-coloured bars. Drop-in for std-widgets' ScrollView: the content goes in as children and is
+// scrolled inside the view, and the content-* properties are two-way.
+export component ScrollView inherits Rectangle {
+    in property <ScrollBarPolicy> vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    in property <ScrollBarPolicy> horizontal-scrollbar-policy: ScrollBarPolicy.as-needed;
+    in-out property <length> content-width <=> sv.content-width;
+    in-out property <length> content-height <=> sv.content-height;
+    in-out property <length> content-x <=> sv.content-x;
+    in-out property <length> content-y <=> sv.content-y;
+    out property <length> visible-width <=> sv.visible-width;
+    out property <length> visible-height <=> sv.visible-height;
+    callback scrolled <=> sv.scrolled;
+
+    min-width: 50px;
+    min-height: 50px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    preferred-width: 100%;
+    preferred-height: 100%;
+
+    // Std's built-in bars are always off; the thumbs below draw them.
+    sv := StdScrollView {
+        width: root.width;
+        height: root.height;
+        horizontal-scrollbar-policy: always-off;
+        vertical-scrollbar-policy: always-off;
+
+        @children
+    }
+
+    vthumb := ScrollThumb {
+        width: root.width;
+        height: root.height;
+        horizontal: false;
+        policy: root.vertical-scrollbar-policy;
+        content-length: sv.content-height;
+        visible-length: sv.visible-height;
+        content-offset <=> sv.content-y;
+    }
+
+    hthumb := ScrollThumb {
+        width: root.width;
+        height: root.height;
+        horizontal: true;
+        policy: root.horizontal-scrollbar-policy;
+        content-length: sv.content-width;
+        visible-length: sv.visible-width;
+        content-offset <=> sv.content-x;
+    }
+}
 
 export component ScrollArea inherits Rectangle {
     // Accessible name of the scroll region.
@@ -23,25 +142,10 @@ export component ScrollArea inherits Rectangle {
     out property <bool> has-focus: fs.has-focus;
     out property <bool> scrollable: root.overflow > 0px;
     out property <float> scroll-fraction: root.overflow > 0px ? (-sv.content-y) / root.overflow : 0;
-    // The thumb's length and its offset from the top of the track. Zero length when nothing scrolls.
-    out property <length> thumb-length: root.overflow > 0px ? max(Tokens.space-6, root.track * (sv.visible-height / sv.content-height)) : 0px;
-    out property <length> thumb-offset: root.overflow > 0px ? (-sv.content-y) / root.overflow * (root.track - root.thumb-length) : 0px;
 
     property <length> overflow: max(0px, sv.content-height - sv.visible-height);
-    property <length> track: root.height - Tokens.space-2;
     property <length> step: Tokens.space-6;
     property <bool> ring-on: fs.has-focus || root.forced-state == 2;
-
-    // Where on the thumb the drag holds it (from the thumb's top).
-    property <length> grab: 0px;
-
-    // Puts the thumb's top at `top` (from the top of the track) and scrolls the content to match.
-    function seek(top: length) {
-        if (root.track - root.thumb-length <= 0px) {
-            return;
-        }
-        sv.content-y = -max(0px, min(root.track - root.thumb-length, top)) / (root.track - root.thumb-length) * root.overflow;
-    }
 
     // Scrolls by d (negative is down), keeping the content inside the area.
     function scroll-by(d: length) {
@@ -85,13 +189,12 @@ export component ScrollArea inherits Rectangle {
         }
     }
 
-    // The content is a column of the children. The ScrollView needs the content height set explicitly (as the command
+    // The content is a column of the children. The view needs the content height set explicitly (as the command
     // palette list does), so it is the column's preferred height.
     sv := ScrollView {
         width: parent.width;
         height: parent.height;
         horizontal-scrollbar-policy: always-off;
-        vertical-scrollbar-policy: always-off;
         content-height: column.preferred-height;
         // No horizontal scrolling: the content is exactly as wide as the visible area.
         content-width: self.visible-width;
@@ -100,36 +203,6 @@ export component ScrollArea inherits Rectangle {
             width: parent.width;
             alignment: start;
             @children
-        }
-    }
-
-    // The thumb, drawn over the content at the right edge.
-    if root.overflow > 0px : Rectangle {
-        x: root.width - Tokens.space-2 - Tokens.space-1;
-        y: Tokens.space-1 + root.thumb-offset;
-        width: Tokens.space-2;
-        height: root.thumb-length;
-        border-radius: Tokens.radius-pill;
-        background: Tokens.border-strong;
-    }
-
-    // Dragging the thumb: a strip along the right edge, a little wider than the thumb so it is easy to grip.
-    if root.overflow > 0px : TouchArea {
-        x: root.width - Tokens.space-2 - Tokens.space-2;
-        y: 0px;
-        width: Tokens.space-2 + Tokens.space-2;
-        height: root.height;
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                let on-thumb = self.mouse-y >= Tokens.space-1 + root.thumb-offset && self.mouse-y <= Tokens.space-1 + root.thumb-offset + root.thumb-length;
-                root.grab = on-thumb ? self.mouse-y - Tokens.space-1 - root.thumb-offset : root.thumb-length / 2;
-                root.seek(self.mouse-y - Tokens.space-1 - root.grab);
-            }
-        }
-        moved => {
-            if self.pressed {
-                root.seek(self.mouse-y - Tokens.space-1 - root.grab);
-            }
         }
     }
 

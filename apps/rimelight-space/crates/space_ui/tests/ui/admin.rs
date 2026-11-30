@@ -547,7 +547,7 @@ const SEAT: &str = "5e000000-0000-4000-8000-000000000001";
 fn toast_text() -> String {
     take_announced()
         .pop()
-        .map(|(_, title)| title)
+        .map(|toast| toast.title)
         .unwrap_or_default()
 }
 

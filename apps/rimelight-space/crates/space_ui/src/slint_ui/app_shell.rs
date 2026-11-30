@@ -1352,9 +1352,9 @@ pub fn build_with_store(
         Duration::from_millis(TICK_MS),
         move || {
             let mut queue = queue.borrow_mut();
-            // Toasts that pages announced since the last tick (toast::announce) join the queue first.
-            for (tone, title) in take_announced() {
-                queue.show(Toast::new(tone, title, "Close"));
+            // Toasts that pages announced since the last tick (toast::announce_toast) join the queue first.
+            for toast in take_announced() {
+                queue.show(toast);
             }
             queue.tick(TICK_MS as u32);
             sync_toasts(&queue, &toasts);
@@ -2652,6 +2652,33 @@ fn wire_navigation(ui: &AppWindow, tabs: Rc<Tabs>, copier: LinkCopier) {
             toggle_fullscreen(&ui);
         }
     });
+
+    // Status bar Pin: sets the window level through the hook the desktop app installed. Without a hook there is no pin button.
+    ui.set_pin_supported(PIN_HOOK.with(|slot| slot.borrow().is_some()));
+    let weak = ui.as_weak();
+    ui.on_pin_toggled(move |on| {
+        if let Some(ui) = weak.upgrade() {
+            PIN_HOOK.with(|slot| {
+                if let Some(hook) = slot.borrow().as_ref() {
+                    hook(ui.window(), on);
+                }
+            });
+        }
+    });
+}
+
+/// Sets a window's always-on-top level (the status bar Pin button). The desktop app installs it with `install_pin_hook`,
+/// because the window level is a winit call and the shell does not link winit.
+pub type PinHook = Box<dyn Fn(&slint::Window, bool)>;
+
+thread_local! {
+    static PIN_HOOK: RefCell<Option<PinHook>> = const { RefCell::new(None) };
+}
+
+/// Installs the window level call of the Pin button. Call it on the UI thread before the window is built: the button is drawn
+/// only when a hook is installed.
+pub fn install_pin_hook(hook: PinHook) {
+    PIN_HOOK.with(|slot| *slot.borrow_mut() = Some(hook));
 }
 
 /// The workspace strip (planned feature B2, desktop): a click switches, the middle button or the X closes, a right press opens
@@ -2890,6 +2917,7 @@ fn toast_entry(record: &Record) -> ToastEntry {
         tone: tone(record.tone),
         title: record.title.as_str().into(),
         description: record.description.as_str().into(),
+        icon_name: record.icon.as_deref().unwrap_or_default().into(),
         action_label: record.action_label.as_deref().unwrap_or_default().into(),
         close_label: record.close_label.as_str().into(),
         closing: record.closing,

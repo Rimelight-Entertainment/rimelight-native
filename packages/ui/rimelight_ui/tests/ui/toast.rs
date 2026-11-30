@@ -103,6 +103,7 @@ fn entry_of(record: &Record) -> ToastEntry {
         },
         title: record.title.clone().into(),
         description: record.description.clone().into(),
+        icon_name: Default::default(),
         action_label: record.action_label.clone().unwrap_or_default().into(),
         close_label: record.close_label.clone().into(),
         closing: record.closing,

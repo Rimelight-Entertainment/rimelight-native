@@ -8,8 +8,8 @@
 //!
 //! The flows the apps use:
 //!
-//! - [`Updater::check_and_download`] checks and downloads without restarting (Media: the top bar offers "Restart to
-//!   update", or the update applies when the app quits, see [`Updater::apply_on_exit`]).
+//! - [`Updater::check_and_download`] checks and downloads without restarting (Media: an "Update ready" toast offers
+//!   "Restart", or the update applies when the app quits, see [`Updater::apply_on_exit`]).
 //! - [`Updater::check_and_apply`] checks, downloads, applies and restarts, and fails when the feed's minimum version
 //!   (see [`Config::minimum_version_channel`]) is above this copy (Space: the start-up gate, the app does not open).
 //! - [`Updater::watch`] re-checks the minimum version while the app runs and updates at once when this copy is below it

@@ -8,7 +8,8 @@ import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint"
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, RecentItem, Mark, MdBlock, MdCell, JsonRow, Cast } from "state.slint";
 import { CastPopup } from "cast_popup.slint";
-import { ShortcutsOverlay } from "shortcuts.slint";
+import { MediaShortcuts } from "shortcuts.slint";
+import { ToastEntry, ToastStack } from "@rimelight_ui/components/toast.slint";
 import { HomePage } from "home.slint";
 import { FilesPage, Files, FileRow, SideItem } from "files_page.slint";
 import { TableRow, TableColumn } from "@rimelight_ui/components/table.slint";
@@ -26,6 +27,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 
 export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast }
 export { Files, FileRow, SideItem, TableRow, TableColumn, BarState }
+export { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
 export { SnipWindow, RecBar, Tray, WindowBox } from "capture.slint";
 export { TrayAction } from "@rimelight_shell/components/tray.slint";
 export { SetupWindow } from "setup.slint";
@@ -169,6 +171,12 @@ export component AppWindow inherits Window {
     callback report-submitted(string, string);
     callback quit-clicked();
     callback settings-opened();
+    // Toasts, newest first. Rust owns the queue and its countdown (rimelight_ui_kit::toast, app.rs wire_toasts).
+    in property <[ToastEntry]> toasts: [];
+    callback toast-action(int);
+    callback toast-close(int);
+    callback toast-exit(int);
+    callback toast-paused(int, bool);
     // The window size, for TooltipBounds (tooltips and the overlays of every page use it).
     init => {
         TooltipBounds.width = root.width;
@@ -203,13 +211,11 @@ export component AppWindow inherits Window {
             // Ctrl+? (Ctrl+/ too) shows or hides the shortcut list. While it is open, Escape closes it and the other keys
             // do nothing, so a tab switch or a file action cannot happen behind it.
             if e.modifiers.control && (e.text == "?" || e.text == "/") {
-                ShortcutsCtl.open = !ShortcutsCtl.open;
+                if ShortcutsCtl.open { shortcuts.close(); } else { ShortcutsCtl.open = true; }
                 return accept;
             }
-            if ShortcutsCtl.open {
-                if e.text == Key.Escape { ShortcutsCtl.open = false; }
-                return accept;
-            }
+            // While the list is open, the dialog takes the keys (Escape and "?" close it).
+            if ShortcutsCtl.open { return accept; }
             if Shell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt) { return accept; }
             reject
         }
@@ -239,13 +245,6 @@ export component AppWindow inherits Window {
                     padding-top: 6px;
                     padding-bottom: 6px;
                     spacing: Tokens.space-1;
-                    if Shell.update-ready != "": Rectangle {
-                        width: up-text.preferred-width + Tokens.space-4;
-                        border-radius: Tokens.radius-control;
-                        background: up-ta.has-hover ? Tokens.accent-fill-hover : Tokens.accent-fill;
-                        up-text := Text { text: "Restart to update (" + Shell.update-ready + ")"; color: Tokens.text-on-accent; font-size: Type.body.size; font-weight: 600; }
-                        up-ta := TouchArea { mouse-cursor: pointer; clicked => { Shell.apply-update(); } }
-                    }
                     ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.scan; label: "Snip (Print Screen)"; tooltip: "Snip (Print Screen)"; clicked => { Shell.snip("region"); } }
                     ToolButton { tooltip-placement: TooltipPlacement.bottom;
                         icon: Icons.record;
@@ -351,20 +350,6 @@ export component AppWindow inherits Window {
                 if Shell.page == "text": TextPage { }
                 if Shell.page == "voice": VoicePage { }
                 if Shell.page == "camera": CameraPage { }
-
-                if Shell.toast != "": Rectangle {
-                    x: (parent.width - self.width) / 2;
-                    y: parent.height - self.height - 96px;
-                    width: toast-text.preferred-width + 32px;
-                    height: 40px;
-                    border-radius: 20px;
-                    background: Tokens.surface-overlay;
-                    border-width: 1px;
-                    border-color: Tokens.border-subtle;
-                    drop-shadow-blur: 12px;
-                    drop-shadow-color: #00000050;
-                    toast-text := Text { text: Shell.toast; color: Tokens.text-primary; font-size: Type.body.size; }
-                }
             }
         }
 
@@ -384,13 +369,19 @@ export component AppWindow inherits Window {
         }
 
         // The Ctrl+? shortcut list for the current tab (ui/shortcuts.slint).
-        if ShortcutsCtl.open: ShortcutsOverlay {
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: parent.height;
+        shortcuts := MediaShortcuts {
             page: Shell.page;
-            close => { ShortcutsCtl.open = false; }
+        }
+
+        // The toasts: the bottom-right stack, above the status bar and over everything. Rust owns the queue (app.rs).
+        ToastStack {
+            x: root.width - self.width - Tokens.space-4;
+            y: root.height - self.height - (Shell.full-screen ? Tokens.space-4 : Tokens.component-status-bar-height + Tokens.space-4);
+            toasts: root.toasts;
+            action-clicked(id) => { root.toast-action(id); }
+            close-requested(id) => { root.toast-close(id); }
+            exit-done(id) => { root.toast-exit(id); }
+            paused-changed(id, paused) => { root.toast-paused(id, paused); }
         }
     }
 

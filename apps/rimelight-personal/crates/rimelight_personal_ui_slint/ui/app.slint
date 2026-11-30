@@ -9,7 +9,7 @@ import { RailItem } from "@rimelight_shell/components/rail.slint";
 import { QuickCategory, QuickItem } from "@rimelight_shell/components/quick-action.slint";
 import { UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { AppShell, ShellTileFrame, TileGroup, NotificationRow } from "@rimelight_shell/app-shell.slint";
-import { StatusBar, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
+import { StatusBar, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
@@ -28,7 +28,7 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { Sheet, SheetPlacement, SheetSize } from "@rimelight_ui/components/sheet.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
@@ -434,6 +434,11 @@ export component AppWindow inherits Window {
     callback theme-clicked();
     callback language-picked(int);
     callback fullscreen-clicked();
+    // The status bar Pin button. `window-pinned` is its state (two-way); the app sets the window level on `pin-toggled`.
+    // `pin-supported` is false where the app cannot pin (then the button is not drawn).
+    in-out property <bool> window-pinned: false;
+    in property <bool> pin-supported: false;
+    callback pin-toggled(bool);
 
     // Modifier keys held down, set from the key events of the modifier keys themselves (see `keys`). Slint clears Ctrl and Alt for
     // a character made with AltGr on Windows, so the held keys are the reliable source for the shortcuts that use them.
@@ -1093,16 +1098,16 @@ export component AppWindow inherits Window {
 
         Rectangle { horizontal-stretch: 1; }
 
+        StatusZoom {
+            zoom-percent <=> root.zoom-percent;
+            zoom-changed(value) => { root.zoom-changed(value); }
+        }
+
         StatusButton {
             icon: Icons.maximize;
             label: "Full screen";
             tooltip: "Full screen";
             clicked => { root.fullscreen-clicked(); }
-        }
-
-        StatusZoom {
-            zoom-percent <=> root.zoom-percent;
-            zoom-changed(value) => { root.zoom-changed(value); }
         }
 
         shortcuts-btn := StatusButton {
@@ -1126,6 +1131,11 @@ export component AppWindow inherits Window {
             label: root.theme-label;
             tooltip: root.theme-label;
             clicked => { root.theme-clicked(); }
+        }
+
+        if root.pin-supported : StatusPin {
+            pinned <=> root.window-pinned;
+            toggled(on) => { root.pin-toggled(on); }
         }
 
         if root.clock-text != "" : StatusClock {

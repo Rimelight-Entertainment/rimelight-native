@@ -73,6 +73,7 @@ import { DateRangePicker } from "@rimelight_ui/components/date-range-picker.slin
 import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
 import { CalendarGrid, CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { ViewSwitcher } from "@rimelight_ui/components/view-switcher.slint";
+import { SegmentedControl, Segment } from "@rimelight_ui/components/segmented-control.slint";
 import { ListPage } from "@rimelight_shell/templates/list-page.slint";
 import { BoardPage } from "@rimelight_shell/templates/board-page.slint";
 import { DetailPage } from "@rimelight_shell/templates/detail-page.slint";
@@ -2079,6 +2080,8 @@ export component ToastStory inherits VerticalLayout {
     spacing: Tokens.space-6;
     alignment: start;
 
+    // No icon: each toast draws its tone's icon (an empty image).
+
     StoryHeading { text: "Toast"; }
 
     if root.variant == 0 : VerticalLayout {
@@ -2088,11 +2091,11 @@ export component ToastStory inherits VerticalLayout {
         SectionCaption { text: "Every tone"; }
         ToastStack {
             toasts: [
-                { id: 1, tone: ToastTone.neutral, title: "Sync started", description: "", action-label: "", close-label: "Dismiss sync", closing: false },
-                { id: 2, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", close-label: "Dismiss saved", closing: false },
-                { id: 3, tone: ToastTone.warning, title: "Storage almost full", description: "About 90 percent of your quota is used.", action-label: "", close-label: "Dismiss storage", closing: false },
-                { id: 4, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "", close-label: "Dismiss upload", closing: false },
-                { id: 5, tone: ToastTone.info, title: "New version available", description: "", action-label: "", close-label: "Dismiss update", closing: false },
+                { id: 1, tone: ToastTone.neutral, title: "Sync started", description: "", action-label: "", close-label: "Dismiss sync", icon-name: "", closing: false },
+                { id: 2, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", close-label: "Dismiss saved", icon-name: "", closing: false },
+                { id: 3, tone: ToastTone.warning, title: "Storage almost full", description: "About 90 percent of your quota is used.", action-label: "", close-label: "Dismiss storage", icon-name: "", closing: false },
+                { id: 4, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "", close-label: "Dismiss upload", icon-name: "", closing: false },
+                { id: 5, tone: ToastTone.info, title: "New version available", description: "", action-label: "", close-label: "Dismiss update", icon-name: "", closing: false },
             ];
             host-width: root.width + 2 * Tokens.space-4;
             label: "Notifications";
@@ -2106,9 +2109,9 @@ export component ToastStory inherits VerticalLayout {
         SectionCaption { text: "Stack of three, newest first; danger has an action"; }
         ToastStack {
             toasts: [
-                { id: 1, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "Retry", close-label: "Dismiss upload", closing: false },
-                { id: 2, tone: ToastTone.warning, title: "Storage almost full", description: "", action-label: "Manage storage", close-label: "Dismiss storage", closing: false },
-                { id: 3, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", close-label: "Dismiss saved", closing: false },
+                { id: 1, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "Retry", close-label: "Dismiss upload", icon-name: "", closing: false },
+                { id: 2, tone: ToastTone.warning, title: "Storage almost full", description: "", action-label: "Manage storage", close-label: "Dismiss storage", icon-name: "", closing: false },
+                { id: 3, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", close-label: "Dismiss saved", icon-name: "", closing: false },
             ];
             host-width: root.width + 2 * Tokens.space-4;
             label: "Notifications";
@@ -3508,6 +3511,46 @@ export component ViewSwitcherStory inherits VerticalLayout {
                 { label: root.pt ? "Quadro" : "Board", icon: Icons.kanban },
                 { label: root.pt ? "Calendario" : "Calendar", icon: Icons.calendar },
             ];
+        }
+    }
+}
+
+// SegmentedControl: an N-way exclusive toggle. 0 icons and labels, 1 icons only, 2 disabled.
+export component SegmentedControlStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    property <[Segment]> views: [
+        { label: root.pt ? "Tabela" : "Table", icon: Icons.table-properties, tooltip: root.pt ? "Tabela" : "Table" },
+        { label: root.pt ? "Quadro" : "Board", icon: Icons.kanban, tooltip: root.pt ? "Quadro" : "Board" },
+        { label: root.pt ? "Calendario" : "Calendar", icon: Icons.calendar, tooltip: root.pt ? "Calendario" : "Calendar" },
+    ];
+
+    StoryHeading { text: root.pt ? "Controle segmentado" : "SegmentedControl"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Com rotulos" : "With labels";
+        SegmentedControl {
+            accessible-name: root.pt ? "Visao" : "View";
+            segments: root.views;
+            selected: 0;
+        }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "So icones" : "Icons only";
+        SegmentedControl {
+            accessible-name: root.pt ? "Visao" : "View";
+            segments: root.views;
+            selected: 1;
+            show-labels: false;
+        }
+    }
+    if root.variant == 2 : CaptionRow { caption: root.pt ? "Desativado" : "Disabled";
+        SegmentedControl {
+            accessible-name: root.pt ? "Visao" : "View";
+            segments: root.views;
+            selected: 2;
+            enabled: false;
         }
     }
 }

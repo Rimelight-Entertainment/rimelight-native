@@ -32,6 +32,8 @@ use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_shell::workspace::{FileStore, MemoryStore, Saver, Store, Workspaces, startup};
 use rimelight_ui_kit::theme::Mode;
 use rimelight_ui_kit::toast::{Record, Toast, ToastQueue, Tone, sync_model, take_announced};
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+use slint::winit_030::{WinitWindowAccessor, winit::window::WindowLevel};
 use slint::{
     CloseRequestResponse, ComponentHandle as _, Model as _, ModelRc, SharedString, Timer,
     TimerMode, VecModel,
@@ -1553,6 +1555,7 @@ fn toast_entry(record: &Record) -> ToastEntry {
         tone: toast_tone(record.tone),
         title: record.title.as_str().into(),
         description: record.description.as_str().into(),
+        icon_name: record.icon.as_deref().unwrap_or_default().into(),
         action_label: record.action_label.as_deref().unwrap_or_default().into(),
         close_label: record.close_label.as_str().into(),
         closing: record.closing,
@@ -1985,6 +1988,23 @@ pub fn run(
             }
         });
     }
+    // The status bar Pin button keeps the window above the others. A winit call, so only on the desktop targets: elsewhere the
+    // button is not drawn (`pin-supported` stays false).
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    {
+        ui.set_pin_supported(true);
+        let weak = ui.as_weak();
+        ui.on_pin_toggled(move |on| {
+            if let Some(ui) = weak.upgrade() {
+                let level = if on {
+                    WindowLevel::AlwaysOnTop
+                } else {
+                    WindowLevel::Normal
+                };
+                let _ = ui.window().with_winit_window(|w| w.set_window_level(level));
+            }
+        });
+    }
     // The Language menu: 0 English, 1 Português. The choice applies here and is saved on the account (as the Settings page's is).
     {
         let weak = ui.as_weak();
@@ -2049,8 +2069,8 @@ pub fn run(
             Duration::from_millis(TICK_MS),
             move || {
                 let mut queue = queue.borrow_mut();
-                for (tone, title) in take_announced() {
-                    queue.show(Toast::new(tone, title, "Close"));
+                for toast in take_announced() {
+                    queue.show(toast);
                 }
                 queue.tick(TICK_MS as u32);
                 sync_toasts(&queue, &toasts);

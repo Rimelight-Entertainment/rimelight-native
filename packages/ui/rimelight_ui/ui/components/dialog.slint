@@ -203,7 +203,12 @@ export component Dialog inherits Rectangle {
                 accessible-role: region;
                 accessible-label: root.title;
 
-                // Keeps panel-in-host current whenever the panel moves or resizes.
+                // Keeps panel-in-host current: set as the panel is created (`changed` does not fire for first values), then on
+                // every move or resize.
+                init => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
                 changed x => {
                     root.panel-in-host = self.x >= 0px && self.y >= 0px
                         && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;

@@ -498,7 +498,9 @@ fn wipe(bytes: &mut Vec<u8>) {
 /// Closes whatever is open. The player is dropped before its file is removed (Windows keeps open files locked).
 fn close_preview(inner: &Inner) {
     inner.timer.stop();
-    let playing = SESSION.with(|cell| {
+    // The preview is itself held in a thread local, so it can be dropped while the thread ends, after SESSION is already
+    // gone. There is nothing left to close then (and the window must not be touched).
+    let Ok(playing) = SESSION.try_with(|cell| {
         let mut s = cell.borrow_mut();
         s.open = false;
         s.ready = false;
@@ -508,7 +510,9 @@ fn close_preview(inner: &Inner) {
         s.error_shown = false;
         s.last = None;
         s.playing.take()
-    });
+    }) else {
+        return;
+    };
     if let Some(Playing { player, path }) = playing {
         drop(player);
         let _ = std::fs::remove_file(path);

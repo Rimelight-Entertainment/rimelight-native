@@ -1,7 +1,7 @@
 //! Rimelight Media: one small Windows app for pictures, video, music, screenshots, screen recording and voice recording.
 //!
 //! Usage:
-//! - `rimelight-media [file]`: open a file (how Windows starts it for a default app).
+//! - `rimelight-media [files...]`: open the files (how Windows starts it for a default app, one start per file).
 //! - `--background`: start in the tray with the global keys and no window (start-with-Windows entry).
 //! - `--snip region|window|screen`: start a snip at once.
 //! - `--write-icon <file.ico>`: write the app icon and exit (used by `cargo xtask media pack`).
@@ -85,7 +85,8 @@ fn releases_page() -> Option<String> {
 }
 
 struct Args {
-    file: Option<PathBuf>,
+    /// Every file named on the command line (Explorer starts one copy per file opened).
+    files: Vec<PathBuf>,
     screenshot: Option<PathBuf>,
     selftest: Option<PathBuf>,
     background: bool,
@@ -101,7 +102,7 @@ struct Args {
 
 fn parse() -> Result<Args, String> {
     let mut args = Args {
-        file: None,
+        files: Vec::new(),
         screenshot: None,
         selftest: None,
         background: false,
@@ -144,7 +145,7 @@ fn parse() -> Result<Args, String> {
                 args.snip = Some(instance::screenclip_mode(uri))
             }
             Some(flag) if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
-            _ => args.file = Some(PathBuf::from(a)),
+            _ => args.files.push(PathBuf::from(a)),
         }
     }
     Ok(args)
@@ -170,6 +171,7 @@ fn selftest(dir: &std::path::Path) -> ExitCode {
         text: "Rimelight Media 2026".into(),
         filled: false,
         image: None,
+        angle: 0.0,
     };
     match rimelight_picture::burn_marks(&blank, &[mark], false)
         .and_then(|p| rimelight_platform::recognise_text(&p.rgba, p.w, p.h))
@@ -273,16 +275,20 @@ fn main() -> ExitCode {
 
     let checking = args.screenshot.is_some();
 
-    // One running copy: hand this start's request to it and leave.
+    // The files this copy opens itself: all of them, minus those a running copy takes over (below).
+    let mut to_open = args.files.clone();
+
+    // One running copy: hand this start's requests to it and leave. Each file is its own request, so all of them arrive.
     if !checking {
-        let request = if let Some(f) = &args.file {
-            instance::Request::Open(f.display().to_string())
+        // Without files, the one request of this start (a snip, the tray, or the window).
+        let request = if !args.files.is_empty() {
+            None
         } else if let Some(m) = &args.snip {
-            instance::Request::Snip(m.clone())
+            Some(instance::Request::Snip(m.clone()))
         } else if args.background {
-            instance::Request::Nothing
+            Some(instance::Request::Nothing)
         } else {
-            instance::Request::Show
+            Some(instance::Request::Show)
         };
         // A hand-over names the copy it replaces: that copy has to end before this one takes the start lock.
         if let Some(pid) = args.after {
@@ -293,8 +299,18 @@ fn main() -> ExitCode {
         // get the lock after 10 s says so in the hook log, and keeps trying for 30 s more before it gives up.
         let mut waited = 0;
         loop {
-            if !args.takeover && instance::forward(&request) {
-                return ExitCode::SUCCESS;
+            if !args.takeover {
+                // Files a running copy has taken are dropped from to_open; the rest are sent again next time round.
+                to_open.retain(|f| {
+                    !instance::forward(&instance::Request::Open(f.display().to_string()))
+                });
+                let delivered = match &request {
+                    Some(r) => instance::forward(r),
+                    None => to_open.is_empty(),
+                };
+                if delivered {
+                    return ExitCode::SUCCESS;
+                }
             }
             if rimelight_platform::take_start_lock("Local\\RimelightMedia.Instance") {
                 break;
@@ -364,8 +380,9 @@ fn main() -> ExitCode {
     if let Some(page) = &args.page {
         app::go(&app, page);
     }
-    if let Some(file) = &args.file {
-        app::queue_open(&app, file.clone());
+    // Files are queued after the page, so they open over it (and a handed-over set replaces the page's own file).
+    for file in to_open {
+        app::queue_open(&app, file);
     }
     // The installer's first run: the setup window instead of the app.
     let first_run =

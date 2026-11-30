@@ -6,11 +6,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use rimelight_ui_kit::toast::{
+    Dismiss, Record, Toast, ToastQueue, Tone, announce_toast, sync_model, take_announced,
+};
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::files::{self, Kind};
 use crate::prefs::{self, Prefs};
-use crate::ui;
+use crate::ui::{self, ToastEntry, ToastTone};
 use crate::{cameractl, capturectl, filesctl, mediactl, settingsctl, textctl, viewer};
 
 pub struct App {
@@ -93,6 +96,7 @@ pub fn build(background: bool) -> Result<Rc<App>, slint::PlatformError> {
     });
     APP.with(|a| *a.borrow_mut() = Some(Rc::clone(&app)));
     wire_shell(&app);
+    wire_toasts(&app);
     viewer::wire(&app);
     mediactl::wire(&app);
     capturectl::wire(&app);
@@ -135,17 +139,9 @@ fn wire_shell(app: &Rc<App>) {
     app.ui
         .global::<ui::BarState>()
         .on_fullscreen_clicked(|| with_app(toggle_full_screen));
-    shell.on_apply_update(|| {
-        with_app(|a| {
-            let info = a.update.borrow().clone();
-            if let (Some(info), Some(updater)) = (info, crate::updater()) {
-                capturectl::stop_all_now(a);
-                if let Err(e) = updater.apply_now(&info) {
-                    toast(a, format!("Could not update: {e}"));
-                }
-            }
-        })
-    });
+    app.ui
+        .global::<ui::BarState>()
+        .on_pin_toggled(|on| with_app(move |a| set_pinned(a, on)));
     shell.on_key(|text, ctrl, shift, alt| {
         let mut handled = false;
         with_app(|a| handled = on_key(a, &text, ctrl, shift, alt));
@@ -283,11 +279,16 @@ pub fn update_title(app: &Rc<App>) {
             )
         }
         "text" => {
+            // Untitled text keeps an empty name, so the title is not renamable until the file is saved.
+            let name = app
+                .text
+                .borrow()
+                .path
+                .as_deref()
+                .map(files::file_name)
+                .unwrap_or_default();
             let t = textctl::title(app);
-            (
-                if t.is_empty() { "Text".to_string() } else { t },
-                String::new(),
-            )
+            (if t.is_empty() { "Text".to_string() } else { t }, name)
         }
         "voice" => ("Voice recorder".to_string(), String::new()),
         "camera" => ("Camera".to_string(), String::new()),
@@ -316,21 +317,31 @@ pub fn rename_file(old: &Path, new: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Renames the file in the Image or Audio/Video tab (Enter in the title). The extension is kept when the name has none.
+/// Renames the file in the Image, Audio, Video or Text tab (Enter in the title). The extension is kept when the name has none.
 pub fn rename_current(app: &Rc<App>, typed: &str) {
     let page = app.ui.global::<ui::Shell>().get_page();
     let old = match page.as_str() {
         "image" => app.view.borrow().path.clone(),
         "audio" | "video" => app.media.borrow().path.clone(),
+        "text" => app.text.borrow().path.clone(),
         _ => None,
     };
     let Some(old) = old else {
-        toast(app, "Save the picture first, then rename it.");
+        let hint = if page == "text" {
+            "Save the text first, then rename it."
+        } else {
+            "Save the picture first, then rename it."
+        };
+        toast(Tone::Warning, "Can't rename yet", hint);
         return;
     };
     let typed = typed.trim();
     if typed.is_empty() || typed.chars().any(|c| "\\/:*?\"<>|".contains(c)) {
-        toast(app, "A name can't be empty or contain \\ / : * ? \" < > |");
+        toast(
+            Tone::Warning,
+            "That name can't be used",
+            "A name can't be empty or contain \\ / : * ? \" < > |",
+        );
         return;
     }
     let mut name = typed.to_string();
@@ -346,23 +357,29 @@ pub fn rename_current(app: &Rc<App>, typed: &str) {
         return;
     }
     if new.exists() {
-        toast(app, format!("{name} is already in this folder."));
+        toast(
+            Tone::Warning,
+            "Name already taken",
+            format!("{name} is already in this folder."),
+        );
         return;
     }
     // A playing file is let go first, so Windows lets it be renamed; it is opened again under the new name.
-    let playing = page != "image";
-    if playing {
+    let media = matches!(page.as_str(), "audio" | "video");
+    if media {
         app.media.borrow_mut().take_player();
     }
     if let Err(e) = rename_file(&old, &new) {
-        toast(app, format!("Could not rename: {e}"));
-        if playing {
+        toast(Tone::Danger, "Could not rename", format!("{e}"));
+        if media {
             mediactl::open(app, &old);
         }
         return;
     }
-    if playing {
+    if media {
         mediactl::open(app, &new);
+    } else if page == "text" {
+        textctl::renamed(app, &new);
     } else {
         viewer::renamed(app, &new);
     }
@@ -374,16 +391,136 @@ pub fn rename_current(app: &Rc<App>, typed: &str) {
     }
     refresh_recents(app);
     update_title(app);
-    toast(app, format!("Renamed to {name}"));
+    toast(Tone::Success, "Renamed", name);
 }
 
-pub fn toast(app: &Rc<App>, text: impl Into<SharedString>) {
-    app.ui.global::<ui::Shell>().set_toast(text.into());
-    app.toast_timer.start(
-        slint::TimerMode::SingleShot,
-        Duration::from_millis(3500),
-        || with_app(|a| a.ui.global::<ui::Shell>().set_toast(SharedString::new())),
+/// Shows a toast in the bottom-right stack. `tone` sets its colours, `title` is its short line, and `description` is the
+/// detail under it (a file name, the error text); "" for none. Call it on the UI thread.
+pub fn toast(tone: Tone, title: impl Into<String>, description: impl Into<String>) {
+    let mut toast = Toast::new(tone, title, "Close notification");
+    toast.description = description.into();
+    announce_toast(toast);
+}
+
+/// Restarts into the downloaded update (its "Restart" toast, or nothing when none is waiting). Stops the captures first.
+fn apply_update(app: &Rc<App>) {
+    let info = app.update.borrow().clone();
+    if let (Some(info), Some(updater)) = (info, crate::updater()) {
+        capturectl::stop_all_now(app);
+        if let Err(e) = updater.apply_now(&info) {
+            toast(Tone::Danger, "Could not update", e.to_string());
+        }
+    }
+}
+
+/// The "Update ready" toast: stays until closed, and its action restarts into the update. Announced once per download
+/// (check_updates announces only when a new download arrives).
+fn announce_update_ready(version: &str) {
+    let mut toast = Toast::new(Tone::Info, "Update ready", "Close notification");
+    toast.description = format!(
+        "Version {version} is downloaded. Restart to use it, or it is applied when you quit."
     );
+    toast.dismiss = Dismiss::Never;
+    toast.action = Some(("Restart".into(), Box::new(|| with_app(apply_update))));
+    announce_toast(toast);
+}
+
+/// The toast countdown step, in milliseconds. One timer drives every toast.
+const TOAST_TICK_MS: u64 = 100;
+
+/// The toast stack: the queue and the model the window shows. `toast` announces a toast; the timer moves it into the queue
+/// and counts the shown ones down. The window's callbacks answer the close, the action and the exit animation.
+fn wire_toasts(app: &Rc<App>) {
+    let queue = Rc::new(RefCell::new(ToastQueue::new()));
+    let model = Rc::new(VecModel::<ToastEntry>::default());
+    app.ui.set_toasts(ModelRc::new(model.clone()));
+    {
+        let (queue, model) = (queue.clone(), model.clone());
+        app.toast_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(TOAST_TICK_MS),
+            move || {
+                let mut queue = queue.borrow_mut();
+                for toast in take_announced() {
+                    queue.show(toast);
+                }
+                queue.tick(TOAST_TICK_MS as u32);
+                sync_toasts(&queue, &model);
+            },
+        );
+    }
+    {
+        let (queue, model) = (queue.clone(), model.clone());
+        app.ui.on_toast_action(move |id| {
+            // The queue's borrow ends before the action runs, so the action may reach the toasts (announce, close) itself.
+            let action = queue.borrow_mut().take_action(id);
+            if let Some(mut action) = action {
+                action();
+            }
+            sync_toasts(&queue.borrow(), &model);
+        });
+    }
+    {
+        let (queue, model) = (queue.clone(), model.clone());
+        app.ui.on_toast_close(move |id| {
+            queue.borrow_mut().dismiss(id);
+            sync_toasts(&queue.borrow(), &model);
+        });
+    }
+    {
+        let (queue, model) = (queue.clone(), model.clone());
+        app.ui.on_toast_exit(move |id| {
+            queue.borrow_mut().remove(id);
+            sync_toasts(&queue.borrow(), &model);
+        });
+    }
+    {
+        let queue = queue.clone();
+        app.ui.on_toast_paused(move |id, paused| {
+            queue.borrow_mut().set_paused(id, paused);
+        });
+    }
+}
+
+/// Brings the toast model in line with the queue's visible toasts, newest first.
+fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastEntry>) {
+    let rows: Vec<ToastEntry> = queue.visible().into_iter().map(toast_entry).collect();
+    sync_model(model, &rows, |row| row.id);
+}
+
+fn toast_entry(record: &Record) -> ToastEntry {
+    ToastEntry {
+        id: record.id,
+        tone: toast_tone(record.tone),
+        title: record.title.as_str().into(),
+        description: record.description.as_str().into(),
+        icon_name: record.icon.as_deref().unwrap_or_default().into(),
+        action_label: record.action_label.as_deref().unwrap_or_default().into(),
+        close_label: record.close_label.as_str().into(),
+        closing: record.closing,
+    }
+}
+
+fn toast_tone(tone: Tone) -> ToastTone {
+    match tone {
+        Tone::Neutral => ToastTone::Neutral,
+        Tone::Success => ToastTone::Success,
+        Tone::Warning => ToastTone::Warning,
+        Tone::Danger => ToastTone::Danger,
+        Tone::Info => ToastTone::Info,
+    }
+}
+
+/// Keeps the window above the others (`on`) or in the normal order. Set on the window now, and again when it is shown.
+pub fn set_pinned(app: &Rc<App>, on: bool) {
+    use slint::winit_030::{WinitWindowAccessor as _, winit::window::WindowLevel};
+    app.ui.window().with_winit_window(|w| {
+        w.set_window_level(if on {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        });
+    });
 }
 
 /// Shows and raises the main window.
@@ -404,6 +541,8 @@ pub fn show_main(app: &Rc<App>) {
         w.set_minimized(false);
         w.focus_window();
     });
+    // A hidden window can lose its level: the pin the user set (shared through BarState) is applied again.
+    set_pinned(app, app.ui.global::<ui::BarState>().get_pinned());
 }
 
 pub fn toggle_full_screen(app: &Rc<App>) {
@@ -456,7 +595,11 @@ pub fn open_path(app: &Rc<App>, path: &Path) {
             if path.is_file() {
                 mediactl::open(app, path);
             } else {
-                toast(app, "That file can't be opened.");
+                toast(
+                    Tone::Warning,
+                    "Can't open the file",
+                    "That file can't be opened.",
+                );
                 return;
             }
         }
@@ -612,6 +755,9 @@ pub fn check_updates(app: &Rc<App>, manual: bool) {
         IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
         post(move |a| {
             use rimelight_update::Outcome;
+            let failed = matches!(outcome, Some(Outcome::Failed(_)));
+            // A new download gets the "Update ready" toast; a manual check that finds one does not add a second toast.
+            let mut ready = false;
             let text = match outcome {
                 None => "Updates are off: this copy isn't installed, or was built without a GitHub repository.".to_string(),
                 Some(Outcome::UpToDate) => "Up to date.".to_string(),
@@ -619,14 +765,19 @@ pub fn check_updates(app: &Rc<App>, manual: bool) {
                 Some(Outcome::Ready(info)) => {
                     let v = info.TargetFullRelease.Version.clone();
                     *a.update.borrow_mut() = Some(info);
-                    a.ui.global::<ui::Shell>().set_update_ready(v.clone().into());
+                    ready = true;
+                    announce_update_ready(&v);
                     format!("Version {v} is downloaded. Restart to use it (or it is applied when you quit).")
                 }
             };
             a.ui.global::<ui::Settings>()
                 .set_update_state(text.clone().into());
-            if manual {
-                toast(a, text);
+            if manual && !ready {
+                if failed {
+                    toast(Tone::Danger, "Could not check for updates", text);
+                } else {
+                    toast(Tone::Info, "Updates", text);
+                }
             }
         });
     });
@@ -703,8 +854,11 @@ pub fn handle_request(request: crate::instance::Request) {
             check_updates(a, false);
         }
         Request::Open(p) => {
-            show_main(a);
+            // The file is gathered first. In the tray, the window copy that handoff starts opens it (see queue_open).
             queue_open(a, PathBuf::from(p));
+            if !a.background_start.get() {
+                show_main(a);
+            }
             check_updates(a, false);
         }
         Request::Snip(mode) => capturectl::snip(a, &mode),
@@ -717,7 +871,8 @@ thread_local! {
 }
 
 /// Explorer starts the app once per file when several are opened together; the starts arrive here a few ms apart. They
-/// are gathered for a moment and opened as one set, so the filmstrip shows just those files.
+/// are gathered until no file has arrived for 400 ms, then opened as one set, so the filmstrip shows just those files.
+/// In the tray copy the set is carried to the window copy that handoff starts, which opens it (nothing opens here first).
 pub fn queue_open(app: &Rc<App>, path: PathBuf) {
     // Waits until no file has arrived for 400 ms (the copies Explorer starts hand theirs over one by one).
     PENDING_OPENS.with(|p| p.borrow_mut().push(path));
@@ -725,17 +880,19 @@ pub fn queue_open(app: &Rc<App>, path: PathBuf) {
         g.set(g.get() + 1);
         g.get()
     });
-    {
-        let app = app.clone();
-        slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
-            if OPEN_GEN.with(|g| g.get()) != ticket {
-                return;
-            }
-            let mut paths = PENDING_OPENS.with(|p| std::mem::take(&mut *p.borrow_mut()));
-            paths.dedup();
+    let app = app.clone();
+    slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
+        if OPEN_GEN.with(|g| g.get()) != ticket {
+            return;
+        }
+        let mut paths = PENDING_OPENS.with(|p| std::mem::take(&mut *p.borrow_mut()));
+        paths.dedup();
+        if app.background_start.get() {
+            handoff(&app, paths);
+        } else {
             open_many(&app, &paths);
-        });
-    }
+        }
+    });
 }
 
 thread_local! {
@@ -747,21 +904,31 @@ fn schedule_handoff(app: &Rc<App>) {
         return;
     }
     let app = app.clone();
-    slint::Timer::single_shot(std::time::Duration::ZERO, move || handoff(&app));
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || handoff(&app, Vec::new()));
 }
 
 /// The tray copy (software renderer, about 22 MB) is asked for its window: a fresh copy on the GPU renderer starts on the
-/// same tab and file, and this one exits. Work that can't move (a recording, unsaved text or canvas) keeps this copy and
-/// shows its window on the software renderer instead.
-fn handoff(app: &Rc<App>) {
+/// same tab, opening the files gathered here (`files`, which take the place of the page's file), and this one exits.
+/// Work that can't move (a recording, unsaved text or canvas) keeps this copy and shows its window on the software
+/// renderer instead, opening those files here.
+fn handoff(app: &Rc<App>, files: Vec<PathBuf>) {
     HANDOFF_PENDING.with(|h| h.set(false));
+    // Files are still gathering: the timer that closes their set hands over with them.
+    if PENDING_OPENS.with(|p| !p.borrow().is_empty()) {
+        return;
+    }
     let stay = capturectl::busy(app) || textctl::is_dirty(app) || app.view.borrow().canvas;
     let page = app.ui.global::<ui::Shell>().get_page().to_string();
-    let file = match page.as_str() {
-        "image" => app.view.borrow().path.clone(),
-        "audio" | "video" => app.media.borrow().path.clone(),
-        "text" => app.text.borrow().path.clone(),
-        _ => None,
+    // The page's own file is handed over only when no file was opened: the opened files take precedence.
+    let page_file = if files.is_empty() {
+        match page.as_str() {
+            "image" => app.view.borrow().path.clone(),
+            "audio" | "video" => app.media.borrow().path.clone(),
+            "text" => app.text.borrow().path.clone(),
+            _ => None,
+        }
+    } else {
+        None
     };
     // The new copy waits for this process to end (--after) before it takes the start lock.
     let mut args = vec![
@@ -771,7 +938,8 @@ fn handoff(app: &Rc<App>) {
         "--page".to_string(),
         page,
     ];
-    if let Some(f) = file {
+    args.extend(files.iter().map(|f| f.display().to_string()));
+    if let Some(f) = page_file {
         args.push(f.display().to_string());
     }
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -780,8 +948,10 @@ fn handoff(app: &Rc<App>) {
         crate::instance::release();
         rimelight_platform::exit_now(0);
     }
+    // Staying (or the new copy didn't start): this copy shows its window and opens the files itself.
     app.background_start.set(false);
     show_main(app);
+    open_many(app, &files);
 }
 
 /// Starts this exe again with `args`. True when it started.

@@ -30,11 +30,14 @@ import { IconButton } from "icon-button.slint";
 export enum ToastTone { neutral, success, warning, danger, info }
 
 // One toast. `action-label` "" means no action. `close-label` is the accessible name of the close control (caller strings).
+// `icon` replaces the tone's icon when it is set; an empty image (width 0) keeps the tone icon.
 export struct ToastEntry {
     id: int,
     tone: ToastTone,
     title: string,
     description: string,
+    // The name of an icon (Icons.icon-for) drawn instead of the tone's; "" draws the tone's.
+    icon-name: string,
     action-label: string,
     close-label: string,
     closing: bool,
@@ -152,7 +155,7 @@ component ToastItem inherits Rectangle {
                 width: 16px;
                 height: 16px;
                 y: 2px;
-                source: root.tone-icon;
+                source: root.entry.icon-name != "" ? Icons.icon-for(root.entry.icon-name) : root.tone-icon;
                 colorize: root.tone-text;
                 accessible-role: none;
             }

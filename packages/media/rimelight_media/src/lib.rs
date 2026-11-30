@@ -339,6 +339,13 @@ impl Player {
         self.inner.seek(ms);
     }
 
+    /// Pauses and moves one frame: forward (`true`) shows the next frame, back shows the frame before the one on
+    /// screen. Frame accurate, also for variable frame rate; presses queue up. Backward steps decode from the keyframe
+    /// before the frame, so they are slower on long GOPs. Does nothing for a sound-only file.
+    pub fn step_frame(&self, forward: bool) {
+        self.inner.step_frame(forward);
+    }
+
     /// Sets the volume (0 to 1, clamped).
     pub fn set_volume(&self, volume: f32) {
         self.inner.set_volume(volume.clamp(0.0, 1.0).sqrt());

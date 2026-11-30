@@ -16,6 +16,7 @@ use crate::app::{self, App, toast, with_app};
 use crate::files;
 use crate::highlight;
 use crate::ui;
+use rimelight_ui_kit::toast::Tone;
 
 /// The largest file the tab opens (a bigger one is a log for another tool).
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
@@ -164,7 +165,7 @@ pub fn title(app: &Rc<App>) -> String {
 /// Opens a text file in the tab (asks about unsaved changes first; the file is read once the answer is in).
 pub fn open(app: &Rc<App>, path: &Path) {
     if path.metadata().map(|m| m.len()).unwrap_or(0) > MAX_BYTES {
-        toast(app, "That file is too big for the Text tab.");
+        toast(Tone::Warning, "That file is too big for the Text tab.", "");
         return;
     }
     if !settle(app, Pending::Open(path.to_path_buf())) {
@@ -179,8 +180,9 @@ fn load(app: &Rc<App>, path: &Path) {
         Ok(b) => b,
         Err(e) => {
             toast(
-                app,
-                format!("Could not read {}: {e}", files::file_name(path)),
+                Tone::Danger,
+                "Could not read the file",
+                format!("{}: {e}", files::file_name(path)),
             );
             return;
         }
@@ -348,7 +350,7 @@ pub fn revert(app: &Rc<App>) {
             let view = doc(app).get_view();
             load(app, &p);
             doc(app).set_view(view);
-            toast(app, "Changes discarded");
+            toast(Tone::Info, "Changes discarded", "");
         }
         None => {
             doc(app).set_text("".into());
@@ -405,8 +407,9 @@ pub fn save(app: &Rc<App>, as_new: bool) -> bool {
     }
     if let Err(e) = std::fs::write(&path, encode(enc, &text)) {
         toast(
-            app,
-            format!("Could not save {}: {e}", files::file_name(&path)),
+            Tone::Danger,
+            "Could not save the file",
+            format!("{}: {e}", files::file_name(&path)),
         );
         return false;
     }
@@ -417,8 +420,26 @@ pub fn save(app: &Rc<App>, as_new: bool) -> bool {
     app::update_title(app);
     update_status(app);
     refresh_info(app);
-    toast(app, format!("Saved {}", files::file_name(&path)));
+    toast(Tone::Success, "Saved", files::file_name(&path));
     true
+}
+
+/// The file was renamed on disk (Rename in the title): the tab follows the new path. The text, the undo history, the caret
+/// and the unsaved flag stay as they are. A new extension sets the file type, as opening the file would.
+pub fn renamed(app: &Rc<App>, new: &Path) {
+    let old_ext = {
+        let mut st = app.text.borrow_mut();
+        let old = st.path.as_deref().map(files::ext_of);
+        st.path = Some(new.to_path_buf());
+        old
+    };
+    let ext = files::ext_of(new);
+    doc(app).set_file_name(files::file_name(new).into());
+    if old_ext.as_deref() != Some(ext.as_str()) {
+        apply_kind(app, kind_of_ext(&ext));
+    }
+    refresh_info(app);
+    update_status(app);
 }
 
 fn set_meta(app: &Rc<App>, path: &Path) {
@@ -589,19 +610,20 @@ fn history_flags(app: &Rc<App>) {
 /// Share (as the picture and video tabs): the saved file. Changes not saved yet are not in it.
 fn share(app: &Rc<App>) {
     let Some(path) = app.text.borrow().path.clone().filter(|p| p.exists()) else {
-        toast(app, "Save the text first, then share it.");
+        toast(Tone::Warning, "Save the text first, then share it.", "");
         return;
     };
     if is_dirty(app) {
         toast(
-            app,
-            "Sharing the saved file: changes not saved yet aren't included.",
+            Tone::Info,
+            "Sharing the saved file",
+            "Changes not saved yet aren't included.",
         );
     }
     if let Err(e) =
         rimelight_platform::share_file(crate::app::main_hwnd(app), &path, &files::file_name(&path))
     {
-        toast(app, format!("Could not share: {e}"));
+        toast(Tone::Danger, "Could not share", e.to_string());
     }
 }
 

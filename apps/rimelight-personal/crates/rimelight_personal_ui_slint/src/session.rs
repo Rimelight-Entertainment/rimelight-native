@@ -151,6 +151,10 @@ fn decide(ui: &AppWindow, auth: &Arc<Auth>) {
         } else {
             SessionPhase::SignedOut
         });
+        // A restored session loads what a fresh sign-in loads, the backend update check included.
+        if signed_in {
+            session.invoke_reload_page();
+        }
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -166,6 +170,9 @@ fn decide(ui: &AppWindow, auth: &Arc<Auth>) {
                     } else {
                         SessionPhase::SignedOut
                     });
+                    if signed_in {
+                        session.invoke_reload_page();
+                    }
                 });
             },
         );

@@ -1276,6 +1276,7 @@ pub fn build_with_store(
     crate::slint_ui::glue::color::wire_hex(&ui.global::<crate::slint_ui::ColorHex>());
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     slint_theme::set_mode(&ui, mode.into());
+    sync_menu_theme(mode);
     ui.set_theme_label(theme_label(mode).into());
     ui.set_theme_icon(theme_icon(&ui.global::<Icons>(), mode));
 
@@ -2917,6 +2918,15 @@ fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
     });
 }
 
+/// The tray menu is a Windows menu, so it takes the app's choice (1 like Windows, 2 dark, 3 light), as Media's does.
+fn sync_menu_theme(mode: ThemeMode) {
+    rimelight_platform::set_menu_theme(match mode {
+        ThemeMode::System => 1,
+        ThemeMode::Dark => 2,
+        ThemeMode::Light => 3,
+    });
+}
+
 /// The theme switch cycles system, light, dark. The mode is applied at once; no restart and no toast.
 fn wire_theme(ui: &AppWindow, mode: Rc<Cell<ThemeMode>>) {
     let weak = ui.as_weak();
@@ -2925,6 +2935,7 @@ fn wire_theme(ui: &AppWindow, mode: Rc<Cell<ThemeMode>>) {
         let next = next_mode(mode.get());
         mode.set(next);
         slint_theme::set_mode(&ui, next.into());
+        sync_menu_theme(next);
         ui.set_theme_label(theme_label(next).into());
         ui.set_theme_icon(theme_icon(&ui.global::<Icons>(), next));
     });

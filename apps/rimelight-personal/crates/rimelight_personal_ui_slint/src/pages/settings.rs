@@ -72,6 +72,7 @@ impl Settings {
             move |value| {
                 let Some(ui) = weak.upgrade() else { return };
                 theme::set_mode(&ui, mode_of(&value));
+                crate::shell::sync_menu_theme(mode_of(&value));
                 let patch = UserSettingsPatch {
                     theme: Some(value.as_str()),
                     ..Default::default()
@@ -184,6 +185,7 @@ fn save(
 /// Fills the page from the server's row and applies the theme and zoom.
 fn show(ui: &AppWindow, settings: &UserSettings) {
     theme::set_mode(ui, mode_of(&settings.theme));
+    crate::shell::sync_menu_theme(mode_of(&settings.theme));
     theme::set_text_scale(ui, scale_of(settings.zoom));
 
     let state = ui.global::<SettingsState>();

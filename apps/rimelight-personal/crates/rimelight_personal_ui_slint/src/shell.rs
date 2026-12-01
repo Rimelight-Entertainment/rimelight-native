@@ -1713,12 +1713,22 @@ pub fn apply_language(ui: &AppWindow, code: &str) {
     ui.set_language_index(if portuguese { 1 } else { 0 });
 }
 
+/// The tray menu is a Windows menu, so it takes the app's choice (1 like Windows, 2 dark, 3 light), as Media's does.
+pub(crate) fn sync_menu_theme(mode: Mode) {
+    rimelight_platform::set_menu_theme(match mode {
+        Mode::System => 1,
+        Mode::Dark => 2,
+        Mode::Light => 3,
+    });
+}
+
 /// Sets the theme mode: the window's colours, the status bar button's label and icon, and the mode the button cycles from.
 fn set_theme(ui: &AppWindow, current: &Mutex<Mode>, mode: Mode) {
     if let Ok(mut held) = current.lock() {
         *held = mode;
     }
     theme::set_mode(ui, mode);
+    sync_menu_theme(mode);
     ui.set_theme_label(theme_label(mode).into());
     ui.set_theme_icon(theme_icon(&ui.global::<Icons>(), mode));
 }
@@ -2341,7 +2351,7 @@ pub fn run(
         });
     }
     // After sign-in, the person, their saved settings and the notifications load, and the page the user is on loads its data again
-    // (the first load happened before the sign-in).
+    // (the first load happened before the sign-in). A session restored at start runs this too.
     {
         let shell = shell.clone();
         let (weak, api, mode) = (ui.as_weak(), api.clone(), mode.clone());
@@ -2356,15 +2366,6 @@ pub fn run(
             shell.navigate(&route);
         });
     }
-    // A session saved by an earlier run is already signed in: the same loads start now.
-    if signed_in(&ui) {
-        load_account(&ui.as_weak(), &api, &mode);
-        load_notices(&ui.as_weak(), &api);
-        if let Some(flow) = &backend {
-            check_backend(flow, &api);
-        }
-    }
-
     // The bell: the list is read each time the panel opens, and every minute while signed in. Its rows: a click marks the row read and
     // opens its route in the focused tab; the button dismisses it; "Mark all read" marks every row.
     {

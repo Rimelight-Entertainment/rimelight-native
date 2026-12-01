@@ -59,11 +59,6 @@ component ToastItem inherits Rectangle {
     callback paused-changed(int, bool);
 
     property <ToastTone> tone: root.entry.tone;
-    property <color> tone-surface: root.tone == ToastTone.success ? Tokens.status-success-surface
-        : root.tone == ToastTone.warning ? Tokens.status-warning-surface
-        : root.tone == ToastTone.danger ? Tokens.status-danger-surface
-        : root.tone == ToastTone.info ? Tokens.status-info-surface
-        : Tokens.status-neutral-surface;
     property <color> tone-border: root.tone == ToastTone.success ? Tokens.status-success-border
         : root.tone == ToastTone.warning ? Tokens.status-warning-border
         : root.tone == ToastTone.danger ? Tokens.status-danger-border
@@ -122,10 +117,10 @@ component ToastItem inherits Rectangle {
     x: 0px;
     horizontal-stretch: 1;
     height: content.preferred-height;
-    background: root.tone-surface;
-    border-color: root.tone-border;
-    border-width: 1px;
+    background: Tokens.surface-raised;
+    border-width: 0px;
     border-radius: Tokens.radius-surface;
+    clip: true;
     drop-shadow-color: Tokens.shadow-overlay;
     drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
     drop-shadow-blur: Tokens.shadow-overlay-blur;
@@ -139,6 +134,15 @@ component ToastItem inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
+    }
+
+    // The tone: a 3px bar on the leading edge, in the status border colour.
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 3px;
+        height: parent.height;
+        background: root.tone-border;
     }
 
     content := VerticalLayout {
@@ -163,7 +167,7 @@ component ToastItem inherits Rectangle {
             Text {
                 horizontal-stretch: 1;
                 text: root.entry.title;
-                color: root.tone-text;
+                color: Tokens.text-primary;
                 font-family: Type.body-strong.family;
                 font-size: Type.body-strong.size;
                 font-weight: Type.body-strong.weight;

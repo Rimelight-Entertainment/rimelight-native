@@ -14,9 +14,9 @@ use std::process::{Command, ExitCode};
 /// The workspace manifest, whose `[workspace.metadata.ffmpeg]` table holds `release`, `asset` and `sha256`. Read at
 /// compile time, so xtask and the build scripts agree.
 const MANIFEST: &str = include_str!("../../Cargo.toml");
-/// Where the asset is published (still rimelight-media's release, until rimelight-rs publishes its own).
+/// Where the asset is published.
 const URL_BASE: &str =
-    "https://github.com/Rimelight-Entertainment/rimelight-media/releases/download";
+    "https://github.com/Rimelight-Entertainment/rimelight-native/releases/download";
 
 /// The value of one `key = "value"` line of the `[workspace.metadata.ffmpeg]` table.
 fn pin(key: &str) -> &'static str {

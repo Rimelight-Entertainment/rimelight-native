@@ -268,12 +268,10 @@ pub struct ReadyUpdate {
     app_version: String,
     /// The deployed D1 database the pending migrations run on.
     database_id: String,
-    /// The migration tag the backend is deployed at (None when it has none yet).
-    tag: Option<String>,
+    /// Whether the deployed backend still has the MailboxDO class, which the update deletes.
+    delete_mailbox: bool,
     /// The names of the migrations still to run, in order.
     pending: Vec<&'static str>,
-    /// The Durable Object migration to send with the first upload, if one is due.
-    migration: Option<Value>,
     /// Plain sentences for each thing the update permanently deletes. Empty when nothing is deleted.
     deletes: Vec<String>,
 }
@@ -292,7 +290,7 @@ impl std::fmt::Debug for ReadyUpdate {
             .field("account_id", &self.account_id)
             .field("app_version", &self.app_version)
             .field("database_id", &self.database_id)
-            .field("tag", &self.tag)
+            .field("delete_mailbox", &self.delete_mailbox)
             .field("pending", &self.pending)
             .field("deletes", &self.deletes)
             .finish_non_exhaustive()
@@ -512,54 +510,26 @@ pub fn bindings(
     Value::Array(list)
 }
 
-/// The metadata of a Worker upload: the main module, the compatibility date, the bindings, the Durable Object migration
-/// when one is due, and the declared Durable Object classes.
-pub fn worker_metadata(bindings: Value, migrations: Option<Value>) -> Value {
-    let mut metadata = json!({
+/// The metadata of a Worker upload: the main module, the compatibility date, the bindings and the declared Durable Object
+/// classes. `delete_mailbox` adds the tombstone of `MailboxDO`, which deletes that class and everything stored in it. Only
+/// the upload that deletes the class sends it.
+pub fn worker_metadata(bindings: Value, delete_mailbox: bool) -> Value {
+    let mut exports = json!({
+        "InboxDO": { "type": "durable-object", "storage": "sqlite" },
+        "MailEventsDO": { "type": "durable-object", "storage": "sqlite" },
+        "CanvasRoom": { "type": "durable-object", "storage": "sqlite" },
+    });
+    if delete_mailbox {
+        exports["MailboxDO"] = json!({ "type": "durable-object", "state": "deleted" });
+    }
+    json!({
         "main_module": MODULE_NAME,
         "compatibility_date": "2026-10-01",
         "bindings": bindings,
         // Every provisioned Durable Object class must be declared, or the upload is refused.
-        "exports": {
-            "InboxDO": { "type": "durable-object", "storage": "sqlite" },
-            "MailEventsDO": { "type": "durable-object", "storage": "sqlite" },
-            "CanvasRoom": { "type": "durable-object", "storage": "sqlite" },
-        },
+        "exports": exports,
         "observability": { "enabled": true },
-    });
-    if let Some(migrations) = migrations {
-        metadata["migrations"] = migrations;
-    }
-    metadata
-}
-
-/// The Durable Object migration to send, given the migration tag the Worker is deployed at (None when it has none yet).
-/// A new Worker creates the mail and canvas classes. A v1 Worker deletes `MailboxDO` and creates them. A v2 Worker creates
-/// `CanvasRoom`. A v3 Worker needs nothing.
-pub fn migration_metadata(tag: Option<&str>) -> Result<Option<Value>, CfError> {
-    match tag {
-        None => Ok(Some(json!({
-            "new_tag": "v3",
-            "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"],
-        }))),
-        Some("v1") => Ok(Some(json!({
-            "old_tag": "v1",
-            "new_tag": "v3",
-            "steps": [
-                { "deleted_classes": ["MailboxDO"] },
-                { "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] },
-            ],
-        }))),
-        Some("v2") => Ok(Some(json!({
-            "old_tag": "v2",
-            "new_tag": "v3",
-            "steps": [
-                { "new_sqlite_classes": ["CanvasRoom"] },
-            ],
-        }))),
-        Some("v3") => Ok(None),
-        Some(other) => Err(CfError::Shape(format!("unknown migration tag {other}"))),
-    }
+    })
 }
 
 /// Runs the setup against `cf`. Returns where the backend answers and the values the app stores.
@@ -630,17 +600,15 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
         string_at(&subdomain, &["subdomain"]).map_err(|_| ProvisionError::NoWorkersSubdomain)?;
     let host = format!("{NAME}.{subdomain}.workers.dev");
 
-    // 5. Worker, first upload: without an audience yet, so every request is refused until step 9. The Durable Object
-    // migration follows the tag the Worker is deployed at, and is sent once: the second upload is only an update. The mail
-    // values the plan leaves out come from the deployed Worker, so the uploads keep them. No stamp yet.
-    let migrations = migration_metadata(deployed.migration_tag.as_deref())
-        .map_err(api("choosing the backend's migration"))?;
+    // 5. Worker, first upload: without an audience yet, so every request is refused until step 9. It deletes MailboxDO
+    // when the deployed Worker still has it, and only this upload does so. The mail values the plan leaves out come from
+    // the deployed Worker, so the uploads keep them. No stamp yet.
     upload_worker(
         cf,
         account_id,
         &plan.bundle,
         bindings(plan, &database_id, "", "", None),
-        migrations,
+        deployed.delete_mailbox,
     )
     .map_err(api("uploading the backend"))?;
 
@@ -710,7 +678,7 @@ pub fn provision(cf: &dyn Cloudflare, plan: &Plan) -> Result<Provisioned, Provis
         &format!("https://{team_domain}"),
         Some(&stamp),
     );
-    upload_worker(cf, account_id, &plan.bundle, second, None)
+    upload_worker(cf, account_id, &plan.bundle, second, false)
         .map_err(api("setting the backend's sign-in"))?;
 
     // 10. Mail: route each mail domain to the Worker. Receiving works on every plan; sending needs `sending_enabled`.
@@ -965,14 +933,14 @@ fn route_mail(cf: &dyn Cloudflare, domains: &[MailDomain]) -> Result<Vec<String>
     Ok(pending)
 }
 
-/// Uploads the Worker with its bindings and, when one is due, its Durable Object migration.
+/// Uploads the Worker with its bindings. `delete_mailbox` sends the MailboxDO tombstone (see [`worker_metadata`]).
 #[cfg(not(target_arch = "wasm32"))]
 fn upload_worker(
     cf: &dyn Cloudflare,
     account_id: &str,
     bundle: &[u8],
     bindings: Value,
-    migrations: Option<Value>,
+    delete_mailbox: bool,
 ) -> Result<(), CfError> {
     // Without `strict`, Cloudflare silently drops an inherited binding it cannot find. That would lose the owner's id.
     let inherits = bindings
@@ -983,7 +951,7 @@ fn upload_worker(
     } else {
         ""
     };
-    let metadata = worker_metadata(bindings, migrations);
+    let metadata = worker_metadata(bindings, delete_mailbox);
     cf.call(
         CfMethod::Put,
         &account(account_id, &format!("/workers/scripts/{NAME}{query}")),
@@ -1017,14 +985,8 @@ pub fn build_id(bundle: &[u8]) -> String {
     for cron in CRONS {
         part(cron.as_bytes());
     }
-    let shape = worker_metadata(bindings(&placeholder_plan(), "", "", "", None), None);
+    let shape = worker_metadata(bindings(&placeholder_plan(), "", "", "", None), false);
     part(shape.to_string().as_bytes());
-    let migration = migration_metadata(None)
-        .ok()
-        .flatten()
-        .map(|m| m.to_string())
-        .unwrap_or_default();
-    part(migration.as_bytes());
     hasher
         .finalize()
         .iter()
@@ -1148,7 +1110,7 @@ pub fn check_update(cf: &dyn Cloudflare, plan: UpdatePlan) -> Result<ReadyUpdate
         return Err(ProvisionError::WrongBackend);
     }
 
-    // The deployed settings: the migration tag, the database the migrations run on, and the version the backend runs.
+    // The deployed settings: the database the migrations run on, and the version the backend runs.
     let settings = read_settings(cf, &account_id)
         .map_err(api("reading the backend's settings"))?
         .ok_or(ProvisionError::WrongBackend)?;
@@ -1158,17 +1120,14 @@ pub fn check_update(cf: &dyn Cloudflare, plan: UpdatePlan) -> Result<ReadyUpdate
         return Err(ProvisionError::NewerBackend);
     }
 
-    // What the update does to the data: the Durable Object migration, and the pending SQL migrations.
-    let tag = deployed_tag(cf, &account_id, &settings)
-        .map_err(api("reading the backend's migration tag"))?;
+    // What the update does to the data: the MailboxDO class, and the pending SQL migrations.
+    let delete_mailbox = has_mailbox(&settings);
     let ledger = read_ledger(cf, &account_id, &database_id, "checking the schema")?;
     let pending = ledger.pending();
-    let migration =
-        migration_metadata(tag.as_deref()).map_err(api("choosing the backend's migration"))?;
 
     let mut deletes = Vec::new();
-    if let Some(migration) = &migration {
-        deleted_class_sentences(migration, &mut deletes);
+    if delete_mailbox {
+        deletes.push(MAILBOX_DELETE.to_owned());
     }
     for (name, sql) in &pending {
         if is_destructive(sql) {
@@ -1183,16 +1142,16 @@ pub fn check_update(cf: &dyn Cloudflare, plan: UpdatePlan) -> Result<ReadyUpdate
         bundle: plan.bundle,
         app_version: plan.app_version,
         database_id,
-        tag,
+        delete_mailbox,
         pending: pending.iter().map(|(name, _)| *name).collect(),
-        migration,
         deletes,
     })
 }
 
-/// Applies an update that [`check_update`] found. It first re-reads the deployed migration tag, database and pending
-/// migrations, and refuses before any write if one of them differs. Then it migrates the database, uploads the Worker
-/// with the Durable Object migration, the version and an empty build, sets the cron schedules, and uploads the Worker again with the full stamp.
+/// Applies an update that [`check_update`] found. It first re-reads whether MailboxDO is deployed, the database and the
+/// pending migrations, and refuses before any write if one of them differs. Then it migrates the database, uploads the
+/// Worker with the MailboxDO tombstone (when due), the version and an empty build, sets the cron schedules, and uploads
+/// the Worker again with the full stamp.
 /// Access, the workers.dev route, the bucket and the mail routing are not touched.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_update(cf: &dyn Cloudflare, ready: &ReadyUpdate) -> Result<(), ProvisionError> {
@@ -1205,9 +1164,7 @@ pub fn apply_update(cf: &dyn Cloudflare, ready: &ReadyUpdate) -> Result<(), Prov
         .ok_or(ProvisionError::BackendChanged)?;
     let (bindings, database_id) =
         deployed_backend(&settings).map_err(api("reading the backend's settings"))?;
-    let tag = deployed_tag(cf, account_id, &settings)
-        .map_err(api("reading the backend's migration tag"))?;
-    if tag != ready.tag || database_id != ready.database_id {
+    if has_mailbox(&settings) != ready.delete_mailbox || database_id != ready.database_id {
         return Err(ProvisionError::BackendChanged);
     }
     if runs_newer(&settings, &ready.app_version) {
@@ -1222,7 +1179,7 @@ pub fn apply_update(cf: &dyn Cloudflare, ready: &ReadyUpdate) -> Result<(), Prov
     // 1. The pending migrations, on the deployed database.
     migrate(cf, account_id, &database_id, &ledger)?;
 
-    // 2. The Worker with the Durable Object migration. The version goes on now, so an older app never offers to take a
+    // 2. The Worker, deleting MailboxDO when it is due. The version goes on now, so an older app never offers to take a
     // half-updated backend back. The build stays empty until the schedules are set, so this app offers the update again.
     let unfinished = Stamp {
         version: ready.app_version.clone(),
@@ -1233,7 +1190,7 @@ pub fn apply_update(cf: &dyn Cloudflare, ready: &ReadyUpdate) -> Result<(), Prov
         account_id,
         &ready.bundle,
         update_bindings(update_base(&database_id, Some(&unfinished)), &bindings),
-        ready.migration.clone(),
+        ready.delete_mailbox,
     )
     .map_err(api("uploading the backend"))?;
 
@@ -1250,39 +1207,25 @@ pub fn apply_update(cf: &dyn Cloudflare, ready: &ReadyUpdate) -> Result<(), Prov
         account_id,
         &ready.bundle,
         update_bindings(update_base(&database_id, Some(&stamp)), &bindings),
-        None,
+        false,
     )
     .map_err(api("setting the backend's version"))?;
     Ok(())
 }
 
-/// One sentence for each Durable Object class a migration deletes, at any depth in it.
-fn deleted_class_sentences(value: &Value, out: &mut Vec<String>) {
-    match value {
-        Value::Object(map) => {
-            for (key, child) in map {
-                if key.as_str() == "deleted_classes" {
-                    for class in child
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                    {
-                        out.push(format!(
-                            "Everything stored in the Durable Object class {class} is permanently deleted."
-                        ));
-                    }
-                }
-                deleted_class_sentences(child, out);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                deleted_class_sentences(item, out);
-            }
-        }
-        _ => {}
-    }
+/// The warning for an update that deletes the MailboxDO class and everything stored in it.
+const MAILBOX_DELETE: &str =
+    "Everything stored in the Durable Object class MailboxDO is permanently deleted.";
+
+/// Whether the Worker has the MailboxDO class: a binding of that Durable Object namespace.
+fn has_mailbox(settings: &Value) -> bool {
+    settings
+        .get("bindings")
+        .and_then(Value::as_array)
+        .is_some_and(|list| {
+            list.iter()
+                .any(|b| b["type"] == "durable_object_namespace" && b["class_name"] == "MailboxDO")
+        })
 }
 
 /// Whether a migration has a statement that drops a table or column, deletes rows or truncates a table. Comments are
@@ -1306,12 +1249,12 @@ fn is_destructive(sql: &str) -> bool {
     }) || words.iter().any(|word| word == "truncate")
 }
 
-/// What the Worker is deployed with: its migration tag, and the mail values in its plain-text bindings. Every field is None
-/// when the Worker does not exist yet, or does not have it.
+/// What the Worker is deployed with: whether it still has MailboxDO, and the mail values in its plain-text bindings. The
+/// mail fields are None when the Worker does not exist yet, or does not have them.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Default, PartialEq)]
 struct Deployed {
-    migration_tag: Option<String>,
+    delete_mailbox: bool,
     sending_enabled: Option<bool>,
     mail_domains: Option<Vec<String>>,
 }
@@ -1323,7 +1266,7 @@ fn deployed_settings(cf: &dyn Cloudflare, account_id: &str) -> Result<Deployed, 
         return Ok(Deployed::default());
     };
     Ok(Deployed {
-        migration_tag: deployed_tag(cf, account_id, &result)?,
+        delete_mailbox: has_mailbox(&result),
         sending_enabled: binding_text(&result, "SENDING_ENABLED").map(|t| t == "true"),
         mail_domains: binding_text(&result, "DOMAINS").map(|t| {
             t.split(',')
@@ -1346,40 +1289,6 @@ fn read_settings(cf: &dyn Cloudflare, account_id: &str) -> Result<Option<Value>,
         Err(CfError::Api { status: 404, .. }) => Ok(None),
         Err(error) => Err(error),
     }
-}
-
-/// The migration tag an existing Worker is deployed at (None when it has none). Only the scripts list is documented to
-/// carry it. A Worker with Durable Objects but no tag is an error: treated as new, it would hide what a migration deletes.
-fn deployed_tag(
-    cf: &dyn Cloudflare,
-    account_id: &str,
-    settings: &Value,
-) -> Result<Option<String>, CfError> {
-    let list = cf.call(
-        CfMethod::Get,
-        &account(account_id, "/workers/scripts"),
-        Body::None,
-    )?;
-    let script = list
-        .get("result")
-        .and_then(Value::as_array)
-        .and_then(|scripts| scripts.iter().find(|script| script["id"] == NAME))
-        .ok_or_else(|| CfError::Shape("the backend is not in the list of Workers".to_owned()))?;
-    let tag = script
-        .get("migration_tag")
-        .and_then(Value::as_str)
-        .filter(|tag| !tag.is_empty())
-        .map(str::to_owned);
-    let has_objects = settings
-        .get("bindings")
-        .and_then(Value::as_array)
-        .is_some_and(|list| list.iter().any(|b| b["type"] == "durable_object_namespace"));
-    if tag.is_none() && has_objects {
-        return Err(CfError::Shape(
-            "the backend has Durable Objects but no migration tag".to_owned(),
-        ));
-    }
-    Ok(tag)
 }
 
 /// The bindings of a deployed Worker, and the id of its D1 database. An update keeps these values, so a missing one is an
@@ -1597,8 +1506,6 @@ mod tests {
         mx_records: Vec<(&'static str, &'static str)>,
         /// The catch-all rule as it stands. None is a 404, never set up.
         catch_all: RefCell<Option<Value>>,
-        /// The migration tag the existing Worker is deployed at, if any.
-        migration_tag: Option<&'static str>,
         /// The metadata of each Worker upload, in order.
         uploads: RefCell<Vec<Value>>,
         /// The bindings the existing Worker is deployed with (its settings list), if any.
@@ -1629,7 +1536,6 @@ mod tests {
                 enable_error: None,
                 mx_records: Vec::new(),
                 catch_all: RefCell::new(None),
-                migration_tag: None,
                 uploads: RefCell::new(Vec::new()),
                 deployed_bindings: Vec::new(),
             }
@@ -1735,14 +1641,6 @@ mod tests {
                         });
                     }
                     json!({ "result": { "bindings": self.deployed_bindings } })
-                }
-                // Only the list carries the migration tag, as in Cloudflare's documentation.
-                (CfMethod::Get, p) if p.ends_with("/workers/scripts") => {
-                    let mut script = json!({ "id": NAME });
-                    if let Some(tag) = self.migration_tag {
-                        script["migration_tag"] = json!(tag);
-                    }
-                    json!({ "result": [script] })
                 }
                 (CfMethod::Get, p) if p.starts_with("/zones?name=") => {
                     let zones = if self.zone_exists {
@@ -1884,18 +1782,29 @@ mod tests {
         ]
     }
 
-    /// A deployed backend at `tag`, with the given migrations applied, reachable at the update plan's address.
-    fn deployed(tag: &'static str, applied: Vec<&'static str>) -> Fake {
+    /// The binding of the MailboxDO class, which an old backend still has.
+    fn mailbox_binding() -> Value {
+        json!({ "type": "durable_object_namespace", "name": "MAILBOX", "class_name": "MailboxDO" })
+    }
+
+    /// A deployed backend with the given migrations applied, reachable at the update plan's address.
+    fn deployed(applied: Vec<&'static str>) -> Fake {
         Fake {
             worker_exists: true,
             schema_empty: false,
             has_ledger: true,
             applied_names: applied,
-            migration_tag: Some(tag),
             existing_app_aud: Some("aud-123"),
             deployed_bindings: deployed_backend_bindings("0.1.0"),
             ..Fake::new()
         }
+    }
+
+    /// As [`deployed`], but the backend still has the MailboxDO class.
+    fn deployed_with_mailbox(applied: Vec<&'static str>) -> Fake {
+        let mut fake = deployed(applied);
+        fake.deployed_bindings.push(mailbox_binding());
+        fake
     }
 
     fn update_plan() -> UpdatePlan {
@@ -2184,7 +2093,6 @@ mod tests {
             worker_exists: true,
             db_exists: true,
             existing_app_aud: Some("aud-existing"),
-            migration_tag: Some("v2"),
             ..Fake::new()
         };
         let out = provision(&fake, &plan()).expect("provisioned");
@@ -2287,119 +2195,48 @@ mod tests {
     }
 
     #[test]
-    fn metadata_declares_both_classes_and_carries_only_the_given_migration() {
-        let without = worker_metadata(json!([]), None);
+    fn metadata_declares_the_classes_and_tombstones_mailbox_only_when_asked() {
+        let classes = json!({
+            "InboxDO": { "type": "durable-object", "storage": "sqlite" },
+            "MailEventsDO": { "type": "durable-object", "storage": "sqlite" },
+            "CanvasRoom": { "type": "durable-object", "storage": "sqlite" },
+        });
+        let without = worker_metadata(json!([]), false);
         assert!(without.get("migrations").is_none());
-        assert!(without["exports"].get("InboxDO").is_some());
-        assert!(without["exports"].get("MailEventsDO").is_some());
-        assert!(without["exports"].get("MailboxDO").is_none());
-        let with = worker_metadata(json!([]), Some(json!({ "new_tag": "v3" })));
-        assert_eq!(with["migrations"]["new_tag"], "v3");
+        assert_eq!(without["exports"], classes);
+        let with = worker_metadata(json!([]), true);
+        assert_eq!(
+            with["exports"]["MailboxDO"],
+            json!({ "type": "durable-object", "state": "deleted" })
+        );
+        assert_eq!(with["exports"]["InboxDO"], classes["InboxDO"]);
     }
 
     #[test]
-    fn the_migration_depends_on_the_deployed_tag() {
-        assert_eq!(
-            migration_metadata(None),
-            Ok(Some(json!({
-                "new_tag": "v3",
-                "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"],
-            })))
-        );
-        assert_eq!(
-            migration_metadata(Some("v1")),
-            Ok(Some(json!({
-                "old_tag": "v1",
-                "new_tag": "v3",
-                "steps": [
-                    { "deleted_classes": ["MailboxDO"] },
-                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] },
-                ],
-            })))
-        );
-        assert_eq!(
-            migration_metadata(Some("v2")),
-            Ok(Some(json!({
-                "old_tag": "v2",
-                "new_tag": "v3",
-                "steps": [
-                    { "new_sqlite_classes": ["CanvasRoom"] },
-                ],
-            })))
-        );
-        assert_eq!(migration_metadata(Some("v3")), Ok(None));
-        assert!(migration_metadata(Some("v9")).is_err());
-    }
-
-    #[test]
-    fn a_new_worker_is_created_with_the_mail_and_canvas_classes() {
+    fn a_new_worker_is_created_with_the_classes_and_no_tombstone() {
         let fake = Fake::new();
         provision(&fake, &plan()).expect("provisioned");
         let uploads = fake.uploads.borrow();
-        assert_eq!(
-            uploads[0]["migrations"],
-            json!({ "new_tag": "v3", "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] })
-        );
-        assert!(
-            uploads[1].get("migrations").is_none(),
-            "the second upload is an update"
-        );
-    }
-
-    #[test]
-    fn a_v1_worker_deletes_mailbox_and_creates_the_mail_classes() {
-        let fake = Fake {
-            worker_exists: true,
-            migration_tag: Some("v1"),
-            ..Fake::new()
-        };
-        provision(&fake, &plan()).expect("provisioned");
-        let uploads = fake.uploads.borrow();
-        assert_eq!(
-            uploads[0]["migrations"],
-            json!({
-                "old_tag": "v1",
-                "new_tag": "v3",
-                "steps": [
-                    { "deleted_classes": ["MailboxDO"] },
-                    { "new_sqlite_classes": ["InboxDO", "MailEventsDO", "CanvasRoom"] },
-                ],
-            })
-        );
-        assert!(uploads[1].get("migrations").is_none());
-    }
-
-    #[test]
-    fn a_v2_worker_gets_the_canvas_class_and_nothing_else() {
-        let fake = Fake {
-            worker_exists: true,
-            migration_tag: Some("v2"),
-            ..Fake::new()
-        };
-        provision(&fake, &plan()).expect("provisioned");
-        let uploads = fake.uploads.borrow();
-        assert_eq!(
-            uploads[0]["migrations"],
-            json!({
-                "old_tag": "v2",
-                "new_tag": "v3",
-                "steps": [{ "new_sqlite_classes": ["CanvasRoom"] }],
-            })
-        );
-        assert!(uploads[1].get("migrations").is_none());
-    }
-
-    #[test]
-    fn a_v3_worker_is_uploaded_without_any_migration() {
-        let fake = Fake {
-            worker_exists: true,
-            migration_tag: Some("v3"),
-            ..Fake::new()
-        };
-        provision(&fake, &plan()).expect("provisioned");
-        let uploads = fake.uploads.borrow();
         assert!(uploads[0].get("migrations").is_none());
-        assert!(uploads[1].get("migrations").is_none());
+        assert!(uploads[0]["exports"].get("MailboxDO").is_none());
+        assert!(uploads[0]["exports"].get("CanvasRoom").is_some());
+        assert!(uploads[1]["exports"].get("MailboxDO").is_none());
+    }
+
+    #[test]
+    fn a_worker_with_mailbox_gets_the_tombstone_on_the_first_upload_only() {
+        let fake = Fake {
+            worker_exists: true,
+            deployed_bindings: vec![mailbox_binding()],
+            ..Fake::new()
+        };
+        provision(&fake, &plan()).expect("provisioned");
+        let uploads = fake.uploads.borrow();
+        assert_eq!(
+            uploads[0]["exports"]["MailboxDO"],
+            json!({ "type": "durable-object", "state": "deleted" })
+        );
+        assert!(uploads[1]["exports"].get("MailboxDO").is_none());
     }
 
     /// A plan that routes the mail of `domains`.
@@ -2685,7 +2522,7 @@ mod tests {
 
     #[test]
     fn update_keeps_the_deployed_values_and_inherits_the_owner() {
-        let fake = deployed("v2", all_names());
+        let fake = deployed(all_names());
         let ready = check_update(&fake, update_plan()).expect("checked");
         apply_update(&fake, &ready).expect("applied");
         assert_eq!(
@@ -2731,7 +2568,7 @@ mod tests {
     fn an_update_that_fails_at_the_schedules_is_left_unfinished() {
         let fake = Fake {
             fail_schedules: true,
-            ..deployed("v2", all_names())
+            ..deployed(all_names())
         };
         let ready = check_update(&fake, update_plan()).expect("checked");
         assert!(apply_update(&fake, &ready).is_err());
@@ -2740,19 +2577,21 @@ mod tests {
     }
 
     #[test]
-    fn durable_objects_without_a_migration_tag_stop_the_update() {
-        let fake = Fake {
-            migration_tag: None,
-            ..deployed("v2", all_names())
-        };
-        assert!(check_update(&fake, update_plan()).is_err());
-        assert!(!wrote(&fake));
+    fn a_backend_with_durable_objects_and_no_tag_updates() {
+        let fake = deployed(all_names());
+        let ready = check_update(&fake, update_plan()).expect("checked");
+        assert!(ready.deletes().is_empty());
+        apply_update(&fake, &ready).expect("applied");
+        let uploads = fake.uploads.borrow();
+        assert_eq!(uploads.len(), 2);
+        assert!(uploads[0].get("migrations").is_none());
+        assert!(uploads[0]["exports"].get("MailboxDO").is_none());
     }
 
     #[test]
     fn a_blank_sign_in_value_stops_the_update() {
         for name in ["POLICY_AUD", "TEAM_DOMAIN"] {
-            let mut fake = deployed("v2", all_names());
+            let mut fake = deployed(all_names());
             for binding in &mut fake.deployed_bindings {
                 if binding["name"] == name {
                     binding["text"] = json!("");
@@ -2765,10 +2604,10 @@ mod tests {
 
     #[test]
     fn apply_refuses_when_a_newer_app_updated_the_backend_meanwhile() {
-        let ready = check_update(&deployed("v2", all_names()), update_plan()).expect("checked");
+        let ready = check_update(&deployed(all_names()), update_plan()).expect("checked");
         let after = Fake {
             deployed_bindings: deployed_backend_bindings("0.2.0"),
-            ..deployed("v2", all_names())
+            ..deployed(all_names())
         };
         assert_eq!(
             apply_update(&after, &ready).err(),
@@ -2780,7 +2619,7 @@ mod tests {
 
     #[test]
     fn a_migration_and_its_ledger_row_run_in_one_call() {
-        let fake = deployed("v2", vec!["0000_personal_backend"]);
+        let fake = deployed(vec!["0000_personal_backend"]);
         let ready = check_update(&fake, update_plan()).expect("checked");
         apply_update(&fake, &ready).expect("applied");
         assert!(fake.statements.borrow().iter().any(|sql| {
@@ -2790,25 +2629,23 @@ mod tests {
     }
 
     #[test]
-    fn update_from_v1_sends_the_mailbox_deletion_once() {
-        let fake = deployed("v1", all_names());
+    fn update_from_a_mailbox_backend_deletes_the_mailbox_once() {
+        let fake = deployed_with_mailbox(all_names());
         let ready = check_update(&fake, update_plan()).expect("checked");
-        assert!(
-            ready
-                .deletes()
-                .iter()
-                .any(|sentence| sentence.contains("MailboxDO"))
-        );
-        assert!(ready.migration.is_some());
+        assert!(ready.deletes().iter().any(|sentence| sentence.as_str()
+            == "Everything stored in the Durable Object class MailboxDO is permanently deleted."));
         apply_update(&fake, &ready).expect("applied");
         let uploads = fake.uploads.borrow();
-        assert_eq!(uploads[0]["migrations"]["old_tag"], "v1");
-        assert!(uploads[1].get("migrations").is_none());
+        assert_eq!(
+            uploads[0]["exports"]["MailboxDO"],
+            json!({ "type": "durable-object", "state": "deleted" })
+        );
+        assert!(uploads[1]["exports"].get("MailboxDO").is_none());
     }
 
     #[test]
-    fn update_from_v2_deletes_nothing() {
-        let fake = deployed("v2", all_names());
+    fn update_without_mailbox_deletes_nothing() {
+        let fake = deployed(all_names());
         let ready = check_update(&fake, update_plan()).expect("checked");
         assert!(ready.deletes().is_empty());
     }
@@ -2816,13 +2653,13 @@ mod tests {
     #[test]
     fn a_pending_destructive_migration_is_listed_by_name() {
         // 0001 and 0002 only create tables, so nothing is listed while 0000 is applied.
-        let fake = deployed("v2", vec!["0000_personal_backend"]);
+        let fake = deployed(vec!["0000_personal_backend"]);
         let ready = check_update(&fake, update_plan()).expect("checked");
         assert!(ready.deletes().is_empty());
         // On a fresh database 0000 is pending, and it drops tables, so it is listed by name.
         let fresh = Fake {
             schema_empty: true,
-            ..deployed("v2", vec![])
+            ..deployed(vec![])
         };
         let ready = check_update(&fresh, update_plan()).expect("checked");
         assert!(
@@ -2835,7 +2672,7 @@ mod tests {
 
     #[test]
     fn check_update_makes_no_writes() {
-        let fake = deployed("v1", vec!["0000_personal_backend"]);
+        let fake = deployed_with_mailbox(vec!["0000_personal_backend"]);
         let ready = check_update(&fake, update_plan()).expect("checked");
         assert!(!wrote(&fake), "the check only reads");
         assert!(fake.statements.borrow().is_empty());
@@ -2847,7 +2684,7 @@ mod tests {
     fn a_wrong_account_makes_no_non_read_call() {
         let fake = Fake {
             subdomain: "someone-else",
-            ..deployed("v2", all_names())
+            ..deployed(all_names())
         };
         assert_eq!(
             check_update(&fake, update_plan()).err(),
@@ -2860,7 +2697,7 @@ mod tests {
     fn a_wrong_audience_makes_no_non_read_call() {
         let fake = Fake {
             existing_app_aud: Some("aud-other"),
-            ..deployed("v2", all_names())
+            ..deployed(all_names())
         };
         assert_eq!(
             check_update(&fake, update_plan()).err(),
@@ -2873,7 +2710,7 @@ mod tests {
     fn a_newer_backend_is_refused() {
         let fake = Fake {
             deployed_bindings: deployed_backend_bindings("0.2.0"),
-            ..deployed("v2", all_names())
+            ..deployed(all_names())
         };
         assert_eq!(
             check_update(&fake, update_plan()).err(),
@@ -2883,10 +2720,10 @@ mod tests {
     }
 
     #[test]
-    fn apply_refuses_when_the_tag_has_changed() {
-        let before = deployed("v1", all_names());
+    fn apply_refuses_when_the_mailbox_has_changed() {
+        let before = deployed_with_mailbox(all_names());
         let ready = check_update(&before, update_plan()).expect("checked");
-        let after = deployed("v2", all_names());
+        let after = deployed(all_names());
         assert_eq!(
             apply_update(&after, &ready).err(),
             Some(ProvisionError::BackendChanged)
@@ -2897,9 +2734,9 @@ mod tests {
 
     #[test]
     fn apply_refuses_when_the_pending_migrations_have_changed() {
-        let before = deployed("v2", vec!["0000_personal_backend"]);
+        let before = deployed(vec!["0000_personal_backend"]);
         let ready = check_update(&before, update_plan()).expect("checked");
-        let after = deployed("v2", all_names());
+        let after = deployed(all_names());
         assert_eq!(
             apply_update(&after, &ready).err(),
             Some(ProvisionError::BackendChanged)

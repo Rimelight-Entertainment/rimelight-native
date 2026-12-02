@@ -279,6 +279,7 @@ async fn run(
                 return;
             }
         };
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let ws = tokio::select! {
             result = tokio::time::timeout(CONNECT_TIMEOUT, tokio_tungstenite::connect_async(request)) => match result {
                 Ok(connected) => connected,

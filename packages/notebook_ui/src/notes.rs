@@ -854,6 +854,14 @@ impl NotesController {
         self.edit_editor(|ed| add_tag(&mut ed.draft.tags, &mut ed.tag_input));
     }
 
+    /// Adds an existing tag picked from the list (the same rules as a typed tag: blanks and duplicates are dropped).
+    pub fn editor_pick_tag(&self, name: &str) {
+        self.edit_editor(|ed| {
+            let mut name = name.to_owned();
+            add_tag(&mut ed.draft.tags, &mut name);
+        });
+    }
+
     pub fn editor_remove_tag(&self, index: usize) {
         self.edit_editor(|ed| {
             if index < ed.draft.tags.len() {
@@ -1608,6 +1616,13 @@ macro_rules! wire_notes {
                     c.editor_add_tag();
                     arm_autosave(&slot, &c);
                 });
+
+                let (c, slot) = (controller.clone(), autosave.clone());
+                ui.global::<$NotesState>()
+                    .on_editor_tag_picked(move |name| {
+                        c.editor_pick_tag(&name);
+                        arm_autosave(&slot, &c);
+                    });
 
                 let (c, slot) = (controller.clone(), autosave.clone());
                 ui.global::<$NotesState>()

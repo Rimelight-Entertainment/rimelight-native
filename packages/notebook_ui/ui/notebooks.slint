@@ -1,9 +1,9 @@
-// The Notebooks page (ported from crates/app/src/notebooks.rs and the web NotebooksManager, NotebookThreadModal). It
+// The Topics page (ported from crates/app/src/notebooks.rs and the web NotebooksManager, NotebookThreadModal). It
 // draws only. Data comes in through the properties; every user action goes out through a `*-requested` callback. The
 // Rust controller (src/lib.rs of this crate) holds the state, and the shell glue wires the two.
-// The list is the shared ListPage template: its header, search, filter row (a segmented filter), and table of notebooks. A row
-// pick opens the thread dialog. The thread and the create form are shared Dialogs; trash and delete ask first with the
-// shared ConfirmDialog.
+// The layout matches the Notes page: a toolbar (search on the left, New on the right), the Active / Archive / Trash
+// filter, then the Pinned and Other sections of row cards. A row pick opens the thread dialog. The thread and the create
+// form are shared Dialogs; trash and delete ask first with the shared ConfirmDialog.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and the shared components.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -12,9 +12,8 @@ import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/butt
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
-import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
-import { ListPage, ListRowAction } from "@rimelight_shell/templates/list-page.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
@@ -31,7 +30,8 @@ export struct NotebookEntryRow {
 }
 
 export component NotebooksPage inherits Rectangle {
-    // The list. `rows` is in display order (pinned notebooks first), one cell each for title, entries, date, status.
+    // The list. `rows` is in display order (pinned topics first), one cell each for title, entries, date, status. The
+    // status cell reads "Pinned" for a pinned topic, so the pinned rows are the leading run of the list.
     in property <PageLoadState> state: PageLoadState.loading;
     in property <string> error;
     in property <[TableColumn]> columns;
@@ -39,9 +39,9 @@ export component NotebooksPage inherits Rectangle {
     in property <[string]> tab-labels;
     in property <int> tab: 0;
     in-out property <string> search-text;
-    // The page's empty message (no notebook matches the tab and search).
-    in property <string> empty-title: @tr("No notebooks here");
-    in property <string> empty-description: @tr("Create a notebook to keep a running thread of entries on one topic.");
+    // The page's empty message (no topic matches the tab and search).
+    in property <string> empty-title: @tr("No topics here");
+    in property <string> empty-description: @tr("Create a topic to keep a running thread of entries on one subject.");
 
     // The open thread. Empty `thread-id` means no thread is open.
     in property <string> thread-id;
@@ -99,20 +99,7 @@ export component NotebooksPage inherits Rectangle {
 
     background: transparent;
 
-    property <[ListRowAction]> active-actions: [
-        { id: "pin", label: @tr("Pin or unpin"), icon: Icons.pin, danger: false },
-        { id: "archive", label: @tr("Archive"), icon: Icons.folder, danger: false },
-        { id: "trash", label: @tr("Move to Trash"), icon: Icons.trash, danger: true },
-    ];
-    property <[ListRowAction]> archive-actions: [
-        { id: "pin", label: @tr("Pin or unpin"), icon: Icons.pin, danger: false },
-        { id: "unarchive", label: @tr("Unarchive"), icon: Icons.undo-2, danger: false },
-        { id: "trash", label: @tr("Move to Trash"), icon: Icons.trash, danger: true },
-    ];
-    property <[ListRowAction]> trash-actions: [
-        { id: "restore", label: @tr("Restore"), icon: Icons.undo-2, danger: false },
-        { id: "delete", label: @tr("Delete Permanently"), icon: Icons.trash, danger: true },
-    ];
+    init => { root.opened(); }
 
     VerticalLayout {
         spacing: Tokens.space-3;
@@ -125,44 +112,204 @@ export component NotebooksPage inherits Rectangle {
             dismiss-clicked => { root.dismiss-error-requested(); }
         }
 
-        list := ListPage {
-            vertical-stretch: 1;
-            title: @tr("Notebooks");
-            state: root.state;
-            error: root.error;
-            empty-title: root.empty-title;
-            empty-description: root.empty-description;
-            search-text <=> root.search-text;
-            search-placeholder: @tr("Search notebooks");
-            action-label: @tr("New Notebook");
-            bulk-label: "";
-            columns: root.columns;
-            rows: root.rows;
-            // The row actions follow the tab, as the web's cards do: pin and archive on Active, unarchive on Archive, restore
-            // and delete for good on Trash. "pin" is a toggle: the glue flips the row's pinned flag.
-            row-actions: root.tab == 2 ? trash-actions : root.tab == 1 ? archive-actions : active-actions;
-            row-action(index, id) => { root.row-action-requested(index, id); }
-            search(text) => { root.search-requested(text); }
-            picked(index, shift, ctrl) => { root.row-picked(index); }
-            action => { root.new-requested(); }
-            opened => { root.opened(); }
-            retry => { root.retry-requested(); }
+        // The toolbar: the search on the left, the New button on the right.
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            alignment: space-between;
 
-            // The filter: Active, Archive or Trash, each with its count. One segmented control, not a second tab strip.
+            Input {
+                size: InputSize.md;
+                placeholder: @tr("Search topics");
+                accessible-name: @tr("Search topics");
+                text <=> root.search-text;
+                changed(value) => { root.search-requested(value); }
+            }
+            Button {
+                text: @tr("New Topic");
+                variant: ButtonVariant.primary;
+                size: ButtonSize.md;
+                clicked => { root.new-requested(); }
+            }
+        }
+
+        // The filter: Active, Archive or Trash, each with its count.
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            alignment: start;
+
             SegmentedControl {
                 segments: [
-                    { label: root.tab-labels[0], icon: Icons.inbox, tooltip: @tr("Active notebooks") },
-                    { label: root.tab-labels[1], icon: Icons.folder, tooltip: @tr("Archived notebooks") },
-                    { label: root.tab-labels[2], icon: Icons.trash, tooltip: @tr("Trashed notebooks") },
+                    { label: root.tab-labels[0], icon: Icons.inbox, tooltip: @tr("Active topics") },
+                    { label: root.tab-labels[1], icon: Icons.archive, tooltip: @tr("Archived topics") },
+                    { label: root.tab-labels[2], icon: Icons.trash, tooltip: @tr("Trashed topics") },
                 ];
                 selected: root.tab;
-                accessible-name: @tr("Notebook filter");
+                control-height: Tokens.size-control-sm;
+                accessible-name: @tr("Topic filter");
                 picked(index) => { root.tab-requested(index); }
+            }
+        }
+
+        // The load state (loading, error, or no topic at all). The list shows once the state is loaded.
+        if root.state != PageLoadState.loaded : PageState {
+            state: root.state;
+            empty-title: root.empty-title;
+            empty-description: root.empty-description;
+            error-description: root.error;
+            retry => { root.retry-requested(); }
+        }
+
+        // Builtin Flickable (not std-widgets' ScrollView): it scrolls when the rows overflow the height, as the Notes page does.
+        if root.state == PageLoadState.loaded : Flickable {
+            vertical-stretch: 1;
+            interactive: false;
+            content-height: list.preferred-height;
+
+            list := VerticalLayout {
+                width: parent.width;
+                spacing: Tokens.space-3;
+                alignment: start;
+
+                // One wrapper per row. The "Pinned" heading sits above the first row when it is pinned; the "Other" heading
+                // sits above the first unpinned row after the pinned run, so it shows only when there are pinned topics.
+                for row[i] in root.rows : VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    if i == 0 && row.cells[3] == "Pinned" : Text {
+                        text: @tr("Pinned");
+                        color: Tokens.text-muted;
+                        font-family: Type.subheading.family;
+                        font-size: Type.subheading.size;
+                        font-weight: Type.subheading.weight;
+                    }
+                    if row.cells[3] != "Pinned" && root.rows[Math.max(i, 1) - 1].cells[3] == "Pinned" : Text {
+                        text: @tr("Other");
+                        color: Tokens.text-muted;
+                        font-family: Type.subheading.family;
+                        font-size: Type.subheading.size;
+                        font-weight: Type.subheading.weight;
+                    }
+
+                    // The row card. The TouchArea sits under the action buttons, so a button press does not open the thread.
+                    Rectangle {
+                        background: Tokens.surface-raised;
+                        border-radius: Tokens.radius-surface;
+                        border-color: Tokens.border-subtle;
+                        border-width: 1px;
+                        clip: true;
+                        min-height: row-body.preferred-height;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.row-picked(i); }
+                        }
+
+                        row-body := HorizontalLayout {
+                            width: parent.width;
+                            height: parent.height;
+                            padding: Tokens.space-3;
+                            spacing: Tokens.space-3;
+                            alignment: space-between;
+
+                            // Left to right: the title, the entry count, the updated date.
+                            HorizontalLayout {
+                                spacing: Tokens.space-3;
+                                alignment: start;
+
+                                Text {
+                                    text: row.cells[0] != "" ? row.cells[0] : @tr("Untitled");
+                                    vertical-alignment: center;
+                                    color: Tokens.text-primary;
+                                    font-family: Type.body-strong.family;
+                                    font-size: Type.body-strong.size;
+                                    font-weight: Type.body-strong.weight;
+                                }
+                                Text {
+                                    text: row.cells[1];
+                                    vertical-alignment: center;
+                                    color: Tokens.text-muted;
+                                    font-family: Type.caption.family;
+                                    font-size: Type.caption.size;
+                                    font-weight: Type.caption.weight;
+                                }
+                                Text {
+                                    text: row.cells[2];
+                                    vertical-alignment: center;
+                                    color: Tokens.text-muted;
+                                    font-family: Type.caption.family;
+                                    font-size: Type.caption.size;
+                                    font-weight: Type.caption.weight;
+                                }
+                            }
+
+                            // The actions on the far right follow the tab: pin, archive and trash on Active; pin, unarchive
+                            // and trash on Archive; restore and delete for good on Trash. "pin" is a toggle in the glue.
+                            HorizontalLayout {
+                                spacing: Tokens.space-1;
+                                alignment: end;
+
+                                if root.tab != 2 : Button {
+                                    leading-icon: Icons.pin;
+                                    square: true;
+                                    accessible-name: row.cells[3] == "Pinned" ? @tr("Unpin Topic") : @tr("Pin Topic");
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.sm;
+                                    clicked => { root.row-action-requested(i, "pin"); }
+                                }
+                                if root.tab == 0 : Button {
+                                    leading-icon: Icons.archive;
+                                    square: true;
+                                    accessible-name: @tr("Archive Topic");
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.sm;
+                                    clicked => { root.row-action-requested(i, "archive"); }
+                                }
+                                if root.tab == 1 : Button {
+                                    leading-icon: Icons.undo-2;
+                                    square: true;
+                                    accessible-name: @tr("Unarchive Topic");
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.sm;
+                                    clicked => { root.row-action-requested(i, "unarchive"); }
+                                }
+                                if root.tab != 2 : Button {
+                                    leading-icon: Icons.trash;
+                                    square: true;
+                                    accessible-name: @tr("Move to Trash");
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.sm;
+                                    clicked => { root.row-action-requested(i, "trash"); }
+                                }
+                                if root.tab == 2 : Button {
+                                    leading-icon: Icons.undo-2;
+                                    square: true;
+                                    accessible-name: @tr("Restore Topic");
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.sm;
+                                    clicked => { root.row-action-requested(i, "restore"); }
+                                }
+                                if root.tab == 2 : Button {
+                                    leading-icon: Icons.trash;
+                                    square: true;
+                                    accessible-name: @tr("Delete Permanently");
+                                    variant: ButtonVariant.ghost;
+                                    size: ButtonSize.sm;
+                                    clicked => { root.row-action-requested(i, "delete"); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.rows.length == 0 : EmptyState {
+                    title: root.empty-title;
+                    description: root.empty-description;
+                }
             }
         }
     }
 
-    // The thread: the notebook's title, its entries, the add field, and the actions.
+    // The thread: the topic's title, its entries, the add field, and the actions.
     thread-dialog := Dialog {
         title: root.thread-title == "" ? @tr("Untitled") : root.thread-title;
         size: DialogSize.lg;
@@ -174,8 +321,8 @@ export component NotebooksPage inherits Rectangle {
 
             Input {
                 size: InputSize.md;
-                placeholder: @tr("Notebook title");
-                accessible-name: @tr("Notebook title");
+                placeholder: @tr("Topic title");
+                accessible-name: @tr("Topic title");
                 text <=> root.thread-title;
                 submitted(value) => { root.thread-rename-requested(value); }
             }
@@ -187,14 +334,14 @@ export component NotebooksPage inherits Rectangle {
                     text: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
-                    accessible-name: root.thread-pinned ? @tr("Unpin Notebook") : @tr("Pin Notebook");
+                    accessible-name: root.thread-pinned ? @tr("Unpin Topic") : @tr("Pin Topic");
                     clicked => { root.thread-pin-requested(); }
                 }
                 Button {
                     text: root.thread-archived ? @tr("Unarchive") : @tr("Archive");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
-                    accessible-name: root.thread-archived ? @tr("Unarchive Notebook") : @tr("Archive Notebook");
+                    accessible-name: root.thread-archived ? @tr("Unarchive Topic") : @tr("Archive Topic");
                     clicked => { root.thread-archive-requested(); }
                 }
                 if !root.thread-trashed : Button {
@@ -235,7 +382,7 @@ export component NotebooksPage inherits Rectangle {
 
             if !root.entries-loading && root.entries.length == 0 : EmptyState {
                 title: @tr("Nothing here yet.");
-                description: @tr("Dump something into this notebook below.");
+                description: @tr("Dump something into this topic below.");
             }
 
             Text {
@@ -326,7 +473,7 @@ export component NotebooksPage inherits Rectangle {
             // The add field: the draft stays in the controller until the entry is saved. Enter adds it, Shift+Enter a line.
             Textarea {
                 text <=> root.thread-draft;
-                placeholder: @tr("Dump something into this notebook. Enter to add, Shift+Enter for a new line.");
+                placeholder: @tr("Dump something into this topic. Enter to add, Shift+Enter for a new line.");
                 accessible-name: @tr("New entry");
                 submit-on-enter: true;
                 submitted(value) => { root.thread-draft-add-requested(value); }
@@ -346,9 +493,9 @@ export component NotebooksPage inherits Rectangle {
         }
     }
 
-    // The create form: a first dump is optional.
+    // The create form: a first dump is optional. Cancel sits bottom-left (danger), the create button bottom-right.
     create-dialog := Dialog {
-        title: @tr("New notebook");
+        title: @tr("New topic");
         size: DialogSize.md;
         dismissible: !root.creating;
         closed => { root.create-cancel-requested(); }
@@ -359,26 +506,26 @@ export component NotebooksPage inherits Rectangle {
             Input {
                 size: InputSize.md;
                 placeholder: @tr("e.g. Homelab, book notes, recipes");
-                accessible-name: @tr("Notebook title");
+                accessible-name: @tr("Topic title");
                 text <=> root.create-title;
             }
             Textarea {
                 text <=> root.create-content;
-                placeholder: @tr("Start the notebook with a first thought (optional)");
+                placeholder: @tr("Start the topic with a first thought (optional)");
                 accessible-name: @tr("First dump");
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
-                alignment: end;
+                alignment: space-between;
 
                 Button {
                     text: @tr("Cancel");
-                    variant: ButtonVariant.secondary;
+                    variant: ButtonVariant.danger;
                     size: ButtonSize.md;
                     clicked => { root.create-cancel-requested(); }
                 }
                 Button {
-                    text: root.creating ? @tr("Creating...") : @tr("Create Notebook");
+                    text: root.creating ? @tr("Creating...") : @tr("Create Topic");
                     variant: ButtonVariant.primary;
                     size: ButtonSize.md;
                     enabled: !root.creating;
@@ -388,7 +535,7 @@ export component NotebooksPage inherits Rectangle {
         }
     }
 
-    // Trash and delete confirmations (the web's "Move to Trash" and "Delete Notebook" dialogs).
+    // Trash and delete confirmations (the web's "Move to Trash" and "Delete Topic" dialogs).
     confirm-dialog := ConfirmDialog {
         title: root.confirm-title;
         message: root.confirm-message;
@@ -421,7 +568,7 @@ export component NotebooksPage inherits Rectangle {
     }
 }
 
-// The Notebook route: two tabs, Notes and Notebooks, over the two pages. `tab` is the active tab (0 Notes, 1 Notebooks). Rust
+// The Notebook route: two tabs, Notes and Topics, over the two pages. `tab` is the active tab (0 Notes, 1 Topics). Rust
 // sets it before it opens a form on one of the pages (the shell's open_add_form).
 export global NotebooksState {
     in property <PageLoadState> state;
@@ -538,8 +685,10 @@ export global NotebookRouteState {
 }
 
 export component NotebookRoute inherits VerticalLayout {
+    spacing: Tokens.space-3;
+
     Tabs {
-        tabs: [{ label: @tr("Notes") }, { label: @tr("Notebooks") }];
+        tabs: [{ label: @tr("Notes") }, { label: @tr("Topics") }];
         active <=> NotebookRouteState.tab;
         accessible-name: @tr("Notebook");
     }

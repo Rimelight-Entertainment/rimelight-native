@@ -8,11 +8,13 @@ import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/butt
 import { Icons } from "@rimelight_ui/icons.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { Tag } from "@rimelight_ui/components/tag.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
 
 // One card of the list. `tags` are shown as #tag chips; `date` is the day of the last update.
@@ -30,14 +32,17 @@ export struct NoteCard {
     selected: bool,
 }
 
-// The fill and edge of a note colour. Tokens has no note palette, so the colours are the status tokens; the egui
-// page's Tailwind hues for commentary, ideation and source have no token, so they draw as neutral (see the gaps).
+// The fill and edge of a note colour. Tokens has no note palette, so the colours are the status tokens. The commentary,
+// ideation and source colours are literals because the token set has no hue for them; they belong in the design tokens later.
 export global NotePalette {
     public pure function fill(name: string) -> color {
         return name == "info" ? Tokens.status-info-surface
             : name == "success" ? Tokens.status-success-surface
             : name == "warning" ? Tokens.status-warning-surface
             : name == "error" ? Tokens.status-danger-surface
+            : name == "commentary" ? #2E1530
+            : name == "ideation" ? #22173D
+            : name == "source" ? #0F2B27
             : Tokens.surface-raised;
     }
     public pure function edge(name: string) -> color {
@@ -45,6 +50,9 @@ export global NotePalette {
             : name == "success" ? Tokens.status-success-border
             : name == "warning" ? Tokens.status-warning-border
             : name == "error" ? Tokens.status-danger-border
+            : name == "commentary" ? #A21CAF
+            : name == "ideation" ? #6D28D9
+            : name == "source" ? #0F766E
             : Tokens.border-strong;
     }
     public pure function dot(name: string) -> color {
@@ -52,6 +60,9 @@ export global NotePalette {
             : name == "success" ? Tokens.status-success
             : name == "warning" ? Tokens.status-warning
             : name == "error" ? Tokens.status-danger
+            : name == "commentary" ? #E879F9
+            : name == "ideation" ? #A78BFA
+            : name == "source" ? #2DD4BF
             : Tokens.text-muted;
     }
 }
@@ -72,14 +83,19 @@ component NoteCardItem inherits Rectangle {
     border-width: root.note.selected ? 2px : 1px;
     border-radius: Tokens.radius-surface;
     clip: true;
-    height: body.preferred-height;
+    // Every card in a grid takes an equal share of the width, and the cards of one row share the row's height.
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    preferred-width: 0px;
+    min-width: 0px;
+    min-height: body.preferred-height;
 
     // Option 4: thin 2px colored strip along the top edge.
     Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        height: 2px;
+        height: 3px;
         background: NotePalette.dot(root.note.color);
     }
 
@@ -91,52 +107,49 @@ component NoteCardItem inherits Rectangle {
     body := VerticalLayout {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
-        alignment: start;
 
         HorizontalLayout {
             spacing: Tokens.space-3;
-            alignment: start;
+            alignment: space-between;
 
             Checkbox {
+                y: 0px;
                 text: "";
                 accessible-name: @tr("Select {}", root.note.title);
                 check-state: root.note.selected ? CheckState.checked : CheckState.unchecked;
                 changed(checked) => { root.select-requested(); }
             }
-            VerticalLayout {
+            HorizontalLayout {
                 horizontal-stretch: 1;
-                spacing: Tokens.space-1;
+                spacing: Tokens.space-2;
+                alignment: start;
 
-                HorizontalLayout {
-                    spacing: Tokens.space-2;
-                    alignment: start;
-
-                    // Option 3: small colored dot next to the title.
-                    Rectangle {
-                        width: 8px;
-                        height: 8px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 4px;
-                        background: NotePalette.dot(root.note.color);
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: root.note.title != "" ? root.note.title : @tr("Untitled");
-                        color: Tokens.text-primary;
-                        font-family: Type.body-strong.family;
-                        font-size: Type.body-strong.size;
-                        font-weight: Type.body-strong.weight;
-                        horizontal-alignment: left;
-                        wrap: word-wrap;
-                    }
+                // Option 3: small colored dot next to the title.
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: NotePalette.dot(root.note.color);
                 }
-                if root.note.date != "" : Text {
-                    text: root.note.date;
-                    color: Tokens.text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                    font-weight: Type.caption.weight;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.note.title != "" ? root.note.title : @tr("Untitled");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
                     horizontal-alignment: left;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            // The tags sit on the right of the header row. The tag name is shown bare, without a "#".
+            if root.note.tags.length > 0 : HorizontalLayout {
+                spacing: Tokens.space-1;
+                alignment: end;
+
+                for tag in root.note.tags : Tag {
+                    label: tag;
                 }
             }
         }
@@ -145,55 +158,61 @@ component NoteCardItem inherits Rectangle {
             text: root.note.empty ? @tr("Empty note") : root.note.preview;
             color: root.note.empty ? Tokens.text-faint : Tokens.text-primary;
             wrap: word-wrap;
+            vertical-stretch: 1;
             font-family: Type.body.family;
             font-size: Type.body.size;
             font-weight: Type.body.weight;
         }
 
-        if root.note.tags.length > 0 : HorizontalLayout {
-            spacing: Tokens.space-1;
-            alignment: start;
-
-            for tag in root.note.tags : Tag {
-                label: "#" + tag;
-            }
-        }
-
+        // The bottom row: the date sits bottom-left, the actions bottom-right.
         HorizontalLayout {
             spacing: Tokens.space-1;
-            alignment: end;
+            alignment: space-between;
 
-            if !root.note.trashed : Button {
-                leading-icon: Icons.trash;
-                square: true;
-                accessible-name: @tr("Trash {}", root.note.title);
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.trash-requested(); }
+            if root.note.date != "" : Text {
+                text: root.note.date;
+                color: Tokens.text-muted;
+                vertical-alignment: center;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
             }
-            if !root.note.trashed : Button {
-                leading-icon: Icons.box;
-                square: true;
-                accessible-name: (root.note.archived ? @tr("Unarchive ") : @tr("Archive ")) + root.note.title;
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.archive-requested(!root.note.archived); }
-            }
-            if root.note.trashed : Button {
-                leading-icon: Icons.trash;
-                square: true;
-                accessible-name: @tr("Delete {}", root.note.title);
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.delete-requested(); }
-            }
-            Button {
-                leading-icon: Icons.pin;
-                square: true;
-                accessible-name: (root.note.pinned ? @tr("Unpin ") : @tr("Pin ")) + root.note.title;
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.pin-requested(!root.note.pinned); }
+            HorizontalLayout {
+                spacing: Tokens.space-1;
+                alignment: end;
+
+                Button {
+                    leading-icon: Icons.pin;
+                    square: true;
+                    accessible-name: (root.note.pinned ? @tr("Unpin ") : @tr("Pin ")) + root.note.title;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.sm;
+                    clicked => { root.pin-requested(!root.note.pinned); }
+                }
+                if !root.note.trashed : Button {
+                    leading-icon: Icons.archive;
+                    square: true;
+                    accessible-name: (root.note.archived ? @tr("Unarchive ") : @tr("Archive ")) + root.note.title;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.sm;
+                    clicked => { root.archive-requested(!root.note.archived); }
+                }
+                if !root.note.trashed : Button {
+                    leading-icon: Icons.trash;
+                    square: true;
+                    accessible-name: @tr("Trash {}", root.note.title);
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.sm;
+                    clicked => { root.trash-requested(); }
+                }
+                if root.note.trashed : Button {
+                    leading-icon: Icons.trash;
+                    square: true;
+                    accessible-name: @tr("Delete {}", root.note.title);
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.sm;
+                    clicked => { root.delete-requested(); }
+                }
             }
         }
     }
@@ -281,6 +300,7 @@ export component NotesPage inherits VerticalLayout {
     callback editor-tag-input-edited(string);
     callback editor-tag-added();
     callback editor-tag-removed(int);
+    callback editor-tag-picked(string);
     callback editor-color-toggled();
     callback editor-color-picked(string);
     callback editor-pin-toggled();
@@ -328,28 +348,15 @@ export component NotesPage inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: Tokens.space-2;
-        alignment: start;
+        alignment: space-between;
 
-        // The filter: Active, Archive or Trash, each with its count. One segmented control, not a second tab strip.
-        Input {
+        SearchField {
+            min-width: 320px;
             size: InputSize.md;
             placeholder: @tr("Search notes or tags");
             accessible-name: @tr("Search notes or tags");
             text <=> root.search;
             changed(value) => { root.search-edited(value); }
-        }
-        SegmentedControl {
-            segments: [
-                { label: root.tab-labels[0], icon: Icons.inbox, tooltip: @tr("Active notes") },
-                { label: root.tab-labels[1], icon: Icons.folder, tooltip: @tr("Archived notes") },
-                { label: root.tab-labels[2], icon: Icons.trash, tooltip: @tr("Trashed notes") },
-            ];
-            selected: root.tab;
-            accessible-name: @tr("Note filter");
-            picked(index) => { root.tab-requested(index); }
-        }
-        Rectangle {
-            horizontal-stretch: 1;
         }
         Button {
             text: @tr("New Note");
@@ -359,26 +366,30 @@ export component NotesPage inherits VerticalLayout {
         }
     }
 
-    if root.tags.length > 0 : HorizontalLayout {
+    // The filter row: Active, Archive or Trash (one segmented control, with its count on each), then the tag filter chips.
+    HorizontalLayout {
         spacing: Tokens.space-2;
         alignment: start;
 
-        Text {
-            text: @tr("Tags");
-            vertical-alignment: center;
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
+        SegmentedControl {
+            segments: [
+                { label: root.tab-labels[0], icon: Icons.inbox, tooltip: @tr("Active notes") },
+                { label: root.tab-labels[1], icon: Icons.archive, tooltip: @tr("Archived notes") },
+                { label: root.tab-labels[2], icon: Icons.trash, tooltip: @tr("Trashed notes") },
+            ];
+            selected: root.tab;
+            control-height: Tokens.size-control-sm;
+            accessible-name: @tr("Note filter");
+            picked(index) => { root.tab-requested(index); }
         }
-        Button {
+        if root.tags.length > 0 : Button {
             text: @tr("All Tags");
             variant: root.tag-filter == "" ? ButtonVariant.primary : ButtonVariant.ghost;
             size: ButtonSize.sm;
             clicked => { root.tag-requested(""); }
         }
         for tag in root.tags : Button {
-            text: "#" + tag;
+            text: tag;
             accessible-name: @tr("Filter by {}", tag);
             variant: tag == root.tag-filter ? ButtonVariant.primary : ButtonVariant.ghost;
             size: ButtonSize.sm;
@@ -463,7 +474,7 @@ export component NotesPage inherits VerticalLayout {
             alignment: start;
 
             if root.pinned.length > 0 : Text {
-                text: @tr("PINNED NOTES");
+                text: @tr("Pinned");
                 color: Tokens.text-muted;
                 font-family: Type.subheading.family;
                 font-size: Type.subheading.size;
@@ -485,7 +496,7 @@ export component NotesPage inherits VerticalLayout {
                 }
             }
             if root.pinned.length > 0 && root.others.length > 0 : Text {
-                text: @tr("Other Notes");
+                text: @tr("Other");
                 color: Tokens.text-muted;
                 font-family: Type.subheading.family;
                 font-size: Type.subheading.size;
@@ -525,19 +536,7 @@ export component NotesPage inherits VerticalLayout {
         close-label: @tr("Close note");
         closed => { root.editor-dismissed(); }
 
-        Rectangle {
-            background: NotePalette.fill(root.editor-color);
-            border-color: NotePalette.edge(root.editor-color);
-            border-width: 1px;
-            border-radius: Tokens.radius-surface;
-            height: editor-body.preferred-height;
-
-            editor-body := VerticalLayout {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                padding: Tokens.space-3;
+        editor-body := VerticalLayout {
                 spacing: Tokens.space-2;
                 alignment: start;
 
@@ -549,12 +548,14 @@ export component NotesPage inherits VerticalLayout {
                     changed(value) => { root.editor-title-edited(value); }
                 }
 
+                // The tag row: the chips, the new-tag field (type a name, Enter creates it) and the "+" that opens the list of
+                // existing tags. The chips, the field and the "+" share one height (Tokens.size-control-sm).
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     alignment: start;
 
                     for tag[index] in root.editor-tags : Tag {
-                        label: "#" + tag;
+                        label: tag;
                         removable: true;
                         remove-label: @tr("Remove tag {}", tag);
                         removed => { root.editor-tag-removed(index); }
@@ -568,12 +569,47 @@ export component NotesPage inherits VerticalLayout {
                         changed(value) => { root.editor-tag-input-edited(value); }
                         submitted(value) => { root.editor-tag-added(); }
                     }
-                    Button {
-                        text: "+";
-                        accessible-name: @tr("Add tag");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-tag-added(); }
+                    tag-anchor := Rectangle {
+                        width: Tokens.size-control-sm;
+                        height: Tokens.size-control-sm;
+
+                        add-tag-btn := Button {
+                            width: Tokens.size-control-sm;
+                            text: "+";
+                            accessible-name: @tr("Pick an existing tag");
+                            variant: ButtonVariant.secondary;
+                            size: ButtonSize.sm;
+                            square: true;
+                            pointer-pressed => { tag-pop.trigger-pressed(); }
+                            clicked => {
+                                add-tag-btn.focus-me();
+                                tag-pop.trigger-clicked();
+                            }
+                        }
+                        tag-pop := Popover {
+                            accessible-name: @tr("Existing tags");
+                            anchor-height: Tokens.size-control-sm;
+                            anchor-width: Tokens.size-control-sm;
+
+                            if root.tags.length == 0 : Text {
+                                text: @tr("No tags yet");
+                                color: Tokens.text-muted;
+                                font-family: Type.body.family;
+                                font-size: Type.body.size;
+                                font-weight: Type.body.weight;
+                            }
+                            for tag in root.tags : Button {
+                                text: tag;
+                                accessible-name: @tr("Add tag {}", tag);
+                                variant: ButtonVariant.ghost;
+                                size: ButtonSize.sm;
+                                full-width: true;
+                                clicked => {
+                                    root.editor-tag-picked(tag);
+                                    tag-pop.close();
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -586,104 +622,142 @@ export component NotesPage inherits VerticalLayout {
                     changed(value) => { root.editor-content-edited(value); }
                 }
 
-                if root.editor-color-open : Rectangle {
-                    background: Tokens.surface-raised;
-                    border-color: Tokens.border-strong;
-                    border-width: 1px;
-                    border-radius: Tokens.radius-surface;
-                    width: 180px;
-
-                    VerticalLayout {
-                        padding: Tokens.space-1;
-                        spacing: Tokens.space-1;
-
-                        for name in root.color-options : Button {
-                            text: root.color-label(name);
-                            accessible-name: @tr("Colour {}", root.color-label(name));
-                            variant: name == root.editor-color ? ButtonVariant.primary : ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            full-width: true;
-                            clicked => { root.editor-color-picked(name); }
-                        }
-                    }
-                }
-
                 HorizontalLayout {
                     spacing: Tokens.space-2;
-                    alignment: start;
+                    alignment: space-between;
 
-                    Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        border-radius: 14px;
-                        background: Tokens.surface-raised;
-                        border-color: Tokens.border-subtle;
-                        border-width: 1px;
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
 
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            accessible-role: button;
-                            accessible-label: @tr("Change colour");
-                            clicked => { root.editor-color-toggled(); }
-                        }
+                        // The colour dot opens the colour popover anchored to it. Picking a colour or clicking outside closes it.
                         Rectangle {
-                            width: 14px;
-                            height: 14px;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 7px;
-                            background: NotePalette.dot(root.editor-color);
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 14px;
+                            background: Tokens.surface-raised;
+                            border-color: Tokens.border-subtle;
+                            border-width: 1px;
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                accessible-role: button;
+                                accessible-label: @tr("Change colour");
+                                pointer-event(event) => {
+                                    if (event.kind == PointerEventKind.down) {
+                                        color-pop.trigger-pressed();
+                                    }
+                                }
+                                clicked => { color-pop.trigger-clicked(); }
+                            }
+                            Rectangle {
+                                width: 14px;
+                                height: 14px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 7px;
+                                background: NotePalette.dot(root.editor-color);
+                            }
+                            color-pop := Popover {
+                                accessible-name: @tr("Note colour");
+                                anchor-height: 28px;
+                                anchor-width: 28px;
+                                panel-width: 180px;
+
+                                for name in root.color-options : Rectangle {
+                                    height: Tokens.size-control-sm;
+                                    border-radius: Tokens.radius-control;
+                                    background: name == root.editor-color
+                                        ? Tokens.button-primary-bg
+                                        : (row-touch.has-hover ? Tokens.button-ghost-bg-hover : transparent);
+                                    accessible-role: button;
+                                    accessible-label: @tr("Colour {}", root.color-label(name));
+
+                                    row-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.editor-color-picked(name);
+                                            color-pop.close();
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: Tokens.space-3;
+                                        padding-right: Tokens.space-3;
+                                        spacing: Tokens.space-2;
+                                        alignment: start;
+
+                                        Rectangle {
+                                            width: 10px;
+                                            height: 10px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: 5px;
+                                            background: NotePalette.dot(name);
+                                        }
+                                        Text {
+                                            text: root.color-label(name);
+                                            vertical-alignment: center;
+                                            color: name == root.editor-color ? Tokens.button-primary-text : Tokens.button-ghost-text;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            font-weight: Type.body.weight;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: root.editor-status;
+                            vertical-alignment: center;
+                            color: root.editor-status == "Save failed" ? Tokens.status-danger : Tokens.text-muted;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
                         }
                     }
-                    Text {
-                        text: root.editor-status;
-                        vertical-alignment: center;
-                        color: root.editor-status == "Save failed" ? Tokens.status-danger : Tokens.text-muted;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
-                    }
-                    Rectangle {
-                        horizontal-stretch: 1;
-                    }
-                    Button {
-                        leading-icon: Icons.pin;
-                        square: true;
-                        accessible-name: root.editor-pinned ? @tr("Unpin note") : @tr("Pin note");
-                        variant: root.editor-pinned ? ButtonVariant.primary : ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-pin-toggled(); }
-                    }
-                    Button {
-                        leading-icon: Icons.box;
-                        square: true;
-                        accessible-name: root.editor-archived ? @tr("Unarchive note") : @tr("Archive note");
-                        variant: root.editor-archived ? ButtonVariant.primary : ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-archive-toggled(); }
-                    }
-                    if root.editor-existing && !root.editor-trashed : Button {
-                        leading-icon: Icons.trash;
-                        square: true;
-                        accessible-name: @tr("Move note to trash");
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-trash-requested(); }
-                    }
-                    if root.editor-existing && root.editor-trashed : Button {
-                        text: @tr("Restore");
-                        accessible-name: @tr("Restore note");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-restore-requested(); }
-                    }
-                    if root.editor-existing && root.editor-trashed : Button {
-                        leading-icon: Icons.trash;
-                        square: true;
-                        accessible-name: @tr("Delete note permanently");
-                        variant: ButtonVariant.danger;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-delete-requested(); }
+
+                    HorizontalLayout {
+                        spacing: Tokens.space-1;
+                        alignment: end;
+
+                        Button {
+                            leading-icon: Icons.pin;
+                            square: true;
+                            accessible-name: root.editor-pinned ? @tr("Unpin note") : @tr("Pin note");
+                            variant: root.editor-pinned ? ButtonVariant.primary : ButtonVariant.ghost;
+                            size: ButtonSize.sm;
+                            clicked => { root.editor-pin-toggled(); }
+                        }
+                        Button {
+                            leading-icon: Icons.archive;
+                            square: true;
+                            accessible-name: root.editor-archived ? @tr("Unarchive note") : @tr("Archive note");
+                            variant: root.editor-archived ? ButtonVariant.primary : ButtonVariant.ghost;
+                            size: ButtonSize.sm;
+                            clicked => { root.editor-archive-toggled(); }
+                        }
+                        if root.editor-existing && !root.editor-trashed : Button {
+                            leading-icon: Icons.trash;
+                            square: true;
+                            accessible-name: @tr("Move note to trash");
+                            variant: ButtonVariant.ghost;
+                            size: ButtonSize.sm;
+                            clicked => { root.editor-trash-requested(); }
+                        }
+                        if root.editor-existing && root.editor-trashed : Button {
+                            text: @tr("Restore");
+                            accessible-name: @tr("Restore note");
+                            variant: ButtonVariant.secondary;
+                            size: ButtonSize.sm;
+                            clicked => { root.editor-restore-requested(); }
+                        }
+                        if root.editor-existing && root.editor-trashed : Button {
+                            leading-icon: Icons.trash;
+                            square: true;
+                            accessible-name: @tr("Delete note permanently");
+                            variant: ButtonVariant.danger;
+                            size: ButtonSize.sm;
+                            clicked => { root.editor-delete-requested(); }
+                        }
                     }
                 }
             }
@@ -721,22 +795,74 @@ export component NotesPage inherits VerticalLayout {
                 accessible-name: @tr("Quick note content");
                 text <=> root.quick-content;
             }
-            Input {
-                size: InputSize.md;
-                placeholder: @tr("Work, Ideas, Personal");
-                accessible-name: @tr("Quick note tags");
-                text <=> root.quick-tags;
-                submitted(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
+            // The tags are comma separated. The "+" lists the existing tags; picking one appends it to the field.
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+
+                Input {
+                    horizontal-stretch: 1;
+                    size: InputSize.md;
+                    placeholder: @tr("Work, Ideas, Personal");
+                    accessible-name: @tr("Quick note tags");
+                    text <=> root.quick-tags;
+                    submitted(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
+                }
+                quick-tag-anchor := Rectangle {
+                    width: Tokens.size-control-md;
+                    height: Tokens.size-control-md;
+
+                    quick-tag-btn := Button {
+                        width: Tokens.size-control-md;
+                        text: "+";
+                        accessible-name: @tr("Pick an existing tag");
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.md;
+                        square: true;
+                        pointer-pressed => { quick-tag-pop.trigger-pressed(); }
+                        clicked => {
+                            quick-tag-btn.focus-me();
+                            quick-tag-pop.trigger-clicked();
+                        }
+                    }
+                    quick-tag-pop := Popover {
+                        accessible-name: @tr("Existing tags");
+                        anchor-height: Tokens.size-control-md;
+                        anchor-width: Tokens.size-control-md;
+
+                        if root.tags.length == 0 : Text {
+                            text: @tr("No tags yet");
+                            color: Tokens.text-muted;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
+                        }
+                        for tag in root.tags : Button {
+                            text: tag;
+                            accessible-name: @tr("Add tag {}", tag);
+                            variant: ButtonVariant.ghost;
+                            size: ButtonSize.sm;
+                            full-width: true;
+                            clicked => {
+                                root.quick-tags = root.quick-tags == "" ? tag : root.quick-tags + ", " + tag;
+                                quick-tag-pop.close();
+                            }
+                        }
+                    }
+                }
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
-                alignment: end;
+                alignment: start;
 
                 Button {
                     text: @tr("Cancel");
-                    variant: ButtonVariant.secondary;
+                    variant: ButtonVariant.danger;
                     size: ButtonSize.md;
                     clicked => { root.quick-cancel-requested(); }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
                 }
                 Button {
                     text: root.quick-creating ? @tr("Creating...") : @tr("Create Note");
@@ -746,7 +872,7 @@ export component NotesPage inherits VerticalLayout {
                     clicked => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
                 }
             }
-        }
+    }
     }
 
     // The delete and trash confirmations.
@@ -757,7 +883,6 @@ export component NotesPage inherits VerticalLayout {
         cancel-label: @tr("Cancel");
         confirmed => { root.confirm-accepted(); }
         cancelled => { root.confirm-cancelled(); }
-    }
     }
 }
 
@@ -817,6 +942,7 @@ export global NotesState {
     callback editor-tag-input-edited(string);
     callback editor-tag-added();
     callback editor-tag-removed(int);
+    callback editor-tag-picked(string);
     callback editor-color-toggled();
     callback editor-color-picked(string);
     callback editor-pin-toggled();
@@ -887,6 +1013,7 @@ export component NotesRoute inherits VerticalLayout {
         editor-tag-input-edited(text) => { NotesState.editor-tag-input-edited(text); }
         editor-tag-added => { NotesState.editor-tag-added(); }
         editor-tag-removed(index) => { NotesState.editor-tag-removed(index); }
+        editor-tag-picked(name) => { NotesState.editor-tag-picked(name); }
         editor-color-toggled => { NotesState.editor-color-toggled(); }
         editor-color-picked(name) => { NotesState.editor-color-picked(name); }
         editor-pin-toggled => { NotesState.editor-pin-toggled(); }

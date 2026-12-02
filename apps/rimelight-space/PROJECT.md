@@ -141,3 +141,12 @@ Not yet scheduled:
 | # | Question | Notes |
 |---|---|---|
 | Q1 |  |  |
+
+
+## TODO Features
+- Board Rulers like MSTeams
+- Lasso Select
+- Notes: evaluate whether note colours should be per tag or stay per card
+- Notes: evaluate whether a note allows multiple tags or only a single one
+- Notes: add filters (title asc/desc, tag asc/desc, date, etc.)
+- Notes: add markdown / rich text support so notes can hold more complex content

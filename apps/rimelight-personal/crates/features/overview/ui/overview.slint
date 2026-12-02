@@ -56,12 +56,17 @@ export component OverviewPage inherits VerticalLayout {
     callback toggle-todo-requested(string);
     callback dismiss-error-requested();
 
-    spacing: Tokens.space-4;
+    Flickable {
+        vertical-stretch: 1;
+        interactive: false;
+        content-height: content.preferred-height;
 
-    // Welcome banner with the two shortcuts.
+        content := VerticalLayout {
+            width: parent.width;
+            spacing: Tokens.space-4;
+
+    // Welcome banner.
     Card {
-        title: @tr("Welcome");
-
         HorizontalLayout {
             spacing: Tokens.space-4;
 
@@ -77,7 +82,7 @@ export component OverviewPage inherits VerticalLayout {
                     font-weight: Type.body-strong.weight;
                 }
                 Text {
-                    text: @tr("Welcome to your life workspace");
+                    text: @tr("Welcome to Rimelight Personal");
                     color: Tokens.text-primary;
                     font-family: Type.heading.family;
                     font-size: Type.heading.size;
@@ -85,28 +90,11 @@ export component OverviewPage inherits VerticalLayout {
                     wrap: word-wrap;
                 }
                 Text {
-                    text: @tr("Everything in one unified place: tasks, finances, notes, health, housing, and music.");
+                    text: @tr("Your unified personal environment.");
                     color: Tokens.text-muted;
                     font-family: Type.body.family;
                     font-size: Type.body.size;
                     wrap: word-wrap;
-                }
-            }
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-                alignment: end;
-
-                Button {
-                    text: @tr("Action Items");
-                    variant: ButtonVariant.primary;
-                    size: ButtonSize.md;
-                    clicked => { root.navigate-requested("/tasks"); }
-                }
-                Button {
-                    text: @tr("Open Mail");
-                    variant: ButtonVariant.secondary;
-                    size: ButtonSize.md;
-                    clicked => { root.navigate-requested("/mail"); }
                 }
             }
         }
@@ -145,35 +133,8 @@ export component OverviewPage inherits VerticalLayout {
             }
         }
         Card {
-            title: @tr("Monthly Bills");
+            title: @tr("Health");
             horizontal-stretch: 1;
-
-            Stat {
-                label: @tr("Monthly Bills");
-                value: root.monthly-bills;
-                caption: @tr("{} active subscriptions", root.active-subscriptions);
-            }
-        }
-        Card {
-            title: @tr("Health & Focus");
-            horizontal-stretch: 1;
-
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-
-                Button {
-                    text: @tr("Fasting");
-                    variant: ButtonVariant.secondary;
-                    size: ButtonSize.md;
-                    clicked => { root.navigate-requested("/health/fasting"); }
-                }
-                Button {
-                    text: @tr("Habits");
-                    variant: ButtonVariant.secondary;
-                    size: ButtonSize.md;
-                    clicked => { root.navigate-requested("/habits"); }
-                }
-            }
         }
     }
 
@@ -192,201 +153,19 @@ export component OverviewPage inherits VerticalLayout {
         }
     }
 
-    HorizontalLayout {
-        spacing: Tokens.space-4;
-        vertical-stretch: 1;
-
-        // Left: priority action items, then the quick launch links.
-        VerticalLayout {
-            horizontal-stretch: 2;
+        HorizontalLayout {
             spacing: Tokens.space-4;
 
             Card {
-                title: @tr("Priority Action Items");
-
-                VerticalLayout {
-                    spacing: Tokens.space-3;
-
-                    HorizontalLayout {
-                        spacing: Tokens.space-2;
-
-                        Button {
-                            text: @tr("View all ({}) →", root.todo-total);
-                            variant: ButtonVariant.link;
-                            size: ButtonSize.sm;
-                            clicked => { root.navigate-requested("/tasks"); }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: Tokens.space-2;
-
-                        Input {
-                            horizontal-stretch: 1;
-                            size: InputSize.md;
-                            placeholder: @tr("Add a quick task for today");
-                            accessible-name: @tr("Add a quick task for today");
-                            text <=> root.quick-task;
-                            submitted(value) => { root.quick-task-submitted(); }
-                        }
-                        Button {
-                            text: @tr("Add");
-                            variant: ButtonVariant.primary;
-                            size: ButtonSize.md;
-                            clicked => { root.quick-task-submitted(); }
-                        }
-                    }
-
-                    if root.tasks.length == 0 && !root.loading : EmptyState {
-                        title: @tr("All caught up!");
-                        description: @tr("No pending action items right now.");
-                    }
-
-                    for task in root.tasks : HorizontalLayout {
-                        spacing: Tokens.space-2;
-
-                        Checkbox {
-                            horizontal-stretch: 1;
-                            text: task.title;
-                            accessible-name: @tr("Complete {}", task.title);
-                            check-state: CheckState.unchecked;
-                            changed(checked) => { root.toggle-todo-requested(task.id); }
-                        }
-                        Text {
-                            text: task.category;
-                            color: Tokens.text-muted;
-                            vertical-alignment: center;
-                            font-family: Type.caption.family;
-                            font-size: Type.caption.size;
-                        }
-                        Tag {
-                            label: task.priority;
-                            tone: task.tone == "urgent" ? BadgeTone.danger : task.tone == "high" ? BadgeTone.warning : BadgeTone.neutral;
-                        }
-                    }
-                }
+                title: @tr("Household");
+                horizontal-stretch: 1;
             }
 
             Card {
-                title: @tr("Workspace Quick Launch");
-
-                HorizontalLayout {
-                    spacing: Tokens.space-2;
-
-                    Button {
-                        text: @tr("Kanban · Boards & tasks");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.md;
-                        horizontal-stretch: 1;
-                        clicked => { root.navigate-requested("/projects"); }
-                    }
-                    Button {
-                        text: @tr("Finances · Ledger & bills");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.md;
-                        horizontal-stretch: 1;
-                        clicked => { root.navigate-requested("/finances"); }
-                    }
-                    Button {
-                        text: @tr("Workouts · Logs & stretches");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.md;
-                        horizontal-stretch: 1;
-                        clicked => { root.navigate-requested("/health/workouts"); }
-                    }
-                    Button {
-                        text: @tr("Music · Repertoire & tools");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.md;
-                        horizontal-stretch: 1;
-                        clicked => { root.navigate-requested("/music"); }
-                    }
-                }
+                title: @tr("Media");
+                horizontal-stretch: 1;
             }
         }
-
-        // Right: pinned notes, then household and media links.
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: Tokens.space-4;
-
-            Card {
-                title: @tr("Pinned Notes");
-
-                VerticalLayout {
-                    spacing: Tokens.space-2;
-
-                    Button {
-                        text: @tr("Notes ({}) →", root.note-total);
-                        variant: ButtonVariant.link;
-                        size: ButtonSize.sm;
-                        clicked => { root.navigate-requested("/notebook"); }
-                    }
-
-                    if root.notes.length == 0 : VerticalLayout {
-                        spacing: Tokens.space-1;
-
-                        Text {
-                            text: @tr("No pinned notes");
-                            color: Tokens.text-muted;
-                            font-family: Type.body.family;
-                            font-size: Type.body.size;
-                        }
-                        Button {
-                            text: @tr("Pin important notes for quick access");
-                            variant: ButtonVariant.link;
-                            size: ButtonSize.sm;
-                            clicked => { root.navigate-requested("/notebook"); }
-                        }
-                    }
-
-                    for note in root.notes : Button {
-                        text: note.title;
-                        accessible-name: @tr("Open note {}", note.title);
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.md;
-                        full-width: true;
-                        clicked => { root.navigate-requested("/notebook"); }
-                    }
-                }
-            }
-
-            Card {
-                title: @tr("Household & Media");
-
-                VerticalLayout {
-                    spacing: Tokens.space-2;
-
-                    Button {
-                        text: @tr("Grocery pantry list");
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.md;
-                        full-width: true;
-                        clicked => { root.navigate-requested("/housing/groceries"); }
-                    }
-                    Button {
-                        text: @tr("Pets care records");
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.md;
-                        full-width: true;
-                        clicked => { root.navigate-requested("/housing/pets"); }
-                    }
-                    Button {
-                        text: @tr("Watchlist (Movies, TV, Books)");
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.md;
-                        full-width: true;
-                        clicked => { root.navigate-requested("/watchlist"); }
-                    }
-                    Button {
-                        text: @tr("Cloudflare R2 file assets");
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.md;
-                        full-width: true;
-                        clicked => { root.navigate-requested("/storage"); }
-                    }
-                }
-            }
         }
     }
 }

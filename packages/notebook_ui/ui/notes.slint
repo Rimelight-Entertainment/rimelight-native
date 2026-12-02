@@ -47,6 +47,13 @@ export global NotePalette {
             : name == "error" ? Tokens.status-danger-border
             : Tokens.border-strong;
     }
+    public pure function dot(name: string) -> color {
+        return name == "info" ? Tokens.status-info
+            : name == "success" ? Tokens.status-success
+            : name == "warning" ? Tokens.status-warning
+            : name == "error" ? Tokens.status-danger
+            : Tokens.text-muted;
+    }
 }
 
 // One card. It reports its actions to the page, which forwards them with the note id.
@@ -60,22 +67,35 @@ component NoteCardItem inherits Rectangle {
     callback trash-requested();
     callback delete-requested();
 
-    background: NotePalette.fill(root.note.color);
-    border-color: root.note.selected ? Tokens.focus-ring : NotePalette.edge(root.note.color);
+    background: Tokens.surface-raised;
+    border-color: root.note.selected ? Tokens.focus-ring : Tokens.border-subtle;
     border-width: root.note.selected ? 2px : 1px;
     border-radius: Tokens.radius-surface;
+    clip: true;
     height: body.preferred-height;
 
-    body := VerticalLayout {
+    // Option 4: thin 2px colored strip along the top edge.
+    Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        height: parent.height;
-        spacing: Tokens.space-2;
+        height: 2px;
+        background: NotePalette.dot(root.note.color);
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open-requested(); }
+    }
+
+    body := VerticalLayout {
+        padding: Tokens.space-4;
+        spacing: Tokens.space-3;
         alignment: start;
 
         HorizontalLayout {
-            spacing: Tokens.space-2;
+            spacing: Tokens.space-3;
+            alignment: start;
 
             Checkbox {
                 text: "";
@@ -83,13 +103,41 @@ component NoteCardItem inherits Rectangle {
                 check-state: root.note.selected ? CheckState.checked : CheckState.unchecked;
                 changed(checked) => { root.select-requested(); }
             }
-            Button {
+            VerticalLayout {
                 horizontal-stretch: 1;
-                text: root.note.title != "" ? root.note.title : @tr("Untitled");
-                accessible-name: @tr("Open {}", root.note.title);
-                variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
-                clicked => { root.open-requested(); }
+                spacing: Tokens.space-1;
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    // Option 3: small colored dot next to the title.
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: NotePalette.dot(root.note.color);
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.note.title != "" ? root.note.title : @tr("Untitled");
+                        color: Tokens.text-primary;
+                        font-family: Type.body-strong.family;
+                        font-size: Type.body-strong.size;
+                        font-weight: Type.body-strong.weight;
+                        horizontal-alignment: left;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.note.date != "" : Text {
+                    text: root.note.date;
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                    horizontal-alignment: left;
+                }
             }
         }
 
@@ -111,41 +159,37 @@ component NoteCardItem inherits Rectangle {
             }
         }
 
-        if root.note.date != "" : Text {
-            text: root.note.date;
-            color: Tokens.text-muted;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-        }
-
         HorizontalLayout {
-            spacing: Tokens.space-2;
+            spacing: Tokens.space-1;
             alignment: end;
 
             if !root.note.trashed : Button {
-                text: @tr("Trash");
+                leading-icon: Icons.trash;
+                square: true;
                 accessible-name: @tr("Trash {}", root.note.title);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.trash-requested(); }
             }
             if !root.note.trashed : Button {
-                text: root.note.archived ? @tr("Unarchive") : @tr("Archive");
+                leading-icon: Icons.box;
+                square: true;
                 accessible-name: (root.note.archived ? @tr("Unarchive ") : @tr("Archive ")) + root.note.title;
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.archive-requested(!root.note.archived); }
             }
             if root.note.trashed : Button {
-                text: @tr("Delete");
+                leading-icon: Icons.trash;
+                square: true;
                 accessible-name: @tr("Delete {}", root.note.title);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => { root.delete-requested(); }
             }
             Button {
-                text: root.note.pinned ? @tr("Unpin") : @tr("Pin");
+                leading-icon: Icons.pin;
+                square: true;
                 accessible-name: (root.note.pinned ? @tr("Unpin ") : @tr("Pin ")) + root.note.title;
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
@@ -287,6 +331,13 @@ export component NotesPage inherits VerticalLayout {
         alignment: start;
 
         // The filter: Active, Archive or Trash, each with its count. One segmented control, not a second tab strip.
+        Input {
+            size: InputSize.md;
+            placeholder: @tr("Search notes or tags");
+            accessible-name: @tr("Search notes or tags");
+            text <=> root.search;
+            changed(value) => { root.search-edited(value); }
+        }
         SegmentedControl {
             segments: [
                 { label: root.tab-labels[0], icon: Icons.inbox, tooltip: @tr("Active notes") },
@@ -297,13 +348,8 @@ export component NotesPage inherits VerticalLayout {
             accessible-name: @tr("Note filter");
             picked(index) => { root.tab-requested(index); }
         }
-        Input {
+        Rectangle {
             horizontal-stretch: 1;
-            size: InputSize.md;
-            placeholder: @tr("Search notes or tags");
-            accessible-name: @tr("Search notes or tags");
-            text <=> root.search;
-            changed(value) => { root.search-edited(value); }
         }
         Button {
             text: @tr("New Note");
@@ -408,7 +454,7 @@ export component NotesPage inherits VerticalLayout {
     // overflow the height, as rimelight_ui's Combobox does.
     Flickable {
         vertical-stretch: 1;
-        interactive: true;
+        interactive: false;
         content-height: list.preferred-height;
 
         list := VerticalLayout {
@@ -423,14 +469,20 @@ export component NotesPage inherits VerticalLayout {
                 font-size: Type.subheading.size;
                 font-weight: Type.subheading.weight;
             }
-            for card in root.pinned : NoteCardItem {
-                note: card;
-                select-requested => { root.select-requested(card.id); }
-                open-requested => { root.open-requested(card.id); }
-                pin-requested(value) => { root.pin-requested(card.id, value); }
-                archive-requested(value) => { root.archive-requested(card.id, value); }
-                trash-requested => { root.trash-requested(card.id); }
-                delete-requested => { root.delete-requested(card.id); }
+            if root.pinned.length > 0 : GridLayout {
+                spacing: Tokens.space-3;
+
+                for card[i] in root.pinned : NoteCardItem {
+                    row: Math.floor(i / 5);
+                    col: Math.mod(i, 5);
+                    note: card;
+                    select-requested => { root.select-requested(card.id); }
+                    open-requested => { root.open-requested(card.id); }
+                    pin-requested(value) => { root.pin-requested(card.id, value); }
+                    archive-requested(value) => { root.archive-requested(card.id, value); }
+                    trash-requested => { root.trash-requested(card.id); }
+                    delete-requested => { root.delete-requested(card.id); }
+                }
             }
             if root.pinned.length > 0 && root.others.length > 0 : Text {
                 text: @tr("Other Notes");
@@ -439,14 +491,20 @@ export component NotesPage inherits VerticalLayout {
                 font-size: Type.subheading.size;
                 font-weight: Type.subheading.weight;
             }
-            for card in root.others : NoteCardItem {
-                note: card;
-                select-requested => { root.select-requested(card.id); }
-                open-requested => { root.open-requested(card.id); }
-                pin-requested(value) => { root.pin-requested(card.id, value); }
-                archive-requested(value) => { root.archive-requested(card.id, value); }
-                trash-requested => { root.trash-requested(card.id); }
-                delete-requested => { root.delete-requested(card.id); }
+            if root.others.length > 0 : GridLayout {
+                spacing: Tokens.space-3;
+
+                for card[i] in root.others : NoteCardItem {
+                    row: Math.floor(i / 5);
+                    col: Math.mod(i, 5);
+                    note: card;
+                    select-requested => { root.select-requested(card.id); }
+                    open-requested => { root.open-requested(card.id); }
+                    pin-requested(value) => { root.pin-requested(card.id, value); }
+                    archive-requested(value) => { root.archive-requested(card.id, value); }
+                    trash-requested => { root.trash-requested(card.id); }
+                    delete-requested => { root.delete-requested(card.id); }
+                }
             }
             if root.pinned.length == 0 && root.others.length == 0 : EmptyState {
                 title: @tr("No notes found");
@@ -528,16 +586,25 @@ export component NotesPage inherits VerticalLayout {
                     changed(value) => { root.editor-content-edited(value); }
                 }
 
-                if root.editor-color-open : HorizontalLayout {
-                    spacing: Tokens.space-2;
-                    alignment: start;
+                if root.editor-color-open : Rectangle {
+                    background: Tokens.surface-raised;
+                    border-color: Tokens.border-strong;
+                    border-width: 1px;
+                    border-radius: Tokens.radius-surface;
+                    width: 180px;
 
-                    for name in root.color-options : Button {
-                        text: root.color-label(name);
-                        accessible-name: @tr("Colour {}", root.color-label(name));
-                        variant: name == root.editor-color ? ButtonVariant.primary : ButtonVariant.secondary;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-color-picked(name); }
+                    VerticalLayout {
+                        padding: Tokens.space-1;
+                        spacing: Tokens.space-1;
+
+                        for name in root.color-options : Button {
+                            text: root.color-label(name);
+                            accessible-name: @tr("Colour {}", root.color-label(name));
+                            variant: name == root.editor-color ? ButtonVariant.primary : ButtonVariant.ghost;
+                            size: ButtonSize.sm;
+                            full-width: true;
+                            clicked => { root.editor-color-picked(name); }
+                        }
                     }
                 }
 
@@ -545,12 +612,28 @@ export component NotesPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     alignment: start;
 
-                    Button {
-                        text: @tr("Color: {}", root.color-label(root.editor-color));
-                        accessible-name: @tr("Change colour");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.sm;
-                        clicked => { root.editor-color-toggled(); }
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: Tokens.surface-raised;
+                        border-color: Tokens.border-subtle;
+                        border-width: 1px;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            accessible-role: button;
+                            accessible-label: @tr("Change colour");
+                            clicked => { root.editor-color-toggled(); }
+                        }
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 7px;
+                            background: NotePalette.dot(root.editor-color);
+                        }
                     }
                     Text {
                         text: root.editor-status;
@@ -560,22 +643,28 @@ export component NotesPage inherits VerticalLayout {
                         font-size: Type.body.size;
                         font-weight: Type.body.weight;
                     }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
                     Button {
-                        text: @tr("Pin");
+                        leading-icon: Icons.pin;
+                        square: true;
                         accessible-name: root.editor-pinned ? @tr("Unpin note") : @tr("Pin note");
-                        variant: root.editor-pinned ? ButtonVariant.primary : ButtonVariant.secondary;
+                        variant: root.editor-pinned ? ButtonVariant.primary : ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         clicked => { root.editor-pin-toggled(); }
                     }
                     Button {
-                        text: @tr("Archive");
+                        leading-icon: Icons.box;
+                        square: true;
                         accessible-name: root.editor-archived ? @tr("Unarchive note") : @tr("Archive note");
-                        variant: root.editor-archived ? ButtonVariant.primary : ButtonVariant.secondary;
+                        variant: root.editor-archived ? ButtonVariant.primary : ButtonVariant.ghost;
                         size: ButtonSize.sm;
                         clicked => { root.editor-archive-toggled(); }
                     }
                     if root.editor-existing && !root.editor-trashed : Button {
-                        text: @tr("Trash");
+                        leading-icon: Icons.trash;
+                        square: true;
                         accessible-name: @tr("Move note to trash");
                         variant: ButtonVariant.ghost;
                         size: ButtonSize.sm;
@@ -589,7 +678,8 @@ export component NotesPage inherits VerticalLayout {
                         clicked => { root.editor-restore-requested(); }
                     }
                     if root.editor-existing && root.editor-trashed : Button {
-                        text: @tr("Delete");
+                        leading-icon: Icons.trash;
+                        square: true;
                         accessible-name: @tr("Delete note permanently");
                         variant: ButtonVariant.danger;
                         size: ButtonSize.sm;

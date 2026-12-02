@@ -16,14 +16,14 @@ pub fn run(args: &[&str]) -> ExitCode {
     };
 
     let package = match app {
-        "space" => "rimelight-space",
-        "media" => "rimelight-media",
+        "space" => "space_desktop",
+        "media" => "media_desktop",
         "personal" => {
             if let Err(err) = prepare_personal_worker() {
                 eprintln!("FAILED: {err}");
                 return ExitCode::FAILURE;
             }
-            "rimelight-personal"
+            "personal_desktop"
         }
         _ => {
             eprintln!("{USAGE}");

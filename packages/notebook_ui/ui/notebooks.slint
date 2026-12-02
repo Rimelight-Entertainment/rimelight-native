@@ -242,13 +242,13 @@ export component NotebooksPage inherits Rectangle {
                                 }
                             }
 
-                            // The actions on the far right follow the tab: pin, archive and trash on Active; pin, unarchive
+                            // The actions on the far right follow the tab: pin, archive and trash on Active; unarchive
                             // and trash on Archive; restore and delete for good on Trash. "pin" is a toggle in the glue.
                             HorizontalLayout {
                                 spacing: Tokens.space-1;
                                 alignment: end;
 
-                                if root.tab != 2 : Button {
+                                if root.tab == 0 : Button {
                                     leading-icon: Icons.pin;
                                     square: true;
                                     accessible-name: row.cells[3] == "Pinned" ? @tr("Unpin Topic") : @tr("Pin Topic");
@@ -330,7 +330,7 @@ export component NotebooksPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
 
-                Button {
+                if !root.thread-archived && !root.thread-trashed : Button {
                     text: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
                     variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;

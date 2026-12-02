@@ -77,6 +77,8 @@ component NoteCardItem inherits Rectangle {
     callback archive-requested(bool);
     callback trash-requested();
     callback delete-requested();
+    // Pin is offered only on the Active tab; the page sets this from its tab.
+    in property <bool> pinnable: true;
 
     background: Tokens.surface-raised;
     border-color: root.note.selected ? Tokens.focus-ring : Tokens.border-subtle;
@@ -181,7 +183,7 @@ component NoteCardItem inherits Rectangle {
                 spacing: Tokens.space-1;
                 alignment: end;
 
-                Button {
+                if root.pinnable : Button {
                     leading-icon: Icons.pin;
                     square: true;
                     accessible-name: (root.note.pinned ? @tr("Unpin ") : @tr("Pin ")) + root.note.title;
@@ -487,6 +489,7 @@ export component NotesPage inherits VerticalLayout {
                     row: Math.floor(i / 5);
                     col: Math.mod(i, 5);
                     note: card;
+                    pinnable: root.tab == 0;
                     select-requested => { root.select-requested(card.id); }
                     open-requested => { root.open-requested(card.id); }
                     pin-requested(value) => { root.pin-requested(card.id, value); }
@@ -509,6 +512,7 @@ export component NotesPage inherits VerticalLayout {
                     row: Math.floor(i / 5);
                     col: Math.mod(i, 5);
                     note: card;
+                    pinnable: root.tab == 0;
                     select-requested => { root.select-requested(card.id); }
                     open-requested => { root.open-requested(card.id); }
                     pin-requested(value) => { root.pin-requested(card.id, value); }
@@ -719,7 +723,8 @@ export component NotesPage inherits VerticalLayout {
                         spacing: Tokens.space-1;
                         alignment: end;
 
-                        Button {
+                        // Pin shows on the Active tab only.
+                        if root.tab == 0 : Button {
                             leading-icon: Icons.pin;
                             square: true;
                             accessible-name: root.editor-pinned ? @tr("Unpin note") : @tr("Pin note");

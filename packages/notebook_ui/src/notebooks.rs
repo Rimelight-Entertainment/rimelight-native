@@ -573,14 +573,14 @@ fn confirm_view(confirm: &Confirm) -> ConfirmView {
     match confirm.kind {
         ConfirmKind::Trash => ConfirmView {
             kind: ConfirmKind::Trash,
-            title: "Move to Trash".to_owned(),
-            message: "Are you sure you want to move this notebook to the trash? You can restore it later.".to_owned(),
+            title: "Move topic to Trash?".to_owned(),
+            message: "Are you sure you want to move this topic to the trash? You can restore it later.".to_owned(),
             action: "Move to Trash".to_owned(),
         },
         ConfirmKind::Delete => ConfirmView {
             kind: ConfirmKind::Delete,
-            title: "Delete Notebook".to_owned(),
-            message: "Are you sure you want to permanently delete this notebook and all of its entries? This action cannot be undone.".to_owned(),
+            title: "Delete topic permanently?".to_owned(),
+            message: "Are you sure you want to permanently delete this topic and all of its entries? This action cannot be undone.".to_owned(),
             action: "Delete Permanently".to_owned(),
         },
     }
@@ -1034,8 +1034,11 @@ impl NotebooksController {
         );
     }
 
-    /// Flips the pinned flag of notebook `id`.
+    /// Flips the pinned flag of notebook `id`. Pinning only applies on the Active tab.
     pub fn toggle_pin(&self, id: &str) {
+        if !matches!(self.lock().tab, NotebookTab::Active) {
+            return;
+        }
         if let Some(pinned) = self.flag(id, |n| !n.is_pinned) {
             self.update(
                 NotebookChange {
@@ -1047,11 +1050,12 @@ impl NotebooksController {
         }
     }
 
-    /// Flips the archived flag of notebook `id`.
+    /// Flips the archived flag of notebook `id`. Archiving also unpins it; restoring does not re-pin.
     pub fn toggle_archive(&self, id: &str) {
         if let Some(archived) = self.flag(id, |n| !n.is_archived) {
             self.update(
                 NotebookChange {
+                    pinned: archived.then_some(false),
                     archived: Some(archived),
                     ..NotebookChange::for_id(id)
                 },

@@ -106,6 +106,9 @@ pub enum NoteBatchAction {
 pub struct NoteBatch<'a> {
     pub action: NoteBatchAction,
     pub ids: &'a [String],
+    /// Sent with an archive, so the archived notes are unpinned, as the single-note archive does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_pinned: Option<bool>,
 }
 
 /// Decodes a `GET /notes` body.
@@ -207,7 +210,12 @@ impl NoteApi for JsonNotes {
     }
 
     fn batch(&self, action: NoteBatchAction, ids: &[String], on_done: Done<()>) {
-        let body = to_value(&NoteBatch { action, ids });
+        let is_pinned = (action == NoteBatchAction::Archive).then_some(false);
+        let body = to_value(&NoteBatch {
+            action,
+            ids,
+            is_pinned,
+        });
         call(&*self.transport, "POST", "/notes", Some(body), on_done, ack);
     }
 }
@@ -756,14 +764,21 @@ impl NotesController {
             return;
         }
         let me = self.clone();
+        let cached_ids = ids.clone();
         self.shared.api.batch(
             action,
             &ids,
             Box::new(move |result| {
                 me.change(|s| {
                     s.selected.clear();
-                    if let Err(e) = &result {
-                        s.error = Some(format!("Batch action failed: {e}"));
+                    match &result {
+                        Err(e) => s.error = Some(format!("Batch action failed: {e}")),
+                        Ok(()) if action == NoteBatchAction::Archive => {
+                            for note in s.notes.iter_mut().filter(|n| cached_ids.contains(&n.id)) {
+                                note.is_pinned = false;
+                            }
+                        }
+                        Ok(()) => {}
                     }
                 });
                 me.refresh();
@@ -892,7 +907,12 @@ impl NotesController {
     }
 
     pub fn editor_toggle_archived(&self) {
-        self.edit_editor(|ed| ed.draft.archived = !ed.draft.archived);
+        self.edit_editor(|ed| {
+            ed.draft.archived = !ed.draft.archived;
+            if ed.draft.archived {
+                ed.draft.pinned = false;
+            }
+        });
     }
 
     /// The editor's Trash button: asks for confirmation.
@@ -922,7 +942,11 @@ impl NotesController {
         }
     }
 
+    /// Pinning only applies on the Active tab; elsewhere the request is ignored.
     pub fn pin(&self, id: &str, pinned: bool) {
+        if !matches!(self.lock().tab, NoteTab::Active) {
+            return;
+        }
         self.update(
             id,
             Flags {
@@ -932,10 +956,12 @@ impl NotesController {
         );
     }
 
+    /// Archiving unpins the note; restoring does not re-pin it.
     pub fn archive(&self, id: &str, archived: bool) {
         self.update(
             id,
             Flags {
+                pinned: archived.then_some(false),
                 archived: Some(archived),
                 ..Flags::default()
             },

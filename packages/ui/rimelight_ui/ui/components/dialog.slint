@@ -279,10 +279,16 @@ export component Dialog inherits Rectangle {
 
                     @children
 
+                    // The first action (the dismiss action, such as Cancel) sits bottom-left and the rest bottom-right:
+                    // space-between does that for two or more actions. A lone action would go left under space-between,
+                    // so a stretching spacer in front of it keeps it on the right.
                     if root.actions.length > 0 : HorizontalLayout {
-                        alignment: LayoutAlignment.end;
+                        alignment: LayoutAlignment.space-between;
                         spacing: Tokens.space-2;
 
+                        if root.actions.length == 1 : Rectangle {
+                            horizontal-stretch: 1;
+                        }
                         for action[index] in root.actions : Button {
                             text: action.text;
                             variant: action.variant;

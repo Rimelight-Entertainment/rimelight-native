@@ -1,3 +1,4 @@
+mod dev;
 mod ffmpeg;
 mod gate;
 mod pack;
@@ -8,6 +9,7 @@ const USAGE: &str = "\
 usage: cargo xtask <command>
 
 commands:
+  dev             run an app in dev: space | media | personal (see `cargo xtask dev`)
   gate quick      cargo fmt --check, clippy -D warnings
   gate test       gate quick, then cargo test --workspace (lib, bins, tests, one thread), then doc tests
   gate targets    cargo check for installed targets: host, wasm32, android (cargo-ndk)
@@ -18,6 +20,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["dev", rest @ ..] => dev::run(rest),
         ["gate", rest @ ..] => gate::run(rest),
         ["ffmpeg", rest @ ..] => ffmpeg::run(rest),
         ["pack", rest @ ..] => pack::run(rest),

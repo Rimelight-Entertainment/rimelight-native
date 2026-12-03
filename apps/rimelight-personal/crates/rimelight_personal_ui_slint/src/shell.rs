@@ -2931,7 +2931,8 @@ pub fn run(
     {
         // The Tasks page's "New Task" button opens the same quick modal as the quick action dial.
         let q = quick_todo.clone();
-        ui.global::<TodosState>().on_new_task_requested(move || q.open());
+        ui.global::<TodosState>()
+            .on_new_task_requested(move || q.open());
     }
 
     // The toast stack: the close control, the action and the exit animation drive the queue, and hover or focus pauses a

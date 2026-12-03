@@ -14,7 +14,7 @@ import { Type } from "../typography.slint";
 import { Spinner, SpinnerSize } from "spinner.slint";
 import { TooltipHub } from "tooltip.slint";
 
-export enum ButtonVariant { primary, secondary, ghost, danger, link }
+export enum ButtonVariant { primary, secondary, ghost, danger, link, danger-outline }
 export enum ButtonSize { sm, md, lg }
 
 // The colours of one variant at rest, hover and pressed.
@@ -88,6 +88,8 @@ export component Button inherits Rectangle {
         ? { fill: Tokens.button-secondary-bg, fill-hover: Tokens.button-secondary-bg-hover, fill-active: Tokens.button-secondary-bg-active, text: Tokens.button-secondary-text, border: Tokens.button-secondary-border }
         : root.variant == ButtonVariant.danger
         ? { fill: Tokens.button-danger-bg, fill-hover: Tokens.button-danger-bg-hover, fill-active: Tokens.button-danger-bg-active, text: Tokens.button-danger-text, border: Tokens.button-danger-border }
+        : root.variant == ButtonVariant.danger-outline
+        ? { fill: transparent, fill-hover: Tokens.status-danger-surface, fill-active: Tokens.status-danger-surface, text: Tokens.status-danger, border: Tokens.status-danger }
         : root.variant == ButtonVariant.ghost
         ? { fill: transparent, fill-hover: root.on-sidebar ? Tokens.sidebar-hover-bg : Tokens.button-ghost-bg-hover, fill-active: root.on-sidebar ? Tokens.sidebar-selected-bg : Tokens.button-ghost-bg-active, text: root.on-sidebar ? Tokens.sidebar-text : Tokens.button-ghost-text, border: transparent }
         : { fill: transparent, fill-hover: transparent, fill-active: transparent, text: root.on-sidebar ? Tokens.sidebar-link : Tokens.accent-text, border: transparent };

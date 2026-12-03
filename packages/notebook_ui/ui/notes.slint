@@ -92,12 +92,12 @@ component NoteCardItem inherits Rectangle {
     min-width: 0px;
     min-height: body.preferred-height;
 
-    // Option 4: thin 2px colored strip along the top edge.
+    // The colour strip runs down the leading (left) edge, as the toast's bar does.
     Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: 3px;
+        width: 3px;
+        height: parent.height;
         background: NotePalette.dot(root.note.color);
     }
 
@@ -110,12 +110,11 @@ component NoteCardItem inherits Rectangle {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
 
+        // One top row, left to right: the checkbox, the colour dot and title, then the tags on the far right.
         HorizontalLayout {
-            spacing: Tokens.space-3;
-            alignment: space-between;
+            spacing: Tokens.space-2;
 
             Checkbox {
-                y: 0px;
                 text: "";
                 accessible-name: @tr("Select {}", root.note.title);
                 check-state: root.note.selected ? CheckState.checked : CheckState.unchecked;
@@ -124,9 +123,8 @@ component NoteCardItem inherits Rectangle {
             HorizontalLayout {
                 horizontal-stretch: 1;
                 spacing: Tokens.space-2;
-                alignment: start;
 
-                // Option 3: small colored dot next to the title.
+                // The colour dot sits next to the title.
                 Rectangle {
                     width: 8px;
                     height: 8px;
@@ -862,7 +860,7 @@ export component NotesPage inherits VerticalLayout {
 
                 Button {
                     text: @tr("Cancel");
-                    variant: ButtonVariant.danger;
+                    variant: ButtonVariant.danger-outline;
                     size: ButtonSize.md;
                     clicked => { root.quick-cancel-requested(); }
                 }
@@ -886,6 +884,7 @@ export component NotesPage inherits VerticalLayout {
         message: root.confirm-message;
         confirm-label: root.confirm-action;
         cancel-label: @tr("Cancel");
+        danger: true;
         confirmed => { root.confirm-accepted(); }
         cancelled => { root.confirm-cancelled(); }
     }

@@ -11,6 +11,7 @@ import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
 import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
@@ -117,7 +118,8 @@ export component NotebooksPage inherits Rectangle {
             spacing: Tokens.space-2;
             alignment: space-between;
 
-            Input {
+            SearchField {
+                min-width: 320px;
                 size: InputSize.md;
                 placeholder: @tr("Search topics");
                 accessible-name: @tr("Search topics");
@@ -461,7 +463,7 @@ export component NotebooksPage inherits Rectangle {
                             }
                             Button {
                                 text: @tr("Cancel");
-                                variant: ButtonVariant.secondary;
+                                variant: ButtonVariant.danger-outline;
                                 size: ButtonSize.sm;
                                 clicked => { root.edit-cancel-requested(); }
                             }
@@ -520,7 +522,7 @@ export component NotebooksPage inherits Rectangle {
 
                 Button {
                     text: @tr("Cancel");
-                    variant: ButtonVariant.danger;
+                    variant: ButtonVariant.danger-outline;
                     size: ButtonSize.md;
                     clicked => { root.create-cancel-requested(); }
                 }

@@ -92,12 +92,12 @@ component NoteCardItem inherits Rectangle {
     min-width: 0px;
     min-height: body.preferred-height;
 
-    // The colour strip runs down the leading (left) edge, as the toast's bar does.
+    // The colour strip runs along the top edge, 4px tall.
     Rectangle {
         x: 0px;
         y: 0px;
-        width: 3px;
-        height: parent.height;
+        width: parent.width;
+        height: 4px;
         background: NotePalette.dot(root.note.color);
     }
 
@@ -124,12 +124,19 @@ component NoteCardItem inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: Tokens.space-2;
 
-                // The colour dot sits next to the title.
+                // The colour dot sits next to the title, centred on the title's line. The wrapper takes the group's height;
+                // the dot is centred inside it.
                 Rectangle {
                     width: 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: NotePalette.dot(root.note.color);
+                    horizontal-stretch: 0;
+
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: NotePalette.dot(root.note.color);
+                    }
                 }
                 Text {
                     horizontal-stretch: 1;

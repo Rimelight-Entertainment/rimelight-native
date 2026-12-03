@@ -66,6 +66,11 @@ const PROJECTS: &[QuickItem] = &[QuickItem {
     label: "New issue",
 }];
 
+const MISCELLANEOUS: &[QuickItem] = &[QuickItem {
+    id: "focus",
+    label: "Focus Timer",
+}];
+
 const CATEGORIES: &[QuickCategory] = &[
     QuickCategory {
         id: "personal",
@@ -84,6 +89,12 @@ const CATEGORIES: &[QuickCategory] = &[
         area: Area::Projects,
         title: "Projects",
         items: PROJECTS,
+    },
+    QuickCategory {
+        id: "miscellaneous",
+        area: Area::Home,
+        title: "Miscellaneous",
+        items: MISCELLANEOUS,
     },
 ];
 

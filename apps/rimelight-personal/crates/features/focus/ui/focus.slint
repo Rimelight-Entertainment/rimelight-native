@@ -44,7 +44,7 @@ component FocusCard inherits Card {
             text: @tr("Work");
             leading-icon: Icons.timer;
             variant: root.mode == FocusMode.work ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.md;
+            size: ButtonSize.sm;
             clicked => { root.mode-requested(FocusMode.work); }
         }
         Button {
@@ -52,7 +52,7 @@ component FocusCard inherits Card {
             text: @tr("Short");
             leading-icon: Icons.timer;
             variant: root.mode == FocusMode.short ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.md;
+            size: ButtonSize.sm;
             clicked => { root.mode-requested(FocusMode.short); }
         }
         Button {
@@ -60,7 +60,7 @@ component FocusCard inherits Card {
             text: @tr("Long");
             leading-icon: Icons.timer;
             variant: root.mode == FocusMode.long ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.md;
+            size: ButtonSize.sm;
             clicked => { root.mode-requested(FocusMode.long); }
         }
     }
@@ -72,9 +72,9 @@ component FocusCard inherits Card {
             text: root.time-text;
             color: Tokens.text-primary;
             horizontal-alignment: center;
-            font-family: Type.display.family;
-            font-size: Type.display.size;
-            font-weight: Type.display.weight;
+            font-family: Type.heading.family;
+            font-size: Type.heading.size;
+            font-weight: Type.heading.weight;
             accessible-role: text;
             accessible-label: @tr("Time left {}", root.time-text);
         }
@@ -96,7 +96,7 @@ component FocusCard inherits Card {
             text: root.running ? @tr("Pause Timer") : @tr("Start Focus");
             leading-icon: Icons.timer;
             variant: ButtonVariant.primary;
-            size: ButtonSize.md;
+            size: ButtonSize.sm;
             clicked => { root.toggle-requested(); }
         }
         Button {
@@ -104,7 +104,7 @@ component FocusCard inherits Card {
             text: @tr("Reset");
             leading-icon: Icons.timer;
             variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
+            size: ButtonSize.sm;
             clicked => { root.reset-requested(); }
         }
     }
@@ -265,7 +265,11 @@ component StretchCard inherits Card {
 }
 
 // The whole page: the timer, the metronome and, while a routine runs, the stretch card, stacked in one column.
-export component FocusPage inherits VerticalLayout {
+export component FocusWidget inherits VerticalLayout {
+    // Which cards are shown.
+    in property <bool> focus-visible: true;
+    in property <bool> metronome-visible: false;
+
     // Timer data in.
     in property <FocusMode> mode: FocusMode.work;
     // The countdown, already formatted as MM:SS.
@@ -298,9 +302,10 @@ export component FocusPage inherits VerticalLayout {
     callback stretch-resume-requested();
     callback stretch-stop-requested();
 
-    spacing: Tokens.space-3;
+    alignment: start;
+    spacing: Tokens.space-2;
 
-    FocusCard {
+    if root.focus-visible : FocusCard {
         mode: root.mode;
         time-text: root.time-text;
         running: root.running;
@@ -310,7 +315,7 @@ export component FocusPage inherits VerticalLayout {
         reset-requested => { root.reset-requested(); }
     }
 
-    MetronomeCard {
+    if root.metronome-visible : MetronomeCard {
         bpm: root.bpm;
         running: root.metronome-running;
         beat: root.beat;

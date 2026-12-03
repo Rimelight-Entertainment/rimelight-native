@@ -1,12 +1,14 @@
 // The Focus timer card. It is not a route: the top bar's Focus button opens it over the page (FocusState.open), as the
 // egui card did. The feature page (FocusPage) owns the markup; this file mirrors its properties in FocusState.
-import { FocusPage, FocusMode } from "@rimelight_personal_feature_focus/focus.slint";
+import { FocusWidget, FocusMode } from "@rimelight_personal_feature_focus/focus.slint";
 
 export { FocusMode } from "@rimelight_personal_feature_focus/focus.slint";
 
 export global FocusState {
     // Set by the shell: whether the card is shown.
     in-out property <bool> open: false;
+    in-out property <bool> focus-visible: true;
+    in-out property <bool> metronome-visible: false;
     in property <FocusMode> mode: FocusMode.work;
     in property <string> time-text;
     in property <bool> running;
@@ -34,8 +36,10 @@ export global FocusState {
     callback close-requested();
 }
 
-export component FocusRoute inherits VerticalLayout {
-    FocusPage {
+export component FocusOverlay inherits VerticalLayout {
+    FocusWidget {
+        focus-visible: FocusState.focus-visible;
+        metronome-visible: FocusState.metronome-visible;
         mode: FocusState.mode;
         time-text: FocusState.time-text;
         running: FocusState.running;

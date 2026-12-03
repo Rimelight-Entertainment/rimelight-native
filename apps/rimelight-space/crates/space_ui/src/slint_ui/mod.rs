@@ -65,6 +65,7 @@ pub mod clipboard;
 // the timer text (src/slint_ui/status.rs). Both need the Slint types.
 pub mod palette;
 
+pub mod focus;
 pub mod status;
 
 // Plain-Rust rules of the P0.17 batch 6 date components (date arithmetic, month grid, range selection). Always compiled.

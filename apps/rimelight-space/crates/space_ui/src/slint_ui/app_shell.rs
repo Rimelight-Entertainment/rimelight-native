@@ -3089,6 +3089,7 @@ fn quick_icon(id: &str) -> &'static str {
         "new_room" => "users-round",
         "new_group" => "users",
         "new_issue" => "circle-dot",
+        "focus" => "timer",
         _ => "plus",
     }
 }
@@ -3097,6 +3098,7 @@ fn quick_icon(id: &str) -> &'static str {
 /// dialog (src/pages/projects/new_issue.rs); the other items have no dialog yet, so nothing else happens.
 fn wire_quick_action(ui: &AppWindow) -> Rc<RefCell<Option<String>>> {
     let last = Rc::new(RefCell::new(None));
+    std::mem::forget(super::focus::Focus::new(ui));
     let record = last.clone();
     let weak = ui.as_weak();
     ui.on_quick_item_picked(move |id| {
@@ -3122,6 +3124,11 @@ fn wire_quick_action(ui: &AppWindow) -> Rc<RefCell<Option<String>>> {
         // "New Task" opens the quick to-do modal (the Tasks page's quick create, app_shell tail).
         if id == "new_task" {
             tasks_quick_open();
+        }
+        if id == "focus"
+            && let Some(ui) = weak.upgrade()
+        {
+            ui.global::<space_ui_slint::FocusState>().set_open(true);
         }
         *record.borrow_mut() = Some(id.to_string());
     });

@@ -1434,29 +1434,28 @@ fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
         )),
     };
     vec![
-        group("Canvas", &[("canvas", "New Canvas", "presentation")]),
         group(
-            "Home",
+            "Personal",
             &[
                 ("email", "New Email", "mail"),
+                ("event", "New Event", "calendar-days"),
                 ("note", "New Note", "notebook-pen"),
-                ("notebook", "Notebook", "notebook"),
-                ("todo", "To-do", "square-check"),
-                ("focus", "Focus Timer", "timer"),
+                ("notebook", "New Topic", "notebook"),
+                ("todo", "New Task", "list-checks"),
+                ("canvas", "New Canvas", "presentation"),
             ],
         ),
-        group("Music", &[("metronome", "Metronome", "music")]),
         group(
             "Finances",
             &[
-                ("transaction", "Transaction", "arrow-left-right"),
-                ("income", "Income", "trending-up"),
-                ("bill", "Bill", "receipt"),
-                ("wishlist", "Wishlist Item", "gift"),
-                ("account", "Account", "landmark"),
+                ("transaction", "New Transaction", "receipt"),
+                ("bill", "New Bill", "credit-card"),
+                ("wishlist", "New Wishlist Item", "gift"),
             ],
         ),
-        group("Watchlist", &[("watchlist", "Watchlist Item", "film")]),
+        group("Music", &[("metronome", "Metronome", "music")]),
+        group("Media", &[("watchlist", "New Media", "film")]),
+        group("Miscellaneous", &[("focus", "Focus Timer", "timer")]),
     ]
 }
 
@@ -2869,6 +2868,7 @@ pub fn run(
         ui.on_fab_picked(move |id| {
             let route = match id.as_str() {
                 "email" => "/mail",
+                "event" => "/calendar",
                 "note" | "notebook" => "/notebook",
                 "transaction" => "/finances/transactions",
                 "income" => "/finances/incomes",
@@ -2892,9 +2892,21 @@ pub fn run(
                     quick.open();
                     return;
                 }
-                "focus" | "metronome" => {
+                "focus" => {
                     if let Some(ui) = weak_ui.upgrade() {
-                        ui.global::<FocusState>().set_open(true);
+                        let focus = ui.global::<FocusState>();
+                        focus.set_focus_visible(true);
+                        focus.set_metronome_visible(false);
+                        focus.set_open(true);
+                    }
+                    return;
+                }
+                "metronome" => {
+                    if let Some(ui) = weak_ui.upgrade() {
+                        let focus = ui.global::<FocusState>();
+                        focus.set_focus_visible(false);
+                        focus.set_metronome_visible(true);
+                        focus.set_open(true);
                     }
                     return;
                 }

@@ -76,6 +76,7 @@ import { MailPage, MailDialogs } from "@mail_ui/mail.slint";
 import { TodosRoute, QuickTodoModal } from "@tasks_ui/todos.slint";
 // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page (packages/notebook_ui).
 import { NotebookRoute } from "@notebook_ui/notebooks.slint";
+import { FocusState, FocusOverlay } from "focus.slint";
 import { ProjectSettingsPage } from "@space_area_management/settings.slint";
 import { ProjectMembersPage } from "@space_area_management/members.slint";
 import { ContentHomePage } from "@space_area_content/home.slint";
@@ -2633,6 +2634,14 @@ export component AppWindow inherits Window {
 
     // The quick to-do modal (Home > Tasks, "New Task"), centred over the window. Its state and callbacks are wired by the app shell
     // (app_shell.rs, the Tasks session).
+    // The Focus timer card, drawn over the page at the top right.
+    if FocusState.open : Rectangle {
+        x: root.width - 320px - Tokens.space-6;
+        y: Tokens.space-12;
+        width: 320px;
+        FocusOverlay {}
+    }
+
     if root.quick-todo-open : Rectangle {
         x: 0px;
         y: 0px;

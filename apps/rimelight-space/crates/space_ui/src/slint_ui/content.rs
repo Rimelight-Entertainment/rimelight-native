@@ -80,12 +80,11 @@ pub struct Context {
     pub web: Rc<RefCell<WebHost>>,
 }
 
-/// The projects as scope picker rows: (id, name). A project's scope id is its key (UNSURE: the server's scope id is the
-/// project's key here, as the `/p/:key` routes use it).
+/// The projects as scope picker rows: (id, name). The content API takes a project's id as its scope id.
 fn project_pairs() -> Vec<(String, String)> {
     projects::list()
         .into_iter()
-        .map(|p| (p.key, p.name))
+        .map(|p| (p.id, p.name))
         .collect()
 }
 
@@ -94,11 +93,25 @@ fn review_scopes() -> Vec<(Scope, String)> {
     let mut scopes = vec![(Scope::Company, "Company".to_string())];
     for project in projects::list() {
         scopes.push((
-            Scope::Project(project.key),
+            Scope::Project(project.id),
             format!("Project: {}", project.name),
         ));
     }
     scopes
+}
+
+/// A project scope from a route names the project by key (`/p/:key/docs`); the content API and the scope model take its id.
+/// Accepts an id too, since the routes a page builds from its scope carry the id. Other scopes, and an unknown project, are
+/// returned as they are (the load then reports the server's answer).
+fn resolve_scope(scope: Scope) -> Scope {
+    match scope {
+        Scope::Project(named) => projects::list()
+            .into_iter()
+            .find(|p| p.key == named || p.id == named)
+            .map(|p| Scope::Project(p.id))
+            .unwrap_or(Scope::Project(named)),
+        other => other,
+    }
 }
 
 /// Wires the content page the route names onto the window, and loads it. The shell calls it when a content page reports
@@ -109,7 +122,7 @@ pub fn open(ui: &AppWindow, cx: &Context, route: &str) {
     };
     match parsed {
         Route::ScopeHome(scope) => {
-            let view = home::wire(ui, cx.data.clone(), scope);
+            let view = home::wire(ui, cx.data.clone(), resolve_scope(scope));
             // The move dialog's teams and departments come from the home's own load.
             view.set_projects(project_pairs());
             view.load();
@@ -127,7 +140,14 @@ pub fn open(ui: &AppWindow, cx: &Context, route: &str) {
                 // The caller's stable presence colour: the hash of their user id (`presence::colour_for`).
                 color: presence::colour_hex(ui.get_user_id().as_str()),
             };
-            let view = page::wire(ui, cx.data.clone(), scope, &page_id, edit, deps);
+            let view = page::wire(
+                ui,
+                cx.data.clone(),
+                resolve_scope(scope),
+                &page_id,
+                edit,
+                deps,
+            );
             view.load();
         }
         Route::Collections => collections::wire(ui, cx.data.clone()).load(),

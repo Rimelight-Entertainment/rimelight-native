@@ -71,9 +71,9 @@ import { AdminRolesPage } from "@space_area_admin/roles.slint";
 import { AdminTypesTagsPage } from "@space_area_admin/types-tags.slint";
 import { AdminMailPage } from "@space_area_admin/mail.slint";
 // Home > Mail (`/mail`): the shared Mail page. Its dialogs are placed once, at the window root (see MailDialogs).
-import { MailPage, MailDialogs } from "@mail_ui/mail.slint";
+import { MailRoute, MailDialogs } from "@mail_ui/mail.slint";
 // Home > Tasks (`/home/tasks`): the shared Tasks page (packages/tasks_ui). Its state is wired by `wire_tasks!` (space_ui_slint).
-import { TodosRoute, QuickTodoModal } from "@tasks_ui/todos.slint";
+import { TasksRoute, QuickTodoModal } from "@tasks_ui/todos.slint";
 // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page (packages/notebook_ui).
 import { NotebookRoute } from "@notebook_ui/notebooks.slint";
 import { FocusState, FocusOverlay } from "focus.slint";
@@ -2020,7 +2020,7 @@ export component AppWindow inherits Window {
                                             width: parent.body-width;
                                         }
                                         // Home > Tasks (`/home/tasks`): the shared Tasks page. The app shell loads it when the session starts.
-                                        if tile.route == "/home/tasks" : TodosRoute {
+                                        if tile.route == "/home/tasks" : TasksRoute {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
@@ -2035,7 +2035,7 @@ export component AppWindow inherits Window {
                                         }
 
                                         // Home > Mail (`/mail`). The page fills its tile; its dialogs are at the window root.
-                                        if tile.route == "/mail" : MailPage {
+                                        if tile.route == "/mail" : MailRoute {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;

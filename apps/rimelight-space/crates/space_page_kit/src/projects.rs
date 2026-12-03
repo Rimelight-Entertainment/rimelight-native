@@ -16,9 +16,11 @@ use crate::page_data::{self, Pictures};
 /// The project key a fresh window starts on: none (the first project of the list becomes current).
 pub const DEFAULT_PROJECT_KEY: &str = "";
 
-/// One project of the list: its key (the `:key` of its `/p/:key/...` pages) and its name.
+/// One project of the list: its id (the scope id the content API takes), its key (the `:key` of its `/p/:key/...` pages)
+/// and its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
+    pub id: String,
     pub key: String,
     pub name: String,
 }
@@ -101,6 +103,7 @@ pub fn from_summaries(summaries: Vec<ProjectSummary>) -> Vec<Project> {
     summaries
         .into_iter()
         .map(|project| Project {
+            id: project.id,
             key: project.key,
             name: project.name,
         })
@@ -116,6 +119,7 @@ pub fn fixture() -> Vec<Project> {
     ]
     .into_iter()
     .map(|(key, name)| Project {
+        id: format!("{key}-id"),
         key: key.to_owned(),
         name: name.to_owned(),
     })
@@ -208,10 +212,12 @@ mod tests {
         // The current project is kept when the new list still has it.
         set_list(vec![
             Project {
+                id: "ops-id".into(),
                 key: "ops".into(),
                 name: "Ops".into(),
             },
             Project {
+                id: "harbor-run-id".into(),
                 key: "harbor-run".into(),
                 name: "Harbor".into(),
             },
@@ -221,6 +227,7 @@ mod tests {
 
         // Otherwise the first project of the new list is current.
         set_list(vec![Project {
+            id: "ops-id".into(),
             key: "ops".into(),
             name: "Ops".into(),
         }]);

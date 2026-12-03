@@ -513,12 +513,16 @@ fn collection_choices(collections: &[ContentCollection]) -> Vec<(String, String)
 /// Draws the page from the shared state: the scope heading, the tabs, the rows (filtered by tab and search), the error.
 fn show<W: HomeWindow>(ui: &W, scope: &Scope, locale: &str, s: &Shared) {
     ui.show_scope(&scope_label(scope));
+    // The window's row list is shared across scopes, so a state with no pages of this scope clears it (an error or a
+    // load in flight must not leave another scope's rows on screen).
     if let Some(error) = &s.error {
+        ui.show_rows(Vec::new());
         ui.show_state(LoadState::Error);
         ui.show_error(error);
         return;
     }
     if !s.loaded {
+        ui.show_rows(Vec::new());
         ui.show_state(LoadState::Loading);
         return;
     }

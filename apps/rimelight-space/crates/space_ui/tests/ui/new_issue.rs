@@ -14,14 +14,17 @@ use space_ui::theme::ThemeMode;
 fn set_projects() {
     projects::set_list(vec![
         projects::Project {
+            id: "emb-id".to_owned(),
             key: "EMB".to_owned(),
             name: "Embers".to_owned(),
         },
         projects::Project {
+            id: "ops-id".to_owned(),
             key: "OPS".to_owned(),
             name: "Operations".to_owned(),
         },
         projects::Project {
+            id: "view-id".to_owned(),
             key: "VIEW".to_owned(),
             name: "Viewed".to_owned(),
         },

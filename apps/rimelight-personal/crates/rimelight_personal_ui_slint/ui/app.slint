@@ -41,7 +41,7 @@ import { ConnectionState } from "@rimelight_shell/components/connection-state.sl
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Session } from "sign-in.slint";
-import { TodosRoute, TodosState, TodoRow, TodoTab } from "pages/todos.slint";
+import { TasksRoute, TodosState, TodoRow, TodoTab } from "pages/todos.slint";
 import { NotesState, NoteCard } from "pages/notes.slint";
 import { HabitsRoute, HabitsState, HabitYearTab, HabitDay, HabitWeek, HabitRow, HabitCategoryRow } from "pages/habits.slint";
 import { WatchlistRoute, WatchlistState, WatchlistCategory, WatchlistColumn } from "pages/watchlist.slint";
@@ -1012,8 +1012,6 @@ export component AppWindow inherits Window {
                     group: tile;
                     phone: root.phone;
                     can-back: root.can-back;
-                    // Personal's pages have no padding of their own, so the frame insets them (Space's pages pad themselves).
-                    body-padding: Tokens.space-4;
                     primary-action-label: root.primary-action-label;
                     strip-refocus: root.strip-to-refocus == tile.id;
                     refocus-tick: root.refocus-tick;
@@ -1058,7 +1056,7 @@ export component AppWindow inherits Window {
                     }
 
                     if Session.signed-in && tile.route == "/" : OverviewRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/tasks" : TodosRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/tasks" : TasksRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/habits" : HabitsRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/watchlist" || tile.route == "/watchlist/movies" || tile.route == "/watchlist/series" || tile.route == "/watchlist/books") : WatchlistRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/mail" : InboxRoute { width: parent.body-width; height: parent.body-height; }

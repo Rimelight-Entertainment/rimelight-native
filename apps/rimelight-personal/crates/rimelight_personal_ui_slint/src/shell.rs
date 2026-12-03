@@ -2920,13 +2920,18 @@ pub fn run(
     }
     {
         let q = quick_todo.clone();
-        ui.on_quick_todo_save(move |title, category, priority| {
-            q.save(&title, &category, &priority);
+        ui.on_quick_todo_save(move |title, category, priority, due, recurring, interval| {
+            q.save(&title, &category, &priority, &due, recurring, &interval);
         });
     }
     {
         let q = quick_todo.clone();
         ui.on_quick_todo_cancel(move || q.close());
+    }
+    {
+        // The Tasks page's "New Task" button opens the same quick modal as the quick action dial.
+        let q = quick_todo.clone();
+        ui.global::<TodosState>().on_new_task_requested(move || q.open());
     }
 
     // The toast stack: the close control, the action and the exit animation drive the queue, and hover or focus pauses a

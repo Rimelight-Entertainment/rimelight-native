@@ -59,6 +59,8 @@ const app = new Hono()
         priority: plan.priority as "low" | "medium" | "high" | "urgent",
         dueDate: plan.dueDate,
         isCompleted: false,
+        isRecurring: plan.isRecurring,
+        recurringInterval: plan.recurringInterval,
       };
       await db.insert(todo).values(newTodo);
       return c.json(newTodo, 201);

@@ -4,8 +4,12 @@
 // No colour, size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Checkbox, CheckState, CheckboxSize } from "@rimelight_ui/components/checkbox.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
@@ -13,7 +17,7 @@ import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
 
-// One filter tab: its label already carries the count, e.g. "Pending (3)".
+// One filter tab: its label, the Filter::TABS order, and the count shown beside it.
 export struct TodoTab {
     label: string,
     count: int,
@@ -33,23 +37,177 @@ export struct TodoRow {
     due-today: bool,
 }
 
-// The priorities the add form and the quick modal offer.
-export component TodoPriorityPicker inherits HorizontalLayout {
-    in-out property <string> value: "medium";
-    in property <[SelectOption]> options;
-    spacing: Tokens.space-1;
-    for option in root.options : Button {
-        text: option.label;
-        accessible-name: option.label;
-        variant: root.value == option.value ? ButtonVariant.primary : ButtonVariant.ghost;
-        size: ButtonSize.sm;
-        clicked => { root.value = option.value; }
+// The priority word a row shows (and a section heading), translated.
+component PriorityWord {
+    in property <string> value;
+    out property <string> text: root.value == "urgent" ? @tr("Urgent")
+        : root.value == "high" ? @tr("High")
+        : root.value == "low" ? @tr("Low")
+        : @tr("Medium");
+}
+
+// One row, sized like a notebook topic row (a raised card, space-3 padding and spacing, the row as tall as its content).
+// Each cell sits in a VerticalLayout that centres it, so every cell is vertically centred. The columns have fixed widths
+// (the title column stretches), so each field sits at the same x position in every row. A click on the row, off the
+// controls, selects it. The completion checkbox carries the title.
+component TodoRowItem inherits Rectangle {
+    in property <TodoRow> task;
+
+    callback select-requested(string);
+    callback toggle-requested(string, bool);
+    callback delete-requested(string);
+
+    background: root.task.completed ? Tokens.surface-sunken : Tokens.surface-raised;
+    border-color: root.task.selected ? Tokens.accent-default : Tokens.border-subtle;
+    border-width: root.task.selected ? 2px : 1px;
+    border-radius: Tokens.radius-surface;
+    clip: true;
+    min-height: row-body.preferred-height;
+
+    priority-word := PriorityWord {
+        value: root.task.priority;
+    }
+
+    // Under the cells, so a press on a control does not select the row.
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.select-requested(root.task.id); }
+    }
+
+    row-body := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: Tokens.space-3;
+        spacing: Tokens.space-3;
+        alignment: start;
+
+        // Title: the completion checkbox; this column stretches.
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            alignment: center;
+            Checkbox {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: root.task.title;
+                accessible-name: root.task.title;
+                check-state: root.task.completed ? CheckState.checked : CheckState.unchecked;
+                changed(checked) => { root.toggle-requested(root.task.id, checked); }
+            }
+        }
+        // Recurrence: fixed width.
+        VerticalLayout {
+            width: Tokens.size-control-lg;
+            alignment: center;
+            Text {
+                width: parent.width;
+                text: root.task.recurring ? "↻ " + root.task.recurring-label : "";
+                overflow: elide;
+                vertical-alignment: center;
+                color: Tokens.accent-default;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body-strong.weight;
+            }
+        }
+        // Category: fixed width.
+        VerticalLayout {
+            width: Tokens.size-control-lg;
+            alignment: center;
+            Text {
+                width: parent.width;
+                text: root.task.category;
+                overflow: elide;
+                vertical-alignment: center;
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+        }
+        // Due date: fixed width.
+        VerticalLayout {
+            width: Tokens.size-control-xl;
+            alignment: center;
+            Text {
+                width: parent.width;
+                text: root.task.due-label;
+                overflow: elide;
+                vertical-alignment: center;
+                color: root.task.due-today ? Tokens.accent-default : Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: root.task.due-today ? Type.body-strong.weight : Type.body.weight;
+            }
+        }
+        // Priority: fixed width.
+        VerticalLayout {
+            width: Tokens.size-control-md;
+            alignment: center;
+            Text {
+                width: parent.width;
+                text: priority-word.text;
+                overflow: elide;
+                vertical-alignment: center;
+                color: root.task.priority == "urgent" || root.task.priority == "high" ? Tokens.status-danger : Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body-strong.weight;
+            }
+        }
+        // Delete: an icon-only ghost button, as the canvas popout's icon buttons.
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                label: @tr("Delete task {}", root.task.title);
+                tooltip: @tr("Delete");
+                icon: Icons.trash;
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.sm;
+                clicked => { root.delete-requested(root.task.id); }
+            }
+        }
+    }
+}
+
+// One priority section: its heading, then its rows. The page shows it only when it has rows.
+component TodoSection inherits VerticalLayout {
+    in property <string> heading;
+    in property <[TodoRow]> rows;
+
+    callback select-requested(string);
+    callback toggle-requested(string, bool);
+    callback delete-requested(string);
+
+    spacing: Tokens.space-2;
+    alignment: start;
+
+    Text {
+        text: root.heading;
+        color: Tokens.text-muted;
+        font-family: Type.subheading.family;
+        font-size: Type.subheading.size;
+        font-weight: Type.subheading.weight;
+    }
+    VerticalLayout {
+        spacing: Tokens.space-3;
+        alignment: start;
+
+        for item in root.rows : TodoRowItem {
+            task: item;
+            select-requested(id) => { root.select-requested(id); }
+            toggle-requested(id, done) => { root.toggle-requested(id, done); }
+            delete-requested(id) => { root.delete-requested(id); }
+        }
     }
 }
 
 export component TodosPage inherits VerticalLayout {
-    // Data in.
-    in property <[TodoRow]> rows;
+    // Data in. The rows arrive in four priority sections, in this order: urgent, high, medium, low.
+    in property <[TodoRow]> urgent-rows;
+    in property <[TodoRow]> high-rows;
+    in property <[TodoRow]> medium-rows;
+    in property <[TodoRow]> low-rows;
     in property <[TodoTab]> tabs;
     in property <int> filter: 0;
     in property <int> selected-count: 0;
@@ -57,31 +215,14 @@ export component TodosPage inherits VerticalLayout {
     // Empty means no error.
     in property <string> error;
     in property <bool> confirm-open;
-    // The categories offered by the add form's category field (free text; default "General").
-    in property <[SelectOption]> priorities: [
-        { value: "low", label: @tr("Low priority") },
-        { value: "medium", label: @tr("Medium priority") },
-        { value: "high", label: @tr("High priority") },
-        { value: "urgent", label: @tr("Urgent priority") },
-    ];
-    in property <[SelectOption]> intervals: [
-        { value: "daily", label: @tr("Daily") },
-        { value: "weekly", label: @tr("Weekly") },
-        { value: "monthly", label: @tr("Monthly") },
-    ];
-
-    // Add form state, kept here so the page can clear it after a valid add.
-    in-out property <string> new-title;
-    in-out property <string> new-category: "General";
-    in-out property <string> new-priority: "medium";
-    in-out property <string> new-due;
-    in-out property <bool> new-recurring: false;
-    in-out property <string> new-interval: "daily";
+    // True when no section has a row (the empty state shows).
+    property <bool> no-rows: root.urgent-rows.length == 0 && root.high-rows.length == 0
+        && root.medium-rows.length == 0 && root.low-rows.length == 0;
     // The search box text. Filtering runs in Rust.
     in-out property <string> search;
 
     // Actions out.
-    callback add-requested(string, string, string, string, bool, string);
+    callback new-task-requested();
     callback search-changed(string);
     callback filter-requested(int);
     callback refresh-requested();
@@ -95,105 +236,35 @@ export component TodosPage inherits VerticalLayout {
     callback batch-delete-cancelled();
     callback dismiss-error-requested();
 
+    // The label of filter segment `index`: its tab's name and count, e.g. "Pending (3)".
+    function tab-text(index: int) -> string {
+        if (index < root.tabs.length) {
+            return root.tabs[index].label + " (" + root.tabs[index].count + ")";
+        }
+        return "";
+    }
+
     spacing: Tokens.space-3;
 
-    // Add form.
-    Rectangle {
-        background: Tokens.surface-raised;
-        border-color: Tokens.border-subtle;
-        border-width: 1px;
-        border-radius: Tokens.radius-surface;
-        VerticalLayout {
-            padding: Tokens.space-4;
-            spacing: Tokens.space-3;
+    // Header: search on the left, New Task on the right (as the notes page).
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: space-between;
 
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-                Text {
-                    text: @tr("Add action item");
-                    color: Tokens.text-primary;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: Type.body-strong.weight;
-                    vertical-alignment: center;
-                }
-                Rectangle { horizontal-stretch: 1; }
-                Input {
-                    width: Tokens.size-control-lg;
-                    size: InputSize.md;
-                    placeholder: @tr("Search tasks");
-                    accessible-name: @tr("Search tasks");
-                    text <=> root.search;
-                    changed(value) => { root.search-changed(value); }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-                Input {
-                    horizontal-stretch: 2;
-                    size: InputSize.md;
-                    placeholder: @tr("Task title");
-                    accessible-name: @tr("Task title");
-                    text <=> root.new-title;
-                    submitted(value) => { root.submit-add(); }
-                }
-                Input {
-                    horizontal-stretch: 1;
-                    size: InputSize.md;
-                    placeholder: @tr("Category");
-                    accessible-name: @tr("Category");
-                    text <=> root.new-category;
-                }
-                Input {
-                    horizontal-stretch: 1;
-                    size: InputSize.md;
-                    placeholder: @tr("Due date (YYYY-MM-DD)");
-                    accessible-name: @tr("Due date");
-                    text <=> root.new-due;
-                }
-            }
-
-            HorizontalLayout {
-                spacing: Tokens.space-3;
-                alignment: space-between;
-
-                HorizontalLayout {
-                    spacing: Tokens.space-3;
-                    alignment: start;
-                    Text {
-                        text: @tr("Priority");
-                        vertical-alignment: center;
-                        color: Tokens.text-muted;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body-strong.weight;
-                    }
-                    TodoPriorityPicker {
-                        options: root.priorities;
-                        value <=> root.new-priority;
-                    }
-                    Checkbox {
-                        text: @tr("Recurring");
-                        accessible-name: @tr("Recurring");
-                        size: CheckboxSize.sm;
-                        check-state: root.new-recurring ? CheckState.checked : CheckState.unchecked;
-                        changed(checked) => { root.new-recurring = checked; }
-                    }
-                    if root.new-recurring : Select {
-                        size: SelectSize.sm;
-                        accessible-name: @tr("Recurring interval");
-                        options: root.intervals;
-                        value <=> root.new-interval;
-                    }
-                }
-                Button {
-                    text: @tr("Add Task");
-                    variant: ButtonVariant.primary;
-                    size: ButtonSize.md;
-                    clicked => { root.submit-add(); }
-                }
-            }
+        SearchField {
+            min-width: 320px;
+            size: InputSize.md;
+            placeholder: @tr("Search tasks");
+            accessible-name: @tr("Search tasks");
+            text <=> root.search;
+            changed(value) => { root.search-changed(value); }
+        }
+        Button {
+            text: @tr("New Task");
+            leading-icon: Icons.plus;
+            variant: ButtonVariant.primary;
+            size: ButtonSize.md;
+            clicked => { root.new-task-requested(); }
         }
     }
 
@@ -234,16 +305,22 @@ export component TodosPage inherits VerticalLayout {
         }
     }
 
-    // Filter tabs with counts.
+    // The filter: one segmented control with a count on each segment, in the order of Filter::TABS (0 Pending,
+    // 1 Completed, 2 All).
     HorizontalLayout {
-        spacing: Tokens.space-1;
+        spacing: Tokens.space-2;
         alignment: start;
-        for tab[index] in root.tabs : Button {
-            text: tab.label + " (" + tab.count + ")";
-            accessible-name: tab.label;
-            variant: root.filter == index ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.filter-requested(index); }
+
+        SegmentedControl {
+            segments: [
+                { label: root.tab-text(0), icon: Icons.inbox, tooltip: @tr("Pending tasks") },
+                { label: root.tab-text(1), icon: Icons.square-check-big, tooltip: @tr("Completed tasks") },
+                { label: root.tab-text(2), icon: Icons.list-todo, tooltip: @tr("All tasks") },
+            ];
+            selected: root.filter;
+            control-height: Tokens.size-control-sm;
+            accessible-name: @tr("Task filter");
+            picked(index) => { root.filter-requested(index); }
         }
     }
 
@@ -270,7 +347,7 @@ export component TodosPage inherits VerticalLayout {
         dismiss-clicked => { root.dismiss-error-requested(); }
     }
 
-    if root.rows.length == 0 && !root.loading : EmptyState {
+    if root.no-rows && !root.loading : EmptyState {
         title: @tr("No tasks found");
         description: @tr("All caught up or try adjusting your filter.");
     }
@@ -283,76 +360,36 @@ export component TodosPage inherits VerticalLayout {
 
         list := VerticalLayout {
             width: parent.width;
-            spacing: Tokens.space-2;
+            spacing: Tokens.space-3;
             alignment: start;
 
-            for row in root.rows : Rectangle {
-                background: row.completed ? Tokens.surface-sunken : Tokens.surface-raised;
-                border-color: row.selected ? Tokens.accent-default : Tokens.border-subtle;
-                border-width: row.selected ? 2px : 1px;
-                border-radius: Tokens.radius-surface;
-                height: item-row.preferred-height + Tokens.space-3 * 2;
-
-                item-row := HorizontalLayout {
-                    x: Tokens.space-3;
-                    y: Tokens.space-3;
-                    width: parent.width - Tokens.space-3 * 2;
-                    spacing: Tokens.space-3;
-                    alignment: start;
-
-                    Checkbox {
-                        size: CheckboxSize.sm;
-                        accessible-name: @tr("Select {}", row.title);
-                        check-state: row.selected ? CheckState.checked : CheckState.unchecked;
-                        changed(checked) => { root.select-requested(row.id); }
-                    }
-                    Checkbox {
-                        horizontal-stretch: 1;
-                        text: row.title;
-                        accessible-name: row.title;
-                        check-state: row.completed ? CheckState.checked : CheckState.unchecked;
-                        changed(checked) => { root.toggle-requested(row.id, checked); }
-                    }
-                    if row.recurring : Text {
-                        text: "↻ " + row.recurring-label;
-                        vertical-alignment: center;
-                        color: Tokens.accent-default;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body-strong.weight;
-                    }
-                    Text {
-                        text: row.category;
-                        vertical-alignment: center;
-                        color: Tokens.text-muted;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
-                    }
-                    if row.due-label != "" : Text {
-                        text: row.due-label;
-                        vertical-alignment: center;
-                        color: row.due-today ? Tokens.accent-default : Tokens.text-muted;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: row.due-today ? Type.body-strong.weight : Type.body.weight;
-                    }
-                    Text {
-                        text: row.priority;
-                        vertical-alignment: center;
-                        color: row.priority == "urgent" || row.priority == "high" ? Tokens.status-danger : Tokens.text-muted;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body-strong.weight;
-                    }
-                    Button {
-                        text: @tr("Delete");
-                        accessible-name: @tr("Delete task {}", row.title);
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { root.delete-requested(row.id); }
-                    }
-                }
+            if root.urgent-rows.length > 0 : TodoSection {
+                heading: @tr("Urgent");
+                rows: root.urgent-rows;
+                select-requested(id) => { root.select-requested(id); }
+                toggle-requested(id, done) => { root.toggle-requested(id, done); }
+                delete-requested(id) => { root.delete-requested(id); }
+            }
+            if root.high-rows.length > 0 : TodoSection {
+                heading: @tr("High");
+                rows: root.high-rows;
+                select-requested(id) => { root.select-requested(id); }
+                toggle-requested(id, done) => { root.toggle-requested(id, done); }
+                delete-requested(id) => { root.delete-requested(id); }
+            }
+            if root.medium-rows.length > 0 : TodoSection {
+                heading: @tr("Medium");
+                rows: root.medium-rows;
+                select-requested(id) => { root.select-requested(id); }
+                toggle-requested(id, done) => { root.toggle-requested(id, done); }
+                delete-requested(id) => { root.delete-requested(id); }
+            }
+            if root.low-rows.length > 0 : TodoSection {
+                heading: @tr("Low");
+                rows: root.low-rows;
+                select-requested(id) => { root.select-requested(id); }
+                toggle-requested(id, done) => { root.toggle-requested(id, done); }
+                delete-requested(id) => { root.delete-requested(id); }
             }
         }
     }
@@ -375,93 +412,133 @@ export component TodosPage inherits VerticalLayout {
             confirm-dialog.close();
         }
     }
-
-    // The add form's submit: a non-blank title is sent, then the title and due date are cleared.
-    // The category and priority stay, as on the web.
-    public function submit-add() {
-        if (root.new-title != "") {
-            root.add-requested(root.new-title, root.new-category, root.new-priority, root.new-due, root.new-recurring, root.new-interval);
-            root.new-title = "";
-            root.new-due = "";
-            root.new-recurring = false;
-        }
-    }
 }
 
-// The global quick-create to-do modal (the egui port's "Create To-do" window and Solid's quick to-do). Its state
-// lives in the Slint page; the controller is QuickTodoController in src/lib.rs.
-export component QuickTodoModal inherits VerticalLayout {
+// The global quick-create task modal, opened by "New Task" and the quick action dial. It is a Dialog: `open` shows or
+// hides it, and its close control, Escape and a scrim click report `cancel-requested`. Cancel sits bottom left and the
+// primary action bottom right. The state lives in the Slint modal; the controller is QuickTodoController in src/lib.rs.
+export component QuickTodoModal inherits Rectangle {
     in property <bool> open;
     in property <bool> busy;
     in property <string> error;
     in-out property <string> title;
     in-out property <string> category: "General";
     in-out property <string> priority: "medium";
+    // The due date as typed (YYYY-MM-DD; the server validates it). Empty means no due date.
+    in-out property <string> due;
+    in-out property <bool> recurring: false;
+    in-out property <string> interval: "daily";
+    // The recurring interval choices, as the add form offered them.
+    property <[SelectOption]> intervals: [
+        { value: "daily", label: @tr("Daily") },
+        { value: "weekly", label: @tr("Weekly") },
+        { value: "monthly", label: @tr("Monthly") },
+    ];
 
-    callback save-requested(string, string, string);
+    // Title, category, priority, due date (text), recurring flag, interval.
+    callback save-requested(string, string, string, string, bool, string);
     callback cancel-requested();
 
-    spacing: Tokens.space-2;
+    // Zero-sized in the layout: the dialog it opens covers the window.
+    width: 0px;
+    height: 0px;
 
-    Text {
-        text: @tr("Add a task to your checklist");
-        color: Tokens.text-muted;
-        font-family: Type.body.family;
-        font-size: Type.body.size;
-        font-weight: Type.body.weight;
-    }
-    Input {
-        size: InputSize.md;
-        placeholder: @tr("What needs to be done?");
-        accessible-name: @tr("To-do title");
-        text <=> root.title;
-        submitted(value) => { root.save-requested(root.title, root.category, root.priority); }
-    }
-    HorizontalLayout {
-        spacing: Tokens.space-2;
-        Select {
-            size: SelectSize.md;
-            accessible-name: @tr("Category");
-            options: [
-                { value: "General", label: @tr("General") },
-                { value: "Work", label: @tr("Work") },
-                { value: "Home", label: @tr("Home") },
-                { value: "Shopping", label: @tr("Shopping") },
-                { value: "Health", label: @tr("Health") },
-            ];
-            value <=> root.category;
-        }
-        Select {
-            size: SelectSize.md;
-            accessible-name: @tr("Priority");
-            options: [
-                { value: "low", label: @tr("Low priority") },
-                { value: "medium", label: @tr("Medium priority") },
-                { value: "high", label: @tr("High priority") },
-            ];
-            value <=> root.priority;
+    changed open => {
+        if (root.open) {
+            dialog.open();
+        } else {
+            dialog.close();
         }
     }
-    if root.error != "" : Banner {
-        tone: BannerTone.danger;
-        title: @tr("Could not create the to-do");
-        description: root.error;
-    }
-    HorizontalLayout {
-        spacing: Tokens.space-2;
-        alignment: end;
-        Button {
-            text: @tr("Cancel");
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
-            clicked => { root.cancel-requested(); }
+
+    dialog := Dialog {
+        title: @tr("New task");
+        description: @tr("Add a task to your checklist");
+        size: DialogSize.md;
+        close-label: @tr("Close");
+        actions: [
+            { text: @tr("Cancel"), variant: ButtonVariant.danger-outline },
+            { text: root.busy ? @tr("Creating...") : @tr("Create Task"), variant: ButtonVariant.primary },
+        ];
+
+        action-clicked(index) => {
+            if (index == 0) {
+                root.cancel-requested();
+            } else {
+                root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval);
+            }
         }
-        Button {
-            text: root.busy ? @tr("Creating...") : @tr("Create To-do");
-            variant: ButtonVariant.primary;
-            size: ButtonSize.md;
-            enabled: root.title != "" && !root.busy;
-            clicked => { root.save-requested(root.title, root.category, root.priority); }
+        // Escape, the close control and a scrim click all end here; the Rust controller closes the modal.
+        closed => { root.cancel-requested(); }
+
+        VerticalLayout {
+            spacing: Tokens.space-2;
+            alignment: start;
+
+            Input {
+                size: InputSize.md;
+                placeholder: @tr("What needs to be done?");
+                accessible-name: @tr("Task title");
+                text <=> root.title;
+                submitted(value) => { root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval); }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                Select {
+                    size: SelectSize.md;
+                    accessible-name: @tr("Category");
+                    options: [
+                        { value: "General", label: @tr("General") },
+                        { value: "Work", label: @tr("Work") },
+                        { value: "Home", label: @tr("Home") },
+                        { value: "Shopping", label: @tr("Shopping") },
+                        { value: "Health", label: @tr("Health") },
+                    ];
+                    value <=> root.category;
+                }
+                Select {
+                    size: SelectSize.md;
+                    accessible-name: @tr("Priority");
+                    options: [
+                        { value: "low", label: @tr("Low priority") },
+                        { value: "medium", label: @tr("Medium priority") },
+                        { value: "high", label: @tr("High priority") },
+                        { value: "urgent", label: @tr("Urgent priority") },
+                    ];
+                    value <=> root.priority;
+                }
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                Input {
+                    horizontal-stretch: 1;
+                    size: InputSize.md;
+                    placeholder: @tr("Due date (YYYY-MM-DD)");
+                    accessible-name: @tr("Due date");
+                    text <=> root.due;
+                }
+                Checkbox {
+                    text: @tr("Recurring");
+                    accessible-name: @tr("Recurring");
+                    size: CheckboxSize.sm;
+                    check-state: root.recurring ? CheckState.checked : CheckState.unchecked;
+                    changed(checked) => { root.recurring = checked; }
+                }
+            }
+            if root.recurring : HorizontalLayout {
+                spacing: Tokens.space-2;
+                Select {
+                    size: SelectSize.md;
+                    accessible-name: @tr("Recurring interval");
+                    options: root.intervals;
+                    value <=> root.interval;
+                }
+            }
+            if root.error != "" : Banner {
+                tone: BannerTone.danger;
+                title: @tr("Could not create the task");
+                description: root.error;
+            }
         }
     }
 }
@@ -469,33 +546,19 @@ export component QuickTodoModal inherits VerticalLayout {
 // The page's state, shared by every app that shows the Tasks page. Each app's window exports it, and its Rust glue
 // (`wire_tasks!`) fills it and answers its callbacks. The strings are translated by the app that compiles this file.
 export global TodosState {
-    in property <[TodoRow]> rows;
+    in property <[TodoRow]> urgent-rows;
+    in property <[TodoRow]> high-rows;
+    in property <[TodoRow]> medium-rows;
+    in property <[TodoRow]> low-rows;
     in property <[TodoTab]> tabs;
     in property <int> filter: 0;
     in property <int> selected-count: 0;
     in property <bool> loading;
     in property <string> error;
     in property <bool> confirm-open;
-    in property <[SelectOption]> priorities: [
-        { value: "low", label: @tr("Low priority") },
-        { value: "medium", label: @tr("Medium priority") },
-        { value: "high", label: @tr("High priority") },
-        { value: "urgent", label: @tr("Urgent priority") },
-    ];
-    in property <[SelectOption]> intervals: [
-        { value: "daily", label: @tr("Daily") },
-        { value: "weekly", label: @tr("Weekly") },
-        { value: "monthly", label: @tr("Monthly") },
-    ];
-    in-out property <string> new-title;
-    in-out property <string> new-category: "General";
-    in-out property <string> new-priority: "medium";
-    in-out property <string> new-due;
-    in-out property <bool> new-recurring: false;
-    in-out property <string> new-interval: "daily";
     in-out property <string> search;
 
-    callback add-requested(string, string, string, string, bool, string);
+    callback new-task-requested();
     callback search-changed(string);
     callback filter-requested(int);
     callback refresh-requested();
@@ -514,26 +577,19 @@ export global TodosState {
 export component TodosRoute inherits VerticalLayout {
     TodosPage {
         vertical-stretch: 1;
-        rows: TodosState.rows;
+        urgent-rows: TodosState.urgent-rows;
+        high-rows: TodosState.high-rows;
+        medium-rows: TodosState.medium-rows;
+        low-rows: TodosState.low-rows;
         tabs: TodosState.tabs;
         filter: TodosState.filter;
         selected-count: TodosState.selected-count;
         loading: TodosState.loading;
         error: TodosState.error;
         confirm-open: TodosState.confirm-open;
-        priorities: TodosState.priorities;
-        intervals: TodosState.intervals;
-        new-title <=> TodosState.new-title;
-        new-category <=> TodosState.new-category;
-        new-priority <=> TodosState.new-priority;
-        new-due <=> TodosState.new-due;
-        new-recurring <=> TodosState.new-recurring;
-        new-interval <=> TodosState.new-interval;
         search <=> TodosState.search;
 
-        add-requested(title, category, priority, due, recurring, interval) => {
-            TodosState.add-requested(title, category, priority, due, recurring, interval);
-        }
+        new-task-requested => { TodosState.new-task-requested(); }
         search-changed(text) => { TodosState.search-changed(text); }
         filter-requested(index) => { TodosState.filter-requested(index); }
         refresh-requested => { TodosState.refresh-requested(); }

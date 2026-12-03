@@ -507,7 +507,7 @@ export component AppWindow inherits Window {
     in property <bool> quick-todo-open: false;
     in property <bool> quick-todo-busy: false;
     in property <string> quick-todo-error: "";
-    callback quick-todo-save(string, string, string);
+    callback quick-todo-save(string, string, string, string, bool, string);
     callback quick-todo-cancel();
 
     // The command palette (Ctrl+K). Rust fills and filters the rows and answers the callbacks.
@@ -1193,46 +1193,17 @@ export component AppWindow inherits Window {
         FocusOverlay {}
     }
 
-    // The quick-add to-do modal, centred over the window (web's global quick to-do modal).
-    if Session.signed-in && root.quick-todo-open : Rectangle {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        background: Tokens.scrim;
-        TouchArea {
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: parent.height;
-            clicked => {
-                root.quick-todo-cancel();
-            }
+    // The quick to-do modal (web's global quick to-do modal). It is a Dialog, so it covers the window itself; `open`
+    // is driven by the Rust QuickTodoController.
+    if Session.signed-in : QuickTodoModal {
+        open: root.quick-todo-open;
+        busy: root.quick-todo-busy;
+        error: root.quick-todo-error;
+        save-requested(title, category, priority, due, recurring, interval) => {
+            root.quick-todo-save(title, category, priority, due, recurring, interval);
         }
-        Rectangle {
-            x: (root.width - self.width) / 2;
-            y: 96px;
-            width: min(440px, root.width - 32px);
-            height: quick-card.preferred-height + 2 * Tokens.space-4;
-            background: Tokens.surface-base;
-            border-radius: Tokens.radius-surface;
-            quick-card := VerticalLayout {
-                x: Tokens.space-4;
-                y: Tokens.space-4;
-                width: parent.width - 2 * Tokens.space-4;
-                spacing: Tokens.space-2;
-                QuickTodoModal {
-                    open: root.quick-todo-open;
-                    busy: root.quick-todo-busy;
-                    error: root.quick-todo-error;
-                    save-requested(title, category, priority) => {
-                        root.quick-todo-save(title, category, priority);
-                    }
-                    cancel-requested => {
-                        root.quick-todo-cancel();
-                    }
-                }
-            }
+        cancel-requested => {
+            root.quick-todo-cancel();
         }
     }
 

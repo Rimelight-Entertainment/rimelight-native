@@ -26,11 +26,25 @@ export function planTodoPost(body: unknown): TodoPostPlan {
   return { kind: "batch", action, ids };
 }
 
+export const RECURRING_INTERVALS = ["daily", "weekly", "monthly"] as const;
+export type RecurringInterval = (typeof RECURRING_INTERVALS)[number];
+
 export type NewTodoPlan =
-  | { ok: true; title: string; category: string; priority: string; dueDate: Date | null }
+  | {
+      ok: true;
+      title: string;
+      category: string;
+      priority: string;
+      dueDate: Date | null;
+      isRecurring: boolean;
+      recurringInterval: RecurringInterval | null;
+    }
   | { ok: false; error: string };
 
-/** Validates the body of a create. A todo needs a non-empty title. */
+/**
+ * Validates the body of a create. A todo needs a non-empty title. `isRecurring` defaults to false.
+ * `recurringInterval` is daily, weekly or monthly, or null when absent or empty; anything else is rejected.
+ */
 export function planNewTodo(body: unknown): NewTodoPlan {
   const b = isRecord(body) ? body : {};
   const title = typeof b.title === "string" ? b.title.trim() : "";
@@ -41,11 +55,23 @@ export function planNewTodo(body: unknown): NewTodoPlan {
     if (Number.isNaN(parsed.getTime())) return { ok: false, error: "Invalid dueDate" };
     dueDate = parsed;
   }
+  const isRecurring = b.isRecurring === undefined ? false : b.isRecurring;
+  if (typeof isRecurring !== "boolean") return { ok: false, error: "isRecurring must be a boolean" };
+  const interval = b.recurringInterval;
+  let recurringInterval: RecurringInterval | null = null;
+  if (interval !== undefined && interval !== null && interval !== "") {
+    if (!RECURRING_INTERVALS.includes(interval as RecurringInterval)) {
+      return { ok: false, error: "Invalid recurringInterval" };
+    }
+    recurringInterval = interval as RecurringInterval;
+  }
   return {
     ok: true,
     title,
     category: typeof b.category === "string" && b.category ? b.category : "General",
     priority: typeof b.priority === "string" && b.priority ? b.priority : "medium",
     dueDate,
+    isRecurring,
+    recurringInterval,
   };
 }

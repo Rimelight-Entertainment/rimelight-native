@@ -39,13 +39,60 @@ describe("planTodoPost (todos POST)", () => {
 });
 
 describe("planNewTodo (todos POST create)", () => {
-  it("applies the defaults for category and priority", () => {
+  it("applies the defaults for category, priority and recurrence", () => {
     expect(planNewTodo({ title: " Call " })).toEqual({
       ok: true,
       title: "Call",
       category: "General",
       priority: "medium",
       dueDate: null,
+      isRecurring: false,
+      recurringInterval: null,
+    });
+  });
+
+  it("passes a due date and a recurring interval through", () => {
+    const plan = planNewTodo({
+      title: "Rent",
+      dueDate: "2026-12-03",
+      isRecurring: true,
+      recurringInterval: "monthly",
+    });
+    expect(plan).toMatchObject({ ok: true, isRecurring: true, recurringInterval: "monthly" });
+    expect(plan.ok && plan.dueDate?.toISOString()).toBe("2026-12-03T00:00:00.000Z");
+  });
+
+  it("accepts each recurring interval", () => {
+    for (const interval of ["daily", "weekly", "monthly"]) {
+      expect(planNewTodo({ title: "x", isRecurring: true, recurringInterval: interval })).toMatchObject({
+        ok: true,
+        recurringInterval: interval,
+      });
+    }
+  });
+
+  it("treats an empty or null recurring interval as none", () => {
+    expect(planNewTodo({ title: "x", recurringInterval: "" })).toMatchObject({
+      ok: true,
+      recurringInterval: null,
+    });
+    expect(planNewTodo({ title: "x", recurringInterval: null })).toMatchObject({
+      ok: true,
+      recurringInterval: null,
+    });
+  });
+
+  it("rejects a non-boolean isRecurring", () => {
+    expect(planNewTodo({ title: "x", isRecurring: "yes" })).toEqual({
+      ok: false,
+      error: "isRecurring must be a boolean",
+    });
+  });
+
+  it("rejects an interval other than daily, weekly or monthly", () => {
+    expect(planNewTodo({ title: "x", isRecurring: true, recurringInterval: "yearly" })).toEqual({
+      ok: false,
+      error: "Invalid recurringInterval",
     });
   });
 

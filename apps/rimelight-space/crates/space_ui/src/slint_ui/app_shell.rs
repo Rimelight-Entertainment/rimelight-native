@@ -3253,11 +3253,15 @@ fn quick_todo_for(
         });
     });
     let q = quick.clone();
-    ui.on_quick_todo_save(move |title, category, priority| {
-        q.save(&title, &category, &priority);
+    ui.on_quick_todo_save(move |title, category, priority, due, recurring, interval| {
+        q.save(&title, &category, &priority, &due, recurring, &interval);
     });
     let q = quick.clone();
     ui.on_quick_todo_cancel(move || q.close());
+    // The Tasks page's "New Task" button opens the same quick modal as the quick action.
+    let q = quick.clone();
+    ui.global::<space_ui_slint::TodosState>()
+        .on_new_task_requested(move || q.open());
     quick
 }
 

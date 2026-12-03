@@ -26,15 +26,12 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// Categories the quick-create modal offers (the egui port's list).
 pub const QUICK_CATEGORIES: [&str; 5] = ["General", "Work", "Home", "Shopping", "Health"];
 /// Priorities the quick-create modal offers, as `(value, label)`.
-pub const QUICK_PRIORITIES: [(&str, &str); 3] = [
+pub const QUICK_PRIORITIES: [(&str, &str); 4] = [
     ("low", "Low priority"),
     ("medium", "Medium priority"),
     ("high", "High priority"),
+    ("urgent", "Urgent priority"),
 ];
-/// The recurring intervals the add form offers, in its order.
-pub const INTERVALS: [&str; 3] = ["daily", "weekly", "monthly"];
-/// The priorities the add form offers, in its order.
-pub const PRIORITIES: [&str; 4] = ["low", "medium", "high", "urgent"];
 
 /// A failed call. The messages are the ones the Todos page shows (`Display`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,8 +70,8 @@ pub struct TodoItem {
     pub recurring_interval: Option<String>,
 }
 
-/// Body for `POST /api/todos`. The server ignores `isRecurring` and `recurringInterval` today; the page sends them as
-/// the web does.
+/// Body for `POST /api/todos`. `dueDate` is `YYYY-MM-DD` or absent. `recurringInterval` is `daily`, `weekly` or `monthly`
+/// when `isRecurring` is true, and absent otherwise. The server validates and stores all three.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewTodo {
@@ -191,35 +188,22 @@ fn percent_encode(value: &str) -> String {
     out
 }
 
-/// The six filter tabs, in the web's order. [`Filter::Pending`] is the default.
+/// The three filter tabs. [`Filter::Pending`] is the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Filter {
     #[default]
     Pending,
-    Today,
-    High,
-    Recurring,
     Completed,
     All,
 }
 
 impl Filter {
     /// The tabs in display order. A tab's index in this array is the index the Slint page sends back.
-    pub const TABS: [Filter; 6] = [
-        Filter::Pending,
-        Filter::Today,
-        Filter::High,
-        Filter::Recurring,
-        Filter::Completed,
-        Filter::All,
-    ];
+    pub const TABS: [Filter; 3] = [Filter::Pending, Filter::Completed, Filter::All];
 
     fn label(self) -> &'static str {
         match self {
             Filter::Pending => "Pending",
-            Filter::Today => "Due Today",
-            Filter::High => "High Priority",
-            Filter::Recurring => "Recurring",
             Filter::Completed => "Completed",
             Filter::All => "All",
         }
@@ -238,11 +222,6 @@ impl Filter {
     fn keeps(self, todo: &TodoItem) -> bool {
         match self {
             Filter::Pending => !todo.is_completed,
-            Filter::Today => !todo.is_completed && is_due_today(todo),
-            Filter::High => {
-                !todo.is_completed && (todo.priority == "high" || todo.priority == "urgent")
-            }
-            Filter::Recurring => todo.is_recurring,
             Filter::Completed => todo.is_completed,
             Filter::All => true,
         }
@@ -263,6 +242,19 @@ fn due_label(value: Option<&str>) -> String {
         return String::new();
     };
     format!("• Due: {:04}-{:02}-{:02}", day.year, day.month, day.day)
+}
+
+/// The priority sections of the list, in display order. [`TodosView::sections`] and the page's four row lists follow it.
+pub const SECTION_PRIORITIES: [&str; 4] = ["urgent", "high", "medium", "low"];
+
+/// The section a priority falls in. Any value the server sends that is not urgent, high or low is medium.
+fn section_index(priority: &str) -> usize {
+    match priority {
+        "urgent" => 0,
+        "high" => 1,
+        "low" => 3,
+        _ => 2,
+    }
 }
 
 /// One filter tab: its label and the count it shows.
@@ -293,9 +285,12 @@ pub struct TodoRowView {
 /// Everything the page shows at one moment.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TodosView {
-    /// The rows that pass the filter and the search.
+    /// The rows that pass the filter and the search, in list order.
     pub rows: Vec<TodoRowView>,
-    /// The six tabs, in [`Filter::TABS`] order, with their counts.
+    /// The same rows grouped by priority, in [`SECTION_PRIORITIES`] order: urgent, high, medium, low. Each group keeps the
+    /// list order. An empty group is hidden by the page.
+    pub sections: [Vec<TodoRowView>; 4],
+    /// The three tabs, in [`Filter::TABS`] order, with their counts.
     pub tabs: Vec<FilterTabView>,
     /// The selected tab's index.
     pub filter: usize,
@@ -351,12 +346,15 @@ impl State {
             })
             .collect();
 
+        let rows: Vec<TodoRowView> = rows;
+        let mut sections: [Vec<TodoRowView>; 4] = Default::default();
+        for row in &rows {
+            sections[section_index(&row.priority)].push(row.clone());
+        }
+
         let count = |keep: fn(&TodoItem) -> bool| self.todos.iter().filter(|t| keep(t)).count();
         let counts = [
             count(|t| !t.is_completed),
-            count(|t| !t.is_completed && is_due_today(t)),
-            count(|t| !t.is_completed && (t.priority == "high" || t.priority == "urgent")),
-            count(|t| t.is_recurring),
             count(|t| t.is_completed),
             self.todos.len(),
         ];
@@ -371,6 +369,7 @@ impl State {
 
         TodosView {
             rows,
+            sections,
             tabs,
             filter: self.filter.index(),
             search: self.search.clone(),
@@ -509,48 +508,6 @@ impl TodosController {
         self.dispatch(ids.into_iter().map(Write::Delete).collect());
     }
 
-    /// Creates a todo from the add form. Returns `false`, and calls nothing, when the title is blank. The category
-    /// defaults to `General` and is trimmed. `due_date` is `YYYY-MM-DD` or empty. The interval counts only when
-    /// `recurring` is set. On success the list is fetched again.
-    pub fn add(
-        &self,
-        title: &str,
-        category: &str,
-        priority: &str,
-        due_date: &str,
-        recurring: bool,
-        interval: &str,
-    ) -> bool {
-        let title = title.trim();
-        if title.is_empty() {
-            return false;
-        }
-        let category = category.trim();
-        let due = due_date.trim();
-        let todo = NewTodo {
-            title: title.to_owned(),
-            category: if category.is_empty() {
-                "General"
-            } else {
-                category
-            }
-            .to_owned(),
-            priority: priority.to_owned(),
-            due_date: (!due.is_empty()).then(|| due.to_owned()),
-            is_recurring: recurring,
-            recurring_interval: recurring.then(|| interval.to_owned()),
-        };
-        let me = self.clone();
-        self.shared.api.create(
-            &todo,
-            Box::new(move |result| match result {
-                Ok(()) => me.refresh(),
-                Err(e) => me.fail(e),
-            }),
-        );
-        true
-    }
-
     /// Sets the completed flag of the todo `id`, then fetches the list again.
     pub fn toggle(&self, id: &str, is_completed: bool) {
         self.dispatch(vec![Write::SetCompleted(id.to_owned(), is_completed)]);
@@ -600,10 +557,6 @@ impl TodosController {
         if last {
             self.refresh();
         }
-    }
-
-    fn fail(&self, error: TaskError) {
-        self.change(|s| s.error = Some(error.to_string()));
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -661,8 +614,8 @@ struct QuickShared {
     notify: Arc<dyn Fn(QuickTodoView) + Send + Sync>,
 }
 
-/// The quick-create modal: title, category and priority, saved as a new to-do that is not completed. The title,
-/// category and priority fields live in the Slint modal; [`QuickTodoController::save`] gets them as arguments.
+/// The quick-create modal: title, category, priority, due date and recurrence, saved as a new to-do that is not completed.
+/// The fields live in the Slint modal; [`QuickTodoController::save`] gets them as arguments.
 #[derive(Clone)]
 pub struct QuickTodoController {
     shared: Arc<QuickShared>,
@@ -701,9 +654,18 @@ impl QuickTodoController {
         self.change(|s| s.open = false);
     }
 
-    /// Saves a to-do. Returns `false`, and calls nothing, when the title is blank or a save is already running.
+    /// Saves a to-do. `due` is `YYYY-MM-DD` (blank means no due date). `interval` is sent only when `recurring` is true.
+    /// Returns `false`, and calls nothing, when the title is blank or a save is already running.
     /// On success the modal closes and `saved_seq` counts up.
-    pub fn save(&self, title: &str, category: &str, priority: &str) -> bool {
+    pub fn save(
+        &self,
+        title: &str,
+        category: &str,
+        priority: &str,
+        due: &str,
+        recurring: bool,
+        interval: &str,
+    ) -> bool {
         let title = title.trim();
         if title.is_empty() {
             return false;
@@ -720,13 +682,14 @@ impl QuickTodoController {
         if !started {
             return false;
         }
+        let due = due.trim();
         let todo = NewTodo {
             title: title.to_owned(),
             category: category.to_owned(),
             priority: priority.to_owned(),
-            due_date: None,
-            is_recurring: false,
-            recurring_interval: None,
+            due_date: (!due.is_empty()).then(|| due.to_owned()),
+            is_recurring: recurring,
+            recurring_interval: recurring.then(|| interval.to_owned()),
         };
         let me = self.clone();
         self.shared.api.create(
@@ -814,22 +777,29 @@ macro_rules! wire_tasks {
             /// server's flags (a checkbox keeps its own state after the user clicks it).
             pub fn show_view(ui: &$AppWindow, view: &$crate::TodosView) {
                 let state = ui.global::<$TodosState>();
-                let rows: Vec<$TodoRow> = view
-                    .rows
-                    .iter()
-                    .map(|row| $TodoRow {
-                        id: row.id.as_str().into(),
-                        title: row.title.as_str().into(),
-                        category: row.category.as_str().into(),
-                        priority: row.priority.as_str().into(),
-                        completed: row.completed,
-                        selected: row.selected,
-                        recurring: row.recurring,
-                        recurring_label: row.recurring_label.as_str().into(),
-                        due_label: row.due_label.as_str().into(),
-                        due_today: row.due_today,
-                    })
-                    .collect();
+                let rows_model = |rows: &[$crate::TodoRowView]| {
+                    let rows: Vec<$TodoRow> = rows
+                        .iter()
+                        .map(|row| $TodoRow {
+                            id: row.id.as_str().into(),
+                            title: row.title.as_str().into(),
+                            category: row.category.as_str().into(),
+                            priority: row.priority.as_str().into(),
+                            completed: row.completed,
+                            selected: row.selected,
+                            recurring: row.recurring,
+                            recurring_label: row.recurring_label.as_str().into(),
+                            due_label: row.due_label.as_str().into(),
+                            due_today: row.due_today,
+                        })
+                        .collect();
+                    ::slint::ModelRc::new(::slint::VecModel::from(rows))
+                };
+                let [urgent, high, medium, low] = &view.sections;
+                state.set_urgent_rows(rows_model(urgent));
+                state.set_high_rows(rows_model(high));
+                state.set_medium_rows(rows_model(medium));
+                state.set_low_rows(rows_model(low));
                 let tabs: Vec<$TodoTab> = view
                     .tabs
                     .iter()
@@ -838,7 +808,6 @@ macro_rules! wire_tasks {
                         count: tab.count as i32,
                     })
                     .collect();
-                state.set_rows(::slint::ModelRc::new(::slint::VecModel::from(rows)));
                 state.set_tabs(::slint::ModelRc::new(::slint::VecModel::from(tabs)));
                 state.set_filter(view.filter as i32);
                 state.set_selected_count(view.selected_count as i32);
@@ -850,14 +819,6 @@ macro_rules! wire_tasks {
             /// Connects the TodosState callbacks to the controller.
             pub fn wire(ui: &$AppWindow, controller: &$crate::TodosController) {
                 let state = ui.global::<$TodosState>();
-
-                let c = controller.clone();
-                state.on_add_requested(
-                    move |title, category, priority, due, recurring, interval| {
-                        // The page clears its own fields after it sends a non-blank title (TodosPage.submit-add).
-                        c.add(&title, &category, &priority, &due, recurring, &interval);
-                    },
-                );
 
                 let c = controller.clone();
                 state.on_search_changed(move |text| c.set_search(&text));
@@ -1044,47 +1005,46 @@ mod tests {
             }
         );
         assert_eq!(
-            view.tabs[4],
+            view.tabs[1],
             FilterTabView {
                 label: "Completed".into(),
                 count: 1
             }
         );
         assert_eq!(
-            view.tabs[5],
+            view.tabs[2],
             FilterTabView {
                 label: "All".into(),
                 count: 2
             }
         );
+        assert_eq!(view.tabs.len(), 3);
     }
 
     #[test]
-    fn high_and_recurring_filters_and_counts() {
+    fn completed_and_all_filters_show_their_rows() {
         let fake: Arc<Fake> = Arc::default();
-        let mut recurring = todo("r", "Stretch", "Health", "urgent", false);
-        recurring.is_recurring = true;
-        recurring.recurring_interval = Some("weekly".to_owned());
         with_list(
             &fake,
             vec![
-                todo("h", "Pay rent", "Home", "high", false),
-                todo("l", "Read", "General", "low", false),
-                recurring,
+                todo("a", "Open", "General", "low", false),
+                todo("b", "Done", "General", "low", true),
             ],
         );
         let (c, _seen) = controller(&fake);
         c.refresh();
 
+        c.set_filter(1);
+        let view = c.view();
+        assert_eq!(view.filter, 1);
+        assert_eq!(
+            view.rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["b"]
+        );
+
         c.set_filter(2);
         let view = c.view();
-        assert_eq!(view.rows.len(), 2, "high and urgent pending");
-        assert_eq!(view.tabs[2].count, 2);
-
-        c.set_filter(3);
-        let view = c.view();
-        assert_eq!(view.rows.len(), 1);
-        assert_eq!(view.rows[0].recurring_label, "weekly");
+        assert_eq!(view.rows.len(), 2);
     }
 
     #[test]
@@ -1118,37 +1078,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["a"]
         );
-    }
-
-    #[test]
-    fn add_sends_the_form_and_refreshes() {
-        let fake = Arc::default();
-        let (c, _seen) = controller(&fake);
-        assert!(c.add("  Buy milk  ", "  ", "medium", "2026-11-30", true, "weekly"));
-        assert_eq!(
-            fake.calls(),
-            [
-                "create:Buy milk|General|medium|Some(\"2026-11-30\")|true|Some(\"weekly\")",
-                "list"
-            ]
-        );
-    }
-
-    #[test]
-    fn add_without_recurring_drops_the_interval() {
-        let fake = Arc::default();
-        let (c, _seen) = controller(&fake);
-        assert!(c.add("Call", "Work", "high", "", false, "monthly"));
-        assert_eq!(fake.calls()[0], "create:Call|Work|high|None|false|None");
-    }
-
-    #[test]
-    fn blank_title_is_refused_without_a_call() {
-        let fake = Arc::default();
-        let (c, seen) = controller(&fake);
-        assert!(!c.add("   ", "General", "medium", "", false, "daily"));
-        assert!(fake.calls().is_empty());
-        assert!(seen.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -1268,13 +1197,30 @@ mod tests {
         let q = QuickTodoController::new(api, move |v| sink.lock().unwrap().push(v));
 
         q.open();
-        assert!(!q.save("   ", "Work", "low"), "blank title is refused");
-        assert!(q.save(" Ship it ", "Work", "high"));
+        assert!(
+            !q.save("   ", "Work", "low", "", false, "daily"),
+            "blank title is refused"
+        );
+        // The interval is dropped when the to-do does not recur, and a blank due date is no due date.
+        assert!(q.save(" Ship it ", "Work", "high", "  ", false, "weekly"));
         assert_eq!(fake.calls(), ["create:Ship it|Work|high|None|false|None"]);
         let view = q.view();
         assert!(!view.open);
         assert!(!view.busy);
         assert_eq!(view.saved_seq, 1);
+    }
+
+    #[test]
+    fn quick_todo_sends_due_date_and_recurrence() {
+        let fake: Arc<Fake> = Arc::default();
+        let api: Arc<dyn TodoApi> = Arc::new(fake.clone());
+        let q = QuickTodoController::new(api, |_| {});
+        q.open();
+        assert!(q.save("Water", "Home", "low", " 2026-12-03 ", true, "monthly"));
+        assert_eq!(
+            fake.calls(),
+            ["create:Water|Home|low|Some(\"2026-12-03\")|true|Some(\"monthly\")"]
+        );
     }
 
     #[test]
@@ -1287,7 +1233,7 @@ mod tests {
         let api: Arc<dyn TodoApi> = Arc::new(fake.clone());
         let q = QuickTodoController::new(api, |_| {});
         q.open();
-        assert!(q.save("Call", "Home", "medium"));
+        assert!(q.save("Call", "Home", "medium", "", false, "daily"));
         let view = q.view();
         assert!(view.open);
         assert_eq!(view.saved_seq, 0);

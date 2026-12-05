@@ -71,51 +71,93 @@ struct ReqwestTransport {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+impl ReqwestTransport {
+    /// The request without its body: method, URL, token and headers.
+    fn builder(&self, request: &HttpRequest) -> reqwest::RequestBuilder {
+        let mut builder = match request.method {
+            Method::Get => self.client.get(&request.url),
+            Method::Post => self.client.post(&request.url),
+            Method::Patch => self.client.patch(&request.url),
+            Method::Put => self.client.put(&request.url),
+            Method::Delete => self.client.delete(&request.url),
+        };
+        // An empty token (a signed-out web session) sends no Authorization header at all.
+        if let Some(token) = request.bearer.as_ref().filter(|token| !token.is_empty()) {
+            builder = builder.bearer_auth(token);
+        }
+        for (name, value) in &request.headers {
+            builder = builder.header(name.as_str(), value.as_str());
+        }
+        builder
+    }
+}
+
+/// Sends a built request and reads its whole body.
+#[cfg(not(target_arch = "wasm32"))]
+async fn send_and_read(builder: reqwest::RequestBuilder) -> Result<HttpResponse, reqwest::Error> {
+    let response = builder.send().await?;
+    let status = response.status().as_u16();
+    let bytes = response.bytes().await?.to_vec();
+    let body = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(HttpResponse {
+        status,
+        body,
+        bytes,
+    })
+}
+
+/// A transport failure's text with its cause chain (reqwest's own text is only the top level, such as "error sending
+/// request for url (...)"; the cause says why: refused, reset, TLS, DNS).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        let line = cause.to_string();
+        if !text.ends_with(&line) {
+            text.push_str(": ");
+            text.push_str(&line);
+        }
+        source = cause.source();
+    }
+    text
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 impl Transport for ReqwestTransport {
-    fn send(&self, request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, ClientError>> {
+    fn send(&self, mut request: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, ClientError>> {
         Box::pin(async move {
-            let mut builder = match request.method {
-                Method::Get => self.client.get(&request.url),
-                Method::Post => self.client.post(&request.url),
-                Method::Patch => self.client.patch(&request.url),
-                Method::Put => self.client.put(&request.url),
-                Method::Delete => self.client.delete(&request.url),
-            };
-            // An empty token (a signed-out web session) sends no Authorization header at all.
-            if let Some(token) = request.bearer.as_ref().filter(|token| !token.is_empty()) {
-                builder = builder.bearer_auth(token);
-            }
-            for (name, value) in &request.headers {
-                builder = builder.header(name.as_str(), value.as_str());
-            }
-            if let Some(body) = request.json_body {
-                builder = builder
-                    .header("content-type", "application/json")
-                    .body(body);
-            }
-            if let Some(raw) = request.raw_body {
-                builder = builder.header("content-type", raw.content_type);
-                if let Some(name) = raw.file_name {
-                    builder = builder.header("X-File-Name", name);
+            // A GET has no body and is safe to repeat, so a failure to send or connect gets one more try after a short
+            // pause (a pooled connection the server closed, or a dropped first connect). Other methods are never retried.
+            let idempotent = matches!(request.method, Method::Get);
+            let mut attempt = 1;
+            loop {
+                let mut builder = self.builder(&request);
+                if let Some(body) = request.json_body.take() {
+                    builder = builder
+                        .header("content-type", "application/json")
+                        .body(body);
                 }
-                builder = builder.body(raw.bytes);
+                if let Some(raw) = request.raw_body.take() {
+                    builder = builder.header("content-type", raw.content_type);
+                    if let Some(name) = raw.file_name {
+                        builder = builder.header("X-File-Name", name);
+                    }
+                    builder = builder.body(raw.bytes);
+                }
+                match send_and_read(builder).await {
+                    Ok(response) => return Ok(response),
+                    Err(e)
+                        if idempotent
+                            && attempt == 1
+                            && (e.is_request() || e.is_connect() || e.is_timeout()) =>
+                    {
+                        attempt += 1;
+                        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    }
+                    Err(e) => return Err(ClientError::Network(error_chain(&e))),
+                }
             }
-            let response = builder
-                .send()
-                .await
-                .map_err(|e| ClientError::Network(e.to_string()))?;
-            let status = response.status().as_u16();
-            let bytes = response
-                .bytes()
-                .await
-                .map_err(|e| ClientError::Network(e.to_string()))?
-                .to_vec();
-            let body = String::from_utf8_lossy(&bytes).into_owned();
-            Ok(HttpResponse {
-                status,
-                body,
-                bytes,
-            })
         })
     }
 }

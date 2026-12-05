@@ -80,6 +80,7 @@ import { FocusState, FocusOverlay } from "focus.slint";
 // Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page (packages/drive_ui). Its state is wired by
 // drive_page.rs (space_ui); the dialogs are placed once at the window root.
 import { AssetsPage, AssetsDialogs, AdminAuditPage, AdminAssetTagsPage, AdminAssetRolesPage, AdminAssetAccessPage } from "drive-page.slint";
+import { DriveUploadsPanel, TransfersState } from "@drive_ui/drive.slint";
 import { ProjectSettingsPage } from "@space_area_management/settings.slint";
 import { ProjectMembersPage } from "@space_area_management/members.slint";
 import { ContentHomePage } from "@space_area_content/home.slint";
@@ -2660,6 +2661,24 @@ export component AppWindow inherits Window {
 
     // Assets dialogs (new folder, rename, move, copy to another drive, confirmations). Placed once, at the window root.
     AssetsDialogs {}
+
+    // The transfers dock: a compact card at the bottom right, above the quick action, on every page while transfers are
+    // active. Rust fills TransfersState from the upload queue (src/slint_ui/drive_page.rs).
+    if TransfersState.uploads.length > 0 : DriveUploadsPanel {
+        width: 360px;
+        x: root.width - self.width - Tokens.space-4;
+        y: root.height - self.height - (root.phone ? Tokens.size-tab-bar-height : Tokens.component-status-bar-height) - Tokens.space-4 - Tokens.size-control-lg - Tokens.space-2;
+        uploads: TransfersState.uploads;
+        upload-count: TransfersState.upload-count;
+        download-count: TransfersState.download-count;
+        progress: TransfersState.progress;
+
+        pause-requested(id) => { TransfersState.pause-requested(id); }
+        resume-requested(id) => { TransfersState.resume-requested(id); }
+        cancel-requested(id) => { TransfersState.cancel-requested(id); }
+        accept-name-requested(id) => { TransfersState.accept-name-requested(id); }
+        retry-requested(id) => { TransfersState.retry-requested(id); }
+    }
 
     // The quick to-do modal (Home > Tasks, "New Task"), centred over the window. Its state and callbacks are wired by the app shell
     // (app_shell.rs, the Tasks session).

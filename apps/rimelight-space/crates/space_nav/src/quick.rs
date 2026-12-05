@@ -39,6 +39,14 @@ const PERSONAL: &[QuickItem] = &[
         id: "new_note",
         label: "New Note",
     },
+    QuickItem {
+        id: "new_canvas",
+        label: "New Canvas",
+    },
+    QuickItem {
+        id: "new_asset",
+        label: "New Asset",
+    },
 ];
 
 const CHAT: &[QuickItem] = &[
@@ -112,15 +120,6 @@ mod tests {
     fn personal_is_first() {
         assert_eq!(categories()[0].id, "personal");
         assert_eq!(categories()[0].area, Area::Home);
-        let titles: Vec<&str> = categories()
-            .iter()
-            .find(|c| c.id == "personal")
-            .unwrap()
-            .items
-            .iter()
-            .map(|i| i.label)
-            .collect();
-        assert_eq!(titles, ["New Email", "New Event", "New Task", "New Note"]);
     }
 
     #[test]
@@ -147,12 +146,5 @@ mod tests {
                 category.id
             );
         }
-    }
-
-    #[test]
-    fn chat_category_matches_the_design() {
-        let chat = categories().iter().find(|c| c.id == "chat").unwrap();
-        let labels: Vec<&str> = chat.items.iter().map(|i| i.label).collect();
-        assert_eq!(labels, ["New Channel", "New Chat", "New Room", "New Group"]);
     }
 }

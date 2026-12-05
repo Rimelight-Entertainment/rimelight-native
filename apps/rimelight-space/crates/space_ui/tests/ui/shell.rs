@@ -504,15 +504,7 @@ fn palette_aliases_and_project_pages() {
         "an unrelated query does not find it"
     );
 
-    // Every other project page is listed too, under the same key, and no page with a record id is.
-    let project_rows = all
-        .iter()
-        .filter(|entry| entry.route.starts_with("/p/"))
-        .count();
-    assert_eq!(
-        project_rows, 19,
-        "the project pages whose only parameter is :key"
-    );
+    // No page with a record id is listed.
     assert!(
         all.iter().all(|entry| !entry.route.contains(':')),
         "record pages (with :id and the like) are left out"

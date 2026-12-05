@@ -172,15 +172,20 @@ async fn stream_file(
     dest: PathBuf,
     progress: Box<dyn Fn(u64, u64) + Send>,
 ) -> Result<(), DriveError> {
-    let client = reqwest::Client::new();
+    // One client for every download, so its pooled connections are reused (see `api::error_chain` for the error text).
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let client = CLIENT.get_or_init(reqwest::Client::new);
     let mut request = client.get(&url).bearer_auth(&token);
     for (name, value) in api.extra_headers() {
         request = request.header(name.as_str(), value.as_str());
     }
-    let mut response = request
-        .send()
-        .await
-        .map_err(|e| DriveError::new(None, None, format!("The download failed: {e}")))?;
+    let mut response = request.send().await.map_err(|e| {
+        DriveError::new(
+            None,
+            None,
+            format!("The download failed: {}", crate::api::error_chain(&e)),
+        )
+    })?;
     let status = response.status().as_u16();
     if !(200..=299).contains(&status) {
         let bytes = response
@@ -199,11 +204,16 @@ async fn stream_file(
     let mut file = PartFile::create(&dest).map_err(save_error)?;
     let mut received = 0u64;
     progress(0, total);
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| DriveError::new(None, None, format!("The download was interrupted: {e}")))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        DriveError::new(
+            None,
+            None,
+            format!(
+                "The download was interrupted: {}",
+                crate::api::error_chain(&e)
+            ),
+        )
+    })? {
         file.write(&chunk).map_err(save_error)?;
         received += chunk.len() as u64;
         progress(received, total);

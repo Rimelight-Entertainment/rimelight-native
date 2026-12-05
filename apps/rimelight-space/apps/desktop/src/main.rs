@@ -33,6 +33,7 @@ use space_client::session_store::{KeyringStore, SessionStore};
 use space_nav::parse;
 use space_ui::slint_ui::SessionPhase;
 use space_ui::slint_ui::app_shell;
+use space_ui::slint_ui::drive_page;
 use space_ui::slint_ui::session_driver;
 use space_ui::slint_ui::workspace::{APP_FOLDER, FileStore, MemoryStore, Store};
 use space_ui::theme::ThemeMode;
@@ -228,14 +229,31 @@ fn main() -> ExitCode {
             });
         });
     }
-    // Files dragged over or dropped on the window go to the canvas page (CV.7). Winit sends one DroppedFile per file, so
-    // each dropped file is added on its own call.
+    // Files dragged over or dropped on the window go to the focused page: the Assets page uploads them into its open folder,
+    // an open canvas adds them to the canvas (CV.7). Any other page ignores them (no hover either). Winit sends one
+    // DroppedFile per file; each is passed on its own, and the page gathers them into one batch.
     app.ui.window().on_winit_window_event(|_window, event| {
+        let route = app_shell::focused_route();
+        let on_assets = drive_page::scope_of(&route).is_some();
+        let on_canvas = canvas_ui::page::canvas_id_of(&route).is_some();
         match event {
-            winit::event::WindowEvent::HoveredFile(_) => canvas_ui::page::drop_hover(true),
-            winit::event::WindowEvent::HoveredFileCancelled => canvas_ui::page::drop_hover(false),
+            winit::event::WindowEvent::HoveredFile(_) => {
+                if on_assets {
+                    drive_page::drop_hover(true);
+                } else if on_canvas {
+                    canvas_ui::page::drop_hover(true);
+                }
+            }
+            winit::event::WindowEvent::HoveredFileCancelled => {
+                drive_page::drop_hover(false);
+                canvas_ui::page::drop_hover(false);
+            }
             winit::event::WindowEvent::DroppedFile(path) => {
-                canvas_ui::page::files_dropped(vec![path.clone()], None)
+                if on_assets {
+                    drive_page::files_dropped(path.clone());
+                } else if on_canvas {
+                    canvas_ui::page::files_dropped(vec![path.clone()], None);
+                }
             }
             _ => {}
         }

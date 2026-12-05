@@ -126,7 +126,7 @@ pub mod upload {
 }
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 #[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
@@ -354,7 +354,8 @@ struct DownloadState {
 }
 
 /// The downloads in flight. A download leaves the list when it finishes, succeeds or fails; its outcome goes to the
-/// caller's reply. Clone it freely: every clone shares the same list.
+/// caller's reply. Clone it freely: every clone shares the same list. The app builds one for its whole session, so the
+/// transfers panel shows downloads whichever page started them.
 #[derive(Clone)]
 pub struct DownloadQueue {
     transport: Arc<dyn DriveTransport>,
@@ -363,7 +364,8 @@ pub struct DownloadQueue {
 }
 
 impl DownloadQueue {
-    fn new(transport: Arc<dyn DriveTransport>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
+    /// `on_change` runs after every change to the list, on whichever thread made it.
+    pub fn new(transport: Arc<dyn DriveTransport>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
         Self {
             transport,
             on_change,
@@ -589,6 +591,9 @@ pub struct DriveFolder {
     pub trashed_at: Option<f64>,
     #[serde(default)]
     pub trashed_by: Option<String>,
+    /// Live subfolders directly under this folder. Zero means the folder has nothing to expand.
+    #[serde(default)]
+    pub child_folder_count: u64,
     /// Search hits only: the folder's full path, its own name included, such as `"Projects/Art"`.
     #[serde(default)]
     pub path: Option<String>,
@@ -674,6 +679,12 @@ pub struct DriveRef {
     pub created_at: f64,
 }
 
+/// `POST /drives/:id/folders`: the folder that was made, as `{folder}`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+struct FolderReply {
+    folder: DriveFolder,
+}
+
 /// `GET /drives/:id/list?folder=&trash=0|1`: the folder's live children and the path down to it (root omitted).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ListResponse {
@@ -754,6 +765,14 @@ const DOCUMENT_MIMES: [&str; 11] = [
     "application/vnd.oasis.opendocument.spreadsheet",
     "application/vnd.oasis.opendocument.presentation",
 ];
+
+/// The Type column's text for a file: its extension in capitals (`PDF`), or `File` when the name has none.
+pub fn file_type_label(name: &str) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => ext.to_ascii_uppercase(),
+        _ => "File".to_owned(),
+    }
+}
 
 impl TypeFilter {
     /// The mime group of `mime`, as the server's `mimeGroup` maps it: parameters and case are ignored.
@@ -914,6 +933,21 @@ pub struct FileRow {
     pub selected: bool,
 }
 
+/// One row of the folder tree beside the browser, top to bottom. The first row is the drive root (`folder` is `None`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FolderTreeRow {
+    /// The folder, or `None` for the drive root.
+    pub folder: Option<String>,
+    pub name: String,
+    /// 0 for the root, 1 for its folders, and so on.
+    pub depth: usize,
+    pub expanded: bool,
+    /// False when the folder holds no folders: its listed children, or the server's `child_folder_count` before they load.
+    pub has_children: bool,
+    /// The open folder.
+    pub selected: bool,
+}
+
 /// A snapshot of everything the drive page shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DriveView {
@@ -958,6 +992,8 @@ pub struct DriveView {
     /// The references of the file last passed to `refs`.
     pub refs: Vec<DriveRef>,
     pub refs_for: Option<String>,
+    /// The folder tree beside the browser, flattened to the rows that are visible.
+    pub tree: Vec<FolderTreeRow>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1002,12 +1038,40 @@ struct State {
     picker_gen: u64,
     /// Bumped by each references request.
     refs_gen: u64,
+    /// The last plain click: the item and when it happened (ms, from the page's clock). See `register_click`.
+    last_click: Option<(ItemRef, u64)>,
+    /// The folders under each tree node, keyed by the parent (`None` is the drive root). A node not here is not listed
+    /// yet, and shows a chevron until it is.
+    tree_children: BTreeMap<Option<String>, Vec<DriveFolder>>,
+    /// The folders the tree has expanded. The drive root is always open.
+    tree_expanded: BTreeSet<String>,
+    /// The tree parents (`None` is the drive root) whose folders a finished mutation changed. The next load lists them again.
+    tree_stale: BTreeSet<Option<String>>,
+}
+
+/// Two clicks on one item this close together (ms) are a double click.
+const DOUBLE_CLICK_MS: u64 = 500;
+
+/// The inspector follows the selection: one selected item is inspected, anything else (none, or several) shows the
+/// folder summary. A change drops the references of the old item.
+fn follow_selection(s: &mut State) {
+    let next = if s.selection.len() == 1 {
+        s.selection.iter().next().cloned()
+    } else {
+        None
+    };
+    if next != s.inspector {
+        s.inspector = next;
+        s.refs.clear();
+        s.refs_for = None;
+    }
 }
 
 impl State {
-    fn blank(drive_id: String) -> Self {
+    fn blank(drive_id: String, title: String) -> Self {
         Self {
-            title: drive_id.clone(),
+            // The caller's display name, until the drive's detail reply names it. The raw drive id is never shown.
+            title,
             drive_id,
             usage: 0,
             limit: 0,
@@ -1040,6 +1104,10 @@ impl State {
             list_gen: 0,
             picker_gen: 0,
             refs_gen: 0,
+            last_click: None,
+            tree_children: BTreeMap::new(),
+            tree_expanded: BTreeSet::new(),
+            tree_stale: BTreeSet::new(),
         }
     }
 }
@@ -1060,28 +1128,48 @@ pub struct DriveController {
     on_change: Arc<dyn Fn() + Send + Sync>,
     state: Arc<Mutex<State>>,
     downloads: DownloadQueue,
+    /// The app's upload queue, set by [`DriveController::set_upload_queue`]. Uploads fail until it is set.
+    uploads: Arc<Mutex<Option<upload::UploadQueue>>>,
+    /// Thumbnail backfill attempts per file id (see [`DriveController::backfill_thumb`]).
+    thumb_tries: Arc<Mutex<BTreeMap<String, u8>>>,
 }
 
+/// Files larger than this are not downloaded to make their thumbnail.
+const THUMB_BACKFILL_MAX_BYTES: u64 = 50 * 1024 * 1024;
+/// Backfill attempts per file before it is given up.
+const THUMB_BACKFILL_TRIES: u8 = 3;
+/// Serializes thumbnail backfills across the process (see `DriveController::backfill_thumb`).
+#[cfg(not(target_arch = "wasm32"))]
+static BACKFILL_GATE: Mutex<()> = Mutex::new(());
+
 impl DriveController {
-    /// `drive_id` is the drive's id, such as `"user:<uuid>"`. `on_change` runs after every state change, on whichever
-    /// thread made it (downloads included). The page starts empty: call [`DriveController::load`] to fill it.
+    /// `drive_id` is the drive's id, such as `"user:<uuid>"`. `title` is the drive's display name, shown on the tree's root
+    /// row until the detail reply names it. `on_change` runs after every state change, on whichever thread made it.
+    /// `downloads` is the app's download queue, shared so its downloads outlive the page. The page starts empty: call
+    /// [`DriveController::load`] to fill it.
     pub fn new(
         transport: Arc<dyn DriveTransport>,
         drive_id: impl Into<String>,
+        title: impl Into<String>,
         on_change: Arc<dyn Fn() + Send + Sync>,
+        downloads: DownloadQueue,
     ) -> Self {
-        let downloads = DownloadQueue::new(transport.clone(), on_change.clone());
         Self {
             transport,
             on_change,
-            state: Arc::new(Mutex::new(State::blank(drive_id.into()))),
+            state: Arc::new(Mutex::new(State::blank(drive_id.into(), title.into()))),
             downloads,
+            uploads: Arc::new(Mutex::new(None)),
+            thumb_tries: Arc::new(Mutex::new(BTreeMap::new())),
         }
     }
 
-    /// The downloads in flight, for the transfers panel.
-    pub fn downloads(&self) -> Vec<DownloadItem> {
-        self.downloads.items()
+    /// Sets the app's upload queue, which [`DriveController::upload_paths`] adds to. Call it once the queue is built.
+    pub fn set_upload_queue(&self, queue: upload::UploadQueue) {
+        *self
+            .uploads
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(queue);
     }
 
     /// A snapshot of everything the page shows.
@@ -1196,13 +1284,15 @@ impl DriveController {
         self.read(|s| s.selection.iter().cloned().collect())
     }
 
-    /// Replaces the listing after a mutation: the selection is cleared and the page reloads.
+    /// Replaces the listing after a mutation: the selection is cleared and the page reloads. `stale` are the tree parents
+    /// the mutation changed (see [`State::tree_stale`]).
     fn settle(
         &self,
         res: Result<Value, DriveError>,
         retry: ConflictRetry,
         attempted: String,
         notice: &'static str,
+        stale: Vec<Option<String>>,
     ) {
         match res {
             Ok(_) => {
@@ -1212,6 +1302,7 @@ impl DriveController {
                     s.anchor = None;
                     s.error.clear();
                     s.notice = notice.to_owned();
+                    s.tree_stale.extend(stale);
                 });
                 self.load();
             }
@@ -1229,13 +1320,19 @@ impl DriveController {
         }
     }
 
-    /// The reply of a request that changes one thing and has no conflict to open.
-    fn after_simple(&self, res: Result<Value, DriveError>, notice: &'static str) {
+    /// The reply of a request that changes one thing and has no conflict to open. `stale` are the tree parents it changed.
+    fn after_simple(
+        &self,
+        res: Result<Value, DriveError>,
+        notice: &'static str,
+        stale: Vec<Option<String>>,
+    ) {
         match res {
             Ok(_) => {
                 self.update(|s| {
                     s.error.clear();
                     s.notice = notice.to_owned();
+                    s.tree_stale.extend(stale);
                 });
                 self.load();
             }
@@ -1247,14 +1344,22 @@ impl DriveController {
 
     /// Fetches the drive's usage and permissions, and the open folder or the search results.
     pub fn load(&self) {
-        let (generation, search, listing, detail) = self.update(|s| {
+        let (generation, search, listing, detail, tree) = self.update(|s| {
             s.list_gen += 1;
             s.loading = true;
+            // The open folder's listing refreshes its own children (`after_listing`), and an expanded folder is listed when
+            // it is expanded (`tree_toggle`). So the tree lists only what a mutation changed, and the root while it is
+            // unknown. Listing every expanded folder on each load made navigation wait on one request per folder.
+            let mut tree = std::mem::take(&mut s.tree_stale);
+            if !s.tree_children.contains_key(&None::<String>) {
+                tree.insert(None);
+            }
             (
                 s.list_gen,
                 searching(s),
                 listing_path(s),
                 format!("/drives/{}", enc(&s.drive_id)),
+                tree,
             )
         });
         self.send("GET", &detail, None, move |ctl, res| {
@@ -1263,11 +1368,51 @@ impl DriveController {
         self.send("GET", &listing, None, move |ctl, res| {
             ctl.after_listing(generation, search, res)
         });
+        self.fetch_tree(tree.into_iter().collect());
     }
 
     /// Reloads the page. Same as [`DriveController::load`].
     pub fn refresh(&self) {
         self.load();
+    }
+
+    /// Expands or collapses a folder of the tree. Expanding lists its folders again. The drive root is always open.
+    pub fn tree_toggle(&self, folder: Option<String>, expanded: bool) {
+        let Some(id) = folder else {
+            return;
+        };
+        self.update(|s| {
+            if expanded {
+                s.tree_expanded.insert(id.clone());
+            } else {
+                s.tree_expanded.remove(&id);
+            }
+        });
+        if expanded {
+            self.fetch_tree(vec![Some(id)]);
+        }
+    }
+
+    /// Lists the folders under each of `parents` (`None` is the drive root) for the tree. Each reply replaces that node's
+    /// children.
+    fn fetch_tree(&self, parents: Vec<Option<String>>) {
+        let drive = self.drive_id();
+        for parent in parents {
+            let path = list_path(&drive, parent.as_deref(), false);
+            self.send("GET", &path, None, move |ctl, res| {
+                ctl.after_tree(parent, res)
+            });
+        }
+    }
+
+    fn after_tree(&self, parent: Option<String>, res: Result<Value, DriveError>) {
+        // A failed listing leaves the node as it was. The page's own listing reports its errors.
+        let Ok(list) = res.and_then(parse::<ListResponse>) else {
+            return;
+        };
+        self.update(|s| {
+            s.tree_children.insert(parent, list.folders);
+        });
     }
 
     fn after_detail(&self, generation: u64, res: Result<Value, DriveError>) {
@@ -1303,6 +1448,11 @@ impl DriveController {
                         .chain(files.iter().map(|f| ItemRef::File(f.id.clone())))
                         .collect();
                     s.selection.retain(|item| present.contains(item));
+                    // A folder listing gives the tree the open folder's children, and the path opens its ancestors.
+                    if !search && !s.trash {
+                        s.tree_children.insert(s.folder.clone(), folders.clone());
+                        s.tree_expanded.extend(crumbs.iter().map(|c| c.id.clone()));
+                    }
                     s.folders = folders;
                     s.files = files;
                     // Search and the trash have no folder path. A folder listing starts at the root.
@@ -1316,6 +1466,9 @@ impl DriveController {
                 Err(e) => s.error = e.message,
             }
         });
+        // The ancestors the path just expanded are not listed in the tree yet.
+        let missing = self.read(tree_missing);
+        self.fetch_tree(missing);
     }
 
     /// Opens a folder (`None` is the root). The search, type and tag filters are cleared, and the selection too.
@@ -1434,6 +1587,7 @@ impl DriveController {
             s.selection.clear();
             s.selection.insert(item.clone());
             s.anchor = Some(item);
+            follow_selection(s);
         });
     }
 
@@ -1444,6 +1598,7 @@ impl DriveController {
                 s.selection.insert(item.clone());
             }
             s.anchor = Some(item);
+            follow_selection(s);
         });
     }
 
@@ -1469,6 +1624,7 @@ impl DriveController {
                     s.anchor = Some(item);
                 }
             }
+            follow_selection(s);
         });
     }
 
@@ -1477,6 +1633,7 @@ impl DriveController {
             let order = visible_order(s);
             s.anchor = order.first().cloned();
             s.selection = order.into_iter().collect();
+            follow_selection(s);
         });
     }
 
@@ -1484,7 +1641,23 @@ impl DriveController {
         self.update(|s| {
             s.selection.clear();
             s.anchor = None;
+            follow_selection(s);
         });
+    }
+
+    /// Records a plain click on `item` at `at_ms` (the page's clock, in milliseconds) and reports whether it completes a
+    /// double click: the same item clicked again within `DOUBLE_CLICK_MS`. A double click clears the record, so a third
+    /// click starts over. The page calls this on every plain click and opens the item on `true`. It does not use the
+    /// toolkit's own double-click, because each click rebuilds the listing's cells and that state is lost.
+    pub fn register_click(&self, item: &ItemRef, at_ms: u64) -> bool {
+        let mut s = self.lock();
+        let double = matches!(&s.last_click, Some((prev, at)) if prev == item && at_ms.saturating_sub(*at) <= DOUBLE_CLICK_MS);
+        s.last_click = if double {
+            None
+        } else {
+            Some((item.clone(), at_ms))
+        };
+        double
     }
 
     /// Opens the inspector on `item`, or closes it with `None`.
@@ -1534,9 +1707,10 @@ impl DriveController {
     fn send_new_folder(&self, parent: Option<String>, name: String) {
         let path = format!("/drives/{}/folders", enc(&self.drive_id()));
         let body = json!({"parent": parent, "name": name});
+        let stale = vec![parent.clone()];
         let retry = ConflictRetry::NewFolder { parent };
         self.send("POST", &path, Some(body), move |ctl, res| {
-            ctl.settle(res, retry, name, "Folder created.")
+            ctl.settle(res, retry, name, "Folder created.", stale)
         });
     }
 
@@ -1563,9 +1737,10 @@ impl DriveController {
     fn send_rename(&self, item: ItemRef, name: String) {
         let path = item_path(&self.drive_id(), &item);
         let body = json!({"name": name});
+        let stale = self.read(|s| tree_parents(s, std::slice::from_ref(&item)));
         let retry = ConflictRetry::Rename { item };
         self.send("PATCH", &path, Some(body), move |ctl, res| {
-            ctl.settle(res, retry, name, "Renamed.")
+            ctl.settle(res, retry, name, "Renamed.", stale)
         });
     }
 
@@ -1611,6 +1786,185 @@ impl DriveController {
             ConflictRetry::NewFolder { parent } => self.send_new_folder(parent, name),
             ConflictRetry::Rename { item } => self.send_rename(item, name),
             ConflictRetry::Move { item, to } => self.retry_move(item, to, name),
+        }
+    }
+
+    // --- Uploads ----------------------------------------------------------------------------------------------------
+
+    /// Uploads `paths` into the open folder. A file is queued as it is. A folder becomes a folder of its own name in
+    /// the open folder: it is created on the drive (empty ones too), its subfolders are created under it, and every file
+    /// is queued into its matching folder. The paths may mix files and folders, so a drop can pass them as they come.
+    /// A folder's files are queued only after the folder exists. A taken folder name gets the server's suggestion.
+    /// Once everything is created or queued, the page reloads and says how many files were queued (or the first failure).
+    pub fn upload_paths(&self, paths: Vec<PathBuf>) {
+        if !self.require("upload files", Permissions::can_upload) {
+            return;
+        }
+        let Some(queue) = self.upload_queue() else {
+            self.fail("Uploads are not available.");
+            return;
+        };
+        if paths.iter().any(|p| p.is_dir())
+            && !self.require("create folders", Permissions::can_folder_create)
+        {
+            return;
+        }
+        let folder = self.read(|s| s.folder.clone());
+        // The walk holds one count of its own until every path is handled, so it cannot finish early.
+        let walk = Arc::new(Mutex::new(Walk::default()));
+        lock_walk(&walk).pending = 1;
+        for path in paths {
+            if path.is_dir() {
+                self.upload_folder(&walk, &queue, folder.clone(), path);
+            } else if path.is_file() {
+                self.queue_file(&walk, &queue, folder.clone(), path);
+            } else {
+                let message = format!("{}: not a file or folder.", path.display());
+                lock_walk(&walk).failures.push(message);
+            }
+        }
+        self.upload_end(&walk, None);
+    }
+
+    fn upload_queue(&self) -> Option<upload::UploadQueue> {
+        self.uploads
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Queues one file into `folder_id` (`None` for the root).
+    fn queue_file(
+        &self,
+        walk: &Arc<Mutex<Walk>>,
+        queue: &upload::UploadQueue,
+        folder_id: Option<String>,
+        path: PathBuf,
+    ) {
+        lock_walk(walk).files += 1;
+        queue.enqueue(self.drive_id(), folder_id, path);
+    }
+
+    /// Creates the folder at `path` under `parent`, then queues its contents once the server has made it.
+    fn upload_folder(
+        &self,
+        walk: &Arc<Mutex<Walk>>,
+        queue: &upload::UploadQueue,
+        parent: Option<String>,
+        path: PathBuf,
+    ) {
+        Self::walk_begin(walk);
+        let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            self.upload_end(walk, Some(format!("{}: no folder name.", path.display())));
+            return;
+        };
+        self.create_upload_folder(walk, queue, parent, name, path, true);
+    }
+
+    /// One `POST` of a folder for [`DriveController::upload_folder`]. A taken name is retried once with the server's
+    /// suggestion; the request counts once in `walk` either way.
+    fn create_upload_folder(
+        &self,
+        walk: &Arc<Mutex<Walk>>,
+        queue: &upload::UploadQueue,
+        parent: Option<String>,
+        name: String,
+        path: PathBuf,
+        may_retry: bool,
+    ) {
+        let request = format!("/drives/{}/folders", enc(&self.drive_id()));
+        let body = json!({"parent": parent.clone(), "name": name});
+        let ctl = self.clone();
+        let walk = walk.clone();
+        let queue = queue.clone();
+        self.send("POST", &request, Some(body), move |_, res| {
+            let error = match res.and_then(parse::<FolderReply>) {
+                Ok(reply) => {
+                    // The folder is new under `parent`: that parent's children changed, so the tree lists them again.
+                    ctl.update(|s| s.tree_stale.insert(parent));
+                    ctl.queue_folder_contents(&walk, &queue, Some(reply.folder.id), &path);
+                    ctl.upload_end(&walk, None);
+                    return;
+                }
+                Err(error) => error,
+            };
+            match error.suggestion.clone() {
+                Some(suggestion) if may_retry && error.is_name_taken() => {
+                    ctl.create_upload_folder(&walk, &queue, parent, suggestion, path, false);
+                }
+                _ => {
+                    let message = format!("{}: {}", path.display(), error.message);
+                    ctl.upload_end(&walk, Some(message));
+                }
+            }
+        });
+    }
+
+    /// Queues the files of `dir` into `folder_id` and starts the upload of each subfolder under it. Symbolic links are
+    /// skipped. An unreadable entry is recorded as a failure and the rest still go ahead.
+    fn queue_folder_contents(
+        &self,
+        walk: &Arc<Mutex<Walk>>,
+        queue: &upload::UploadQueue,
+        folder_id: Option<String>,
+        dir: &Path,
+    ) {
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                lock_walk(walk)
+                    .failures
+                    .push(format!("{}: {error}", dir.display()));
+                return;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    lock_walk(walk)
+                        .failures
+                        .push(format!("{}: {error}", dir.display()));
+                    continue;
+                }
+            };
+            let file_type = match entry.file_type() {
+                Ok(file_type) => file_type,
+                Err(error) => {
+                    lock_walk(walk)
+                        .failures
+                        .push(format!("{}: {error}", entry.path().display()));
+                    continue;
+                }
+            };
+            let path = entry.path();
+            if file_type.is_dir() {
+                self.upload_folder(walk, queue, folder_id.clone(), path);
+            } else if file_type.is_file() {
+                self.queue_file(walk, queue, folder_id.clone(), path);
+            }
+        }
+    }
+
+    /// Ends one request of an upload walk, recording its failure. The last one to end reloads the page and sets the notice
+    /// or the error.
+    fn upload_end(&self, walk: &Arc<Mutex<Walk>>, failure: Option<String>) {
+        let finished = {
+            let mut w = lock_walk(walk);
+            if let Some(message) = failure {
+                w.failures.push(message);
+            }
+            w.pending -= 1;
+            (w.pending == 0).then(|| (w.files, w.failures.clone()))
+        };
+        if let Some((files, failures)) = finished {
+            self.update(|s| match failures.first() {
+                None => s.notice = format!("Queued {files} file(s) for upload."),
+                Some(first) => {
+                    s.error = format!("{} upload step(s) failed: {first}", failures.len());
+                }
+            });
+            self.load();
         }
     }
 
@@ -1711,15 +2065,22 @@ impl DriveController {
                 (item.clone(), path, body)
             })
             .collect();
+        let stale = self.read(|s| move_parents(s, &items, &folder));
         let done: BatchDone = Box::new(
             move |ctl: &DriveController, failures: Vec<(ItemRef, DriveError)>| {
-                ctl.after_move(folder, failures)
+                ctl.after_move(folder, failures, stale)
             },
         );
         self.run_batch(jobs, done);
     }
 
-    fn after_move(&self, to: Option<String>, failures: Vec<(ItemRef, DriveError)>) {
+    fn after_move(
+        &self,
+        to: Option<String>,
+        failures: Vec<(ItemRef, DriveError)>,
+        stale: Vec<Option<String>>,
+    ) {
+        self.update(|s| s.tree_stale.extend(stale));
         let other = failures
             .iter()
             .find(|(_, e)| !e.is_name_taken())
@@ -1754,9 +2115,10 @@ impl DriveController {
     fn retry_move(&self, item: ItemRef, to: Option<String>, name: String) {
         let drive = self.drive_id();
         let (path, body) = move_request(&drive, &item, to.as_deref(), Some(name.as_str()));
+        let stale = self.read(|s| move_parents(s, std::slice::from_ref(&item), &to));
         let retry = ConflictRetry::Move { item, to };
         self.send("PATCH", &path, Some(body), move |ctl, res| {
-            ctl.settle(res, retry, name, "Moved.")
+            ctl.settle(res, retry, name, "Moved.", stale)
         });
     }
 
@@ -1791,8 +2153,9 @@ impl DriveController {
             return;
         }
         let path = format!("/drives/{}/restore", enc(&self.drive_id()));
-        self.bulk_request("POST", &path, &items, |ctl, res| {
-            ctl.after_simple(res, "Restored.")
+        let stale = self.read(|s| tree_parents(s, &items));
+        self.bulk_request("POST", &path, &items, move |ctl, res| {
+            ctl.after_simple(res, "Restored.", stale)
         });
     }
 
@@ -1863,8 +2226,9 @@ impl DriveController {
         };
         let (files, folders) = split_ids(&items);
         let body = json!({"files": files, "folders": folders});
+        let stale = self.read(|s| tree_parents(s, &items));
         self.send(method, &path, Some(body), move |ctl, res| {
-            ctl.after_bulk(action, items, res, notice)
+            ctl.after_bulk(action, items, res, notice, stale)
         });
     }
 
@@ -1874,6 +2238,7 @@ impl DriveController {
         items: Vec<ItemRef>,
         res: Result<Value, DriveError>,
         notice: &'static str,
+        stale: Vec<Option<String>>,
     ) {
         match res {
             Ok(_) => {
@@ -1884,6 +2249,7 @@ impl DriveController {
                     s.inspector = None;
                     s.error.clear();
                     s.notice = notice.to_owned();
+                    s.tree_stale.extend(stale);
                 });
                 self.load();
             }
@@ -1926,7 +2292,7 @@ impl DriveController {
         }
         let path = format!("/drives/{}/files/{}", enc(&self.drive_id()), enc(file_id));
         self.send("PATCH", &path, Some(json!({"tags": tags})), |ctl, res| {
-            ctl.after_simple(res, "Tags saved.")
+            ctl.after_simple(res, "Tags saved.", Vec::new())
         });
     }
 
@@ -1940,7 +2306,7 @@ impl DriveController {
             "PATCH",
             &path,
             Some(json!({"public": public})),
-            |ctl, res| ctl.after_simple(res, "Sharing updated."),
+            |ctl, res| ctl.after_simple(res, "Sharing updated.", Vec::new()),
         );
     }
 
@@ -1989,7 +2355,7 @@ impl DriveController {
     }
 
     /// Downloads file `file_id` to `dest` (the path the person chose). Streams through the transport; the download shows
-    /// in [`DriveController::downloads`] until it ends. `reply` runs once with the outcome, on whichever thread answers. A
+    /// in the app's [`DownloadQueue`] until it ends. `reply` runs once with the outcome, on whichever thread answers. A
     /// failure also sets the page's error, and a success sets the notice. Needs `drive.download`, checked first.
     pub fn download(
         &self,
@@ -2198,6 +2564,128 @@ impl DriveController {
         Some(self.transport.content_url(&path))
     }
 
+    /// Whether file `file_id` can get a thumbnail made here: an image with none on the server, at most
+    /// [`THUMB_BACKFILL_MAX_BYTES`], the caller may upload, and fewer than [`THUMB_BACKFILL_TRIES`] attempts so far.
+    pub fn thumb_backfill_wanted(&self, file_id: &str) -> bool {
+        if cfg!(target_arch = "wasm32") {
+            return false;
+        }
+        let wanted = self.read(|s| {
+            s.permissions.can("drive.upload")
+                && s.files.iter().any(|f| {
+                    f.id == file_id
+                        && !f.has_thumb
+                        && f.mime.starts_with("image/")
+                        && f.size <= THUMB_BACKFILL_MAX_BYTES
+                })
+        });
+        let tries = self
+            .thumb_tries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(file_id)
+            .copied()
+            .unwrap_or(0);
+        wanted && tries < THUMB_BACKFILL_TRIES
+    }
+
+    /// Makes the thumbnail of image `file_id` from its original (downloaded to a temporary file), the same way an upload
+    /// does, stores it on the server and marks the file as having one. Blocks until done: call it off the UI thread.
+    /// Each call counts as an attempt, and [`DriveController::thumb_backfill_wanted`] refuses after
+    /// [`THUMB_BACKFILL_TRIES`]. The error is also logged.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn backfill_thumb(&self, file_id: &str) -> Result<(), String> {
+        // One backfill at a time: each downloads an original, which can be large. Callers wait here on their own threads;
+        // the listing and thumbnail requests do not take this gate.
+        let _turn = BACKFILL_GATE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !self.thumb_backfill_wanted(file_id) {
+            return Err("The file does not need a thumbnail here.".to_owned());
+        }
+        *self
+            .thumb_tries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(file_id.to_owned())
+            .or_insert(0) += 1;
+        let result = self.make_and_store_thumb(file_id);
+        if let Err(message) = &result {
+            eprintln!("drive: no thumbnail for file {file_id}: {message}");
+        }
+        result
+    }
+
+    /// The web has no thumbnails to make.
+    #[cfg(target_arch = "wasm32")]
+    pub fn backfill_thumb(&self, _file_id: &str) -> Result<(), String> {
+        Err("Thumbnails are made in the desktop app.".to_owned())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn make_and_store_thumb(&self, file_id: &str) -> Result<(), String> {
+        let (drive, name) = self.read(|s| {
+            let name = s
+                .files
+                .iter()
+                .find(|f| f.id == file_id)
+                .map(|f| f.name.clone())
+                .unwrap_or_default();
+            (s.drive_id.clone(), name)
+        });
+        let ext = Path::new(&name)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("bin")
+            .to_ascii_lowercase();
+        let safe_id: String = file_id
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let dir = std::env::temp_dir().join("rimelight-thumbs");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let original = dir.join(format!("{safe_id}.{ext}"));
+
+        let content = format!("/drives/{}/files/{}/content", enc(&drive), enc(file_id));
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.transport.download(
+            &content,
+            original.clone(),
+            Box::new(|_: u64, _: u64| {}),
+            Box::new(move |reply: Result<(), DriveError>| {
+                let _ = tx.send(reply);
+            }),
+        );
+        let downloaded = rx
+            .recv()
+            .unwrap_or_else(|_| Err(DriveError::new(None, None, "The download stopped.")));
+        let thumb = downloaded.map_err(|e| e.message).and_then(|()| {
+            upload::thumb_of_image(&original)
+                .ok_or_else(|| "No thumbnail could be made of the file.".to_owned())
+        });
+        let _ = fs::remove_file(&original);
+        let thumb = thumb?;
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.transport.put_bytes(
+            &format!("/drives/{}/files/{}/thumb", enc(&drive), enc(file_id)),
+            thumb,
+            Box::new(move |reply: Result<Value, DriveError>| {
+                let _ = tx.send(reply);
+            }),
+        );
+        rx.recv()
+            .unwrap_or_else(|_| Err(DriveError::new(None, None, "The upload stopped.")))
+            .map_err(|e| e.message)?;
+
+        self.update(|s| {
+            if let Some(file) = s.files.iter_mut().find(|f| f.id == file_id) {
+                file.has_thumb = true;
+            }
+        });
+        Ok(())
+    }
+
     /// Loads the references to file `file_id` into the view.
     pub fn refs(&self, file_id: &str) {
         if !self.require("view references", Permissions::can_view) {
@@ -2404,7 +2892,7 @@ fn unique_path(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or(first)
 }
 
-/// The state of one folder download: the requests still running, the files queued, and the failures so far.
+/// The state of one folder download or upload: the requests still running, the files queued, and the failures so far.
 #[derive(Default)]
 struct Walk {
     pending: usize,
@@ -2627,6 +3115,86 @@ fn visible_order(s: &State) -> Vec<ItemRef> {
         .collect()
 }
 
+/// The expanded folders whose children the tree has not listed yet.
+fn tree_missing(s: &State) -> Vec<Option<String>> {
+    s.tree_expanded
+        .iter()
+        .filter(|id| !s.tree_children.contains_key(&Some(id.to_string())))
+        .map(|id| Some(id.clone()))
+        .collect()
+}
+
+/// The tree parents a change to `items` touches: the parent of each folder among them, from its record in the listing
+/// (a folder the listing does not show counts as the root). Files are not in the tree.
+fn tree_parents(s: &State, items: &[ItemRef]) -> Vec<Option<String>> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            ItemRef::Folder(id) => Some(
+                s.folders
+                    .iter()
+                    .find(|folder| &folder.id == id)
+                    .and_then(|folder| folder.parent_id.clone()),
+            ),
+            ItemRef::File(_) => None,
+        })
+        .collect()
+}
+
+/// The tree parents a move of `items` into `to` touches: the source parents of the moved folders, and `to` when there are
+/// any.
+fn move_parents(s: &State, items: &[ItemRef], to: &Option<String>) -> Vec<Option<String>> {
+    let mut parents = tree_parents(s, items);
+    if !parents.is_empty() {
+        parents.push(to.clone());
+    }
+    parents
+}
+
+/// The visible rows of the folder tree: the drive root, then each listed folder under it, and under each expanded one.
+fn tree_rows(s: &State) -> Vec<FolderTreeRow> {
+    let mut rows = vec![FolderTreeRow {
+        folder: None,
+        name: s.title.clone(),
+        depth: 0,
+        expanded: true,
+        has_children: false,
+        selected: s.folder.is_none(),
+    }];
+    push_tree_children(s, None, 1, &mut rows);
+    rows
+}
+
+fn push_tree_children(
+    s: &State,
+    parent: Option<&str>,
+    depth: usize,
+    rows: &mut Vec<FolderTreeRow>,
+) {
+    let Some(children) = s.tree_children.get(&parent.map(str::to_owned)) else {
+        return;
+    };
+    for folder in children {
+        let expanded = s.tree_expanded.contains(&folder.id);
+        // Once the folder's children are listed, the listing is the truth; before that, the server's count decides.
+        let has_children = match s.tree_children.get(&Some(folder.id.clone())) {
+            Some(listed) => !listed.is_empty(),
+            None => folder.child_folder_count > 0,
+        };
+        rows.push(FolderTreeRow {
+            folder: Some(folder.id.clone()),
+            name: folder.name.clone(),
+            depth,
+            expanded,
+            has_children,
+            selected: s.folder.as_deref() == Some(folder.id.as_str()),
+        });
+        if expanded {
+            push_tree_children(s, Some(folder.id.as_str()), depth + 1, rows);
+        }
+    }
+}
+
 fn build_view(s: &State) -> DriveView {
     let (folders, files) = ordered(s);
     let folder_rows: Vec<FolderRow> = folders
@@ -2684,6 +3252,7 @@ fn build_view(s: &State) -> DriveView {
         inspector_tags,
         refs: s.refs.clone(),
         refs_for: s.refs_for.clone(),
+        tree: tree_rows(s),
     }
 }
 
@@ -2960,6 +3529,106 @@ impl DriveSearch {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Thumbnail fetches
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Thumbnail fetches in flight at once. More would flood the connection pool and delay folder listings.
+pub const THUMB_FETCHES: usize = 4;
+
+/// The app's authenticated GET of an absolute URL: the bytes, or the failure. Each app passes its own transport's.
+pub type ThumbFetch =
+    Arc<dyn Fn(String, Box<dyn FnOnce(Result<Vec<u8>, DriveError>) + Send>) + Send + Sync>;
+
+/// A thumbnail to fetch. `generation` is the listing it was asked for, and `done` gets the bytes (it decodes them and
+/// keeps the picture). `done` runs on whichever thread the fetch answers on.
+pub struct ThumbJob {
+    pub generation: u64,
+    pub url: String,
+    pub done: Box<dyn FnOnce(Result<Vec<u8>, DriveError>) + Send>,
+}
+
+/// Fetches thumbnails at most [`THUMB_FETCHES`] at a time. Waiting jobs of an older generation are dropped when the
+/// generation changes, since the listing they were for is gone. Clones share the queue.
+#[derive(Clone)]
+pub struct ThumbQueue {
+    fetch: ThumbFetch,
+    state: Arc<Mutex<ThumbQueueState>>,
+}
+
+#[derive(Default)]
+struct ThumbQueueState {
+    generation: u64,
+    /// Every job here is of `generation`: `push` and `set_generation` keep it so.
+    waiting: VecDeque<ThumbJob>,
+    in_flight: usize,
+}
+
+impl ThumbQueue {
+    /// A queue that fetches through `fetch`.
+    pub fn new(fetch: ThumbFetch) -> Self {
+        Self {
+            fetch,
+            state: Arc::new(Mutex::new(ThumbQueueState::default())),
+        }
+    }
+
+    /// Makes `generation` the current one and drops the waiting jobs of the others. Call it when the listing changes.
+    pub fn set_generation(&self, generation: u64) {
+        let mut state = self.lock();
+        state.generation = generation;
+        state.waiting.retain(|job| job.generation == generation);
+    }
+
+    /// Queues `jobs` and starts as many as there are free slots. Jobs of an older generation are dropped.
+    pub fn push(&self, jobs: Vec<ThumbJob>) {
+        {
+            let mut state = self.lock();
+            let current = state.generation;
+            state
+                .waiting
+                .extend(jobs.into_iter().filter(|job| job.generation == current));
+        }
+        self.pump();
+    }
+
+    fn lock(&self) -> MutexGuard<'_, ThumbQueueState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Starts waiting jobs while a slot is free. The lock is not held across a fetch, since a fetch may answer at once.
+    fn pump(&self) {
+        loop {
+            let job = {
+                let mut state = self.lock();
+                if state.in_flight >= THUMB_FETCHES {
+                    return;
+                }
+                let Some(job) = state.waiting.pop_front() else {
+                    return;
+                };
+                state.in_flight += 1;
+                job
+            };
+            let queue = self.clone();
+            let ThumbJob { url, done, .. } = job;
+            (self.fetch)(
+                url,
+                Box::new(move |result: Result<Vec<u8>, DriveError>| {
+                    {
+                        let mut state = queue.lock();
+                        state.in_flight = state.in_flight.saturating_sub(1);
+                    }
+                    done(result);
+                    queue.pump();
+                }),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3081,7 +3750,13 @@ mod tests {
     }
 
     fn controller(fake: &Arc<Fake>) -> DriveController {
-        DriveController::new(fake.clone(), "user:me", Arc::new(|| {}))
+        DriveController::new(
+            fake.clone(),
+            "user:me",
+            "My drive",
+            Arc::new(|| {}),
+            DownloadQueue::new(fake.clone(), Arc::new(|| {})),
+        )
     }
 
     fn folder_json(id: &str, name: &str) -> Value {
@@ -3371,7 +4046,14 @@ mod tests {
     fn download_streams_the_file_and_leaves_no_part_file() {
         let fake = Arc::new(Fake::default());
         standard(&fake, &["drive.view", "drive.download"]);
-        let ctl = controller(&fake);
+        let downloads = DownloadQueue::new(fake.clone(), Arc::new(|| {}));
+        let ctl = DriveController::new(
+            fake.clone(),
+            "user:me",
+            "My drive",
+            Arc::new(|| {}),
+            downloads.clone(),
+        );
         ctl.load();
         let dir = scratch("download");
         let dest = dir.join("a.txt");
@@ -3383,7 +4065,7 @@ mod tests {
         assert_eq!(fs::read(&dest).unwrap(), b"0123456789");
         assert!(!dir.join("a.txt.part").exists());
         assert!(
-            ctl.downloads().is_empty(),
+            downloads.items().is_empty(),
             "a finished download leaves the list"
         );
         assert_eq!(ctl.view().notice, "Saved a.txt.");

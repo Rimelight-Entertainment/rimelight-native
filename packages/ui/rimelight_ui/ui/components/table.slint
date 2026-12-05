@@ -16,8 +16,16 @@
 // Resize: a drag on the 6px handle at the right of a header cell calls `column-resized(column, width)` with the width the
 // column would have now (its width at the start of the drag plus the drag distance). The caller clamps it.
 //
+// Row icons. `row-icons[row]` is drawn before the first column's text when it is set (an image with a width). When any
+//   row has an icon, every row keeps the icon space, so the text lines up.
+// Row drag. With `rows-draggable` on, a left press on a body row that moves more than a few pixels starts a drag. Dropping
+//   it on a row flagged in `row-drop-targets` calls `row-dropped(from-row, to-row)`. Drop targets are highlighted while the
+//   pointer is over them. Nothing is dragged when the flag is off.
+// Viewport. `visible-range-changed(first, last)` reports the body rows on screen (with no overscan), and (0, -1) when there
+//   are none. It fires when the scroll position, the height or the row count changes.
+//
 // Limits: no horizontal scrolling (columns past the width are clipped), no column reordering, no sort on the body, no
-// row grouping. Up on the first row does not move to the header.
+// row grouping, no auto-scroll while dragging. Up on the first row does not move to the header.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { ListView } from "std-widgets.slint";
@@ -70,6 +78,16 @@ export component Table inherits Rectangle {
     // or activate the row.
     in property <bool> row-menu: false;
     callback row-menu-requested(int, length, length);
+    // Per-row leading icon, by row index. Empty (or no entry) draws none. See the header comment.
+    in property <[image]> row-icons;
+    // Per-row drop target flags, by row index. Empty means no row is a target. See the header comment.
+    in property <[bool]> row-drop-targets;
+    // When true, a body row can be dragged onto a flagged target row. Off by default.
+    in property <bool> rows-draggable: false;
+    // From row, to row. Fires on the drop. See the header comment.
+    callback row-dropped(int, int);
+    // First and last body row on screen, or (0, -1). See the header comment.
+    callback visible-range-changed(int, int);
 
     property <int> count: root.rows.length;
     property <int> column-count: root.columns.length;
@@ -78,6 +96,20 @@ export component Table inherits Rectangle {
     property <length> handle-width: 6px;
     property <bool> body-ring-on: body-fs.has-focus || root.forced-state == 2;
     property <bool> header-ring-on: header-fs.has-focus || root.forced-state == 2;
+    // Space the leading icon takes in the first column, or 0 when no row has one.
+    property <length> icon-inset: root.row-icons.length > 0 ? Tokens.icon-small + Tokens.space-2 : 0px;
+    // The body's scroll offset (down is positive) and visible height, for the viewport report.
+    property <length> scroll-top: -lv.content-y;
+    property <length> view-height: lv.visible-height;
+    // The row drag in progress: the row dragged from (-1 for none), the drop target under the pointer (-1 for none), and
+    // whether a drag has started.
+    property <int> row-drag-from: -1;
+    property <int> row-drag-over: -1;
+    property <bool> row-dragging: false;
+
+    changed scroll-top => { root.report-visible(); }
+    changed view-height => { root.report-visible(); }
+    changed count => { root.report-visible(); }
     // The drag in progress: the column, and the drag origin and the width at its start.
     property <int> drag-column: -1;
     property <length> drag-origin;
@@ -104,6 +136,17 @@ export component Table inherits Rectangle {
             lv.content-y = -(i * root.row-height);
         } else if ((i + 1) * root.row-height > view - lv.content-y) {
             lv.content-y = -(max(0, i + 1 - root.page-rows()) * root.row-height);
+        }
+    }
+
+    // Reports the body rows on screen. Rows are row-height tall and start at the top of the body.
+    function report-visible() {
+        if (root.count == 0) {
+            root.visible-range-changed(0, -1);
+        } else {
+            root.visible-range-changed(
+                max(0, floor(root.scroll-top / root.row-height)),
+                min(root.count - 1, floor((root.scroll-top + root.view-height) / root.row-height)));
         }
     }
 
@@ -168,7 +211,9 @@ export component Table inherits Rectangle {
                         return accept;
                     }
                     if (event.text == Key.Return || event.text == Key.Space) {
-                        root.sort-requested(root.header-column);
+                        if (root.columns[root.header-column].sortable) {
+                            root.sort-requested(root.header-column);
+                        }
                         return accept;
                     }
                     if (event.text == Key.DownArrow) {
@@ -223,7 +268,9 @@ export component Table inherits Rectangle {
                             clicked => {
                                 root.header-column = ci;
                                 header-fs.focus();
-                                root.sort-requested(ci);
+                                if (col.sortable) {
+                                    root.sort-requested(ci);
+                                }
                             }
                         }
 
@@ -320,10 +367,20 @@ export component Table inherits Rectangle {
                     for entry[i] in root.rows : Rectangle {
                         height: root.row-height;
                         width: root.width;
-                        background: entry.selected ? Tokens.selection : transparent;
+                        background: root.row-drag-over == i ? Tokens.accent-fill : entry.selected ? Tokens.selection : transparent;
                         border-radius: Tokens.radius-control;
                         border-width: root.body-ring-on && root.focus-row == i ? 2px : 0px;
                         border-color: Tokens.focus-ring;
+
+                        // The leading icon, drawn over the first column when the row has one.
+                        if i < root.row-icons.length && root.row-icons[i].width > 0 : Image {
+                            x: Tokens.space-3;
+                            y: (parent.height - self.height) / 2;
+                            width: Tokens.icon-small;
+                            height: Tokens.icon-small;
+                            source: root.row-icons[i];
+                            colorize: Tokens.text-muted;
+                        }
 
                         HorizontalLayout {
                             alignment: start;
@@ -335,8 +392,8 @@ export component Table inherits Rectangle {
                                 height: parent.height;
 
                                 Text {
-                                    x: Tokens.space-3;
-                                    width: parent.width - Tokens.space-6;
+                                    x: Tokens.space-3 + (ci == 0 ? root.icon-inset : 0px);
+                                    width: parent.width - Tokens.space-6 - (ci == 0 ? root.icon-inset : 0px);
                                     height: parent.height;
                                     text: entry.cells[ci];
                                     color: Tokens.text-primary;
@@ -354,11 +411,23 @@ export component Table inherits Rectangle {
                             height: parent.height;
                             accessible-role: button;
                             accessible-label: entry.cells[0];
+                            // The pointer's y in window coordinates at the press, for the drag threshold.
+                            property <length> press-y;
+
                             pointer-event(event) => {
                                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                                     root.focus-row = i;
                                     body-fs.focus();
+                                    self.press-y = self.absolute-position.y + self.mouse-y;
                                     root.picked(i, event.modifiers.shift, event.modifiers.control);
+                                }
+                                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.row-dragging && root.row-drag-from == i) {
+                                    if (root.row-drag-over >= 0) {
+                                        root.row-dropped(i, root.row-drag-over);
+                                    }
+                                    root.row-dragging = false;
+                                    root.row-drag-from = -1;
+                                    root.row-drag-over = -1;
                                 }
                                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
                                     root.focus-row = i;
@@ -373,6 +442,18 @@ export component Table inherits Rectangle {
                             }
                             double-clicked => {
                                 root.activated(i);
+                            }
+                            moved => {
+                                if (self.pressed && root.rows-draggable && !root.row-dragging
+                                    && abs(self.absolute-position.y + self.mouse-y - self.press-y) > Tokens.space-2) {
+                                    root.row-dragging = true;
+                                    root.row-drag-from = i;
+                                }
+                                if (root.row-dragging && root.row-drag-from == i) {
+                                    // The row under the pointer: the list starts at its top less the scroll offset.
+                                    let over: int = floor((self.absolute-position.y + self.mouse-y - lv.absolute-position.y - lv.content-y) / root.row-height);
+                                    root.row-drag-over = over >= 0 && over < root.count && over != i && over < root.row-drop-targets.length && root.row-drop-targets[over] ? over : -1;
+                                }
                             }
                         }
 

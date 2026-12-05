@@ -637,6 +637,7 @@ impl Tabs {
         let mut focused_rows: Vec<TabItem> = Vec::new();
         let (mut open_active, mut open_pinned) = (0, 0);
         let drag = self.drag.borrow();
+        FOCUSED_ROUTE.with(|cell| cell.borrow_mut().clear());
         {
             let workspaces = self.workspaces.borrow();
             if let Some(tiles) = workspaces.active_tiles() {
@@ -687,6 +688,7 @@ impl Tabs {
                         |h| (h.title.clone(), h.inspector),
                     );
                     if is_focused {
+                        FOCUSED_ROUTE.with(|cell| *cell.borrow_mut() = active_route.clone());
                         focused_rows = items.clone();
                         open_active = pages.active;
                         open_pinned = pinned;
@@ -1082,6 +1084,17 @@ fn rename_workspace(ui: &AppWindow, tabs: &Tabs, index: usize, name: &str) {
 }
 
 thread_local! {
+    /// The route of the focused page tab, as the last strip sync left it. Empty when no tab is focused.
+    static FOCUSED_ROUTE: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// The route of the focused page tab (the one a window-wide action such as a file drop goes to), or empty when none is
+/// open. Set by `sync_strip`, which every navigation, tab change and close runs, so it follows the focus as the page changes.
+pub fn focused_route() -> String {
+    FOCUSED_ROUTE.with(|cell| cell.borrow().clone())
+}
+
+thread_local! {
     /// "Keep running in the tray" (the desktop app sets it, on by default). Read when the window is built.
     static TRAY_SETTING: Cell<bool> = const { Cell::new(false) };
     /// The tray icon was created (Windows). Slint does not report a failed icon; see the rimelight_shell tray notes.
@@ -1355,7 +1368,7 @@ pub fn build_with_store(
     wire_theme(&ui, mode);
     wire_language(&ui);
     wire_toasts(&ui, queue.clone(), toasts.clone());
-    let last_quick_pick = wire_quick_action(&ui);
+    let last_quick_pick = wire_quick_action(&ui, canvas_lists.clone());
 
     // The exit save: closing the window saves the workspaces at once. Then the close decision (rimelight_shell): the window
     // hides into the tray, or the app quits.
@@ -3185,6 +3198,8 @@ fn quick_icon(id: &str) -> &'static str {
         "new_event" => "calendar-plus",
         "new_task" => "square-check",
         "new_note" => "notebook-pen",
+        "new_canvas" => "presentation",
+        "new_asset" => "folder-open",
         "new_channel" => "hash",
         "new_chat" => "message-square",
         "new_room" => "users-round",
@@ -3197,7 +3212,7 @@ fn quick_icon(id: &str) -> &'static str {
 
 /// The quick action pick: records the item id (`space_nav::quick`). The menu closes in the markup. New issue opens its
 /// dialog (src/pages/projects/new_issue.rs); the other items have no dialog yet, so nothing else happens.
-fn wire_quick_action(ui: &AppWindow) -> Rc<RefCell<Option<String>>> {
+fn wire_quick_action(ui: &AppWindow, canvas: CanvasList<AppWindow>) -> Rc<RefCell<Option<String>>> {
     let last = Rc::new(RefCell::new(None));
     std::mem::forget(super::focus::Focus::new(ui));
     let record = last.clone();
@@ -3207,6 +3222,10 @@ fn wire_quick_action(ui: &AppWindow) -> Rc<RefCell<Option<String>>> {
             && let Some(ui) = weak.upgrade()
         {
             ui.invoke_new_issue_requested();
+        }
+        // "New Canvas" creates a canvas in the personal space and opens it, as the Canvas page's create does.
+        if id == "new_canvas" {
+            canvas.create_personal();
         }
         // "New Email" goes to /mail and opens a blank compose once. The Mail page waits for a session when there is none.
         if id == "new_mail"
@@ -3221,6 +3240,13 @@ fn wire_quick_action(ui: &AppWindow) -> Rc<RefCell<Option<String>>> {
         {
             ui.invoke_navigate_requested("/home/notebook".into());
             notebook_quick_note();
+        }
+        // "New Asset" queues the picked files into the personal drive, then shows Assets (Home > Personal).
+        if id == "new_asset" {
+            drive_page::new_asset_picked();
+            if let Some(ui) = weak.upgrade() {
+                ui.invoke_navigate_requested("/home/assets".into());
+            }
         }
         // "New Task" opens the quick to-do modal (the Tasks page's quick create, app_shell tail).
         if id == "new_task" {

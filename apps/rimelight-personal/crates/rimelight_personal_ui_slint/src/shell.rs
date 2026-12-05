@@ -1379,13 +1379,13 @@ fn sidebar_item(icons: &Icons<'_>, entry: &Entry) -> SidebarItem {
             indented: false,
             ..Default::default()
         },
-        Entry::Row(link) | Entry::Child(link) => SidebarItem {
+        Entry::Row(link) => SidebarItem {
             label: link.label.into(),
             header: false,
             icon: icons.invoke_icon_for(link.icon.into()),
             kind: SidebarKind::Page,
             expanded: false,
-            indented: matches!(entry, Entry::Child(_)),
+            indented: false,
             ..Default::default()
         },
     }
@@ -1448,6 +1448,7 @@ fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
                 ("notebook", "New Topic", "notebook"),
                 ("todo", "New Task", "list-checks"),
                 ("canvas", "New Canvas", "presentation"),
+                ("asset", "New Asset", "folder-open"),
             ],
         ),
         group(
@@ -2289,21 +2290,33 @@ pub fn run(
     #[cfg(not(target_arch = "wasm32"))]
     let drops_ui = ui.as_weak();
     #[cfg(not(target_arch = "wasm32"))]
+    let drop_assets = assets.clone();
+    #[cfg(not(target_arch = "wasm32"))]
     let subscription = drops.subscribe(move |drop| {
-        // Only a canvas route takes the files (the canvas page's drop targets). The Assets page adds files through its
-        // Upload button, so a drop elsewhere does nothing.
-        let on_canvas = drops_ui
+        // The route decides the target: the Assets page uploads the files into its open folder, a canvas route adds them
+        // to the canvas, and any other route ignores the drop.
+        let route = drops_ui
             .upgrade()
-            .is_some_and(|ui| canvas_page::canvas_id_of(ui.get_route().as_str()).is_some());
+            .map(|ui| ui.get_route().to_string())
+            .unwrap_or_default();
+        let on_assets = route == "/assets";
+        let on_canvas = canvas_page::canvas_id_of(&route).is_some();
         match drop {
             crate::platform::FileDrop::Hovered(_) => {
-                if on_canvas {
+                if on_assets {
+                    drop_assets.drop_hover(true);
+                } else if on_canvas {
                     canvas_page::drop_hover(true);
                 }
             }
-            crate::platform::FileDrop::HoveredCancelled => canvas_page::drop_hover(false),
+            crate::platform::FileDrop::HoveredCancelled => {
+                drop_assets.drop_hover(false);
+                canvas_page::drop_hover(false);
+            }
             crate::platform::FileDrop::Dropped(path) => {
-                if on_canvas {
+                if on_assets {
+                    drop_assets.files_dropped(path.clone());
+                } else if on_canvas {
                     canvas_page::drop_hover(false);
                     canvas_page::files_dropped(vec![path.clone()], None);
                 }
@@ -3000,6 +3013,15 @@ pub fn run(
                         let canvas = ui.global::<CanvasListState>();
                         canvas.set_new_title("".into());
                         canvas.set_create_open(true);
+                    }
+                    return;
+                }
+                "asset" => {
+                    // Files chosen here go to the root of the owner's drive. Assets opens after, and its listing loads then.
+                    let paths = rimelight_platform::pick_files(&[], true);
+                    if let Some(shell) = weak_shell.upgrade() {
+                        shell.assets.upload_to_root(&paths);
+                        shell.navigate("/assets");
                     }
                     return;
                 }

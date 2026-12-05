@@ -23,16 +23,17 @@ use std::time::Duration;
 
 use audit_ui::{AuditController, AuditFilter, AuditRow};
 use drive_ui::admin::{AssignmentsAdmin, RolesAdmin, TagsAdmin};
-use drive_ui::upload::{UploadQueue, UploadState, UploadView};
+use drive_ui::upload::{UploadItem, UploadQueue, UploadState, UploadView};
 use drive_ui::{
-    DownloadItem, DriveController, DriveError, DriveRef, DriveSearch, DriveTransport, DriveView,
-    FileRow, ItemRef, PathCrumb, Pending, SearchHit, SortKey, TransferMode, TypeFilter, ViewMode,
+    DownloadItem, DownloadQueue, DriveController, DriveError, DriveRef, DriveSearch,
+    DriveTransport, DriveView, FileRow, ItemRef, PathCrumb, Pending, SearchHit, SortKey, ThumbJob,
+    ThumbQueue, TransferMode, TypeFilter, ViewMode,
 };
 use rimelight_shell::workspace::app_data_folder;
 use serde_json::Value;
 use slint::{
-    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel,
-    Weak,
+    ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
+    VecModel, Weak,
 };
 use space_client::drive::{SpaceAdminTransport, SpaceDrive};
 use space_page_kit::calendar::Date;
@@ -48,11 +49,14 @@ use crate::slint_ui::{
     AdminPagesState, AppWindow, AssetsState, AuditRowItem, DriveAssignmentItem, DriveCrumb,
     DriveFileItem, DriveFolderItem, DrivePendingKind, DrivePermissionItem, DriveRefItem,
     DriveRoleItem, DriveTagItem, DriveTagOption, DriveTargetOption, DriveUploadItem, Icons,
-    SelectOption,
+    SelectOption, TableRow, TransfersState, TreeRow,
 };
 
 /// How many decoded thumbnails are kept. When there are more, the ones the window no longer shows are dropped.
 const THUMB_CACHE: usize = 256;
+
+/// How many times a thumbnail fetch that failed is tried again (on a later visible-range change).
+const THUMB_TRIES: u8 = 3;
 
 /// How long the search waits after the last keystroke before it asks the server.
 const SEARCH_DELAY: Duration = Duration::from_millis(300);
@@ -160,13 +164,17 @@ pub fn transfer_allowed(from: &str, to: &str, mode: TransferMode) -> bool {
 // Window state
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// The services of the signed-in session: the transport and the upload queue. Made at session start.
+/// The services of the signed-in session: the transport, the upload queue and the download queue. Made at session start.
 #[derive(Clone)]
 struct Services {
     transport: Arc<SpaceDrive>,
     /// The app-wide drive search (the command palette's drive rows). It reads the drive list once per session.
     search: DriveSearch,
     queue: Option<UploadQueue>,
+    /// The downloads in flight. App-wide, so the transfers dock shows them whichever page is open.
+    downloads: DownloadQueue,
+    /// The listing thumbnails, fetched a few at a time.
+    thumbs: ThumbQueue,
     /// The admin pages' controllers. `None` when the window is not there to draw them.
     admin: Option<AdminServices>,
 }
@@ -198,11 +206,11 @@ struct Active {
     ctl: Option<DriveController>,
     thumbs: Thumbs,
     thumbs_asked: HashSet<String>,
+    /// Thumbnail fetches that failed, per file. A file is not asked again after [`THUMB_TRIES`] failures.
+    thumb_failures: HashMap<String, u8>,
     /// The dialog and the inspected item the window last drew. A change resets the text fields they show.
     dialog_key: Option<String>,
     inspector_key: Option<String>,
-    /// The uploads that were done when the window last counted them.
-    uploads_done: usize,
     /// A notice of the window itself (not the controller), such as a platform without the file picker.
     platform_notice: String,
 }
@@ -247,18 +255,27 @@ pub fn wire(ui: &AppWindow, data: DataCell) {
     });
     state.on_new_folder_clicked(|| act(|ctl| ctl.open_new_folder()));
     state.on_upload_clicked(upload_clicked);
+    state.on_upload_folder_clicked(upload_folder_clicked);
     state.on_trash_view_clicked(|| act(|ctl| ctl.toggle_trash()));
+    state.on_tree_folder_clicked(|id| {
+        let folder = (!id.is_empty()).then(|| id.to_string());
+        act(|ctl| ctl.open_folder(folder))
+    });
+    state.on_tree_folder_toggled(|id, expanded| {
+        let folder = (!id.is_empty()).then(|| id.to_string());
+        act(|ctl| ctl.tree_toggle(folder, expanded))
+    });
     state.on_item_clicked(|kind, id, ctrl, shift| {
         item_clicked(kind.as_str(), id.as_str(), ctrl, shift)
     });
-    state.on_item_double_clicked(|kind, id| item_action("open", kind.as_str(), id.as_str()));
+    // Double clicks come from item_clicked (see there); the toolkit's own double click is not used.
+    state.on_item_double_clicked(|_, _| {});
     state.on_item_action(|action, kind, id| {
         item_action(action.as_str(), kind.as_str(), id.as_str())
     });
     state.on_item_dropped(|kind, id, target| {
         item_dropped(kind.as_str(), id.as_str(), target.as_str())
     });
-    state.on_inspector_closed(|| act(|ctl| ctl.inspect(None)));
     state.on_download_clicked(|| {
         if let Some(id) = inspected_file() {
             item_action("download", "file", &id);
@@ -298,10 +315,12 @@ pub fn wire(ui: &AppWindow, data: DataCell) {
     });
     state.on_copy_link_clicked(copy_link);
     state.on_ref_clicked(|_index| set_notice("Open the item from its own page."));
-    state.on_upload_paused(|id| upload_action(id.as_str(), |queue, id| queue.pause(id)));
-    state.on_upload_resumed(|id| upload_action(id.as_str(), |queue, id| queue.resume(id)));
-    state.on_upload_cancelled(|id| upload_action(id.as_str(), |queue, id| queue.cancel(id)));
-    state.on_upload_name_accepted(|id| {
+    let transfers = ui.global::<TransfersState>();
+    transfers.on_pause_requested(|id| upload_action(id.as_str(), |queue, id| queue.pause(id)));
+    transfers.on_resume_requested(|id| upload_action(id.as_str(), |queue, id| queue.resume(id)));
+    transfers.on_cancel_requested(|id| upload_action(id.as_str(), |queue, id| queue.cancel(id)));
+    transfers.on_retry_requested(|id| upload_action(id.as_str(), |queue, id| queue.retry(id)));
+    transfers.on_accept_name_requested(|id| {
         upload_action(id.as_str(), |queue, id| queue.accept_suggestion(id))
     });
     state.on_dialog_dismissed(|| act(|ctl| ctl.close_pending()));
@@ -428,9 +447,10 @@ pub fn session_started() {
     let admin = WINDOW
         .with(|cell| cell.borrow().clone())
         .map(|weak| admin_services(admin_transport, weak));
+    let window = WINDOW.with(|cell| cell.borrow().clone());
     let queue = if UPLOADS_SUPPORTED {
         app_data_folder(APP_FOLDER).and_then(|dir| {
-            let weak = WINDOW.with(|cell| cell.borrow().clone())?;
+            let weak = window.clone()?;
             let queue = UploadQueue::new(
                 transport.clone(),
                 dir.join("drive-uploads"),
@@ -442,12 +462,21 @@ pub fn session_started() {
     } else {
         None
     };
+    let downloads = DownloadQueue::new(transport.clone(), downloads_notifier(window));
     let search = DriveSearch::new(transport.clone());
+    let thumb_transport = transport.clone();
+    let thumbs = ThumbQueue::new(Arc::new(
+        move |url: String, reply: Box<dyn FnOnce(Result<Vec<u8>, DriveError>) + Send>| {
+            thumb_transport.get_bytes(url, reply)
+        },
+    ));
     SERVICES.with(|cell| {
         *cell.borrow_mut() = Some(Services {
             transport,
             search,
             queue,
+            downloads,
+            thumbs,
             admin,
         })
     });
@@ -529,6 +558,15 @@ fn window() -> Option<AppWindow> {
     WINDOW.with(|cell| cell.borrow().as_ref().and_then(|weak| weak.upgrade()))
 }
 
+/// Milliseconds since the first call, for the controller's double-click check.
+fn now_ms() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+}
+
 /// Runs `run` with the active controller, if there is one.
 fn act(run: impl FnOnce(&DriveController)) {
     if let Some(ctl) = active_controller() {
@@ -607,7 +645,7 @@ fn route_opened(route: &str) {
         None,
         Box::new(move |result: Result<Value, DriveError>| {
             let listed = result
-                .map(|value| listed_drive_ids(&value))
+                .map(|value| drive_pairs(&value))
                 .map_err(|error| error.message);
             let _ = slint::invoke_from_event_loop(move || {
                 drives_listed(weak, generation, scope, project_id, listed);
@@ -622,7 +660,7 @@ fn drives_listed(
     generation: u64,
     scope: Scope,
     project_id: Option<String>,
-    listed: Result<Vec<String>, String>,
+    listed: Result<Vec<(String, String)>, String>,
 ) {
     if ACTIVE.with(|cell| cell.borrow().generation) != generation {
         return;
@@ -632,28 +670,41 @@ fn drives_listed(
     };
     let state = ui.global::<AssetsState>();
     let listed = match listed {
-        Ok(ids) => ids,
+        Ok(drives) => drives,
         Err(message) => {
             state.set_loading(false);
             state.set_error(message.into());
             return;
         }
     };
-    let Some(drive) = drive_id_for(&scope, &listed, project_id) else {
+    let ids: Vec<String> = listed.iter().map(|(id, _)| id.clone()).collect();
+    let Some(drive) = drive_id_for(&scope, &ids, project_id) else {
         state.set_loading(false);
         state.set_error("This drive is not available to you.".into());
         return;
     };
+    let title = listed
+        .iter()
+        .find(|(id, _)| id == &drive)
+        .map(|(_, title)| title.clone())
+        .unwrap_or_default();
     let Some(services) = services() else {
         state.set_loading(false);
         return;
     };
+    // The thumbnails still waiting are for an older open: they are dropped, and this open's are fetched.
+    services.thumbs.set_generation(generation);
     let ctl = DriveController::new(
         services.transport.clone(),
         drive.clone(),
+        title,
         changed_notice(weak.clone()),
+        services.downloads.clone(),
     );
     ctl.set_public_base(services.transport.public_base());
+    if let Some(queue) = &services.queue {
+        ctl.set_upload_queue(queue.clone());
+    }
     ACTIVE.with(|cell| cell.borrow_mut().ctl = Some(ctl.clone()));
     match take_reveal(&drive) {
         // Opening the folder loads the drive, so the page does not load it a second time.
@@ -689,22 +740,37 @@ fn uploads_changed(weak: Weak<AppWindow>, view: UploadView) {
     let Some(ui) = weak.upgrade() else {
         return;
     };
-    let done = view
-        .items
-        .iter()
-        .filter(|item| item.state == UploadState::Done)
-        .count();
-    let refresh = ACTIVE.with(|cell| {
-        let mut active = cell.borrow_mut();
-        let refresh = done > active.uploads_done;
-        active.uploads_done = done;
-        refresh
-    });
-    if refresh {
+    if !view.finished.is_empty() {
         // A finished upload adds a file to the listing.
         act(|ctl| ctl.refresh());
     }
-    push(&ui);
+    push_dock(&ui);
+}
+
+/// The download queue's change notice. A download may end on any thread, so the dock is drawn on the UI thread.
+fn downloads_notifier(weak: Option<Weak<AppWindow>>) -> Arc<dyn Fn() + Send + Sync> {
+    let slot = Arc::new(Mutex::new(weak));
+    Arc::new(move || {
+        let weak = lock(&slot).clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.and_then(|weak| weak.upgrade()) {
+                push_dock(&ui);
+            }
+        });
+    })
+}
+
+/// Draws the transfers dock from the session's upload and download queues. It shows on every page, so every queue change
+/// draws it, not only while the drive page is open.
+fn push_dock(ui: &AppWindow) {
+    let (view, downloads) = match services() {
+        Some(svc) => (
+            svc.queue.map(|queue| queue.view()).unwrap_or_default(),
+            svc.downloads.items(),
+        ),
+        None => (UploadView::default(), Vec::new()),
+    };
+    push_transfers(ui, &view, &downloads);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -726,10 +792,6 @@ fn push(ui: &AppWindow) {
     };
     let view = ctl.view();
     let drive = view.drive_id.clone();
-    let uploads = services()
-        .and_then(|svc| svc.queue)
-        .map(|queue| queue.view())
-        .unwrap_or_default();
     let (reset_dialog, reset_inspector) = ACTIVE.with(|cell| {
         let mut active = cell.borrow_mut();
         let dialog = dialog_key(&view.pending);
@@ -793,9 +855,12 @@ fn push(ui: &AppWindow) {
             .map(|row| file_item(row, &thumbs, &icons))
             .collect(),
     ));
-    let mut transfers = upload_rows(&uploads, &drive);
-    transfers.extend(ctl.downloads().iter().map(download_row));
-    state.set_uploads(model(transfers));
+    state.set_table_rows(model(table_rows(&view)));
+    state.set_tree_rows(model(tree_rows(&view, &icons)));
+    state.set_tree_selected(tree_selected(&view));
+    state.set_table_icons(model(table_icons(&view, &icons)));
+    state.set_table_drop_targets(model(table_drop_targets(&view)));
+    push_dock(ui);
 
     apply_dialog(ui, &view, reset_dialog);
 
@@ -835,7 +900,7 @@ fn visible_range_changed(first: i32, last: i32) {
         .iter()
         .skip(from)
         .take(to.saturating_sub(from))
-        .filter(|row| row.file.has_thumb)
+        .filter(|row| row.file.has_thumb || row.file.mime.starts_with("image/"))
         .map(|row| row.file.id.clone())
         .collect();
     request_thumbs(&ctl, &ids);
@@ -861,7 +926,11 @@ fn request_thumbs(ctl: &DriveController, ids: &[String]) {
         }
         let mut out = Vec::new();
         for id in ids {
-            if !active.thumbs.contains_key(id) && active.thumbs_asked.insert(id.clone()) {
+            let failures = active.thumb_failures.get(id).copied().unwrap_or(0);
+            if active.thumbs.contains_key(id) || failures >= THUMB_TRIES {
+                continue;
+            }
+            if active.thumbs_asked.insert(id.clone()) {
                 out.push(id.clone());
             }
         }
@@ -874,31 +943,52 @@ fn request_thumbs(ctl: &DriveController, ids: &[String]) {
         return;
     };
     let generation = ACTIVE.with(|cell| cell.borrow().generation);
+    // The controller is read before the window state is borrowed (it may report a failure through the change callback).
+    let mut jobs = Vec::new();
     for file_id in wanted {
-        let Some(url) = ctl.thumb_url(&file_id) else {
-            continue;
-        };
-        let id = file_id.clone();
-        services.transport.get_bytes(
-            url,
-            Box::new(move |result: Result<Vec<u8>, DriveError>| {
-                let decoded = result
-                    .map_err(|error| error.message)
-                    .and_then(|bytes| decode_picture(&bytes).map_err(|error| error.to_string()));
-                let _ =
-                    slint::invoke_from_event_loop(move || thumb_loaded(generation, id, decoded));
-            }),
-        );
+        match ctl.thumb_url(&file_id) {
+            Some(url) => jobs.push(thumb_job(generation, file_id, url)),
+            // No thumbnail on the server yet: make one from the original, when this app can (see the controller).
+            None if ctl.thumb_backfill_wanted(&file_id) => {
+                spawn_backfill(ctl.clone(), file_id, generation);
+            }
+            None => {}
+        }
+    }
+    services.thumbs.push(jobs);
+}
+
+/// The fetch of thumbnail `file_id` at `url`, asked in `generation`. The bytes are decoded where they arrive, and the
+/// picture is shown on the UI thread.
+fn thumb_job(generation: u64, file_id: String, url: String) -> ThumbJob {
+    ThumbJob {
+        generation,
+        url,
+        done: Box::new(move |result: Result<Vec<u8>, DriveError>| {
+            let decoded = result
+                .map_err(|error| error.message)
+                .and_then(|bytes| decode_picture(&bytes).map_err(|error| error.to_string()));
+            let _ = slint::invoke_from_event_loop(move || {
+                thumb_loaded(generation, file_id, decoded);
+            });
+        }),
     }
 }
 
-/// A thumbnail arrived (UI thread). It is kept for the open it was asked in, and the rows are drawn again.
-fn thumb_loaded(
-    generation: u64,
-    file_id: String,
-    decoded: Result<SharedPixelBuffer<Rgba8Pixel>, String>,
-) {
-    let Ok(buffer) = decoded else {
+/// Makes a missing thumbnail on a worker thread, then asks for it again on the UI thread.
+fn spawn_backfill(ctl: DriveController, file_id: String, generation: u64) {
+    std::thread::spawn(move || {
+        let result = ctl.backfill_thumb(&file_id);
+        let _ = slint::invoke_from_event_loop(move || {
+            thumb_backfilled(generation, file_id, result.err());
+        });
+    });
+}
+
+/// A backfill finished (UI thread). On success the thumbnail is fetched now; on failure the file is unasked, so the next
+/// visible-range change tries again (the controller stops after its own cap).
+fn thumb_backfilled(generation: u64, file_id: String, error: Option<String>) {
+    let Some(ctl) = active_controller() else {
         return;
     };
     let current = ACTIVE.with(|cell| {
@@ -906,8 +996,37 @@ fn thumb_loaded(
         if active.generation != generation {
             return false;
         }
-        active.thumbs.insert(file_id, buffer);
+        active.thumbs_asked.remove(&file_id);
         true
+    });
+    if current && error.is_none() {
+        request_thumbs(&ctl, &[file_id]);
+    }
+}
+
+/// A thumbnail arrived (UI thread). It is kept for the open it was asked in, and the rows are drawn again. A failed fetch
+/// is unasked and counted, so it is tried again on a later visible-range change, up to [`THUMB_TRIES`] times.
+fn thumb_loaded(
+    generation: u64,
+    file_id: String,
+    decoded: Result<SharedPixelBuffer<Rgba8Pixel>, String>,
+) {
+    let current = ACTIVE.with(|cell| {
+        let mut active = cell.borrow_mut();
+        if active.generation != generation {
+            return false;
+        }
+        match decoded {
+            Ok(buffer) => {
+                active.thumbs.insert(file_id, buffer);
+                true
+            }
+            Err(_) => {
+                active.thumbs_asked.remove(&file_id);
+                *active.thumb_failures.entry(file_id).or_insert(0) += 1;
+                false
+            }
+        }
     });
     if current && let Some(ui) = window() {
         push(&ui);
@@ -1122,6 +1241,91 @@ fn folder_item(folder: &drive_ui::DriveFolder, selected: bool) -> DriveFolderIte
     }
 }
 
+/// The folder tree's rows. The drive root has the empty id.
+fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
+    let folder_icon = icons.get_folder();
+    let mut stack: Vec<i32> = Vec::new();
+    view.tree
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            stack.truncate(row.depth);
+            let parent_row = stack.last().copied().unwrap_or(-1);
+            stack.push(index as i32);
+            TreeRow {
+                label: row.name.clone().into(),
+                icon: folder_icon.clone(),
+                depth: row.depth as i32,
+                expanded: row.expanded,
+                has_children: row.has_children,
+                parent_row,
+                node: index as i32,
+                key: row.folder.clone().unwrap_or_default().into(),
+            }
+        })
+        .collect()
+}
+
+/// The index of the open folder's row in [`tree_rows`], or -1 when no row is open.
+fn tree_selected(view: &DriveView) -> i32 {
+    view.tree
+        .iter()
+        .position(|row| row.selected)
+        .map_or(-1, |index| index as i32)
+}
+
+/// The list view's rows: a row per folder, then a row per file, in the order the grid's cards use. The cells are name,
+/// size, modified and type.
+fn table_rows(view: &DriveView) -> Vec<TableRow> {
+    let folders = view.folders.iter().map(|row| {
+        let cells: Vec<SharedString> = vec![
+            row.folder.name.clone().into(),
+            SharedString::new(),
+            date_text(row.folder.created_at).into(),
+            "Folder".into(),
+        ];
+        TableRow {
+            cells: model(cells),
+            selected: row.selected,
+        }
+    });
+    let files = view.files.iter().map(|row| {
+        let cells: Vec<SharedString> = vec![
+            row.file.name.clone().into(),
+            size_text(row.file.size).into(),
+            date_text(row.file.updated_at).into(),
+            drive_ui::file_type_label(&row.file.name).into(),
+        ];
+        TableRow {
+            cells: model(cells),
+            selected: row.selected,
+        }
+    });
+    folders.chain(files).collect()
+}
+
+/// The list view's leading icon per row, in the order of [`table_rows`]: the folder glyph, or the kind glyph of a file.
+fn table_icons(view: &DriveView, icons: &Icons<'_>) -> Vec<Image> {
+    view.folders
+        .iter()
+        .map(|_| icons.get_folder())
+        .chain(
+            view.files
+                .iter()
+                .map(|row| kind_icon(icons, &row.file.mime)),
+        )
+        .collect()
+}
+
+/// Which list rows accept a drop, in the order of [`table_rows`]: the folder rows.
+fn table_drop_targets(view: &DriveView) -> Vec<bool> {
+    view.folders
+        .iter()
+        .map(|_| true)
+        .chain(view.files.iter().map(|_| false))
+        .collect()
+}
+
 fn file_item(row: &FileRow, thumbs: &Thumbs, icons: &Icons<'_>) -> DriveFileItem {
     let file = &row.file;
     let thumb = thumbs.get(&file.id);
@@ -1198,39 +1402,62 @@ fn tag_rows(view: &DriveView) -> Vec<DriveTagOption> {
     rows
 }
 
-fn upload_rows(view: &UploadView, drive: &str) -> Vec<DriveUploadItem> {
-    view.items
+/// Draws the transfers dock: every upload in the queue, then the downloads in flight. Finished uploads and downloads have
+/// already left their queues. The header's counts and progress cover the active uploads.
+fn push_transfers(ui: &AppWindow, view: &UploadView, downloads: &[DownloadItem]) {
+    let transfers = ui.global::<TransfersState>();
+    let active: Vec<&UploadItem> = view
+        .items
         .iter()
-        .filter(|item| item.drive_id == drive)
-        .map(|item| {
-            let (state_text, paused, suggested) = match &item.state {
-                UploadState::Queued => ("Queued".to_owned(), false, String::new()),
-                UploadState::Uploading => ("Uploading".to_owned(), false, String::new()),
-                UploadState::Paused => ("Paused".to_owned(), true, String::new()),
-                UploadState::Failed(message) => (message.clone(), false, String::new()),
-                UploadState::NameConflict { suggestion } => (
-                    "Name already taken".to_owned(),
-                    false,
-                    suggestion.clone().unwrap_or_default(),
-                ),
-                UploadState::Done => ("Done".to_owned(), false, String::new()),
-            };
-            let progress = if item.size == 0 {
-                0.0
-            } else {
-                (item.bytes_sent as f64 / item.size as f64).min(1.0) as f32
-            };
-            DriveUploadItem {
-                id: item.id.to_string().into(),
-                name: item.name.clone().into(),
-                progress,
-                state_text: state_text.into(),
-                paused,
-                suggested_name: suggested.into(),
-                downloading: false,
-            }
-        })
-        .collect()
+        .filter(|item| item.state.is_active())
+        .collect();
+    let sent: u64 = active.iter().map(|item| item.bytes_sent).sum();
+    let size: u64 = active.iter().map(|item| item.size).sum();
+    let progress = if size == 0 {
+        0.0
+    } else {
+        (sent as f64 / size as f64).min(1.0) as f32
+    };
+    let rows: Vec<DriveUploadItem> = view
+        .items
+        .iter()
+        .map(upload_row)
+        .chain(downloads.iter().map(download_row))
+        .collect();
+    transfers.set_upload_count(active.len() as i32);
+    transfers.set_download_count(downloads.len() as i32);
+    transfers.set_progress(progress);
+    transfers.set_uploads(model(rows));
+}
+
+fn upload_row(item: &UploadItem) -> DriveUploadItem {
+    let (state_text, suggested) = match &item.state {
+        UploadState::Queued => ("Queued".to_owned(), String::new()),
+        UploadState::Uploading => ("Uploading".to_owned(), String::new()),
+        UploadState::Paused => ("Paused".to_owned(), String::new()),
+        UploadState::Failed(message) => (message.clone(), String::new()),
+        UploadState::NameConflict { suggestion } => (
+            "Name already taken".to_owned(),
+            suggestion.clone().unwrap_or_default(),
+        ),
+        UploadState::Done => ("Done".to_owned(), String::new()),
+    };
+    let progress = if item.size == 0 {
+        0.0
+    } else {
+        (item.bytes_sent as f64 / item.size as f64).min(1.0) as f32
+    };
+    DriveUploadItem {
+        id: item.id.to_string().into(),
+        name: item.name.clone().into(),
+        progress,
+        state_text: state_text.into(),
+        paused: item.state == UploadState::Paused,
+        active: item.state.is_active(),
+        failed: matches!(item.state, UploadState::Failed(_)),
+        suggested_name: suggested.into(),
+        downloading: false,
+    }
 }
 
 /// A download in flight, as a transfers row. Downloads have no actions, so the id is only a key.
@@ -1246,6 +1473,8 @@ fn download_row(item: &DownloadItem) -> DriveUploadItem {
         progress,
         state_text: "Downloading".into(),
         paused: false,
+        active: false,
+        failed: false,
         suggested_name: "".into(),
         downloading: true,
     }
@@ -1382,6 +1611,14 @@ fn item_clicked(kind: &str, id: &str, ctrl_held: bool, shift_held: bool) {
     let Some(item) = item_ref(kind, id) else {
         return;
     };
+    // Double clicks are detected by the controller: each click rebuilds the cells, which drops the toolkit's state.
+    let double = !ctrl_held
+        && !shift_held
+        && active_controller().is_some_and(|ctl| ctl.register_click(&item, now_ms()));
+    if double {
+        item_action("open", kind, id);
+        return;
+    }
     act(|ctl| {
         if shift_held {
             ctl.range_select(item);
@@ -1524,6 +1761,33 @@ fn pick_folder_path() -> Option<PathBuf> {
     None
 }
 
+/// Files are dragged over the window while the Assets page is shown: the drop overlay shows, or hides.
+pub fn drop_hover(active: bool) {
+    if let Some(ui) = window() {
+        ui.global::<AssetsState>().set_drop_hover(active);
+    }
+}
+
+/// A file was dropped on the window while the Assets page is shown. Winit sends one event per file, so the paths are
+/// gathered for a moment and uploaded as one batch into the open folder (folders included, their trees recreated).
+pub fn files_dropped(path: PathBuf) {
+    thread_local! {
+        static PENDING_DROP: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+    }
+    drop_hover(false);
+    let first = PENDING_DROP.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        pending.push(path);
+        pending.len() == 1
+    });
+    if first {
+        Timer::single_shot(Duration::from_millis(100), || {
+            let paths = PENDING_DROP.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+            act(move |ctl| ctl.upload_paths(paths));
+        });
+    }
+}
+
 /// Dropping an item on a folder moves it there, as the move dialog would.
 fn item_dropped(kind: &str, id: &str, target: &str) {
     let Some(item) = item_ref(kind, id) else {
@@ -1583,6 +1847,21 @@ fn upload_action(id: &str, run: impl FnOnce(&UploadQueue, u64)) {
     }
 }
 
+/// The Upload folder button: the folder picked is uploaded into the folder on screen, as a folder of its own name.
+fn upload_folder_clicked() {
+    if !PICKER_SUPPORTED {
+        ACTIVE.with(|cell| cell.borrow_mut().platform_notice = NO_PICKER.to_owned());
+        if let Some(ui) = window() {
+            push(&ui);
+        }
+        return;
+    }
+    let Some(dir) = rimelight_platform::pick_folder() else {
+        return;
+    };
+    act(move |ctl| ctl.upload_paths(vec![dir]));
+}
+
 /// The picker of the Upload button: every file it picks joins the queue, into the folder on screen.
 fn upload_clicked() {
     let Some(ctl) = active_controller() else {
@@ -1605,6 +1884,43 @@ fn upload_clicked() {
     for path in pick_files() {
         queue.enqueue(view.drive_id.clone(), view.folder.clone(), path);
     }
+}
+
+/// The quick action's New Asset: the files the picker returns join the upload queue, in the root of the user's personal drive.
+/// The drive id comes from the drive list, so the picked files wait for that answer. The caller opens Assets after.
+pub fn new_asset_picked() {
+    if !PICKER_SUPPORTED {
+        return;
+    }
+    let paths = pick_files();
+    if paths.is_empty() {
+        return;
+    }
+    let Some(services) = services() else {
+        return;
+    };
+    let Some(queue) = services.queue.clone() else {
+        return;
+    };
+    services.transport.request(
+        "GET",
+        "/drives",
+        None,
+        Box::new(move |result: Result<Value, DriveError>| {
+            let Ok(value) = result else {
+                return;
+            };
+            let Some(drive) = listed_drive_ids(&value)
+                .into_iter()
+                .find(|id| id.starts_with("user:"))
+            else {
+                return;
+            };
+            for path in paths {
+                queue.enqueue(drive.clone(), None, path);
+            }
+        }),
+    );
 }
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]

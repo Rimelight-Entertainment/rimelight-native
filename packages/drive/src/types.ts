@@ -41,6 +41,8 @@ export interface DriveFolder {
   createdBy: string;
   trashedAt: number | null;
   trashedBy: string | null;
+  /** Live subfolders directly under this folder. Zero means the folder has nothing to expand. */
+  childFolderCount: number;
 }
 
 /** A file row as the API returns it. */

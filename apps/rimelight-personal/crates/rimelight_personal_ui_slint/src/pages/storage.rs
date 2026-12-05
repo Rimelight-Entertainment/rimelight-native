@@ -26,7 +26,7 @@ use slint::{
 use crate::AppWindow;
 use crate::generated::{
     AssetsState, DriveCrumb, DriveFileItem, DriveFolderItem, DrivePendingKind, DriveRefItem,
-    DriveTagOption, DriveTargetOption, DriveUploadItem, Icons,
+    DriveTagOption, DriveTargetOption, DriveUploadItem, Icons, TableRow, TransfersState, TreeRow,
 };
 
 rimelight_ui_kit::wire_clipboard!(crate::AppWindow);
@@ -65,6 +65,7 @@ thread_local! {
 
 pub struct Assets {
     controller: Arc<AssetsController>,
+    window: slint::Weak<AppWindow>,
 }
 
 impl Assets {
@@ -94,7 +95,10 @@ impl Assets {
         let controller = Arc::new(controller);
         let _ = slot.set(controller.clone());
         wire(ui, &controller);
-        Self { controller }
+        Self {
+            controller,
+            window: ui.as_weak(),
+        }
     }
 
     /// The shell calls this when the Assets route is shown.
@@ -115,6 +119,41 @@ impl Assets {
     /// Reveals an item on the Assets page. See [`AssetsController::reveal`].
     pub fn reveal(&self, drive_id: &str, folder: Option<String>, item: ItemRef) -> bool {
         self.controller.reveal(drive_id, folder, item)
+    }
+
+    /// Queues `paths` into the root of the owner's drive. See [`AssetsController::upload_to_root`].
+    pub fn upload_to_root(&self, paths: &[PathBuf]) -> bool {
+        self.controller.upload_to_root(paths)
+    }
+
+    /// Files are dragged over the window: the drop overlay shows, or hides.
+    pub fn drop_hover(&self, active: bool) {
+        if let Some(ui) = self.window.upgrade() {
+            ui.global::<AssetsState>().set_drop_hover(active);
+        }
+    }
+
+    /// A file was dropped on the window. Winit sends one event per file, so the paths are gathered for a moment and
+    /// uploaded as one batch (folders included, their trees recreated).
+    pub fn files_dropped(&self, path: PathBuf) {
+        thread_local! {
+            static PENDING_DROP: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+        }
+        if let Some(ui) = self.window.upgrade() {
+            ui.global::<AssetsState>().set_drop_hover(false);
+        }
+        let first = PENDING_DROP.with(|pending| {
+            let mut pending = pending.borrow_mut();
+            pending.push(path);
+            pending.len() == 1
+        });
+        if first {
+            let controller = self.controller.clone();
+            Timer::single_shot(Duration::from_millis(100), move || {
+                let paths = PENDING_DROP.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+                controller.upload_paths(&paths);
+            });
+        }
     }
 }
 
@@ -193,6 +232,36 @@ fn format_date(ms: f64) -> String {
         .unwrap_or_default()
 }
 
+/// Draws the transfers dock (TransfersState): every upload in the queue, then the downloads in flight. Finished uploads
+/// and downloads have already left their queues. The header's counts and progress cover the active uploads.
+fn push_transfers(ui: &AppWindow, assets: &AssetsController) {
+    let transfers = ui.global::<TransfersState>();
+    let queue = assets.uploads();
+    let downloads = assets.downloads();
+    let active: Vec<&UploadItem> = queue
+        .items
+        .iter()
+        .filter(|item| item.state.is_active())
+        .collect();
+    let sent: u64 = active.iter().map(|item| item.bytes_sent).sum();
+    let size: u64 = active.iter().map(|item| item.size).sum();
+    let progress = if size == 0 {
+        0.0
+    } else {
+        (sent as f64 / size as f64).min(1.0) as f32
+    };
+    let rows: Vec<DriveUploadItem> = queue
+        .items
+        .iter()
+        .map(upload_row)
+        .chain(downloads.iter().map(download_row))
+        .collect();
+    transfers.set_upload_count(active.len() as i32);
+    transfers.set_download_count(downloads.len() as i32);
+    transfers.set_progress(progress);
+    transfers.set_uploads(model(rows));
+}
+
 fn upload_row(item: &UploadItem) -> DriveUploadItem {
     let (state_text, suggested) = match &item.state {
         UploadState::Queued => ("Queued".to_owned(), String::new()),
@@ -216,6 +285,8 @@ fn upload_row(item: &UploadItem) -> DriveUploadItem {
         progress,
         state_text: text(&state_text),
         paused: item.state == UploadState::Paused,
+        active: item.state.is_active(),
+        failed: matches!(item.state, UploadState::Failed(_)),
         suggested_name: text(&suggested),
         downloading: false,
     }
@@ -234,6 +305,8 @@ fn download_row(item: &DownloadItem) -> DriveUploadItem {
         progress,
         state_text: text("Downloading"),
         paused: false,
+        active: false,
+        failed: false,
         suggested_name: text(""),
         downloading: true,
     }
@@ -363,25 +436,105 @@ fn inspected(
     }
 }
 
+/// The folder tree's rows, each with a folder icon. The drive root has the empty key. `node` and `parent_row` are row indexes.
+fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
+    let folder_icon = icon(icons, "folder");
+    let mut stack: Vec<i32> = Vec::new();
+    view.tree
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            stack.truncate(row.depth);
+            let parent_row = stack.last().copied().unwrap_or(-1);
+            stack.push(index as i32);
+            TreeRow {
+                label: text(&row.name),
+                icon: folder_icon.clone(),
+                depth: row.depth as i32,
+                expanded: row.expanded,
+                has_children: row.has_children,
+                parent_row,
+                node: index as i32,
+                key: text(row.folder.as_deref().unwrap_or("")),
+            }
+        })
+        .collect()
+}
+
+/// The index of the open folder's row in [`tree_rows`], or -1 when no row is open.
+fn tree_selected(view: &DriveView) -> i32 {
+    view.tree
+        .iter()
+        .position(|row| row.selected)
+        .map_or(-1, |index| index as i32)
+}
+
 /// Maps the drive view, the upload queue and the thumbnails onto the page. Runs on the event loop.
+/// The list view's rows: a row per folder, then a row per file, in the order the grid's cards use. The cells are name,
+/// size, modified and type.
+fn table_rows(view: &DriveView) -> Vec<TableRow> {
+    let folders = view.folders.iter().map(|row| {
+        let cells: Vec<SharedString> = vec![
+            text(&row.folder.name),
+            SharedString::new(),
+            text(&format_date(row.folder.created_at)),
+            text("Folder"),
+        ];
+        TableRow {
+            cells: model(cells),
+            selected: row.selected,
+        }
+    });
+    let files = view.files.iter().map(|row| {
+        let file = &row.file;
+        let cells: Vec<SharedString> = vec![
+            text(&file.name),
+            text(&format_bytes(file.size)),
+            text(&format_date(file.created_at)),
+            text(&drive_ui::file_type_label(&file.name)),
+        ];
+        TableRow {
+            cells: model(cells),
+            selected: row.selected,
+        }
+    });
+    folders.chain(files).collect()
+}
+
+/// The list view's leading icon per row, in the order of [`table_rows`]: the folder glyph, or the kind glyph of a file.
+fn table_icons(view: &DriveView, icons: &Icons<'_>) -> Vec<Image> {
+    view.folders
+        .iter()
+        .map(|_| icon(icons, "folder"))
+        .chain(
+            view.files
+                .iter()
+                .map(|row| icon(icons, kind_icon(&row.file.mime))),
+        )
+        .collect()
+}
+
+/// Which list rows accept a drop, in the order of [`table_rows`]: the folder rows.
+fn table_drop_targets(view: &DriveView) -> Vec<bool> {
+    view.folders
+        .iter()
+        .map(|_| true)
+        .chain(view.files.iter().map(|_| false))
+        .collect()
+}
+
 fn show(ui: &AppWindow, assets: &AssetsController) {
     let state = ui.global::<AssetsState>();
     let icons = ui.global::<Icons>();
 
     state.set_startup_error(text(&assets.startup_error()));
-    let transfers: Vec<DriveUploadItem> = assets
-        .uploads()
-        .items
-        .iter()
-        .map(upload_row)
-        .chain(assets.downloads().iter().map(download_row))
-        .collect();
-    state.set_uploads(model(transfers));
+    // The transfers dock shows on every page, so it is drawn on every change, not only while the Assets page is open.
+    push_transfers(ui, assets);
 
     let Some(view) = assets.view() else {
         state.set_notice(text(""));
         state.set_error(text(""));
-        state.set_inspector_open(false);
+        state.set_inspector_kind(text(""));
         return;
     };
     let perms = &view.permissions;
@@ -426,6 +579,12 @@ fn show(ui: &AppWindow, assets: &AssetsController) {
     state.set_can_new_folder(perms.can_folder_create());
 
     // Listing.
+    state.set_loading(view.loading);
+    state.set_table_rows(model(table_rows(&view)));
+    state.set_tree_rows(model(tree_rows(&view, &icons)));
+    state.set_tree_selected(tree_selected(&view));
+    state.set_table_icons(model(table_icons(&view, &icons)));
+    state.set_table_drop_targets(model(table_drop_targets(&view)));
     state.set_folders(model(
         view.folders
             .iter()
@@ -491,7 +650,6 @@ fn show(ui: &AppWindow, assets: &AssetsController) {
     });
     match inspected_item {
         Some(row) => {
-            state.set_inspector_open(true);
             state.set_inspector_kind(text(row.kind));
             state.set_inspector_name(text(&row.name));
             state.set_inspector_icon(row.icon.clone());
@@ -513,7 +671,7 @@ fn show(ui: &AppWindow, assets: &AssetsController) {
                 }
             }
         }
-        None => state.set_inspector_open(false),
+        None => state.set_inspector_kind(text("")),
     }
 
     // Dialogs.
@@ -630,6 +788,15 @@ fn item_of(kind: &str, id: &str) -> Option<ItemRef> {
         "file" => Some(ItemRef::File(id.to_owned())),
         _ => None,
     }
+}
+
+/// Milliseconds since the first call, for the controller's double-click check.
+fn now_ms() -> u64 {
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
 }
 
 /// Runs `act` on the drive controller, when the owner's drive is found.
@@ -816,6 +983,18 @@ fn wire(ui: &AppWindow, assets: &Arc<AssetsController>) {
     state.on_trash_view_requested(move || drive(&a, |c| c.toggle_trash()));
 
     let a = assets.clone();
+    state.on_tree_folder_clicked(move |id| {
+        let folder = (!id.is_empty()).then(|| id.to_string());
+        drive(&a, |c| c.open_folder(folder));
+    });
+
+    let a = assets.clone();
+    state.on_tree_folder_toggled(move |id, expanded| {
+        let folder = (!id.is_empty()).then(|| id.to_string());
+        drive(&a, |c| c.tree_toggle(folder, expanded));
+    });
+
+    let a = assets.clone();
     state.on_upload_requested(move || {
         // The file dialog blocks until the person answers, as the other pages' pickers do.
         let paths = rimelight_platform::pick_files(&[], true);
@@ -824,11 +1003,32 @@ fn wire(ui: &AppWindow, assets: &Arc<AssetsController>) {
         }
     });
 
+    // The folder picked is uploaded into the open folder, as a folder of its own name.
+    let a = assets.clone();
+    state.on_upload_folder_requested(move || {
+        let Some(dir) = rimelight_platform::pick_folder() else {
+            return;
+        };
+        drive(&a, |c| c.upload_paths(vec![dir]));
+    });
+
+    // Double clicks are detected here, not by the toolkit: each click rebuilds the cells, which drops its state.
     let a = assets.clone();
     state.on_item_clicked(move |kind, id, ctrl, shift| {
         let Some(item) = item_of(&kind, &id) else {
             return;
         };
+        let double = !ctrl
+            && !shift
+            && a.controller()
+                .is_some_and(|c| c.register_click(&item, now_ms()));
+        if double {
+            drive(&a, |c| match item {
+                ItemRef::Folder(folder) => c.open_folder(Some(folder)),
+                file @ ItemRef::File(_) => c.inspect(Some(file)),
+            });
+            return;
+        }
         drive(&a, |c| {
             if shift {
                 c.range_select(item);
@@ -840,16 +1040,7 @@ fn wire(ui: &AppWindow, assets: &Arc<AssetsController>) {
         })
     });
 
-    let a = assets.clone();
-    state.on_item_double_clicked(move |kind, id| {
-        let Some(item) = item_of(&kind, &id) else {
-            return;
-        };
-        drive(&a, |c| match item {
-            ItemRef::Folder(folder) => c.open_folder(Some(folder)),
-            file @ ItemRef::File(_) => c.inspect(Some(file)),
-        })
-    });
+    state.on_item_double_clicked(|_, _| {});
 
     let a = assets.clone();
     state.on_item_action(move |action, kind, id| {
@@ -869,14 +1060,13 @@ fn wire(ui: &AppWindow, assets: &Arc<AssetsController>) {
             return;
         }
         let target = target.to_string();
+        // As Space does: the move dialog opens on the dragged item, and the move runs into the target folder.
         drive(&a, |c| {
             c.select(item);
+            c.open_move_to();
             c.move_to(Some(target));
         })
     });
-
-    let a = assets.clone();
-    state.on_inspector_close_requested(move || drive(&a, |c| c.inspect(None)));
 
     let a = assets.clone();
     state.on_inspector_download_requested(move || inspected_action(&a, "download"));
@@ -976,19 +1166,23 @@ fn wire(ui: &AppWindow, assets: &Arc<AssetsController>) {
         drive(&a, |c| c.transfer(&target, mode))
     });
 
-    let a = assets.clone();
-    state.on_upload_pause_requested(move |id| upload_action(&a, &id, |q, n| q.pause(n)));
+    let transfers = ui.global::<TransfersState>();
 
     let a = assets.clone();
-    state.on_upload_resume_requested(move |id| upload_action(&a, &id, |q, n| q.resume(n)));
+    transfers.on_pause_requested(move |id| upload_action(&a, &id, |q, n| q.pause(n)));
 
     let a = assets.clone();
-    state.on_upload_cancel_requested(move |id| upload_action(&a, &id, |q, n| q.cancel(n)));
+    transfers.on_resume_requested(move |id| upload_action(&a, &id, |q, n| q.resume(n)));
 
     let a = assets.clone();
-    state.on_upload_accept_name_requested(move |id| {
-        upload_action(&a, &id, |q, n| q.accept_suggestion(n))
-    });
+    transfers.on_cancel_requested(move |id| upload_action(&a, &id, |q, n| q.cancel(n)));
+
+    let a = assets.clone();
+    transfers.on_retry_requested(move |id| upload_action(&a, &id, |q, n| q.retry(n)));
+
+    let a = assets.clone();
+    transfers
+        .on_accept_name_requested(move |id| upload_action(&a, &id, |q, n| q.accept_suggestion(n)));
 
     let a = assets.clone();
     state.on_dismiss_error_requested(move || drive(&a, |c| c.clear_error()));

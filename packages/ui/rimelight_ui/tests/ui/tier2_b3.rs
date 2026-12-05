@@ -49,11 +49,13 @@ fn rows_model(nodes: &[FlatNode]) -> ModelRc<TreeRow> {
         .into_iter()
         .map(|row| TreeRow {
             label: SharedString::from(LABELS[row.node]),
+            icon: Default::default(),
             depth: row.depth as i32,
             expanded: row.expanded,
             has_children: row.has_children,
             parent_row: row.parent_row.map_or(-1, |p| p as i32),
             node: row.node as i32,
+            key: Default::default(),
         })
         .collect();
     ModelRc::new(VecModel::from(rows))

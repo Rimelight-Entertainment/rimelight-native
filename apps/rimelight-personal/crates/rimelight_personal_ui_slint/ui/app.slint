@@ -54,6 +54,8 @@ import { HealthRoute, HealthState, HealthSetRow, HealthExerciseRow, HealthExerci
 import { InboxRoute } from "pages/inbox.slint";
 import { MailState, MailDialogs } from "@mail_ui/mail.slint";
 import { AssetsRoute, AssetsState, AssetsDialogs } from "pages/storage.slint";
+import { DriveUploadsPanel, TransfersState } from "@drive_ui/drive.slint";
+export { TransfersState } from "@drive_ui/drive.slint";
 import { AdminAssetTagsRoute, AdminAuditRoute, AdminState } from "pages/admin.slint";
 import { MusicState, MusicRoute } from "pages/music.slint";
 import { NotebookRoute } from "pages/notebooks.slint";
@@ -105,7 +107,7 @@ export { HealthState, HealthSetRow, HealthExerciseRow, HealthExerciseDay, Health
 export { MailState, MailInboxRow, MailFolderRow, MailThreadRow, MailAttachmentRow, MailMessageRow, MailComposeData, MailLabelRow } from "@mail_ui/mail.slint";
 export {
     AssetsState, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem,
-    DriveTargetOption, DrivePendingKind,
+    DriveTargetOption, TreeRow, DrivePendingKind,
 } from "pages/storage.slint";
 export { AdminState, DriveTagItem, AuditRowItem } from "pages/admin.slint";
 export { MusicState, MusicExerciseRow, MusicAttachmentRow, MusicPieceRow, MusicBlockItemRow, MusicBlockRow, MusicBlockPair, MusicBeatCell } from "pages/music.slint";
@@ -1218,6 +1220,24 @@ export component AppWindow inherits Window {
 
     // The shared drive dialogs of the Assets page, placed once here like MailDialogs.
     AssetsDialogs {}
+
+    // The transfers dock: a compact card at the bottom right, above the quick action, on every page while transfers are
+    // active. Rust fills TransfersState from the upload queue (pages/storage.rs).
+    if TransfersState.uploads.length > 0 : DriveUploadsPanel {
+        width: 360px;
+        x: root.width - self.width - Tokens.space-4;
+        y: root.height - self.height - (root.phone ? Tokens.size-tab-bar-height : Tokens.component-status-bar-height) - Tokens.space-4 - Tokens.size-control-lg - Tokens.space-2;
+        uploads: TransfersState.uploads;
+        upload-count: TransfersState.upload-count;
+        download-count: TransfersState.download-count;
+        progress: TransfersState.progress;
+
+        pause-requested(id) => { TransfersState.pause-requested(id); }
+        resume-requested(id) => { TransfersState.resume-requested(id); }
+        cancel-requested(id) => { TransfersState.cancel-requested(id); }
+        accept-name-requested(id) => { TransfersState.accept-name-requested(id); }
+        retry-requested(id) => { TransfersState.retry-requested(id); }
+    }
 
     // The rename dialog (Rimelight Space's): Save answers `workspace-renamed` with the name; an empty name is automatic.
     rename-dialog := Dialog {

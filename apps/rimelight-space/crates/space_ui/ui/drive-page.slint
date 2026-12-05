@@ -8,7 +8,8 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { DriveToolbar, DriveGrid, DriveList, DriveInspector, DriveUsageBar, DriveUploadsPanel, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption } from "@drive_ui/drive.slint";
+import { TableRow } from "@rimelight_ui/components/table.slint";
+import { DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TreeRow } from "@drive_ui/drive.slint";
 import { DriveTagsEditor, DriveRolesEditor, DriveAssignmentsEditor, DriveTagItem, DriveRoleItem, DrivePermissionItem, DriveAssignmentItem } from "@drive_ui/admin.slint";
 import { AuditFilters, AuditLogList, AuditRowItem } from "@audit_ui/audit.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
@@ -20,6 +21,8 @@ import { Icons } from "@rimelight_ui/icons.slint";
 export global AssetsState {
     // The page.
     in-out property <bool> loading: false;
+    // Files are dragged over the window from the OS: the drop overlay shows. Rust sets it.
+    in-out property <bool> drop-hover: false;
     in-out property <string> error;
     in-out property <string> notice;
     in-out property <[DriveCrumb]> crumbs;
@@ -30,13 +33,21 @@ export global AssetsState {
     in-out property <bool> sort-desc: false;
     in-out property <bool> grid-view: true;
     in-out property <bool> trash-view: false;
+    // The folder tree beside the browser: the rows the Rust glue builds from DriveView.tree.
+    in-out property <[TreeRow]> tree-rows;
+    // The index of the open folder's row in tree-rows, or -1.
+    in-out property <int> tree-selected: -1;
     in-out property <[DriveFolderItem]> folders;
     in-out property <[DriveFileItem]> files;
+    // The list view's rows: one per folder, then one per file, built by the Rust glue.
+    in-out property <[TableRow]> table-rows;
+    // The list view's row icons and drop targets, one entry per row, built by the Rust glue with `table-rows`.
+    in-out property <[image]> table-icons;
+    in-out property <[bool]> table-drop-targets;
     in-out property <float> usage: 0;
     in-out property <float> limit: 0;
     in-out property <string> usage-text;
     in-out property <string> limit-text;
-    in-out property <[DriveUploadItem]> uploads;
 
     // What the page may do (the caller's permissions on the drive).
     in-out property <bool> can-view: false;
@@ -96,7 +107,12 @@ export global AssetsState {
     callback view-picked(bool);
     callback new-folder-clicked();
     callback upload-clicked();
+    callback upload-folder-clicked();
     callback trash-view-clicked();
+    // A folder tree row was clicked: the folder id ("" is the drive root).
+    callback tree-folder-clicked(string);
+    // A folder tree chevron was clicked: the folder id, and whether it should now be expanded.
+    callback tree-folder-toggled(string, bool);
     // kind ("folder" or "file"), id, ctrl, shift.
     callback item-clicked(string, string, bool, bool);
     callback item-double-clicked(string, string);
@@ -106,7 +122,6 @@ export global AssetsState {
     callback item-dropped(string, string, string);
     // The file cards or rows on screen, as indices into `files`. The glue loads their thumbnails.
     callback visible-range-changed(int, int);
-    callback inspector-closed();
     callback download-clicked();
     callback rename-clicked();
     callback trash-clicked();
@@ -114,10 +129,6 @@ export global AssetsState {
     callback public-set(bool);
     callback copy-link-clicked();
     callback ref-clicked(int);
-    callback upload-paused(string);
-    callback upload-resumed(string);
-    callback upload-cancelled(string);
-    callback upload-name-accepted(string);
     callback dialog-dismissed();
     callback dialog-submitted(string);
     callback dialog-suggestion-accepted();
@@ -181,6 +192,7 @@ export component AssetsPage inherits VerticalLayout {
         grid-view-requested(grid) => { AssetsState.view-picked(grid); }
         new-folder-requested => { AssetsState.new-folder-clicked(); }
         upload-requested => { AssetsState.upload-clicked(); }
+        upload-folder-requested => { AssetsState.upload-folder-clicked(); }
         trash-view-requested => { AssetsState.trash-view-clicked(); }
     }
 
@@ -188,14 +200,31 @@ export component AssetsPage inherits VerticalLayout {
         spacing: Tokens.space-3;
         vertical-stretch: 1;
 
-        VerticalLayout {
+        DriveFolderTree {
+            rows: AssetsState.tree-rows;
+            selected-node <=> AssetsState.tree-selected;
+            accept-drops: AssetsState.can-move && !AssetsState.trash-view;
+
+            folder-clicked(id) => { AssetsState.tree-folder-clicked(id); }
+            folder-toggled(id, expanded) => { AssetsState.tree-folder-toggled(id, expanded); }
+        }
+
+        // The browser sits in a plain Rectangle so the drop overlay can cover it (a layout would give it a cell).
+        Rectangle {
             horizontal-stretch: 1;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+            width: parent.width;
+            height: parent.height;
             spacing: Tokens.space-2;
 
             if AssetsState.grid-view : DriveGrid {
                 vertical-stretch: 1;
+                title: AssetsState.crumbs.length > 0 ? AssetsState.crumbs[AssetsState.crumbs.length - 1].name : @tr("Files");
                 folders: AssetsState.folders;
                 files: AssetsState.files;
+                loading: AssetsState.loading;
                 trash-view: AssetsState.trash-view;
                 can-move: AssetsState.can-move;
                 can-download: AssetsState.can-download;
@@ -215,8 +244,15 @@ export component AssetsPage inherits VerticalLayout {
             }
             if !AssetsState.grid-view : DriveList {
                 vertical-stretch: 1;
+                title: AssetsState.crumbs.length > 0 ? AssetsState.crumbs[AssetsState.crumbs.length - 1].name : @tr("Files");
                 folders: AssetsState.folders;
                 files: AssetsState.files;
+                rows: AssetsState.table-rows;
+                row-icons: AssetsState.table-icons;
+                row-drop-targets: AssetsState.table-drop-targets;
+                sort-index: AssetsState.sort-index;
+                sort-desc: AssetsState.sort-desc;
+                loading: AssetsState.loading;
                 trash-view: AssetsState.trash-view;
                 can-move: AssetsState.can-move;
                 can-download: AssetsState.can-download;
@@ -232,16 +268,24 @@ export component AssetsPage inherits VerticalLayout {
                 item-double-clicked(kind, id) => { AssetsState.item-double-clicked(kind, id); }
                 item-action(action, kind, id) => { AssetsState.item-action(action, kind, id); }
                 item-dropped(kind, id, target) => { AssetsState.item-dropped(kind, id, target); }
+                sort-picked(index) => { AssetsState.sort-picked(index); }
                 visible-range-changed(first, last) => { AssetsState.visible-range-changed(first, last); }
             }
+            }
 
+            DriveDropOverlay {
+                drop-hover: AssetsState.drop-hover;
+                folder-name: AssetsState.crumbs.length > 0 ? AssetsState.crumbs[AssetsState.crumbs.length - 1].name : "";
+            }
         }
 
-        // The inspector is a fixed-width panel on the right, shown while something is inspected.
-        if AssetsState.inspector-kind != "" : DriveInspector {
+        // The inspector is a fixed-width panel on the right, always present; it shows the folder summary when nothing is inspected.
+        DriveInspector {
             width: Tokens.size-sheet-sm;
             vertical-stretch: 1;
             kind: AssetsState.inspector-kind;
+            folder-name: AssetsState.crumbs.length > 0 ? AssetsState.crumbs[AssetsState.crumbs.length - 1].name : "";
+            item-count: AssetsState.folders.length + AssetsState.files.length;
             name: AssetsState.inspector-name;
             icon: AssetsState.inspector-icon;
             thumbnail: AssetsState.inspector-thumb;
@@ -261,7 +305,6 @@ export component AssetsPage inherits VerticalLayout {
             can-public-link: AssetsState.can-public-link;
             can-trash: AssetsState.can-trash;
 
-            close-requested => { AssetsState.inspector-closed(); }
             download-requested => { AssetsState.download-clicked(); }
             rename-requested => { AssetsState.rename-clicked(); }
             trash-requested => { AssetsState.trash-clicked(); }
@@ -272,14 +315,6 @@ export component AssetsPage inherits VerticalLayout {
         }
     }
 
-    if AssetsState.uploads.length > 0 : DriveUploadsPanel {
-        uploads: AssetsState.uploads;
-
-        pause-requested(id) => { AssetsState.upload-paused(id); }
-        resume-requested(id) => { AssetsState.upload-resumed(id); }
-        cancel-requested(id) => { AssetsState.upload-cancelled(id); }
-        accept-name-requested(id) => { AssetsState.upload-name-accepted(id); }
-    }
 }
 
 // The dialogs of the drive page (new folder, rename, name taken, trash and purge confirmations, move, copy or move to

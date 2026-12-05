@@ -44,15 +44,29 @@ pub mod signin;
 #[cfg(test)]
 mod testing;
 
-/// Runs a client future to completion on a small current-thread tokio runtime. Blocks the calling thread, so call it from a
-/// worker thread, never from the UI thread. Native targets only (reqwest and the desktop sign-in need the runtime).
+/// The runtime every client future runs on. One for the process, so pooled HTTP connections (which live as tasks on the
+/// runtime that opened them) stay alive between requests. A runtime built per call was dropped when its call returned,
+/// which killed the pooled connections and made the next reuse fail with "error sending request".
 #[cfg(not(target_arch = "wasm32"))]
-pub fn block_on<F: std::future::Future>(future: F) -> Result<F::Output, error::ClientError> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
+fn shared_runtime() -> Result<&'static tokio::runtime::Runtime, error::ClientError> {
+    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    if let Some(runtime) = RUNTIME.get() {
+        return Ok(runtime);
+    }
+    let built = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
         .enable_all()
         .build()
         .map_err(|e| error::ClientError::Io(e.to_string()))?;
-    Ok(runtime.block_on(future))
+    // A racing caller may have built one first; its runtime wins and this one is dropped.
+    Ok(RUNTIME.get_or_init(|| built))
+}
+
+/// Runs a client future to completion on the shared tokio runtime. Blocks the calling thread, so call it from a worker
+/// thread, never from the UI thread. Native targets only (reqwest and the desktop sign-in need the runtime).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn block_on<F: std::future::Future>(future: F) -> Result<F::Output, error::ClientError> {
+    Ok(shared_runtime()?.block_on(future))
 }
 
 /// Locks a mutex, recovering the guard if a previous holder panicked.

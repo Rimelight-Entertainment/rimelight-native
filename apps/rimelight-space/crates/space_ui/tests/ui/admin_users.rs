@@ -66,6 +66,8 @@ pub fn users_start_date_picks_an_iso_date() {
     // The add form: a picked day becomes the ISO start date, and the grid shows that month with 42 cells.
     state.set_add_open(true);
     state.set_add_start("2026-11-10".into());
+    // Setting the start from the test does not run the month view's update, so a zero step redraws it on that month.
+    state.invoke_add_month_step(0);
     assert_eq!(state.get_add_month_title(), "November 2026");
     assert_eq!(state.get_add_days().row_count(), 42);
     state.invoke_add_pick(cell_index(Date::new(2026, 11, 15).expect("a date")));

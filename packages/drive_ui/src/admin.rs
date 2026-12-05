@@ -1068,6 +1068,7 @@ mod tests {
     use std::collections::VecDeque;
 
     type Answer = Result<Value, DriveError>;
+    type Reply = Box<dyn FnOnce(Answer) + Send>;
 
     struct Rule {
         method: String,

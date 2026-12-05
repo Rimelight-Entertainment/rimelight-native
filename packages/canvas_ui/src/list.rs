@@ -601,16 +601,26 @@ impl<W: CanvasListWindow> CanvasList<W> {
 
     /// Creates a canvas in the page's scope and opens it. `title` names it; `None` lets the server pick. A failure is a toast.
     fn create(&self, title: Option<String>) {
-        let Some(ui) = self.ui.upgrade() else {
+        let Some(scope) = lock(&self.shared).scope.clone() else {
             return;
         };
-        let Some(scope) = lock(&self.shared).scope.clone() else {
+        self.create_in(&scope, title);
+    }
+
+    /// Creates a canvas in the user's personal space and opens it (the quick action's "New Canvas"). Works from any page.
+    pub fn create_personal(&self) {
+        self.create_in(&CanvasScope::Personal, None);
+    }
+
+    /// Creates a canvas in `scope` and opens it. `title` names it; `None` lets the server pick. A failure is a toast.
+    fn create_in(&self, scope: &CanvasScope, title: Option<String>) {
+        let Some(ui) = self.ui.upgrade() else {
             return;
         };
         let Some(source) = self.data.borrow().clone() else {
             return;
         };
-        let project_key = match &scope {
+        let project_key = match scope {
             CanvasScope::Project(key) => Some(key.clone()),
             CanvasScope::Personal | CanvasScope::Shared => None,
         };

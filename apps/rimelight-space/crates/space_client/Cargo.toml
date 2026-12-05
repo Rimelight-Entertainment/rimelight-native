@@ -36,8 +36,8 @@ getrandom = { version = "0.3", features = ["wasm_js"] }
 # HTTP. Native only: reqwest.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
-# reqwest needs a tokio reactor; `block_on` in lib.rs runs the async client on a small runtime for callers without one.
-tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros"] }
+# reqwest needs a tokio reactor; `block_on` in lib.rs runs the async client on one shared multi-thread runtime.
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros"] }
 # Canvas live room WebSocket (CV.4). rustls with no default features, so the aws-lc-rs provider reqwest already enables is the only one.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 # The crypto provider is chosen explicitly (aws-lc-rs) before the WebSocket connects: when another crate in the app also

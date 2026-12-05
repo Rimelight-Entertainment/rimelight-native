@@ -8,10 +8,6 @@ const fn row(label: &'static str, route: &'static str, icon: &'static str) -> En
     Entry::Row(Link { label, route, icon })
 }
 
-const fn child(label: &'static str, route: &'static str, icon: &'static str) -> Entry {
-    Entry::Child(Link { label, route, icon })
-}
-
 const fn heading(title: &'static str) -> Entry {
     Entry::Heading(title)
 }
@@ -25,7 +21,7 @@ pub const HOME: &[Entry] = &[
     row("Tasks", "/tasks", "list-checks"),
     row("Notebook", "/notebook", "notebook-pen"),
     row("Canvas", "/canvas", "presentation"),
-    child("Assets", "/assets", "folder-open"),
+    row("Assets", "/assets", "folder-open"),
     heading("Lifestyle"),
     row("Habits", "/habits", "circle-check"),
 ];

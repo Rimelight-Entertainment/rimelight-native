@@ -14,14 +14,14 @@
 //! `rimelight_platform::webview::WebViews`.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use drive_ui::upload::{UploadQueue, UploadState, UploadView};
-use drive_ui::{DriveController, DriveTransport, DriveView, TypeFilter};
+use drive_ui::upload::{UploadQueue, UploadView};
+use drive_ui::{DownloadQueue, DriveController, DriveTransport, DriveView, TypeFilter};
 use rimelight_content::editor::EditorDoc;
 use rimelight_content::import_page;
 use rimelight_content::sync::{Frame, Received, SyncSession};
@@ -212,8 +212,6 @@ const RESOLVE_BATCH: usize = 50;
 struct DriveHost {
     controllers: HashMap<String, Arc<DriveController>>,
     uploads: Option<Arc<UploadQueue>>,
-    /// Finished uploads whose listing was already refreshed, by upload id.
-    refreshed: HashSet<u64>,
 }
 
 /// The page's state. Only the UI thread reads and writes it.
@@ -985,7 +983,18 @@ impl<W: PageWindow> Page<W> {
         let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
             lock(&inbox).push_back(Inbox::DriveChanged(id.clone()));
         });
-        let controller = Arc::new(DriveController::new(transport, drive_id, on_change));
+        // The picker's controllers have a download queue of their own: no transfers panel shows the picker's downloads.
+        let downloads = DownloadQueue::new(transport.clone(), on_change.clone());
+        // The picker offers the drives by their display names (`drive_choices`).
+        let title = self
+            .drive_choices()
+            .into_iter()
+            .find(|(id, _)| id == drive_id)
+            .map(|(_, title)| title)
+            .unwrap_or_default();
+        let controller = Arc::new(DriveController::new(
+            transport, drive_id, title, on_change, downloads,
+        ));
         self.inner
             .state
             .borrow_mut()
@@ -1137,25 +1146,16 @@ impl<W: PageWindow> Page<W> {
         );
     }
 
-    /// The upload queue changed. A finished upload refreshes its drive's listing once, so the new file shows.
+    /// The upload queue changed. Each finished upload refreshes its drive's listing, so the new file shows.
     fn uploads_changed(&self, view: UploadView) {
-        let mut finished: Vec<String> = Vec::new();
-        {
-            let mut s = self.inner.state.borrow_mut();
-            for item in &view.items {
-                if item.state == UploadState::Done && s.drive.refreshed.insert(item.id) {
-                    finished.push(item.drive_id.clone());
-                }
-            }
-        }
-        for drive_id in finished {
+        for item in &view.finished {
             let controller = self
                 .inner
                 .state
                 .borrow()
                 .drive
                 .controllers
-                .get(&drive_id)
+                .get(&item.drive_id)
                 .cloned();
             if let Some(controller) = controller {
                 controller.refresh();

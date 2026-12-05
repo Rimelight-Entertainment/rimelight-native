@@ -17,10 +17,10 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use audit_ui::{AuditError, AuditTransport};
 #[cfg(not(target_arch = "wasm32"))]
 use drive_ui::PartFile;
-use drive_ui::upload::{UploadQueue, UploadState, UploadView};
+use drive_ui::upload::{UploadQueue, UploadView};
 use drive_ui::{
-    DownloadItem, DriveController, DriveError, DriveSearch, DriveTransport, DriveView, ItemRef,
-    SearchHit,
+    DownloadItem, DownloadQueue, DriveController, DriveError, DriveSearch, DriveTransport,
+    DriveView, ItemRef, SearchHit, ThumbJob, ThumbQueue,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use rimelight_personal_core::StreamPart;
@@ -488,17 +488,23 @@ fn json_reply(result: Result<(u16, Vec<u8>), ApiError>) -> Result<Value, DriveEr
     ))
 }
 
-/// The id of the owner's drive: the first drive in `GET /drives` whose id starts with `user:`.
-fn owner_drive_id(list: &Value) -> Result<String, DriveError> {
+/// The id and title of the owner's drive: the first drive in `GET /drives` whose id starts with `user:`. The title is empty
+/// when the list has none.
+fn owner_drive(list: &Value) -> Result<(String, String), DriveError> {
     list.get("drives")
         .and_then(Value::as_array)
         .and_then(|drives| {
-            drives
-                .iter()
-                .filter_map(|drive| drive.get("id").and_then(Value::as_str))
-                .find(|id| id.starts_with("user:"))
+            drives.iter().find_map(|drive| {
+                let id = drive.get("id").and_then(Value::as_str)?;
+                id.starts_with("user:").then(|| {
+                    let title = drive
+                        .get("title")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    (id.to_owned(), title.to_owned())
+                })
+            })
         })
-        .map(str::to_owned)
         .ok_or_else(|| DriveError::new(None, None, "No personal drive was found for this account."))
 }
 
@@ -533,15 +539,87 @@ fn decode_thumb(bytes: &[u8]) -> Option<Thumb> {
     })
 }
 
-/// The thumbnails of the listing: decoded ones, the ones being fetched, the ones that failed (not fetched again), and the
-/// ones on screen as the window last reported them.
+/// The fetch of the thumbnail at `url` for file `key`, asked in `generation`. It decodes the bytes and keeps the thumbnail.
+/// A failure counts against the file (see [`THUMB_TRIES`]).
+fn thumb_job(
+    generation: u64,
+    url: String,
+    key: String,
+    thumbs: Arc<Mutex<Thumbs>>,
+    notify: Notify,
+) -> ThumbJob {
+    ThumbJob {
+        generation,
+        url,
+        done: Box::new(move |result: Result<Vec<u8>, DriveError>| {
+            let decoded = result.ok().and_then(|bytes| decode_thumb(&bytes));
+            {
+                let mut store = thumbs.lock().unwrap_or_else(|p| p.into_inner());
+                store.pending.remove(&key);
+                match decoded {
+                    Some(thumb) => {
+                        if store.ready.len() >= THUMB_CACHE {
+                            // Drop what is off screen. The ones on screen stay, so they are not asked again.
+                            let visible = std::mem::take(&mut store.visible);
+                            store.ready.retain(|id, _| visible.contains(id));
+                            store.visible = visible;
+                        }
+                        store.ready.insert(key, Arc::new(thumb));
+                    }
+                    None => *store.failures.entry(key).or_insert(0) += 1,
+                }
+            }
+            notify();
+        }),
+    }
+}
+
+/// Makes the missing thumbnail of file `id` on a worker thread (the controller downloads the original and stores the
+/// thumbnail), then queues its fetch. A failure counts against the file, so the next visible-range change tries again.
+fn spawn_backfill(
+    controller: DriveController,
+    queue: ThumbQueue,
+    thumbs: Arc<Mutex<Thumbs>>,
+    notify: Notify,
+    generation: u64,
+    id: String,
+) {
+    std::thread::spawn(move || {
+        let stored = controller.backfill_thumb(&id).is_ok();
+        let url = if stored {
+            controller.thumb_url(&id)
+        } else {
+            None
+        };
+        match url {
+            Some(url) => queue.push(vec![thumb_job(generation, url, id, thumbs, notify)]),
+            None => {
+                {
+                    let mut store = thumbs.lock().unwrap_or_else(|p| p.into_inner());
+                    store.pending.remove(&id);
+                    *store.failures.entry(id).or_insert(0) += 1;
+                }
+                notify();
+            }
+        }
+    });
+}
+
+/// The thumbnails of the listing: decoded ones, the ones being fetched, the failed attempts per file (a file is not tried
+/// again after [`THUMB_TRIES`]), and the ones on screen as the window last reported them.
 #[derive(Default)]
 struct Thumbs {
     ready: HashMap<String, Arc<Thumb>>,
     pending: HashSet<String>,
-    failed: HashSet<String>,
+    failures: HashMap<String, u8>,
     visible: HashSet<String>,
+    /// The listing the thumbnails are asked for: its folder, trash and query. A change of it is a new `generation`.
+    scope: String,
+    generation: u64,
 }
+
+/// How many times a thumbnail that failed is tried again (on a later visible-range change).
+const THUMB_TRIES: u8 = 3;
 
 type Notify = Arc<dyn Fn() + Send + Sync>;
 
@@ -560,7 +638,11 @@ pub struct AssetsController {
     /// Set once the owner's drive is found. Until then the page shows the startup error or "Loading".
     drive: Arc<OnceLock<DriveController>>,
     uploads: UploadQueue,
+    /// The downloads in flight. App-wide, so the transfers panel shows them on every page.
+    downloads: DownloadQueue,
     thumbs: Arc<Mutex<Thumbs>>,
+    /// The thumbnail fetches, a few at a time.
+    thumb_queue: ThumbQueue,
     notify: Notify,
     /// True while the owner's drive is being looked up, so two activations do not look it up twice.
     looking_up: Arc<AtomicBool>,
@@ -588,25 +670,24 @@ impl AssetsController {
         let transport = Arc::new(PersonalDriveTransport::new(api, api_base));
         let search = DriveSearch::new(transport.clone());
         let drive: Arc<OnceLock<DriveController>> = Arc::new(OnceLock::new());
+        let downloads = DownloadQueue::new(transport.clone(), notify.clone());
+        let thumb_queue = {
+            let transport = transport.clone();
+            ThumbQueue::new(Arc::new(
+                move |url: String, reply: Box<dyn FnOnce(Result<Vec<u8>, DriveError>) + Send>| {
+                    transport.fetch_bytes(&url, reply)
+                },
+            ))
+        };
 
-        // An upload that finishes adds a file to the listing, so the drive reloads when the done count grows.
-        let last_done = Arc::new(Mutex::new(0usize));
+        // An upload that finishes adds a file to the listing, so the drive reloads when one reports as finished.
         let uploads = {
             let drive = drive.clone();
             let notify = notify.clone();
             UploadQueue::new(transport.clone(), state_dir, move |view: UploadView| {
-                let done = view
-                    .items
-                    .iter()
-                    .filter(|item| item.state == UploadState::Done)
-                    .count();
-                let grew = {
-                    let mut last = last_done.lock().unwrap_or_else(|p| p.into_inner());
-                    let grew = done > *last;
-                    *last = done;
-                    grew
-                };
-                if let Some(controller) = drive.get().filter(|_| grew) {
+                if !view.finished.is_empty()
+                    && let Some(controller) = drive.get()
+                {
                     controller.refresh();
                 }
                 notify();
@@ -619,7 +700,9 @@ impl AssetsController {
             public_base: format!("{}/public/drive", origin.trim_end_matches('/')),
             drive,
             uploads,
+            downloads,
             thumbs: Arc::new(Mutex::new(Thumbs::default())),
+            thumb_queue,
             notify,
             looking_up: Arc::new(AtomicBool::new(false)),
             startup_error: Arc::new(Mutex::new(String::new())),
@@ -684,16 +767,24 @@ impl AssetsController {
         let notify = self.notify.clone();
         let public_base = self.public_base.clone();
         let pending_reveal = self.pending_reveal.clone();
+        let uploads = self.uploads.clone();
+        let downloads = self.downloads.clone();
         self.transport.request(
             "GET",
             "/drives",
             None,
             Box::new(move |result| {
-                match result.and_then(|list| owner_drive_id(&list)) {
-                    Ok(id) => {
-                        let controller =
-                            DriveController::new(transport, id.clone(), notify.clone());
+                match result.and_then(|list| owner_drive(&list)) {
+                    Ok((id, title)) => {
+                        let controller = DriveController::new(
+                            transport,
+                            id.clone(),
+                            title,
+                            notify.clone(),
+                            downloads,
+                        );
                         controller.set_public_base(public_base);
+                        controller.set_upload_queue(uploads);
                         // Stored before the load starts, so a reply that lands at once sees the controller.
                         let _ = drive.set(controller.clone());
                         match take_reveal(&pending_reveal, &id) {
@@ -732,12 +823,9 @@ impl AssetsController {
         self.uploads.clone()
     }
 
-    /// The downloads in flight, for the transfers panel. Empty until the owner's drive is found.
+    /// The downloads in flight, for the transfers panel. They outlive the Assets page.
     pub fn downloads(&self) -> Vec<DownloadItem> {
-        self.drive
-            .get()
-            .map(DriveController::downloads)
-            .unwrap_or_default()
+        self.downloads.items()
     }
 
     /// Why the drive could not be opened, or empty.
@@ -748,16 +836,24 @@ impl AssetsController {
             .clone()
     }
 
-    /// Queues `paths` to upload into the open folder of the drive. False until the drive is found.
+    /// Uploads `paths` (files and folders, folder trees recreated) into the open folder of the drive. False until the drive
+    /// is found.
     pub fn upload_paths(&self, paths: &[PathBuf]) -> bool {
         let Some(controller) = self.drive.get() else {
             return false;
         };
+        controller.upload_paths(paths.to_vec());
+        true
+    }
+
+    /// Queues `paths` to upload into the root of the owner's drive, whatever folder is open. False until the drive is found.
+    pub fn upload_to_root(&self, paths: &[PathBuf]) -> bool {
+        let Some(controller) = self.drive.get() else {
+            return false;
+        };
         let drive_id = controller.drive_id();
-        let folder = controller.view().folder;
         for path in paths {
-            self.uploads
-                .enqueue(drive_id.clone(), folder.clone(), path.clone());
+            self.uploads.enqueue(drive_id.clone(), None, path.clone());
         }
         true
     }
@@ -780,7 +876,7 @@ impl AssetsController {
             .iter()
             .skip(from)
             .take(to.saturating_sub(from))
-            .filter(|row| row.file.has_thumb)
+            .filter(|row| row.file.has_thumb || row.file.mime.starts_with("image/"))
             .map(|row| row.file.id.clone())
             .collect();
         self.ensure_thumbs(&ids);
@@ -792,53 +888,57 @@ impl AssetsController {
         let Some(controller) = self.drive.get() else {
             return;
         };
+        let generation = self.thumb_generation(&controller.view());
         self.thumbs().visible = ids.iter().cloned().collect();
         for id in ids {
             if !self.claim_thumb(id) {
                 continue;
             }
-            let Some(url) = controller.thumb_url(id) else {
-                // The file has no thumbnail on the server: remember that, so it is not asked for again.
-                let mut thumbs = self.thumbs();
-                thumbs.pending.remove(id);
-                thumbs.failed.insert(id.clone());
-                continue;
-            };
-            let thumbs = self.thumbs.clone();
-            let notify = self.notify.clone();
-            let key = id.clone();
-            self.transport.fetch_bytes(
-                &url,
-                Box::new(move |result| {
-                    let decoded = result.ok().and_then(|bytes| decode_thumb(&bytes));
-                    {
-                        let mut store = thumbs.lock().unwrap_or_else(|p| p.into_inner());
-                        store.pending.remove(&key);
-                        match decoded {
-                            Some(thumb) => {
-                                if store.ready.len() >= THUMB_CACHE {
-                                    // Drop what is off screen. The ones on screen stay, so they are not asked again.
-                                    let visible = std::mem::take(&mut store.visible);
-                                    store.ready.retain(|id, _| visible.contains(id));
-                                    store.visible = visible;
-                                }
-                                store.ready.insert(key, Arc::new(thumb));
-                            }
-                            None => {
-                                store.failed.insert(key);
-                            }
-                        }
-                    }
-                    notify();
-                }),
-            );
+            match controller.thumb_url(id) {
+                Some(url) => self.thumb_queue.push(vec![thumb_job(
+                    generation,
+                    url,
+                    id.clone(),
+                    self.thumbs.clone(),
+                    self.notify.clone(),
+                )]),
+                None if controller.thumb_backfill_wanted(id) => spawn_backfill(
+                    controller.clone(),
+                    self.thumb_queue.clone(),
+                    self.thumbs.clone(),
+                    self.notify.clone(),
+                    generation,
+                    id.clone(),
+                ),
+                // No thumbnail on the server and none to make: nothing is loading any more.
+                None => {
+                    self.thumbs().pending.remove(id);
+                }
+            }
         }
+    }
+
+    /// The generation the thumbnails of `view`'s listing are asked in. A new listing (another folder, the trash, or a
+    /// search) is a new generation: the fetches still waiting for the old one are dropped, and their files are no longer
+    /// pending.
+    fn thumb_generation(&self, view: &DriveView) -> u64 {
+        let scope = format!("{:?}|{}|{}", view.folder, view.trash, view.query);
+        let mut thumbs = self.thumbs();
+        if thumbs.scope != scope {
+            thumbs.scope = scope;
+            thumbs.generation += 1;
+            thumbs.pending.clear();
+            self.thumb_queue.set_generation(thumbs.generation);
+        }
+        thumbs.generation
     }
 
     /// Marks file `id` as being loaded. False when it already has a thumbnail, is loading, or failed.
     fn claim_thumb(&self, id: &str) -> bool {
         let mut thumbs = self.thumbs();
-        if thumbs.ready.contains_key(id) || thumbs.failed.contains(id) {
+        if thumbs.ready.contains_key(id)
+            || thumbs.failures.get(id).copied().unwrap_or(0) >= THUMB_TRIES
+        {
             return false;
         }
         thumbs.pending.insert(id.to_owned())
@@ -862,8 +962,11 @@ mod tests {
             { "id": "user:abc", "title": "Mine" },
             { "id": "user:def", "title": "Other" },
         ]});
-        assert_eq!(owner_drive_id(&list).unwrap(), "user:abc");
-        assert!(owner_drive_id(&json!({ "drives": [] })).is_err());
+        assert_eq!(
+            owner_drive(&list).unwrap(),
+            ("user:abc".to_owned(), "Mine".to_owned())
+        );
+        assert!(owner_drive(&json!({ "drives": [] })).is_err());
     }
 
     #[test]

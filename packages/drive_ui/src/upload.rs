@@ -53,6 +53,13 @@ pub enum UploadState {
     Done,
 }
 
+impl UploadState {
+    /// Queued, uploading or paused: the upload is still going, so the transfers panel offers Pause and Cancel for it.
+    pub fn is_active(&self) -> bool {
+        matches!(self, Self::Queued | Self::Uploading | Self::Paused)
+    }
+}
+
 /// One upload, as the page shows it. `bytes_sent` counts the parts the server has accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UploadItem {
@@ -62,12 +69,18 @@ pub struct UploadItem {
     pub bytes_sent: u64,
     pub size: u64,
     pub state: UploadState,
+    /// A problem with the upload's thumbnail that did not fail the upload (the thumbnail was not stored, or none could be
+    /// made). Set before the upload finishes, so it arrives with the finished report.
+    pub thumb_warning: Option<String>,
 }
 
-/// Every upload in the queue, in the order they were added.
+/// Every upload in the queue, in the order they were added. An upload leaves the queue when it is Done.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UploadView {
     pub items: Vec<UploadItem>,
+    /// The uploads that finished (state Done) since the previous change, each once. Only the change notice carries them;
+    /// [`UploadQueue::view`] leaves them empty. A listing that holds the file reloads when this is not empty.
+    pub finished: Vec<UploadItem>,
 }
 
 /// What an upload needs to be resumed after a restart. Saved as JSON in the state directory, one file per upload.
@@ -108,6 +121,7 @@ struct Item {
     running: bool,
     /// Resumed from disk: the server's received parts are read before anything is sent.
     needs_status: bool,
+    thumb_warning: Option<String>,
 }
 
 impl Item {
@@ -119,6 +133,7 @@ impl Item {
             bytes_sent: self.bytes_sent,
             size: self.size,
             state: self.state.clone(),
+            thumb_warning: self.thumb_warning.clone(),
         }
     }
 }
@@ -126,6 +141,8 @@ impl Item {
 #[derive(Default)]
 struct State {
     items: Vec<Item>,
+    /// Uploads that finished and wait for the next change notice.
+    finished: Vec<UploadItem>,
     next_id: u64,
 }
 
@@ -199,11 +216,12 @@ impl UploadQueue {
         }
     }
 
-    /// A snapshot of the queue.
+    /// A snapshot of the queue. The finished uploads are not in it: they are reported once, in the change notice.
     pub fn view(&self) -> UploadView {
         let st = self.lock();
         UploadView {
             items: st.items.iter().map(Item::public).collect(),
+            finished: Vec::new(),
         }
     }
 
@@ -247,6 +265,7 @@ impl UploadQueue {
                 state,
                 running: false,
                 needs_status: false,
+                thumb_warning: None,
             });
             id
         };
@@ -294,8 +313,8 @@ impl UploadQueue {
         }
     }
 
-    /// Removes an upload. Its server-side upload is aborted (`DELETE`) and its record deleted. A finished upload is
-    /// only removed from the list.
+    /// Removes an upload. Its server-side upload is aborted (`DELETE`) and its record deleted. A finished upload has
+    /// already left the queue, so there is nothing to cancel for it.
     pub fn cancel(&self, id: u64) {
         let removed = {
             let mut st = self.lock();
@@ -306,9 +325,7 @@ impl UploadQueue {
             return;
         };
         self.emit();
-        if item.state != UploadState::Done
-            && let Some(file_id) = item.file_id.clone()
-        {
+        if let Some(file_id) = item.file_id.clone() {
             let queue = self.clone();
             let drive_id = item.drive_id.clone();
             thread::spawn(move || queue.abort_remote(&drive_id, &file_id));
@@ -356,7 +373,13 @@ impl UploadQueue {
     }
 
     fn emit(&self) {
-        let view = self.view();
+        let view = {
+            let mut st = self.lock();
+            UploadView {
+                items: st.items.iter().map(Item::public).collect(),
+                finished: std::mem::take(&mut st.finished),
+            }
+        };
         (self.inner.on_change)(view);
     }
 
@@ -452,10 +475,15 @@ impl UploadQueue {
         let outcome = self.drive_upload(id);
         {
             let mut st = self.lock();
-            if let Some(item) = st.items.iter_mut().find(|i| i.id == id) {
-                item.running = false;
+            if let Some(position) = st.items.iter().position(|i| i.id == id) {
+                st.items[position].running = false;
                 if let Some(state) = outcome {
-                    item.state = state;
+                    st.items[position].state = state;
+                }
+                // A finished upload leaves the queue; the change notice reports it once.
+                if st.items[position].state == UploadState::Done {
+                    let finished = st.items.remove(position).public();
+                    st.finished.push(finished);
                 }
             }
         }
@@ -548,14 +576,34 @@ impl UploadQueue {
         if let Err(e) = self.call("POST", &complete, Some(Value::Object(meta))) {
             return Some(UploadState::Failed(e.message));
         }
-        if let Some(thumb) = media.thumb {
-            // The thumbnail is a nicety: a refused PUT does not fail the upload.
-            let path = format!(
-                "/drives/{}/files/{}/thumb",
-                enc(&job.drive_id),
-                enc(&file_id)
-            );
-            let _ = self.put(&path, thumb);
+        // The thumbnail is a nicety: a refused PUT does not fail the upload, but it is logged and the item carries a
+        // warning into the finished report.
+        match media.thumb {
+            Some(thumb) => {
+                let path = format!(
+                    "/drives/{}/files/{}/thumb",
+                    enc(&job.drive_id),
+                    enc(&file_id)
+                );
+                if let Err(e) = self.put(&path, thumb) {
+                    eprintln!(
+                        "drive upload: the thumbnail of {} was not stored: {}",
+                        job.name, e.message
+                    );
+                    self.with_item(id, |i| {
+                        i.thumb_warning =
+                            Some(format!("The thumbnail was not stored: {}", e.message));
+                    });
+                }
+            }
+            None => {
+                if IMAGE_EXTS.contains(&extension(&job.name).as_str()) {
+                    eprintln!("drive upload: no thumbnail could be made of {}", job.name);
+                    self.with_item(id, |i| {
+                        i.thumb_warning = Some("No thumbnail could be made.".to_owned());
+                    });
+                }
+            }
         }
         self.forget(&file_id);
         Some(UploadState::Done)
@@ -716,6 +764,7 @@ impl UploadQueue {
                     state: UploadState::Queued,
                     running: false,
                     needs_status: true,
+                    thumb_warning: None,
                 });
                 true
             }
@@ -965,6 +1014,18 @@ fn webp(picture: &Picture) -> Option<Vec<u8>> {
     rimelight_picture::encode(picture, "webp").ok()
 }
 
+/// The WebP thumbnail of an image file, the same one an upload stores. None when the file does not decode. Used by the
+/// backfill for files uploaded without one. A panic in a decoder gives None.
+pub(crate) fn thumb_of_image(path: &Path) -> Option<Vec<u8>> {
+    panic::catch_unwind(AssertUnwindSafe(|| {
+        rimelight_picture::load(path)
+            .ok()
+            .and_then(|picture| webp(&picture.thumbnail(THUMB_SIDE)))
+    }))
+    .ok()
+    .flatten()
+}
+
 fn image_media(path: &Path) -> Media {
     let Ok(picture) = rimelight_picture::load(path) else {
         return Media::default();
@@ -1198,12 +1259,9 @@ mod tests {
         panic!("timed out; view was {:?}", q.view());
     }
 
+    /// Waits until upload `id` has finished: it has left the queue.
     fn wait_done(q: &UploadQueue, id: u64) {
-        wait_view(q, |v| {
-            v.items
-                .iter()
-                .any(|i| i.id == id && i.state == UploadState::Done)
-        });
+        wait_view(q, |v| !v.items.iter().any(|i| i.id == id));
     }
 
     #[test]
@@ -1270,8 +1328,9 @@ mod tests {
         );
         let q = queue(&fake, &state);
         q.resume_pending();
+        // The complete call is the last request; the upload leaves the queue right after it.
         wait_view(&q, |v| {
-            v.items.len() == 1 && v.items[0].state == UploadState::Done
+            v.items.is_empty() && fake.sent("POST", "/drives/drive1/uploads/f1/complete") == 1
         });
 
         assert_eq!(
@@ -1279,7 +1338,6 @@ mod tests {
             vec!["/drives/drive1/uploads/f1/parts/2".to_owned()]
         );
         assert_eq!(fake.puts.lock().unwrap()[0].1, b"4567".to_vec());
-        assert_eq!(q.view().items[0].bytes_sent, 10);
         assert!(!state.join("f1.json").exists());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1398,7 +1456,7 @@ mod tests {
         let bodies = fake.bodies("POST", "/drives/drive1/uploads");
         assert_eq!(bodies[1]["name"], "renamed.txt");
         assert_eq!(bodies[1]["folder"], "folder9");
-        assert_eq!(state_of(&q, id), Some(UploadState::Done));
+        assert_eq!(state_of(&q, id), None, "a finished upload leaves the queue");
         let _ = fs::remove_dir_all(&dir);
     }
 }

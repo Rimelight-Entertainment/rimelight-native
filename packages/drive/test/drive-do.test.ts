@@ -54,6 +54,27 @@ describe("DriveDO folders", () => {
     expect(rootAfter.ok && rootAfter.folders.map((f) => f.name).sort()).toEqual(["Archive", "Docs"]);
   });
 
+  it("counts live subfolders per folder, ignoring trashed ones", async () => {
+    const { stub } = await drive();
+    const docs = await stub.createFolder(null, "Docs", ACTOR);
+    if (!docs.ok) throw new Error("create failed");
+    const empty = await stub.createFolder(null, "Empty", ACTOR);
+    if (!empty.ok) throw new Error("create failed");
+    const work = await stub.createFolder(docs.folder.id, "Work", ACTOR);
+    if (!work.ok) throw new Error("create failed");
+    await stub.createFolder(docs.folder.id, "Notes", ACTOR);
+
+    const root = await stub.list(null, false);
+    expect(root.ok && root.folders.map((f) => [f.name, f.childFolderCount])).toEqual([
+      ["Docs", 2],
+      ["Empty", 0],
+    ]);
+
+    await stub.trash({ files: [], folders: [work.folder.id] }, ACTOR, false);
+    const after = await stub.list(null, false);
+    expect(after.ok && after.folders[0]?.childFolderCount).toBe(1);
+  });
+
   it("suggests the first free name when a folder name is taken", async () => {
     const { stub } = await drive();
     await stub.createFolder(null, "Photos", ACTOR);

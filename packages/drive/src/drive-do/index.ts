@@ -82,6 +82,9 @@ function applyMigrations(storage: DurableObjectStorage): void {
   });
 }
 
+/** Folder rows with `child_folder_count`: the live subfolders each folder holds. Every folder read goes through this. */
+const FOLDER_SELECT = `SELECT f.*, (SELECT COUNT(*) FROM folders c WHERE c.parent_id = f.id AND c.trashed_at IS NULL) AS child_folder_count FROM folders f`;
+
 function toFolder(r: Row): DriveFolder {
   return {
     id: r["id"] as string,
@@ -91,6 +94,7 @@ function toFolder(r: Row): DriveFolder {
     createdBy: r["created_by"] as string,
     trashedAt: (r["trashed_at"] as number | null) ?? null,
     trashedBy: (r["trashed_by"] as string | null) ?? null,
+    childFolderCount: r["child_folder_count"] as number,
   };
 }
 
@@ -185,7 +189,7 @@ export class DriveDO extends DurableObject<DriveEnv> {
   }
 
   private folderRow(id: string): Row | undefined {
-    return this.one(`SELECT * FROM folders WHERE id = ?`, id);
+    return this.one(`${FOLDER_SELECT} WHERE f.id = ?`, id);
   }
 
   /** File rows as DriveFiles, with their tags read in one query (no per-file lookups). */
@@ -360,7 +364,7 @@ export class DriveDO extends DurableObject<DriveEnv> {
     if (trash) {
       return {
         ok: true,
-        folders: this.all(`SELECT * FROM folders WHERE trashed_at IS NOT NULL AND trashed_via IS NULL ORDER BY name COLLATE NOCASE`).map(toFolder),
+        folders: this.all(`${FOLDER_SELECT} WHERE f.trashed_at IS NOT NULL AND f.trashed_via IS NULL ORDER BY f.name COLLATE NOCASE`).map(toFolder),
         files: this.toFiles(this.all(`SELECT * FROM files WHERE trashed_at IS NOT NULL AND trashed_via IS NULL ORDER BY name COLLATE NOCASE`)),
         path: [],
       };
@@ -370,7 +374,7 @@ export class DriveDO extends DurableObject<DriveEnv> {
     return {
       ok: true,
       folders: this.all(
-        `SELECT * FROM folders WHERE COALESCE(parent_id, '') = ? AND trashed_at IS NULL ORDER BY name COLLATE NOCASE`,
+        `${FOLDER_SELECT} WHERE COALESCE(f.parent_id, '') = ? AND f.trashed_at IS NULL ORDER BY f.name COLLATE NOCASE`,
         parent,
       ).map(toFolder),
       files: this.toFiles(
@@ -408,7 +412,7 @@ export class DriveDO extends DurableObject<DriveEnv> {
     const folders =
       type === undefined && tag === undefined
         ? this.all(
-            `SELECT * FROM folders WHERE trashed_at IS NULL AND name LIKE ? ESCAPE '\\' ORDER BY name COLLATE NOCASE`,
+            `${FOLDER_SELECT} WHERE f.trashed_at IS NULL AND f.name LIKE ? ESCAPE '\\' ORDER BY f.name COLLATE NOCASE`,
             pattern,
           )
             .map(toFolder)

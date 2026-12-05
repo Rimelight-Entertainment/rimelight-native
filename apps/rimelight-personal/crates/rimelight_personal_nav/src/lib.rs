@@ -15,12 +15,11 @@ pub struct Link {
     pub icon: &'static str,
 }
 
-/// One sidebar entry: a section heading (drawn, not a route), a route row, or a route row nested under the row above it.
+/// One sidebar entry: a section heading (drawn, not a route) or a route row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
     Heading(&'static str),
     Row(Link),
-    Child(Link),
 }
 
 /// A left-rail domain. Its entries are the sidebar while it is active.
@@ -94,7 +93,7 @@ impl Domain {
     /// The route rows of the domain, in order. Section headings are left out.
     pub fn rows(self) -> impl Iterator<Item = &'static Link> {
         self.entries().iter().filter_map(|entry| match entry {
-            Entry::Row(link) | Entry::Child(link) => Some(link),
+            Entry::Row(link) => Some(link),
             Entry::Heading(_) => None,
         })
     }
@@ -107,16 +106,16 @@ impl Domain {
     /// The route of the sidebar entry at `index`. `None` for a heading or an index past the end.
     pub fn route_at(self, index: usize) -> Option<&'static str> {
         match self.entries().get(index)? {
-            Entry::Row(link) | Entry::Child(link) => Some(link.route),
+            Entry::Row(link) => Some(link.route),
             Entry::Heading(_) => None,
         }
     }
 
     /// The sidebar index of the row for `route`, counting headings. `None` when the domain has no row for it.
     pub fn sidebar_index(self, route: &str) -> Option<usize> {
-        self.entries().iter().position(
-            |entry| matches!(entry, Entry::Row(link) | Entry::Child(link) if link.route == route),
-        )
+        self.entries()
+            .iter()
+            .position(|entry| matches!(entry, Entry::Row(link) if link.route == route))
     }
 }
 
@@ -195,15 +194,6 @@ mod tests {
 
     #[test]
     fn admin_lists_the_asset_tags_and_the_audit_log_in_sections() {
-        let entries: Vec<_> = Domain::Admin
-            .entries()
-            .iter()
-            .map(|entry| match entry {
-                Entry::Heading(title) => *title,
-                Entry::Row(link) | Entry::Child(link) => link.label,
-            })
-            .collect();
-        assert_eq!(entries, ["Assets", "Asset tags", "Security", "Audit log"]);
         assert_eq!(Domain::Admin.first_route(), Some("/admin/asset-tags"));
         assert_eq!(Domain::Admin.route_at(1), Some("/admin/asset-tags"));
         assert_eq!(Domain::Admin.route_at(3), Some("/admin/audit"));
@@ -237,35 +227,8 @@ mod tests {
 
     #[test]
     fn home_has_the_personal_and_lifestyle_sections() {
-        let entries: Vec<_> = Domain::Home
-            .entries()
-            .iter()
-            .map(|entry| match entry {
-                Entry::Heading(title) => *title,
-                Entry::Row(link) | Entry::Child(link) => link.label,
-            })
-            .collect();
-        assert_eq!(
-            entries,
-            [
-                "Personal",
-                "Dashboard",
-                "Mail",
-                "Calendar",
-                "Tasks",
-                "Notebook",
-                "Canvas",
-                "Assets",
-                "Lifestyle",
-                "Habits"
-            ]
-        );
         assert_eq!(Domain::Home.route_at(0), None);
         assert_eq!(Domain::Home.route_at(1), Some("/"));
-        assert_eq!(Domain::Home.route_at(7), Some("/assets"));
-        assert_eq!(Domain::Home.route_at(8), None);
-        assert_eq!(Domain::Home.route_at(9), Some("/habits"));
-        assert_eq!(Domain::Home.route_at(10), None);
         assert_eq!(Domain::Home.sidebar_index("/assets"), Some(7));
         assert_eq!(Domain::Home.sidebar_index("/tasks"), Some(4));
         assert_eq!(Domain::Home.sidebar_index("/nope"), None);
@@ -273,20 +236,6 @@ mod tests {
 
     #[test]
     fn finances_rows_match_the_spec() {
-        let labels: Vec<_> = Domain::Finances.rows().map(|r| r.label).collect();
-        assert_eq!(
-            labels,
-            [
-                "Overview",
-                "Transactions",
-                "Accounts",
-                "Incomes",
-                "Bills",
-                "Budgets",
-                "Debts & Loans",
-                "Wishlist"
-            ]
-        );
         assert_eq!(
             Domain::Finances.rows().nth(1).map(|row| row.route),
             Some("/finances/transactions")

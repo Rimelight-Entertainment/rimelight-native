@@ -214,6 +214,10 @@ impl DriveTransport for PersonalDriveTransport {
 #[cfg(not(target_arch = "wasm32"))]
 const ERROR_BODY_LIMIT: usize = 64 * 1024;
 
+/// The reply of one download.
+#[cfg(not(target_arch = "wasm32"))]
+type DownloadReply = Box<dyn FnOnce(Result<(), DriveError>) + Send>;
+
 /// One streamed download, fed one part at a time by [`ApiClient::stream_get`]. The part file is kept only while the
 /// body is arriving; any failure drops it, which removes it. Native only: the web has no file to write.
 #[cfg(not(target_arch = "wasm32"))]
@@ -227,7 +231,7 @@ struct StreamedFile {
     /// The start of the body of a non-2xx reply, for its JSON error.
     error_body: Vec<u8>,
     progress: Box<dyn Fn(u64, u64) + Send>,
-    reply: Option<Box<dyn FnOnce(Result<(), DriveError>) + Send>>,
+    reply: Option<DownloadReply>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]

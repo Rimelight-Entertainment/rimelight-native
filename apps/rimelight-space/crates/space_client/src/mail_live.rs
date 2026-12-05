@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::api::ApiClient;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::canvas_live::live_url;
 use crate::error::ClientError;
 
@@ -170,9 +171,9 @@ impl MailLive {
         guard: MailGuard,
         events: MailSink,
     ) -> MailLive {
-        let connected = Arc::new(AtomicBool::new(false));
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let connected = Arc::new(AtomicBool::new(false));
             let (stop, stop_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
             let flag = connected.clone();
             // A thread that cannot start leaves the mailbox to the 60-second refresh.

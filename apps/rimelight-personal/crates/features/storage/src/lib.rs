@@ -8,18 +8,23 @@
 //! Plain Rust with no Slint. The page markup is in ui/storage.slint, which composes the parts of `drive_ui`.
 
 use std::collections::{HashMap, HashSet};
+#[cfg(not(target_arch = "wasm32"))]
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use audit_ui::{AuditError, AuditTransport};
+#[cfg(not(target_arch = "wasm32"))]
+use drive_ui::PartFile;
 use drive_ui::upload::{UploadQueue, UploadState, UploadView};
 use drive_ui::{
     DownloadItem, DriveController, DriveError, DriveSearch, DriveTransport, DriveView, ItemRef,
-    PartFile, SearchHit,
+    SearchHit,
 };
-use rimelight_personal_core::{ApiClient, ApiError, StreamPart};
+#[cfg(not(target_arch = "wasm32"))]
+use rimelight_personal_core::StreamPart;
+use rimelight_personal_core::{ApiClient, ApiError};
 use serde_json::Value;
 
 /// The page's Slint markup, for the shell's build script (added as `@rimelight_personal_feature_storage`).
@@ -149,6 +154,22 @@ impl DriveTransport for PersonalDriveTransport {
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn download(
+        &self,
+        _path: &str,
+        _dest: PathBuf,
+        _progress: Box<dyn Fn(u64, u64) + Send>,
+        reply: Box<dyn FnOnce(Result<(), DriveError>) + Send>,
+    ) {
+        reply(Err(DriveError::new(
+            None,
+            None,
+            "Downloads are not available in the browser.",
+        )));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn download(
         &self,
         path: &str,
@@ -190,10 +211,12 @@ impl DriveTransport for PersonalDriveTransport {
 }
 
 /// The largest error body a failed download keeps. The server's error is a short JSON object.
+#[cfg(not(target_arch = "wasm32"))]
 const ERROR_BODY_LIMIT: usize = 64 * 1024;
 
 /// One streamed download, fed one part at a time by [`ApiClient::stream_get`]. The part file is kept only while the
-/// body is arriving; any failure drops it, which removes it.
+/// body is arriving; any failure drops it, which removes it. Native only: the web has no file to write.
+#[cfg(not(target_arch = "wasm32"))]
 struct StreamedFile {
     dest: PathBuf,
     file: Option<PartFile>,
@@ -207,6 +230,7 @@ struct StreamedFile {
     reply: Option<Box<dyn FnOnce(Result<(), DriveError>) + Send>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl StreamedFile {
     /// Takes one part of the stream. Returns the outcome once the download is over.
     fn step(&mut self, part: Result<StreamPart, ApiError>) -> Option<Result<(), DriveError>> {
@@ -276,6 +300,7 @@ impl StreamedFile {
 }
 
 /// A transport error as a drive error, keeping the server's code and message when it sent them.
+#[cfg(not(target_arch = "wasm32"))]
 fn api_error(error: ApiError) -> DriveError {
     match error {
         ApiError::Status { code, body } => {
@@ -289,6 +314,7 @@ fn api_error(error: ApiError) -> DriveError {
 }
 
 /// A failure writing the file, as a drive error.
+#[cfg(not(target_arch = "wasm32"))]
 fn save_error(error: std::io::Error) -> DriveError {
     DriveError::new(None, None, format!("Could not save the file: {error}"))
 }

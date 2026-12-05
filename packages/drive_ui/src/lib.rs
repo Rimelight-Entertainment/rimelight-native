@@ -12,11 +12,125 @@
 //! Every app maps [`DriveView`] onto its own generated Slint types. This crate never names a Slint type.
 
 pub mod admin;
+
+/// The upload queue reads local files and runs threads, so it is native only. The web gets a stub with the same names
+/// that fails every upload with a clear message, so the pages compile unchanged.
+#[cfg(not(target_arch = "wasm32"))]
 pub mod upload;
+
+/// The web stub of [`upload`]: the same names, and every file put in the queue fails at once.
+#[cfg(target_arch = "wasm32")]
+pub mod upload {
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex};
+
+    use crate::DriveTransport;
+
+    /// Why an upload fails on the web.
+    const UNAVAILABLE: &str = "Uploads are not available in the browser.";
+
+    /// Where an upload is, as the uploads panel shows it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum UploadState {
+        Queued,
+        Uploading,
+        Paused,
+        Failed(String),
+        NameConflict { suggestion: Option<String> },
+        Done,
+    }
+
+    /// One upload in the queue.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UploadItem {
+        pub id: u64,
+        pub name: String,
+        pub drive_id: String,
+        pub bytes_sent: u64,
+        pub size: u64,
+        pub state: UploadState,
+    }
+
+    /// A snapshot of the queue.
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct UploadView {
+        pub items: Vec<UploadItem>,
+    }
+
+    /// The web's upload queue: it keeps the items it was given, each failed, and runs nothing.
+    #[derive(Clone)]
+    pub struct UploadQueue {
+        items: Arc<Mutex<Vec<UploadItem>>>,
+    }
+
+    impl UploadQueue {
+        pub fn new(
+            _transport: Arc<dyn DriveTransport>,
+            _state_dir: impl Into<PathBuf>,
+            _on_change: impl Fn(UploadView) + Send + Sync + 'static,
+        ) -> Self {
+            Self {
+                items: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
+
+        /// A snapshot of the queue.
+        pub fn view(&self) -> UploadView {
+            UploadView {
+                items: self
+                    .items
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone(),
+            }
+        }
+
+        /// Adds `path` as a failed upload, so the panel says why nothing was sent. Returns the item's id.
+        pub fn enqueue(
+            &self,
+            drive_id: impl Into<String>,
+            _folder_id: Option<String>,
+            path: impl Into<PathBuf>,
+        ) -> u64 {
+            let path: PathBuf = path.into();
+            let name = path
+                .file_name()
+                .map_or_else(|| "upload".to_owned(), |n| n.to_string_lossy().into_owned());
+            let mut items = self
+                .items
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let id = items.len() as u64 + 1;
+            items.push(UploadItem {
+                id,
+                name,
+                drive_id: drive_id.into(),
+                bytes_sent: 0,
+                size: 0,
+                state: UploadState::Failed(UNAVAILABLE.to_owned()),
+            });
+            id
+        }
+
+        /// Nothing is saved on the web, so there is nothing to resume.
+        pub fn resume_pending(&self) {}
+
+        pub fn pause(&self, _id: u64) {}
+
+        pub fn resume(&self, _id: u64) {}
+
+        pub fn cancel(&self, _id: u64) {}
+
+        pub fn accept_suggestion(&self, _id: u64) {}
+    }
+}
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
-use std::fs::{self, File};
+use std::fs;
+#[cfg(not(target_arch = "wasm32"))]
+use std::fs::File;
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -89,8 +203,9 @@ pub struct DriveError {
     pub message: String,
     /// On `name_taken`: the free name the server suggests, such as `"name (2).ext"`.
     pub suggestion: Option<String>,
-    /// On `referenced`: the items that still reference the file being deleted.
-    pub refs: Vec<DriveRef>,
+    /// On `referenced`: the items that still reference the file being deleted. Boxed, with the other large fields kept
+    /// small, so a `Result<_, DriveError>` stays under clippy's `result_large_err` limit.
+    pub refs: Box<[DriveRef]>,
     /// On `forbidden`: the permission the caller lacks, such as `"drive.upload"`.
     pub permission: Option<String>,
 }
@@ -102,7 +217,7 @@ impl DriveError {
             code: code.map(str::to_owned),
             message: message.into(),
             suggestion: None,
-            refs: Vec::new(),
+            refs: Vec::new().into_boxed_slice(),
             permission: None,
         }
     }
@@ -124,7 +239,8 @@ impl DriveError {
             .get("refs")
             .cloned()
             .and_then(|list| serde_json::from_value::<Vec<DriveRef>>(list).ok())
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .into_boxed_slice();
         let permission = body
             .get("permission")
             .and_then(Value::as_str)
@@ -157,7 +273,8 @@ const NOTIFY_EVERY: u64 = 1024 * 1024;
 
 /// The part file a download writes: `dest` with `.part` appended. [`PartFile::finish`] renames it to `dest`. Dropped
 /// without `finish` (an error, or a stream that ends early), it is closed and removed, so no partial file is left behind.
-/// Transports write their downloads through this.
+/// Transports write their downloads through this. Native only: the web has no file system to write to.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct PartFile {
     writer: Option<BufWriter<File>>,
     part: PathBuf,
@@ -165,6 +282,7 @@ pub struct PartFile {
     renamed: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl PartFile {
     /// Creates the parent directories of `dest` and the part file (replacing a leftover one).
     pub fn create(dest: &Path) -> io::Result<Self> {
@@ -202,6 +320,7 @@ impl PartFile {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for PartFile {
     fn drop(&mut self) {
         // The handle closes first: Windows will not remove an open file.
@@ -1164,14 +1283,13 @@ impl DriveController {
     }
 
     fn after_listing(&self, generation: u64, search: bool, res: Result<Value, DriveError>) {
-        let parsed: Result<(Vec<DriveFolder>, Vec<DriveFile>, Vec<CrumbRow>), DriveError> = res
-            .and_then(|value| {
-                if search {
-                    parse::<SearchResponse>(value).map(|r| (r.folders, r.files, Vec::new()))
-                } else {
-                    parse::<ListResponse>(value).map(|r| (r.folders, r.files, r.path))
-                }
-            });
+        let parsed: Result<Listing, DriveError> = res.and_then(|value| {
+            if search {
+                parse::<SearchResponse>(value).map(|r| (r.folders, r.files, Vec::new()))
+            } else {
+                parse::<ListResponse>(value).map(|r| (r.folders, r.files, r.path))
+            }
+        });
         self.update(|s| {
             if s.list_gen != generation {
                 return;
@@ -1774,7 +1892,7 @@ impl DriveController {
                     s.pending = Some(Pending::ConfirmTrashReferenced {
                         action,
                         items,
-                        refs: e.refs.clone(),
+                        refs: e.refs.to_vec(),
                     });
                     s.error.clear();
                 });
@@ -2416,6 +2534,9 @@ fn name_of(s: &State, item: &ItemRef) -> String {
             .unwrap_or_default(),
     }
 }
+
+/// One folder listing: the folders, the files and the breadcrumb trail.
+type Listing = (Vec<DriveFolder>, Vec<DriveFile>, Vec<CrumbRow>);
 
 fn parse<T: DeserializeOwned>(value: Value) -> Result<T, DriveError> {
     serde_json::from_value(value)

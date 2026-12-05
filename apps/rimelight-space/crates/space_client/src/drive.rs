@@ -14,7 +14,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use audit_ui::{AuditError, AuditTransport};
-use drive_ui::{DriveError, DriveTransport, PartFile};
+#[cfg(not(target_arch = "wasm32"))]
+use drive_ui::PartFile;
+use drive_ui::{DriveError, DriveTransport};
 use serde_json::Value;
 
 use crate::api::{ApiClient, HttpRequest, HttpResponse, Method, RawBody};
@@ -421,11 +423,16 @@ fn method_of(name: &str) -> Option<Method> {
     }
 }
 
-/// Runs `job` off the caller: a thread on native (blocking on the client's runtime), the page's task on the web.
-fn spawn(job: impl Future<Output = ()> + Send + 'static) {
-    #[cfg(target_arch = "wasm32")]
+/// Runs `job` off the caller: a thread on native (blocking on the client's runtime), the page's task on the web. The
+/// browser's fetch futures are not `Send`, and a web page runs on one thread, so the web needs no `Send` bound.
+#[cfg(target_arch = "wasm32")]
+fn spawn(job: impl Future<Output = ()> + 'static) {
     wasm_bindgen_futures::spawn_local(job);
-    #[cfg(not(target_arch = "wasm32"))]
+}
+
+/// Runs `job` off the caller on a thread, blocking on the client's runtime.
+#[cfg(not(target_arch = "wasm32"))]
+fn spawn(job: impl Future<Output = ()> + Send + 'static) {
     std::thread::spawn(move || {
         let _ = crate::block_on(job);
     });

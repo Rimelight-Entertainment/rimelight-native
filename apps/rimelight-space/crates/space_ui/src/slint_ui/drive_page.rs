@@ -149,11 +149,11 @@ fn kind_of(drive: &str) -> Kind {
 /// Whether items may go from drive `from` to drive `to` by `mode`. An org drive copies and moves to projects and people. A
 /// project copies to people only. A person's drive has no targets. The server enforces the same rules.
 pub fn transfer_allowed(from: &str, to: &str, mode: TransferMode) -> bool {
-    match (kind_of(from), kind_of(to), mode) {
-        (Kind::Org, Kind::Project | Kind::User, _) => true,
-        (Kind::Project, Kind::User, TransferMode::Copy) => true,
-        _ => false,
-    }
+    matches!(
+        (kind_of(from), kind_of(to), mode),
+        (Kind::Org, Kind::Project | Kind::User, _)
+            | (Kind::Project, Kind::User, TransferMode::Copy)
+    )
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

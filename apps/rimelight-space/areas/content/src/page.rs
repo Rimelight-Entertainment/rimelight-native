@@ -1098,8 +1098,17 @@ impl<W: PageWindow> Page<W> {
         self.show_picker_listing(drive_id, listing);
     }
 
+    /// Off the desktop there is no file dialog, so the picker's Upload says so.
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    fn pick_upload(&self, _drive_id: String) {
+        lock(&self.inner.inbox).push_back(Inbox::Notice(
+            "Uploads are not available on this platform yet.".to_owned(),
+        ));
+    }
+
     /// The picker's Upload: a file dialog for images. The chosen file is queued (`Inbox::UploadPicked`) into the folder the
     /// picker shows. The new file appears in the listing when its upload finishes.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     fn pick_upload(&self, drive_id: String) {
         let folder = self
             .drive_controller(&drive_id)

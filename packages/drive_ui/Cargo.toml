@@ -14,6 +14,9 @@ workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-# Upload thumbnails and media details (the same crates the storage page uses for previews).
+
+# Upload thumbnails and media details. Only the upload queue uses them, and the queue is native only, so the web build
+# leaves both out.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rimelight_picture = { workspace = true }
 rimelight_media = { workspace = true }

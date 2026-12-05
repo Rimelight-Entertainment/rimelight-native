@@ -83,15 +83,19 @@ fn personal_pack_run(version: &str) -> Result<(), String> {
     }
 
     // 2. The Worker bundle, built from the committed config (no account needed). `cmd /C` runs pnpm's Windows shim.
-    // `@rimelight/mail` is a `link:` dependency of the worker: pnpm links the folder but does not install its packages,
-    // so a fresh checkout needs its own install first (packages/mail/pnpm-lock.yaml).
-    let mail = root.join("packages").join("mail");
-    personal_run(
-        "install the mail package's packages",
-        Command::new("cmd")
-            .current_dir(&mail)
-            .args(["/C", "pnpm", "install", "--frozen-lockfile"]),
-    )?;
+    // `@rimelight/mail` and `@rimelight/drive` are `link:` dependencies of the worker: pnpm links the folders but does not
+    // install their packages, so a fresh checkout needs their own installs first (each package's pnpm-lock.yaml).
+    for (what, name) in [
+        ("install the mail package's packages", "mail"),
+        ("install the drive package's packages", "drive"),
+    ] {
+        personal_run(
+            what,
+            Command::new("cmd")
+                .current_dir(root.join("packages").join(name))
+                .args(["/C", "pnpm", "install", "--frozen-lockfile"]),
+        )?;
+    }
     let worker = app.join("worker");
     personal_run(
         "install the worker's packages",

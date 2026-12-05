@@ -17,7 +17,6 @@ import { db } from "#db";
 import { auditEvents, driveTags, roleAssignments, roles, type AuditEventRow } from "#db/schema";
 import { ownerId } from "#api/lib/owner";
 import { DRIVE_LIMITS } from "./limits.ts";
-import { driveMigrateRoutes } from "#api/routes/drive-migrate";
 import {
   MUSIC_SOURCE_KIND,
   driveRefsOf,
@@ -217,7 +216,7 @@ export function personalDriveApi(): Hono<{ Bindings: DriveEnv }> {
   return driveApi({ host: personalDriveHost() });
 }
 
-/* ---------- admin: tags, audit, migration ---------- */
+/* ---------- admin: tags, audit ---------- */
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const tagCreate = z.object({
@@ -320,6 +319,5 @@ export function driveAdminApi(): Hono {
     }
   });
 
-  app.route("/", driveMigrateRoutes());
   return app;
 }

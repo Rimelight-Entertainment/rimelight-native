@@ -23,7 +23,7 @@ import { meta } from "#api/meta";
 
 // Every route is behind Cloudflare Access (checked again here, defence in depth). The paths are the same as the native
 // client expects, under /api: /api/todos, /api/notes, and so on. The mail API is mounted at /api/mail, the drive API at
-// /api/drive and the admin routes (tags, audit, storage migration) at /api/admin.
+// /api/drive and the admin routes (tags, audit) at /api/admin.
 const api = new Hono()
   // The live socket is authorised by its single-use ticket, not by an Access identity: a native WebSocket cannot send
   // the Access token. It is mounted before requireAccess, so only this route skips the check.

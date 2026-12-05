@@ -76,8 +76,7 @@ pub struct RepertoireItem {
 pub struct Attachment {
     pub id: String,
     pub name: String,
-    /// A `drive://<driveId>/<fileId>` reference to the owner's drive, an absolute external URL, or an older
-    /// `/api/storage/files?key=…` path that the storage migration has not moved yet.
+    /// A `drive://<driveId>/<fileId>` reference to the owner's drive, or an absolute external URL.
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
@@ -349,7 +348,7 @@ mod tests {
         let uri = drive_uri("user:abc", "f1");
         assert_eq!(uri, "drive://user:abc/f1");
         assert_eq!(parse_drive_uri(&uri), Some(("user:abc", "f1")));
-        assert_eq!(parse_drive_uri("/api/storage/files?key=a"), None);
+        assert_eq!(parse_drive_uri("/files/a.mp3"), None);
         assert_eq!(parse_drive_uri("drive://user:abc/"), None);
         assert_eq!(parse_drive_uri("drive:///f1"), None);
         assert_eq!(parse_drive_uri("https://example.com/a.mp3"), None);

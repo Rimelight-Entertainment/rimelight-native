@@ -131,6 +131,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0004_drive",
         include_str!("../../../worker/drizzle/0004_drive.sql"),
     ),
+    (
+        "0005_drop_storage_files",
+        include_str!("../../../worker/drizzle/0005_drop_storage_files.sql"),
+    ),
 ];
 
 /// The ledger that records applied migrations.

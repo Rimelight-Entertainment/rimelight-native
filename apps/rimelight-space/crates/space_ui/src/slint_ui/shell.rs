@@ -32,12 +32,14 @@ thread_local! {
 }
 
 /// Project pages built so far. The sidebar lists only these under a project; the rest are design placeholders.
-const BUILT_PROJECT_PAGES: [&str; 6] = [
+const BUILT_PROJECT_PAGES: [&str; 7] = [
     "/p/:key",
     "/p/:key/issues",
     // The project's content: docs, wiki, blog and any other collection, as tabs (CMS.6).
     "/p/:key/docs",
     "/p/:key/canvases",
+    // The project drive (shared asset browser).
+    "/p/:key/assets",
     "/p/:key/settings",
     "/p/:key/members",
 ];

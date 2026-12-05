@@ -62,7 +62,7 @@ pub fn project_tree_lists_each_project_page_for_the_current_key() {
 
     // Under a current project only the built project pages (BUILT_PROJECT_PAGES in shell.rs) are rows, with the key filled in.
     let expected = [
-        "overview", "issues", "content", "canvases", "settings", "members",
+        "overview", "issues", "content", "canvases", "assets", "settings", "members",
     ];
     let rows = project_row_routes();
     assert_eq!(

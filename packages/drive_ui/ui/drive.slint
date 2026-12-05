@@ -1,0 +1,1678 @@
+// Asset browser (drive) markup, shared by Rimelight Space and Rimelight Personal. It draws only.
+//
+// Shared components have no on/off flags. Every part below is data in (properties, structs) and actions out (callbacks).
+// Each app composes its own page: it places the toolbar, the grid or list, the inspector, the uploads panel and the
+// dialogs where it wants them, and maps the Rust controller's DriveView onto the structs here. Permissions arrive as
+// `can-*` properties; a disabled control is data, not a feature switch.
+//
+// Gestures. A folder or file cell reports click (with ctrl and shift), double-click, right-click (with window position
+// for the context menu) and drag. Clicking selects, double-click opens, and the context menu's actions name the item.
+// Dragging an item onto a folder cell reports `item-dropped`. Drops onto breadcrumbs or the drive tree are not supported
+// here; an app can add them with its own buttons. Files dropped from the OS onto the grid are NOT supported: Slint 1.18
+// has no external file-drop event in markup, so uploads start from the Upload button only.
+//
+// Scrolling uses the shared ScrollArea. No colour, size or font literal lives here.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Card } from "@rimelight_ui/components/card.slint";
+import { Progress } from "@rimelight_ui/components/progress.slint";
+import { BadgeTone } from "@rimelight_ui/components/badge.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
+import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Dialog, DialogSize, DialogAction, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------------------------------------------------
+
+// One folder in a grid or list. Dates are text the app formats.
+export struct DriveFolderItem {
+    id: string,
+    name: string,
+    date-text: string,
+    selected: bool,
+}
+
+// One file in a grid or list. `icon` is the kind glyph (from Icons) drawn when there is no thumbnail. `has-thumb` says
+// whether `thumbnail` holds a decoded image. `pending` is true while the upload is not finished. `tags-text` is the
+// tags joined with ", " (empty when none).
+export struct DriveFileItem {
+    id: string,
+    name: string,
+    size-text: string,
+    date-text: string,
+    icon: image,
+    thumbnail: image,
+    has-thumb: bool,
+    selected: bool,
+    is-public: bool,
+    tags-text: string,
+    pending: bool,
+}
+
+// One breadcrumb. `id` is empty for the drive root.
+export struct DriveCrumb {
+    id: string,
+    name: string,
+}
+
+// One tag pill of the tag filter. `value` is what `tag-picked` reports. The app adds its own "All tags" entry with an
+// empty value when it wants one.
+export struct DriveTagOption {
+    value: string,
+    label: string,
+    selected: bool,
+}
+
+// One reference from another item (a page, doc, issue, canvas) to a file.
+export struct DriveRefItem {
+    source-id: string,
+    source-kind: string,
+    source-title: string,
+    created-text: string,
+}
+
+// One transfer in the transfers panel: an upload or a download. `progress` is 0 to 1. `state-text` is a short line such as
+// "Uploading", "Paused", "Downloading" or "Name already taken". `suggested-name` is set when the server proposed a free
+// name; empty otherwise. `downloading` is true for a download, which has no pause, resume, name or cancel.
+export struct DriveUploadItem {
+    id: string,
+    name: string,
+    progress: float,
+    state-text: string,
+    paused: bool,
+    suggested-name: string,
+    downloading: bool,
+}
+
+// One drive the caller can copy or move items to.
+export struct DriveTargetOption {
+    id: string,
+    title: string,
+}
+
+// Which dialog of DriveDialogs is open. `none` shows nothing. The app sets it from its pending dialog.
+export enum DrivePendingKind {
+    none,
+    new-folder,
+    rename,
+    name-conflict,
+    confirm-trash-referenced,
+    confirm-purge,
+    move-to,
+    transfer,
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Internal parts
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The pointer handling of one cell. The cell's own content is drawn first, and a transparent TouchArea covers it, so the
+// content does not take the pointer. Left press records the modifiers; a click reports them. A press that moves a few
+// pixels starts a drag when `draggable`, and the cell reports where the drag is in window coordinates. `drop-hit` is
+// true while a drag is over this cell and `accept-drops` is set.
+component DriveGesture inherits Rectangle {
+    in property <bool> draggable: false;
+    in property <bool> accept-drops: false;
+    in property <bool> drag-active: false;
+    in property <length> drag-x;
+    in property <length> drag-y;
+
+    out property <bool> drop-hit: root.accept-drops && root.drag-active
+        && root.drag-x >= root.absolute-position.x && root.drag-x < root.absolute-position.x + root.width
+        && root.drag-y >= root.absolute-position.y && root.drag-y < root.absolute-position.y + root.height;
+
+    callback clicked-item(bool, bool);
+    callback double-clicked-item();
+    // Right-click, in window coordinates.
+    callback context-item(length, length);
+    callback drag-started();
+    // The pointer, in window coordinates.
+    callback drag-moved(length, length);
+    callback drag-ended();
+
+    @children
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+
+        property <bool> ctrl-down: false;
+        property <bool> shift-down: false;
+        property <length> press-x;
+        property <length> press-y;
+        property <bool> dragging: false;
+        property <bool> was-dragged: false;
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                self.ctrl-down = event.modifiers.control;
+                self.shift-down = event.modifiers.shift;
+                self.press-x = self.mouse-x;
+                self.press-y = self.mouse-y;
+                self.was-dragged = false;
+            }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && self.dragging) {
+                self.dragging = false;
+                root.drag-ended();
+            }
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.context-item(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+
+        moved => {
+            if (self.pressed && root.draggable && !self.dragging
+                && (abs(self.mouse-x - self.press-x) > Tokens.space-2 || abs(self.mouse-y - self.press-y) > Tokens.space-2)) {
+                self.dragging = true;
+                self.was-dragged = true;
+                root.drag-started();
+            }
+            if (self.dragging) {
+                root.drag-moved(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+
+        clicked => {
+            if (!self.was-dragged) {
+                root.clicked-item(self.ctrl-down, self.shift-down);
+            }
+        }
+
+        double-clicked => {
+            if (!self.was-dragged) {
+                root.double-clicked-item();
+            }
+        }
+    }
+}
+
+// The context menu of a grid or list. It names its actions by id; the owner turns the id into a controller call. Each
+// entry is enabled from the `can-*` permissions and the target: a folder cannot be downloaded, shared or tagged, and the
+// trash-only entries (restore, delete permanently) are enabled only in the trash.
+component DriveItemMenu inherits Rectangle {
+    // Takes no height in the layout that holds it (the popup draws itself). Never a fixed width: a 0px-wide child would cap the
+    // width of the layout around it and squeeze the listing.
+    horizontal-stretch: 0;
+    max-height: 0px;
+
+    in property <bool> is-folder: false;
+    in property <bool> trash-view: false;
+    in property <bool> can-download: false;
+    in property <bool> can-rename: false;
+    in property <bool> can-move: false;
+    in property <bool> can-copy-out: false;
+    in property <bool> can-tag: false;
+    in property <bool> can-trash: false;
+    in property <bool> can-restore: false;
+    in property <bool> can-purge: false;
+    in property <bool> can-public-link: false;
+
+    // "open", "download", "rename", "move", "copy", "tags", "public-link", "trash", "restore" or "purge".
+    callback action(string);
+
+    public function open-at(x: length, y: length) {
+        ctx.open-at(x, y);
+    }
+
+    ctx := ContextMenu {
+        accessible-name: @tr("Item actions");
+        items: [
+            { id: "open", kind: MenuKind.item, label: root.is-folder ? @tr("Open") : @tr("Inspect"), icon: Icons.folder-open, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "sep-a", kind: MenuKind.separator, label: "", icon: Icons.folder, shortcut: "", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "download", kind: MenuKind.item, label: @tr("Download"), icon: Icons.download, shortcut: "", disabled: root.is-folder || !root.can-download, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "rename", kind: MenuKind.item, label: @tr("Rename"), icon: Icons.pencil, shortcut: "F2", disabled: root.trash-view || !root.can-rename, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "move", kind: MenuKind.item, label: @tr("Move to..."), icon: Icons.move-up-right, shortcut: "", disabled: root.trash-view || !root.can-move, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "copy", kind: MenuKind.item, label: @tr("Copy to..."), icon: Icons.copy, shortcut: "", disabled: root.trash-view || !root.can-copy-out, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "tags", kind: MenuKind.item, label: @tr("Tags..."), icon: Icons.tag, shortcut: "", disabled: root.is-folder || root.trash-view || !root.can-tag, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "public-link", kind: MenuKind.item, label: @tr("Public link..."), icon: Icons.link, shortcut: "", disabled: root.is-folder || root.trash-view || !root.can-public-link, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "sep-b", kind: MenuKind.separator, label: "", icon: Icons.folder, shortcut: "", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "trash", kind: MenuKind.item, label: @tr("Move to trash"), icon: Icons.trash, shortcut: "Del", disabled: root.trash-view || !root.can-trash, danger: true, checked: MenuChecked.none, parent: "" },
+            { id: "restore", kind: MenuKind.item, label: @tr("Restore"), icon: Icons.rotate-cw, shortcut: "", disabled: !root.trash-view || !root.can-restore, danger: false, checked: MenuChecked.none, parent: "" },
+            { id: "purge", kind: MenuKind.item, label: @tr("Delete permanently"), icon: Icons.circle-x, shortcut: "", disabled: !root.trash-view || !root.can-purge, danger: true, checked: MenuChecked.none, parent: "" },
+        ];
+        selected(id) => { root.action(id); }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Toolbar
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The toolbar of the asset browser, top to bottom: the breadcrumbs (inside a folder), the action row (search on the left;
+// Trash, New folder, Upload on the right), the type tabs, the tag filter (when there are tags), and the sort (left) with
+// the grid or list SegmentedControl (right). `query` is two-way; the app debounces `query-changed`.
+//
+// Type index: 0 all, 1 images, 2 video, 3 audio, 4 documents, 5 archives, 6 other.
+// Sort index: 0 name, 1 size, 2 date. `sort-picked` on the active key means "flip the direction" to the app.
+export component DriveToolbar inherits VerticalLayout {
+    in-out property <string> query;
+    in property <[DriveCrumb]> crumbs;
+    in property <int> type-index: 0;
+    in property <[DriveTagOption]> tags;
+    in property <int> sort-index: 0;
+    in property <bool> sort-desc: false;
+    in property <bool> grid-view: true;
+    in property <bool> trash-view: false;
+    in property <bool> can-view: false;
+    in property <bool> can-upload: false;
+    in property <bool> can-new-folder: false;
+
+    callback crumb-activated(string);
+    callback query-changed(string);
+    callback type-picked(int);
+    callback tag-picked(string);
+    callback sort-picked(int);
+    callback grid-view-requested(bool);
+    callback new-folder-requested();
+    callback upload-requested();
+    callback trash-view-requested();
+
+    // The toolbar takes its content height only; the listing below takes the rest of the page.
+    vertical-stretch: 0;
+    horizontal-stretch: 1;
+    spacing: Tokens.space-2;
+
+    // Breadcrumbs, above the action row. Shown only inside a folder (the root crumb alone is still shown).
+    if root.crumbs.length > 0 : HorizontalLayout {
+        spacing: Tokens.space-1;
+        alignment: start;
+
+        for crumb[index] in root.crumbs : HorizontalLayout {
+            spacing: Tokens.space-1;
+
+            if index > 0 : Text {
+                text: "/";
+                color: Tokens.text-muted;
+                vertical-alignment: center;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            Button {
+                text: crumb.name;
+                variant: ButtonVariant.link;
+                size: ButtonSize.sm;
+                clicked => { root.crumb-activated(crumb.id); }
+            }
+        }
+    }
+
+    // Row 1: search on the left, then Trash, New folder and Upload on the right (Upload is the primary, rightmost).
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        SearchField {
+            horizontal-stretch: 1;
+            text <=> root.query;
+            placeholder: @tr("Search this drive");
+            accessible-name: @tr("Search this drive");
+            changed(value) => { root.query-changed(value); }
+        }
+        Button {
+            text: @tr("Trash");
+            leading-icon: Icons.trash;
+            variant: root.trash-view ? ButtonVariant.primary : ButtonVariant.ghost;
+            size: ButtonSize.md;
+            enabled: root.can-view;
+            clicked => { root.trash-view-requested(); }
+        }
+        Button {
+            text: @tr("New folder");
+            leading-icon: Icons.folder-plus;
+            variant: ButtonVariant.secondary;
+            size: ButtonSize.md;
+            enabled: root.can-new-folder && !root.trash-view;
+            clicked => { root.new-folder-requested(); }
+        }
+        Button {
+            text: @tr("Upload");
+            leading-icon: Icons.upload;
+            variant: ButtonVariant.primary;
+            size: ButtonSize.md;
+            enabled: root.can-upload;
+            clicked => { root.upload-requested(); }
+        }
+    }
+
+    // Row 2: the type tabs, directly under row 1.
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        for label[index] in [@tr("All"), @tr("Images"), @tr("Video"), @tr("Audio"), @tr("Documents"), @tr("Archives"), @tr("Other")] : Button {
+            text: label;
+            variant: root.type-index == index ? ButtonVariant.primary : ButtonVariant.ghost;
+            size: ButtonSize.sm;
+            clicked => { root.type-picked(index); }
+        }
+    }
+
+    // Tag filter, when the drive has tags.
+    if root.tags.length > 0 : HorizontalLayout {
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        Text {
+            text: @tr("Tags");
+            color: Tokens.text-muted;
+            vertical-alignment: center;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+        for tag in root.tags : Button {
+            text: tag.label;
+            variant: tag.selected ? ButtonVariant.primary : ButtonVariant.ghost;
+            size: ButtonSize.sm;
+            clicked => { root.tag-picked(tag.value); }
+        }
+    }
+
+    // Row 3: sort on the left, the grid or list switch on the right.
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            alignment: start;
+
+            Text {
+                text: @tr("Sort");
+                color: Tokens.text-muted;
+                vertical-alignment: center;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            for label[index] in [@tr("Name"), @tr("Size"), @tr("Date")] : Button {
+                text: label;
+                variant: root.sort-index == index ? ButtonVariant.primary : ButtonVariant.ghost;
+                size: ButtonSize.sm;
+                trailing-icon: root.sort-index != index ? Icons.chevrons-up-down : root.sort-desc ? Icons.arrow-down : Icons.arrow-up;
+                clicked => { root.sort-picked(index); }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        SegmentedControl {
+            segments: [
+                { label: @tr("Grid"), icon: Icons.layout-dashboard, tooltip: @tr("Grid view") },
+                { label: @tr("List"), icon: Icons.list, tooltip: @tr("List view") },
+            ];
+            selected: root.grid-view ? 0 : 1;
+            control-height: Tokens.size-control-sm;
+            accessible-name: @tr("View");
+            picked(index) => { root.grid-view-requested(index == 0); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Grid and list
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Folders first, then files, as cards. Click selects (ctrl and shift extend the selection), double-click opens, the right
+// button opens the context menu, and a drag onto a folder cell reports `item-dropped`. Dragging needs `can-move` and is
+// off in the trash. `item-action` names the context-menu entry and the item it was opened on.
+export component DriveGrid inherits VerticalLayout {
+    in property <[DriveFolderItem]> folders;
+    in property <[DriveFileItem]> files;
+    in property <bool> trash-view: false;
+    in property <bool> can-move: false;
+    in property <bool> can-download: false;
+    in property <bool> can-rename: false;
+    in property <bool> can-copy-out: false;
+    in property <bool> can-tag: false;
+    in property <bool> can-trash: false;
+    in property <bool> can-restore: false;
+    in property <bool> can-purge: false;
+    in property <bool> can-public-link: false;
+    in property <string> empty-title: @tr("This folder is empty");
+    in property <string> empty-description: @tr("Upload files or create a folder to get started.");
+
+    // kind ("folder" or "file"), id, ctrl, shift.
+    callback item-clicked(string, string, bool, bool);
+    // kind, id.
+    callback item-double-clicked(string, string);
+    // action id, target kind, target id.
+    callback item-action(string, string, string);
+    // dragged kind, dragged id, target folder id.
+    callback item-dropped(string, string, string);
+    // The file cards on screen, as indices into `files` (with a row of overscan either side), so an app loads only their
+    // thumbnails. Fires when the scroll position, the size, the columns or the files change. An empty range is (0, -1).
+    callback visible-range-changed(int, int);
+
+    // The scroll position and the visible height, from the scroll area.
+    property <length> view-top: sa.viewport-y;
+    property <length> view-height: sa.visible-height;
+    // The grid's geometry: the padding and gap, and the two card heights (a folder row and a file row).
+    property <length> grid-pad: Tokens.space-2;
+    property <length> grid-gap: Tokens.space-2;
+    property <length> folder-row-height: Tokens.size-control-xl * 2;
+    property <length> file-row-height: Tokens.size-control-xl * 6;
+
+    changed view-top => { root.report-visible(); }
+    changed view-height => { root.report-visible(); }
+    changed columns => { root.report-visible(); }
+    changed files => { root.report-visible(); }
+
+    // Reports the file cards on screen. Folder rows come first and fill whole rows of `columns` cards; the rows that hold
+    // files (and the one that holds the last folder) are file-row-height tall, the rows above them folder-row-height.
+    function report-visible() {
+        let cols: int = max(1, root.columns);
+        let folder-rows: int = floor(root.folders.length / cols);
+        let files-top: length = root.grid-pad + folder-rows * (root.folder-row-height + root.grid-gap);
+        let step: length = root.file-row-height + root.grid-gap;
+        let from-row: int = max(folder-rows, floor((root.view-top - files-top) / step) - 1);
+        let to-row: int = floor((root.view-top + root.view-height - files-top) / step) + 1;
+        let from-index: int = max(0, from-row * cols - root.folders.length);
+        let to-index: int = min(root.files.length - 1, (to-row + 1) * cols - 1 - root.folders.length);
+        root.visible-range-changed(from-index, to-index);
+    }
+
+    // Drag state, internal to the grid.
+    property <bool> drag-active: false;
+    property <string> drag-kind;
+    property <string> drag-id;
+    property <length> drag-x;
+    property <length> drag-y;
+    property <string> hover-folder;
+
+    // The card width is a token multiple; the column count follows the width.
+    property <length> card-width: Tokens.size-control-xl * 5;
+    property <int> columns: max(1, floor(root.width / root.card-width));
+
+    // Context menu target.
+    property <string> menu-kind: "file";
+    property <string> menu-id;
+
+    function finish-drag() {
+        if (root.drag-active && root.hover-folder != "" && root.hover-folder != root.drag-id) {
+            root.item-dropped(root.drag-kind, root.drag-id, root.hover-folder);
+        }
+        root.drag-active = false;
+        root.drag-id = "";
+        root.hover-folder = "";
+    }
+
+    spacing: 0px;
+
+    sa := ScrollArea {
+        vertical-stretch: 1;
+        accessible-name: @tr("Files and folders");
+
+        VerticalLayout {
+            padding: Tokens.space-2;
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if root.folders.length == 0 && root.files.length == 0 : EmptyState {
+                title: root.empty-title;
+                description: root.empty-description;
+            }
+
+            GridLayout {
+                spacing: Tokens.space-2;
+
+                for folder[index] in root.folders : DriveGesture {
+                    col: mod(index, root.columns);
+                    row: floor(index / root.columns);
+                    height: Tokens.size-control-xl * 2;
+                    draggable: root.can-move && !root.trash-view;
+                    accept-drops: root.can-move && !root.trash-view;
+                    drag-active: root.drag-active;
+                    drag-x: root.drag-x;
+                    drag-y: root.drag-y;
+                    background: root.hover-folder == folder.id ? Tokens.accent-fill : folder.selected ? Tokens.surface-hover : Tokens.surface-raised;
+                    border-width: 1px;
+                    border-color: folder.selected ? Tokens.accent-default : Tokens.border-subtle;
+                    border-radius: Tokens.radius-surface;
+
+                    changed drop-hit => {
+                        if (self.drop-hit) {
+                            root.hover-folder = folder.id;
+                        } else if (root.hover-folder == folder.id) {
+                            root.hover-folder = "";
+                        }
+                    }
+
+                    clicked-item(ctrl, shift) => { root.item-clicked("folder", folder.id, ctrl, shift); }
+                    double-clicked-item => { root.item-double-clicked("folder", folder.id); }
+                    context-item(x, y) => {
+                        root.menu-kind = "folder";
+                        root.menu-id = folder.id;
+                        menu.is-folder = true;
+                        menu.open-at(x - menu.absolute-position.x, y - menu.absolute-position.y);
+                    }
+                    drag-started => {
+                        root.drag-kind = "folder";
+                        root.drag-id = folder.id;
+                        root.drag-active = true;
+                        root.hover-folder = "";
+                    }
+                    drag-moved(x, y) => {
+                        root.drag-x = x;
+                        root.drag-y = y;
+                    }
+                    drag-ended => { root.finish-drag(); }
+
+                    HorizontalLayout {
+                        padding: Tokens.space-3;
+                        spacing: Tokens.space-2;
+                        alignment: start;
+
+                        Image {
+                            source: Icons.folder;
+                            colorize: Tokens.text-muted;
+                            width: Tokens.icon-medium;
+                            height: Tokens.icon-medium;
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: Tokens.space-1;
+
+                            Text {
+                                text: folder.name;
+                                color: Tokens.text-primary;
+                                overflow: elide;
+                                font-family: Type.body-strong.family;
+                                font-size: Type.body-strong.size;
+                            }
+                            Text {
+                                text: folder.date-text;
+                                color: Tokens.text-muted;
+                                overflow: elide;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                            }
+                        }
+                    }
+                }
+
+                for file[index] in root.files : DriveGesture {
+                    col: mod(root.folders.length + index, root.columns);
+                    row: floor((root.folders.length + index) / root.columns);
+                    height: Tokens.size-control-xl * 6;
+                    draggable: root.can-move && !root.trash-view;
+                    drag-active: root.drag-active;
+                    drag-x: root.drag-x;
+                    drag-y: root.drag-y;
+                    background: file.selected ? Tokens.surface-hover : Tokens.surface-raised;
+                    border-width: 1px;
+                    border-color: file.selected ? Tokens.accent-default : Tokens.border-subtle;
+                    border-radius: Tokens.radius-surface;
+
+                    clicked-item(ctrl, shift) => { root.item-clicked("file", file.id, ctrl, shift); }
+                    double-clicked-item => { root.item-double-clicked("file", file.id); }
+                    context-item(x, y) => {
+                        root.menu-kind = "file";
+                        root.menu-id = file.id;
+                        menu.is-folder = false;
+                        menu.open-at(x - menu.absolute-position.x, y - menu.absolute-position.y);
+                    }
+                    drag-started => {
+                        root.drag-kind = "file";
+                        root.drag-id = file.id;
+                        root.drag-active = true;
+                        root.hover-folder = "";
+                    }
+                    drag-moved(x, y) => {
+                        root.drag-x = x;
+                        root.drag-y = y;
+                    }
+                    drag-ended => { root.finish-drag(); }
+
+                    VerticalLayout {
+                        padding: Tokens.space-2;
+                        spacing: Tokens.space-1;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            clip: true;
+                            background: Tokens.surface-sunken;
+                            border-radius: Tokens.radius-control;
+
+                            if file.has-thumb : Image {
+                                source: file.thumbnail;
+                                image-fit: contain;
+                                width: parent.width;
+                                height: parent.height;
+                            }
+                            if !file.has-thumb : VerticalLayout {
+                                alignment: center;
+
+                                HorizontalLayout {
+                                    alignment: center;
+
+                                    Image {
+                                        source: file.icon;
+                                        colorize: Tokens.text-muted;
+                                        width: Tokens.icon-large;
+                                        height: Tokens.icon-large;
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: file.name;
+                            color: Tokens.text-primary;
+                            overflow: elide;
+                            font-family: Type.body-strong.family;
+                            font-size: Type.body-strong.size;
+                        }
+                        Text {
+                            text: file.size-text + (file.date-text != "" ? "  ·  " + file.date-text : "");
+                            color: Tokens.text-muted;
+                            overflow: elide;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                        }
+                        if file.pending : Text {
+                            text: @tr("Uploading");
+                            color: Tokens.status-info;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                        }
+                        if file.is-public : Text {
+                            text: @tr("Public");
+                            color: Tokens.status-info;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    menu := DriveItemMenu {
+        trash-view: root.trash-view;
+        can-download: root.can-download;
+        can-rename: root.can-rename;
+        can-move: root.can-move;
+        can-copy-out: root.can-copy-out;
+        can-tag: root.can-tag;
+        can-trash: root.can-trash;
+        can-restore: root.can-restore;
+        can-purge: root.can-purge;
+        can-public-link: root.can-public-link;
+        action(id) => { root.item-action(id, root.menu-kind, root.menu-id); }
+    }
+}
+
+// The same items as a table: Name, Modified, Size, Tags, Shared. Folders have no size, tags or sharing. The gestures match
+// DriveGrid.
+export component DriveList inherits VerticalLayout {
+    in property <[DriveFolderItem]> folders;
+    in property <[DriveFileItem]> files;
+    in property <bool> trash-view: false;
+    in property <bool> can-move: false;
+    in property <bool> can-download: false;
+    in property <bool> can-rename: false;
+    in property <bool> can-copy-out: false;
+    in property <bool> can-tag: false;
+    in property <bool> can-trash: false;
+    in property <bool> can-restore: false;
+    in property <bool> can-purge: false;
+    in property <bool> can-public-link: false;
+    in property <string> empty-title: @tr("This folder is empty");
+    in property <string> empty-description: @tr("Upload files or create a folder to get started.");
+
+    callback item-clicked(string, string, bool, bool);
+    callback item-double-clicked(string, string);
+    callback item-action(string, string, string);
+    callback item-dropped(string, string, string);
+    // The rows on screen, as indices into `files` (with a row of overscan either side). See DriveGrid.
+    callback visible-range-changed(int, int);
+
+    // The scroll position and the visible height, from the scroll area.
+    property <length> view-top: sa.viewport-y;
+    property <length> view-height: sa.visible-height;
+
+    changed view-top => { root.report-visible(); }
+    changed view-height => { root.report-visible(); }
+    changed files => { root.report-visible(); }
+
+    // Every row is the same height, with the gap below it, and the folder rows come first.
+    function report-visible() {
+        let step: length = Tokens.size-control-lg + Tokens.space-1;
+        let from-row: int = max(0, floor(root.view-top / step) - 1);
+        let to-row: int = floor((root.view-top + root.view-height) / step) + 1;
+        let from-index: int = max(0, from-row - root.folders.length);
+        let to-index: int = min(root.files.length - 1, to-row - root.folders.length);
+        root.visible-range-changed(from-index, to-index);
+    }
+
+    property <bool> drag-active: false;
+    property <string> drag-kind;
+    property <string> drag-id;
+    property <length> drag-x;
+    property <length> drag-y;
+    property <string> hover-folder;
+    property <string> menu-kind: "file";
+    property <string> menu-id;
+
+    function finish-drag() {
+        if (root.drag-active && root.hover-folder != "" && root.hover-folder != root.drag-id) {
+            root.item-dropped(root.drag-kind, root.drag-id, root.hover-folder);
+        }
+        root.drag-active = false;
+        root.drag-id = "";
+        root.hover-folder = "";
+    }
+
+    spacing: Tokens.space-1;
+
+    // Column headings. Widths match the rows below.
+    HorizontalLayout {
+        padding-left: Tokens.space-2;
+        padding-right: Tokens.space-2;
+        spacing: Tokens.space-2;
+
+        Text {
+            text: @tr("Name");
+            horizontal-stretch: 4;
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+        Text {
+            text: @tr("Modified");
+            horizontal-stretch: 2;
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+        Text {
+            text: @tr("Size");
+            horizontal-stretch: 1;
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+        Text {
+            text: @tr("Tags");
+            horizontal-stretch: 2;
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+        Text {
+            text: @tr("Shared");
+            horizontal-stretch: 1;
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+    }
+
+    sa := ScrollArea {
+        vertical-stretch: 1;
+        accessible-name: @tr("Files and folders");
+
+        VerticalLayout {
+            spacing: Tokens.space-1;
+            alignment: start;
+
+            if root.folders.length == 0 && root.files.length == 0 : EmptyState {
+                title: root.empty-title;
+                description: root.empty-description;
+            }
+
+            for folder in root.folders : DriveGesture {
+                height: Tokens.size-control-lg;
+                draggable: root.can-move && !root.trash-view;
+                accept-drops: root.can-move && !root.trash-view;
+                drag-active: root.drag-active;
+                drag-x: root.drag-x;
+                drag-y: root.drag-y;
+                background: root.hover-folder == folder.id ? Tokens.accent-fill : folder.selected ? Tokens.surface-hover : transparent;
+                border-radius: Tokens.radius-control;
+
+                changed drop-hit => {
+                    if (self.drop-hit) {
+                        root.hover-folder = folder.id;
+                    } else if (root.hover-folder == folder.id) {
+                        root.hover-folder = "";
+                    }
+                }
+
+                clicked-item(ctrl, shift) => { root.item-clicked("folder", folder.id, ctrl, shift); }
+                double-clicked-item => { root.item-double-clicked("folder", folder.id); }
+                context-item(x, y) => {
+                    root.menu-kind = "folder";
+                    root.menu-id = folder.id;
+                    menu.is-folder = true;
+                    menu.open-at(x - menu.absolute-position.x, y - menu.absolute-position.y);
+                }
+                drag-started => {
+                    root.drag-kind = "folder";
+                    root.drag-id = folder.id;
+                    root.drag-active = true;
+                    root.hover-folder = "";
+                }
+                drag-moved(x, y) => {
+                    root.drag-x = x;
+                    root.drag-y = y;
+                }
+                drag-ended => { root.finish-drag(); }
+
+                HorizontalLayout {
+                    padding-left: Tokens.space-2;
+                    padding-right: Tokens.space-2;
+                    spacing: Tokens.space-2;
+
+                    HorizontalLayout {
+                        horizontal-stretch: 4;
+                        spacing: Tokens.space-2;
+
+                        Image {
+                            source: Icons.folder;
+                            colorize: Tokens.text-muted;
+                            width: Tokens.icon-small;
+                            height: Tokens.icon-small;
+                        }
+                        Text {
+                            text: folder.name;
+                            color: Tokens.text-primary;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                        }
+                    }
+                    Text {
+                        text: folder.date-text;
+                        horizontal-stretch: 2;
+                        color: Tokens.text-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                    }
+                    Text {
+                        text: "";
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "";
+                        horizontal-stretch: 2;
+                    }
+                    Text {
+                        text: "";
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            for file in root.files : DriveGesture {
+                height: Tokens.size-control-lg;
+                draggable: root.can-move && !root.trash-view;
+                drag-active: root.drag-active;
+                drag-x: root.drag-x;
+                drag-y: root.drag-y;
+                background: file.selected ? Tokens.surface-hover : transparent;
+                border-radius: Tokens.radius-control;
+
+                clicked-item(ctrl, shift) => { root.item-clicked("file", file.id, ctrl, shift); }
+                double-clicked-item => { root.item-double-clicked("file", file.id); }
+                context-item(x, y) => {
+                    root.menu-kind = "file";
+                    root.menu-id = file.id;
+                    menu.is-folder = false;
+                    menu.open-at(x - menu.absolute-position.x, y - menu.absolute-position.y);
+                }
+                drag-started => {
+                    root.drag-kind = "file";
+                    root.drag-id = file.id;
+                    root.drag-active = true;
+                    root.hover-folder = "";
+                }
+                drag-moved(x, y) => {
+                    root.drag-x = x;
+                    root.drag-y = y;
+                }
+                drag-ended => { root.finish-drag(); }
+
+                HorizontalLayout {
+                    padding-left: Tokens.space-2;
+                    padding-right: Tokens.space-2;
+                    spacing: Tokens.space-2;
+
+                    HorizontalLayout {
+                        horizontal-stretch: 4;
+                        spacing: Tokens.space-2;
+
+                        Image {
+                            source: file.has-thumb ? file.thumbnail : file.icon;
+                            image-fit: contain;
+                            colorize: file.has-thumb ? transparent : Tokens.text-muted;
+                            width: Tokens.icon-small;
+                            height: Tokens.icon-small;
+                        }
+                        Text {
+                            text: file.name;
+                            color: Tokens.text-primary;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                        }
+                    }
+                    Text {
+                        text: file.date-text;
+                        horizontal-stretch: 2;
+                        color: Tokens.text-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                    }
+                    Text {
+                        text: file.size-text;
+                        horizontal-stretch: 1;
+                        color: Tokens.text-muted;
+                        vertical-alignment: center;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                    }
+                    Text {
+                        text: file.tags-text;
+                        horizontal-stretch: 2;
+                        color: Tokens.text-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                    }
+                    Text {
+                        text: file.pending ? @tr("Uploading") : file.is-public ? @tr("Public") : "";
+                        horizontal-stretch: 1;
+                        color: Tokens.status-info;
+                        vertical-alignment: center;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                    }
+                }
+            }
+        }
+    }
+
+    menu := DriveItemMenu {
+        trash-view: root.trash-view;
+        can-download: root.can-download;
+        can-rename: root.can-rename;
+        can-move: root.can-move;
+        can-copy-out: root.can-copy-out;
+        can-tag: root.can-tag;
+        can-trash: root.can-trash;
+        can-restore: root.can-restore;
+        can-purge: root.can-purge;
+        can-public-link: root.can-public-link;
+        action(id) => { root.item-action(id, root.menu-kind, root.menu-id); }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Inspector, usage, uploads
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The inspector of one item. `kind` is "folder", "file", or empty when nothing is inspected (the empty state shows). The
+// preview is the thumbnail when `has-thumb`, otherwise the kind icon. Tags are edited as text (comma-separated); the app
+// splits them. `refs` lists what refers to the file; the app loads it when the file is inspected.
+export component DriveInspector inherits VerticalLayout {
+    in property <string> kind;
+    in property <string> name;
+    in property <image> icon;
+    in property <image> thumbnail;
+    in property <bool> has-thumb: false;
+    in property <string> size-text;
+    in property <string> date-text;
+    in property <string> location-text;
+    in property <bool> is-public: false;
+    in property <string> public-url;
+    in property <string> tags-text;
+    in property <[DriveRefItem]> refs;
+    in property <bool> busy: false;
+    in property <bool> can-download: false;
+    in property <bool> can-rename: false;
+    in property <bool> can-tag: false;
+    in property <bool> can-public-link: false;
+    in property <bool> can-trash: false;
+    in-out property <string> tag-draft;
+
+    callback close-requested();
+    callback download-requested();
+    callback rename-requested();
+    callback trash-requested();
+    callback save-tags-requested(string);
+    callback public-changed-requested(bool);
+    callback copy-link-requested();
+    // The index into `refs`.
+    callback reference-clicked(int);
+
+    spacing: Tokens.space-3;
+    padding: Tokens.space-3;
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Text {
+            text: root.kind == "" ? @tr("Details") : root.name;
+            color: Tokens.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+            font-family: Type.subheading.family;
+            font-size: Type.subheading.size;
+        }
+        IconButton {
+            icon: Icons.x;
+            label: @tr("Close details");
+            tooltip: @tr("Close details");
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.sm;
+            clicked => { root.close-requested(); }
+        }
+    }
+
+    if root.kind == "" : EmptyState {
+        title: @tr("Nothing selected");
+        description: @tr("Select a file or folder to see its details.");
+    }
+
+    if root.kind != "" : ScrollArea {
+        vertical-stretch: 1;
+        accessible-name: @tr("Details");
+
+        VerticalLayout {
+            spacing: Tokens.space-3;
+            alignment: start;
+
+            if root.kind == "file" : Rectangle {
+                height: Tokens.size-control-xl * 6;
+                clip: true;
+                background: Tokens.surface-sunken;
+                border-radius: Tokens.radius-surface;
+
+                if root.has-thumb : Image {
+                    source: root.thumbnail;
+                    image-fit: contain;
+                    width: parent.width;
+                    height: parent.height;
+                }
+                if !root.has-thumb : VerticalLayout {
+                    alignment: center;
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        Image {
+                            source: root.icon;
+                            colorize: Tokens.text-muted;
+                            width: Tokens.icon-large * 2;
+                            height: Tokens.icon-large * 2;
+                        }
+                    }
+                }
+            }
+
+            if root.size-text != "" : Text {
+                text: root.size-text;
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            if root.date-text != "" : Text {
+                text: root.date-text;
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            if root.location-text != "" : Text {
+                text: root.location-text;
+                color: Tokens.text-muted;
+                overflow: elide;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+
+                if root.kind == "file" : Button {
+                    text: @tr("Download");
+                    leading-icon: Icons.download;
+                    variant: ButtonVariant.secondary;
+                    size: ButtonSize.sm;
+                    enabled: !root.busy && root.can-download;
+                    clicked => { root.download-requested(); }
+                }
+                Button {
+                    text: @tr("Rename");
+                    leading-icon: Icons.pencil;
+                    variant: ButtonVariant.secondary;
+                    size: ButtonSize.sm;
+                    enabled: !root.busy && root.can-rename;
+                    clicked => { root.rename-requested(); }
+                }
+                Button {
+                    text: @tr("Move to trash");
+                    leading-icon: Icons.trash;
+                    variant: ButtonVariant.danger;
+                    size: ButtonSize.sm;
+                    enabled: !root.busy && root.can-trash;
+                    clicked => { root.trash-requested(); }
+                }
+            }
+
+            // Tags.
+            Text {
+                text: @tr("Tags");
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+
+                Input {
+                    horizontal-stretch: 1;
+                    placeholder: @tr("Comma-separated tags");
+                    accessible-name: @tr("Tags");
+                    enabled: root.can-tag;
+                    text <=> root.tag-draft;
+                    submitted(value) => { root.save-tags-requested(value); }
+                }
+                Button {
+                    text: @tr("Save tags");
+                    variant: ButtonVariant.secondary;
+                    size: ButtonSize.sm;
+                    enabled: !root.busy && root.can-tag;
+                    clicked => { root.save-tags-requested(root.tag-draft); }
+                }
+            }
+
+            // Public link.
+            if root.kind == "file" : Switch {
+                text: @tr("Public link");
+                accessible-name: @tr("Public link");
+                checked: root.is-public;
+                enabled: !root.busy && root.can-public-link;
+                changed(value) => { root.public-changed-requested(value); }
+            }
+            if root.kind == "file" && root.is-public && root.public-url != "" : HorizontalLayout {
+                spacing: Tokens.space-2;
+
+                Text {
+                    text: root.public-url;
+                    color: Tokens.text-muted;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                }
+                Button {
+                    text: @tr("Copy link");
+                    leading-icon: Icons.copy;
+                    variant: ButtonVariant.secondary;
+                    size: ButtonSize.sm;
+                    clicked => { root.copy-link-requested(); }
+                }
+            }
+
+            // References.
+            if root.kind == "file" : Text {
+                text: @tr("References ({})", root.refs.length);
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            if root.kind == "file" && root.refs.length == 0 : Text {
+                text: @tr("Nothing refers to this file.");
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            if root.kind == "file" : VerticalLayout {
+                spacing: Tokens.space-1;
+                alignment: start;
+
+                for reference[index] in root.refs : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Button {
+                        text: reference.source-title + "  ·  " + reference.source-kind;
+                        variant: ButtonVariant.link;
+                        size: ButtonSize.sm;
+                        horizontal-stretch: 1;
+                        clicked => { root.reference-clicked(index); }
+                    }
+                    Text {
+                        text: reference.created-text;
+                        color: Tokens.text-muted;
+                        vertical-alignment: center;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Usage against the limit, one compact full-width row: the label, the bar, then the usage text. `usage` and `limit` are
+// bytes; a limit of 0 means no limit, and then the bar is empty and only the usage shows. The bar turns to the warning
+// tone at 90 percent. The page places it at the top, above the search row.
+export component DriveUsageBar inherits HorizontalLayout {
+    in property <float> usage;
+    in property <float> limit;
+    in property <string> usage-text;
+    in property <string> limit-text;
+    in property <string> label: @tr("Storage");
+
+    vertical-stretch: 0;
+    horizontal-stretch: 1;
+    spacing: Tokens.space-2;
+    alignment: start;
+
+    Text {
+        text: root.label;
+        color: Tokens.text-muted;
+        vertical-alignment: center;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+    }
+    Progress {
+        horizontal-stretch: 1;
+        value: root.limit > 0 ? root.usage / root.limit : 0;
+        tone: root.limit > 0 && root.usage / root.limit >= 0.9 ? BadgeTone.warning : BadgeTone.accent;
+        accessible-name: root.label;
+    }
+    Text {
+        text: root.limit > 0 ? root.usage-text + " / " + root.limit-text : root.usage-text;
+        color: Tokens.text-muted;
+        vertical-alignment: center;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+    }
+}
+
+// The transfers panel: one row per upload or download with its progress, state and actions. Pause and resume depend on
+// `paused`. "Use suggested name" shows when the server proposed a free name (a name conflict); it retries with that name.
+// Downloads show no actions: they run to the end and leave the panel.
+export component DriveUploadsPanel inherits Card {
+    in property <[DriveUploadItem]> uploads;
+
+    callback pause-requested(string);
+    callback resume-requested(string);
+    callback cancel-requested(string);
+    callback accept-name-requested(string);
+
+    title: @tr("Transfers");
+
+    if root.uploads.length == 0 : Text {
+        text: @tr("No transfers.");
+        color: Tokens.text-muted;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+    }
+
+    for item in root.uploads : VerticalLayout {
+        spacing: Tokens.space-1;
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+
+            Text {
+                text: item.name;
+                color: Tokens.text-primary;
+                overflow: elide;
+                horizontal-stretch: 1;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            Text {
+                text: item.state-text;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+        }
+        Progress {
+            value: item.progress;
+            accessible-name: item.name;
+        }
+        HorizontalLayout {
+            spacing: Tokens.space-1;
+            alignment: start;
+
+            if !item.paused && !item.downloading : Button {
+                text: @tr("Pause");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.sm;
+                clicked => { root.pause-requested(item.id); }
+            }
+            if item.paused : Button {
+                text: @tr("Resume");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.sm;
+                clicked => { root.resume-requested(item.id); }
+            }
+            if item.suggested-name != "" : Button {
+                text: @tr("Use suggested name: {}", item.suggested-name);
+                variant: ButtonVariant.secondary;
+                size: ButtonSize.sm;
+                clicked => { root.accept-name-requested(item.id); }
+            }
+            if !item.downloading : Button {
+                text: @tr("Cancel");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.sm;
+                clicked => { root.cancel-requested(item.id); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Dialogs
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Every drive dialog. Place it once, at the page root. `pending` picks the dialog; the app keeps the Rust-side pending
+// state and reads the callbacks back:
+//  - submit-requested(name): new folder, rename, or the name-conflict retry (the name typed in `name-draft`).
+//  - accept-suggestion-requested(): retry the conflict with the server's suggestion.
+//  - confirm-requested(): confirm the trash-with-references or the permanent delete, whichever `pending` is.
+//  - picker-open-requested(folder-id): browse the move picker ("" is the root).
+//  - move-here-requested(): move the items into `picker-folder`.
+//  - transfer-requested(target-id, move): copy (move false) or move (move true) to another drive's root.
+//  - dismissed(): any close, cancel or escape. The app clears its pending state.
+export component DriveDialogs inherits Rectangle {
+    // Takes no room in the layout that holds it; each dialog is a popup that draws itself.
+    width: 0px;
+    height: 0px;
+
+    in property <DrivePendingKind> pending: DrivePendingKind.none;
+    in property <int> item-count: 0;
+    // The name typed in the name dialogs. For rename, the app fills it with the current name when it opens.
+    in-out property <string> name-draft;
+    in property <string> attempted-name;
+    in property <string> suggestion;
+    in property <[DriveRefItem]> refs;
+    in property <[DriveCrumb]> picker-crumbs;
+    in property <[DriveFolderItem]> picker-folders;
+    in property <string> picker-folder;
+    in property <bool> picker-loading: false;
+    in property <[DriveTargetOption]> targets;
+    in property <bool> targets-loading: false;
+    in property <bool> can-copy-out: false;
+    in property <bool> can-move: false;
+    in property <bool> busy: false;
+
+    callback dismissed();
+    callback submit-requested(string);
+    callback accept-suggestion-requested();
+    callback confirm-requested();
+    callback picker-open-requested(string);
+    callback move-here-requested();
+    callback transfer-requested(string, bool);
+
+    // New folder and rename.
+    if root.pending == DrivePendingKind.new-folder || root.pending == DrivePendingKind.rename : Dialog {
+        title: root.pending == DrivePendingKind.rename ? @tr("Rename") : @tr("New folder");
+        size: DialogSize.sm;
+        close-label: @tr("Close");
+        actions: [
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+            { text: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create"), variant: ButtonVariant.primary },
+        ];
+        action-clicked(index) => {
+            if (index == 0) {
+                root.dismissed();
+            } else {
+                root.submit-requested(root.name-draft);
+            }
+        }
+        closed => { root.dismissed(); }
+
+        Input {
+            placeholder: @tr("Name");
+            accessible-name: @tr("Name");
+            text <=> root.name-draft;
+            submitted(value) => { root.submit-requested(value); }
+        }
+    }
+
+    // Name taken: the server's suggestion, or the user's own name.
+    if root.pending == DrivePendingKind.name-conflict : Dialog {
+        title: @tr("Name already taken");
+        size: DialogSize.sm;
+        close-label: @tr("Close");
+        actions: [
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+            { text: @tr("Use this name"), variant: ButtonVariant.primary },
+        ];
+        action-clicked(index) => {
+            if (index == 0) {
+                root.dismissed();
+            } else {
+                root.submit-requested(root.name-draft);
+            }
+        }
+        closed => { root.dismissed(); }
+
+        Text {
+            text: @tr("A file or folder named {} already exists here.", root.attempted-name);
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+        }
+        if root.suggestion != "" : Button {
+            text: @tr("Use suggested name: {}", root.suggestion);
+            variant: ButtonVariant.secondary;
+            size: ButtonSize.md;
+            clicked => { root.accept-suggestion-requested(); }
+        }
+        Input {
+            placeholder: @tr("New name");
+            accessible-name: @tr("New name");
+            text <=> root.name-draft;
+            submitted(value) => { root.submit-requested(value); }
+        }
+    }
+
+    // A trash or delete that other items still reference.
+    if root.pending == DrivePendingKind.confirm-trash-referenced : Dialog {
+        title: @tr("Still referenced");
+        size: DialogSize.md;
+        close-label: @tr("Close");
+        actions: [
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+            { text: @tr("Move to trash anyway"), variant: ButtonVariant.danger },
+        ];
+        action-clicked(index) => {
+            if (index == 0) {
+                root.dismissed();
+            } else {
+                root.confirm-requested();
+            }
+        }
+        closed => { root.dismissed(); }
+
+        Text {
+            text: @tr("{} item(s) are still referenced. Moving them to the trash breaks these links.", root.item-count);
+            color: Tokens.text-muted;
+            wrap: word-wrap;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+        }
+        for item-ref in root.refs : HorizontalLayout {
+            spacing: Tokens.space-2;
+
+            Text {
+                text: item-ref.source-title;
+                overflow: elide;
+                horizontal-stretch: 1;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            Text {
+                text: item-ref.source-kind;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+        }
+    }
+
+    if root.pending == DrivePendingKind.confirm-purge : ConfirmDialog {
+        title: @tr("Delete permanently");
+        message: @tr("Delete {} item(s) permanently? This can't be undone.", root.item-count);
+        confirm-label: @tr("Delete permanently");
+        danger: true;
+        confirmed => { root.confirm-requested(); }
+        cancelled => { root.dismissed(); }
+    }
+
+    // Folder picker for move.
+    if root.pending == DrivePendingKind.move-to : Dialog {
+        title: @tr("Move {} item(s)", root.item-count);
+        size: DialogSize.md;
+        close-label: @tr("Close");
+        actions: [
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+            { text: @tr("Move here"), variant: ButtonVariant.primary },
+        ];
+        action-clicked(index) => {
+            if (index == 0) {
+                root.dismissed();
+            } else {
+                root.move-here-requested();
+            }
+        }
+        closed => { root.dismissed(); }
+
+        HorizontalLayout {
+            spacing: Tokens.space-1;
+            alignment: start;
+
+            for crumb[index] in root.picker-crumbs : HorizontalLayout {
+                spacing: Tokens.space-1;
+
+                if index > 0 : Text {
+                    text: "/";
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                }
+                Button {
+                    text: crumb.name;
+                    variant: ButtonVariant.link;
+                    size: ButtonSize.sm;
+                    clicked => { root.picker-open-requested(crumb.id); }
+                }
+            }
+        }
+        if root.picker-loading : Spinner {
+            size: SpinnerSize.sm;
+        }
+        ScrollArea {
+            height: Tokens.size-control-xl * 6;
+            accessible-name: @tr("Folders");
+
+            VerticalLayout {
+                spacing: Tokens.space-1;
+                alignment: start;
+
+                for folder in root.picker-folders : Button {
+                    text: folder.name;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonSize.sm;
+                    full-width: true;
+                    clicked => { root.picker-open-requested(folder.id); }
+                }
+                if root.picker-folders.length == 0 && !root.picker-loading : Text {
+                    text: @tr("No folders here.");
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                }
+            }
+        }
+    }
+
+    // Copy or move to another drive's root.
+    if root.pending == DrivePendingKind.transfer : Dialog {
+        title: @tr("Copy or move to another drive");
+        size: DialogSize.md;
+        close-label: @tr("Close");
+        actions: [
+            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+        ];
+        action-clicked(index) => { root.dismissed(); }
+        closed => { root.dismissed(); }
+
+        if root.targets-loading : Spinner {
+            size: SpinnerSize.sm;
+        }
+        if !root.targets-loading && root.targets.length == 0 : Text {
+            text: @tr("No other drives to copy to.");
+            color: Tokens.text-muted;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+        }
+        ScrollArea {
+            height: Tokens.size-control-xl * 6;
+            accessible-name: @tr("Drives");
+
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+
+                for target in root.targets : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: target.title;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                    }
+                    Button {
+                        text: @tr("Copy");
+                        variant: ButtonVariant.secondary;
+                        size: ButtonSize.sm;
+                        enabled: !root.busy && root.can-copy-out;
+                        clicked => { root.transfer-requested(target.id, false); }
+                    }
+                    Button {
+                        text: @tr("Move");
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.sm;
+                        enabled: !root.busy && root.can-copy-out && root.can-move;
+                        clicked => { root.transfer-requested(target.id, true); }
+                    }
+                }
+            }
+        }
+    }
+}

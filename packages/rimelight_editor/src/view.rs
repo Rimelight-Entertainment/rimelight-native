@@ -45,6 +45,30 @@ pub struct RowView {
     pub accent: String,
     /// A code block's language, shown on its box.
     pub language: String,
+    /// An image whose `src` is a `drive://` reference: its file, badge and thumbnail state. `None` otherwise.
+    pub drive: Option<DriveRowView>,
+}
+
+/// The drive file an image block shows: its `drive://` reference, the file's name once resolved, the badge, and whether a
+/// thumbnail is loaded for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveRowView {
+    pub uri: String,
+    /// The file's name, empty until the reference resolves (or when it is missing).
+    pub name: String,
+    pub badge: DriveBadge,
+    pub has_thumb: bool,
+}
+
+/// The badge of a drive image. `Checking` until the reference resolves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriveBadge {
+    Checking,
+    /// The file is public: its link works.
+    Ready,
+    /// The file is private: the editor offers to make it public.
+    NeedsPublicLink,
+    Missing,
 }
 
 /// Font size of a block's text, in logical pixels. Sections take the heading sizes (h2 to h6 by level), code takes
@@ -119,6 +143,7 @@ pub fn row_view(
             .unwrap_or_default()
             .to_string(),
         comment_count: 0,
+        drive: None,
     }
 }
 

@@ -16,6 +16,11 @@ vi.mock("@rimelight/mail", () => ({
   InboxDO: class InboxDO {},
   MailEventsDO: class MailEventsDO {},
 }));
+// The drive module binds a Durable Object from cloudflare:workers, which Node cannot load; the test only needs the names.
+vi.mock("@rimelight/drive", async () => {
+  const { Hono } = await import("hono");
+  return { publicDriveApi: () => new Hono(), DriveDO: class DriveDO {} };
+});
 vi.mock("#tasks/cleanup", () => ({ runTrashCleanup: mocks.runTrashCleanup }));
 vi.mock("#tasks/notifications", () => ({ runNotificationProducers: mocks.runNotificationProducers }));
 vi.mock("#api/lib/owner", () => ({ ownerId: () => "owner@example.com" }));
@@ -63,7 +68,7 @@ describe("the Worker's default export", () => {
 
   it("is the one handler object, and the only other exports are the Durable Object classes", async () => {
     const module = await import("./fetch");
-    expect(Object.keys(module).sort()).toEqual(["CanvasRoom", "InboxDO", "MailEventsDO", "default"]);
+    expect(Object.keys(module).sort()).toEqual(["CanvasRoom", "DriveDO", "InboxDO", "MailEventsDO", "default"]);
     const handler = module.default;
     expect(typeof handler.fetch).toBe("function");
     expect(typeof handler.scheduled).toBe("function");

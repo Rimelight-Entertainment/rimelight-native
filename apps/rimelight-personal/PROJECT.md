@@ -104,7 +104,7 @@
 * **Intermittent Fasting:** Live fasting timer tracking hours elapsed and target fasting windows.
 * **Workouts:** Routine templates and exercise set/rep/weight logging.
 
-#### 2.1.13 Inbox & Storage (`/inbox`, `/storage`)
+#### 2.1.13 Inbox & Storage (`/inbox`, `/assets`)
 * **Unified Communications:** Cloudflare Email Routing integration directing incoming emails (`daniel@`, `hello@`, `admin@`) into a triage inbox.
 * **Cloud Storage Explorer:** File and document management with category tagging and file upload pipelines.
 

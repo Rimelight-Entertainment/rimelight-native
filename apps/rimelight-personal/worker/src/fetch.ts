@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import api from "#api/server";
 import { handleEmail, runScheduled, type MailEnv } from "@rimelight/mail";
+import { publicDriveApi } from "@rimelight/drive";
 import { runTrashCleanup } from "#tasks/cleanup";
 import { runNotificationProducers } from "#tasks/notifications";
 import { ownerId } from "#api/lib/owner";
@@ -8,6 +9,7 @@ import { allInboxIds, personalMailHost } from "./mail";
 
 export { InboxDO, MailEventsDO } from "@rimelight/mail";
 export { CanvasRoom } from "#api/lib/canvas-room";
+export { DriveDO } from "@rimelight/drive";
 
 /** The mail module reads these bindings from the worker's env. */
 const mailEnv = (env: Env): MailEnv => ({
@@ -72,6 +74,9 @@ const email = async (message: ForwardableEmailMessage, env: Env): Promise<void> 
 };
 
 const app = new Hono<{ Bindings: Env }>();
+// The public drive files: no session, only files the owner made public (see packages/drive). Outside /api, so the
+// Access check does not run here.
+app.route("/public/drive", publicDriveApi());
 app.route("/api", api);
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

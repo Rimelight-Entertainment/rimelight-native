@@ -53,7 +53,8 @@ import { HousingRoute, HousingState, HousingStat, HousingRow, HousingSection, Ho
 import { HealthRoute, HealthState, HealthSetRow, HealthExerciseRow, HealthExerciseDay, HealthStretchRow, HealthRoutine, HealthStageRow, HealthHistoryBar, HealthMetricRow } from "pages/health.slint";
 import { InboxRoute } from "pages/inbox.slint";
 import { MailState, MailDialogs } from "@mail_ui/mail.slint";
-import { StorageRoute, StorageState, StorageFolderRow, StorageCrumb, StorageFolderCard, StorageFileRow, StorageInspector } from "pages/storage.slint";
+import { AssetsRoute, AssetsState, AssetsDialogs } from "pages/storage.slint";
+import { AdminAssetTagsRoute, AdminAuditRoute, AdminState } from "pages/admin.slint";
 import { MusicState, MusicRoute } from "pages/music.slint";
 import { NotebookRoute } from "pages/notebooks.slint";
 import { PlaceholderPage } from "pages/placeholder.slint";
@@ -102,7 +103,11 @@ export { HousingState, HousingStat, HousingRow, HousingSection, HousingChip, Hou
 export { HealthState, HealthSetRow, HealthExerciseRow, HealthExerciseDay, HealthStretchRow, HealthRoutine, HealthStageRow, HealthHistoryBar, HealthMetricRow } from "pages/health.slint";
 // The shared Mail page's state and row structs (packages/mail_ui/ui/mail.slint). Rust fills MailState (src/pages/inbox.rs).
 export { MailState, MailInboxRow, MailFolderRow, MailThreadRow, MailAttachmentRow, MailMessageRow, MailComposeData, MailLabelRow } from "@mail_ui/mail.slint";
-export { StorageState, StorageFolderRow, StorageCrumb, StorageFolderCard, StorageFileRow, StorageInspector } from "pages/storage.slint";
+export {
+    AssetsState, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem,
+    DriveTargetOption, DrivePendingKind,
+} from "pages/storage.slint";
+export { AdminState, DriveTagItem, AuditRowItem } from "pages/admin.slint";
 export { MusicState, MusicExerciseRow, MusicAttachmentRow, MusicPieceRow, MusicBlockItemRow, MusicBlockRow, MusicBlockPair, MusicBeatCell } from "pages/music.slint";
 export { NotebooksState, NotebookEntryRow, NotebookRouteState } from "pages/notebooks.slint";
 export { ProfileState } from "pages/profile.slint";
@@ -1064,7 +1069,9 @@ export component AppWindow inherits Window {
                     if Session.signed-in && (tile.route == "/finances" || tile.route == "/finances/transactions" || tile.route == "/finances/accounts" || tile.route == "/finances/incomes" || tile.route == "/finances/bills" || tile.route == "/finances/budgets" || tile.route == "/finances/debts" || tile.route == "/finances/wishlist") : FinancesRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/housing" || tile.route == "/housing/pets" || tile.route == "/housing/groceries" || tile.route == "/housing/wishlist") : HousingRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/health" || tile.route == "/health/fasting" || tile.route == "/health/workouts" || tile.route == "/health/measurements") : HealthRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/storage" : StorageRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/assets" : AssetsRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/admin/asset-tags" : AdminAssetTagsRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/admin/audit" : AdminAuditRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/music" || tile.route == "/music/piano" || tile.route == "/music/guitar" || tile.route == "/music/dj") : MusicRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/notebook" : NotebookRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/calendar" : PlaceholderPage { width: parent.body-width; height: parent.body-height; title: @tr("Calendar"); }
@@ -1208,6 +1215,9 @@ export component AppWindow inherits Window {
     // The shared Mail dialogs (compose, create inbox, delete, settings). Placed once here, at the window root, so they open
     // once whichever tile shows the mail page.
     MailDialogs {}
+
+    // The shared drive dialogs of the Assets page, placed once here like MailDialogs.
+    AssetsDialogs {}
 
     // The rename dialog (Rimelight Space's): Save answers `workspace-renamed` with the name; an empty name is automatic.
     rename-dialog := Dialog {

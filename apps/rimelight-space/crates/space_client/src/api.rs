@@ -250,7 +250,10 @@ impl ApiClient {
     }
 
     /// Sends a request through the transport, with the client's extra headers added. Every request goes through here.
-    async fn dispatch(&self, mut request: HttpRequest) -> Result<HttpResponse, ClientError> {
+    pub(crate) async fn dispatch(
+        &self,
+        mut request: HttpRequest,
+    ) -> Result<HttpResponse, ClientError> {
         request.headers.extend(self.extra_headers());
         self.transport.send(request).await
     }
@@ -260,7 +263,7 @@ impl ApiClient {
     }
 
     /// The full URL of an API path (`/canvases`), with the base and the version prefix.
-    fn url(&self, path: &str) -> String {
+    pub(crate) fn url(&self, path: &str) -> String {
         format!("{}{}{path}", self.base_url, self.api_prefix)
     }
 

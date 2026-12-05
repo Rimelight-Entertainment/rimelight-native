@@ -580,7 +580,7 @@ pub(crate) mod tests {
     use std::sync::Mutex;
 
     use rimelight_personal_core::ApiError;
-    use rimelight_personal_core::music::MusicData;
+    use rimelight_personal_core::music::{MusicData, drive_uri, parse_drive_uri};
     use rimelight_personal_feature_music::MusicApi;
     use slint::Model as _;
 
@@ -622,11 +622,17 @@ pub(crate) mod tests {
             on_done: Box<dyn FnOnce(Result<String, ApiError>) + Send>,
         ) {
             self.record(&format!("upload:{name}"));
-            on_done(Ok(format!("/api/storage/files?key={name}")));
+            on_done(Ok(drive_uri("user:owner", &format!("file-{name}"))));
         }
 
         fn resolve_url(&self, stored: &str) -> String {
-            format!("https://example.test{stored}")
+            match parse_drive_uri(stored) {
+                Some((drive, file)) => format!(
+                    "https://example.test/api/drive/drives/{}/files/{file}/content",
+                    drive.replace(':', "%3A")
+                ),
+                None => format!("https://example.test{stored}"),
+            }
         }
     }
 
@@ -771,7 +777,7 @@ pub(crate) mod tests {
         assert_eq!(
             *platform.opens.borrow(),
             [
-                "https://example.test/api/storage/files?key=rimelight-personal-music-test-take-one.mp3"
+                "https://example.test/api/drive/drives/user%3Aowner/files/file-rimelight-personal-music-test-take-one.mp3/content"
             ]
         );
 

@@ -5,14 +5,15 @@
   "main": "./src/fetch.ts",
   "compatibility_date": "2026-10-01",
   "observability": { "enabled": true },
-  "durable_objects": { "bindings": [ { "name": "INBOX", "class_name": "InboxDO" }, { "name": "MAIL_EVENTS", "class_name": "MailEventsDO" }, { "name": "CANVAS_ROOM", "class_name": "CanvasRoom" } ] },
+  "durable_objects": { "bindings": [ { "name": "INBOX", "class_name": "InboxDO" }, { "name": "MAIL_EVENTS", "class_name": "MailEventsDO" }, { "name": "CANVAS_ROOM", "class_name": "CanvasRoom" }, { "name": "DRIVE_DO", "class_name": "DriveDO" } ] },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["MailboxDO"] },
     { "tag": "v2", "deleted_classes": ["MailboxDO"], "new_sqlite_classes": ["InboxDO", "MailEventsDO"] },
-    { "tag": "v3", "new_sqlite_classes": ["CanvasRoom"] }
+    { "tag": "v3", "new_sqlite_classes": ["CanvasRoom"] },
+    { "tag": "v4", "new_sqlite_classes": ["DriveDO"] }
   ],
   "d1_databases": [ { "binding": "DB", "database_name": "rimelight-personal", "database_id": "00000000-0000-0000-0000-000000000000" } ],
-  "r2_buckets": [ { "binding": "PERSONAL_BLOB", "bucket_name": "rimelight-personal" }, { "binding": "MAIL_BLOB", "bucket_name": "rimelight-personal" } ],
+  "r2_buckets": [ { "binding": "PERSONAL_BLOB", "bucket_name": "rimelight-personal" }, { "binding": "MAIL_BLOB", "bucket_name": "rimelight-personal" }, { "binding": "DRIVE_BUCKET", "bucket_name": "rimelight-personal" } ],
   "send_email": [ { "name": "EMAIL" } ],
   "triggers": { "crons": [ "0 3 * * *", "*/15 * * * *", "*/5 * * * *" ] },
   "vars": { "TEAM_DOMAIN": "", "POLICY_AUD": "", "DOMAINS": "", "SENDING_ENABLED": "false" }

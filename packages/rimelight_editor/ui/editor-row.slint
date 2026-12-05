@@ -17,6 +17,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { EditorRow, RemoteCaret, KeyOutcome } from "types.slint";
 import { WebBlock } from "web-block.slint";
 
@@ -58,6 +59,9 @@ export component EditorRowView inherits Rectangle {
     // The row now holds the caret, or its handle was used: the editor anchors its menus at `y` (window coordinates).
     callback anchor(length);
     callback web-block-geometry(string, length, length, length, length, string);
+    // An image row's "Choose from drive" and "Make public" buttons (the row's index).
+    callback choose-drive-file(int);
+    callback make-drive-public(int);
 
     out property <bool> hovering: hover.has-hover;
 
@@ -258,17 +262,91 @@ export component EditorRowView inherits Rectangle {
                         }
                     }
 
-                    if (root.image) : Rectangle {
-                        height: 160px;
-                        border-radius: Tokens.radius-control;
-                        border-width: 1px;
-                        border-color: Tokens.border-subtle;
-                        background: Tokens.surface-sunken;
-                        Image {
-                            width: 28px;
-                            height: 28px;
-                            source: Icons.image;
-                            colorize: Tokens.text-faint;
+                    // An image: its drive file's thumbnail (or a placeholder), the file's state and the drive buttons.
+                    if (root.image) : VerticalLayout {
+                        spacing: 4px;
+
+                        Rectangle {
+                            height: 160px;
+                            border-radius: Tokens.radius-control;
+                            border-width: 1px;
+                            border-color: Tokens.border-subtle;
+                            background: Tokens.surface-sunken;
+                            clip: true;
+
+                            if (root.entry.has-thumb) : Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: root.entry.thumb;
+                                image-fit: contain;
+                            }
+
+                            if (!root.entry.has-thumb) : Image {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: 28px;
+                                height: 28px;
+                                source: Icons.image;
+                                colorize: Tokens.text-faint;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            if (root.entry.drive-badge == 1) : Text {
+                                text: "Checking the file...";
+                                vertical-alignment: center;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                color: Tokens.text-faint;
+                            }
+
+                            if (root.entry.drive-badge == 2) : Text {
+                                text: root.entry.drive-name;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                color: Tokens.text-muted;
+                            }
+
+                            if (root.entry.drive-badge == 3) : Text {
+                                text: "Needs a public link";
+                                vertical-alignment: center;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: 600;
+                                color: Tokens.status-danger;
+                            }
+
+                            if (root.entry.drive-badge == 4) : Text {
+                                text: "Missing file";
+                                vertical-alignment: center;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: 600;
+                                color: Tokens.status-danger;
+                            }
+
+                            if (!root.read-only) : Button {
+                                text: root.entry.drive-badge == 0 ? "Choose from drive" : "Change";
+                                size: ButtonSize.sm;
+                                variant: ButtonVariant.secondary;
+                                clicked => {
+                                    root.choose-drive-file(root.row-index);
+                                }
+                            }
+
+                            if (!root.read-only && root.entry.drive-badge == 3) : Button {
+                                text: "Make public";
+                                size: ButtonSize.sm;
+                                variant: ButtonVariant.primary;
+                                clicked => {
+                                    root.make-drive-public(root.row-index);
+                                }
+                            }
                         }
                     }
 

@@ -1,6 +1,8 @@
 use std::fmt;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
+use ehttp::streaming::Part;
 use ehttp::{Headers, Method, Request};
 
 use crate::finance::{FinanceData, decode_finances};
@@ -33,6 +35,18 @@ impl fmt::Display for ApiError {
 }
 
 /// One credential sent with every API request as a request header, for example `cf-access-token: <jwt>`.
+/// One piece of a streamed `GET` ([`ApiClient::stream_get`]): the response head, the body's chunks in order, then `End`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamPart {
+    /// The status, and the `Content-Length` when the server sent one.
+    Head {
+        status: u16,
+        length: Option<u64>,
+    },
+    Chunk(Vec<u8>),
+    End,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeaderToken {
     pub name: String,
@@ -350,6 +364,23 @@ impl ApiClient {
         body: Vec<u8>,
         on_done: impl FnOnce(Result<(u16, Vec<u8>), ApiError>) + Send + 'static,
     ) {
+        let headers: Vec<(&str, &str)> = content_type
+            .map(|value| ("Content-Type", value))
+            .into_iter()
+            .collect();
+        self.raw_with_headers(method, path, &headers, body, on_done);
+    }
+
+    /// [`ApiClient::raw`] with explicit request headers, for callers that must set one exactly (a `Content-Length` for
+    /// a raw body the server counts). The session token is added after them.
+    pub fn raw_with_headers(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Vec<u8>,
+        on_done: impl FnOnce(Result<(u16, Vec<u8>), ApiError>) + Send + 'static,
+    ) {
         let method = match Method::parse(method) {
             Ok(method) => method,
             Err(e) => {
@@ -358,8 +389,8 @@ impl ApiClient {
             }
         };
         let mut request = Request::new(method, self.url(path), Headers::new(&[]));
-        if let Some(content_type) = content_type {
-            request.headers.insert("Content-Type", content_type);
+        for &(name, value) in headers {
+            request.headers.insert(name, value);
         }
         request.body = body;
         if let Some(source) = self.bearer.as_ref() {
@@ -380,6 +411,45 @@ impl ApiClient {
         ehttp::fetch(request, move |result| match result {
             Err(e) => on_done(Err(ApiError::Transport(e))),
             Ok(resp) => on_done(Ok((resp.status, resp.bytes))),
+        });
+    }
+
+    /// A `GET` whose body streams, sent with the session token like [`ApiClient::raw`]. `on_part` gets the response head,
+    /// then each body chunk as it arrives, then [`StreamPart::End`]. A drive file can be gigabytes, so the body is never
+    /// held whole. Return `ControlFlow::Break` to stop the stream. A missing token or a connection failure comes as `Err`.
+    /// Runs on ehttp's thread (native) or the browser loop (wasm), so UI code hands results back through shared state.
+    pub fn stream_get(
+        &self,
+        path: &str,
+        on_part: impl Fn(Result<StreamPart, ApiError>) -> ControlFlow<()> + Send + 'static,
+    ) {
+        let mut request = Request::get(self.url(path));
+        if let Some(source) = self.bearer.as_ref() {
+            match source.credential() {
+                Some(credential) => request
+                    .headers
+                    .headers
+                    .push((credential.name, credential.value)),
+                None => {
+                    let _ = on_part(Err(ApiError::Status {
+                        code: 401,
+                        body: "no sign-in token in this session; sign in again".to_owned(),
+                    }));
+                    return;
+                }
+            }
+        }
+        ehttp::streaming::fetch(request, move |part| match part {
+            Err(message) => on_part(Err(ApiError::Transport(message))),
+            Ok(Part::Response(head)) => on_part(Ok(StreamPart::Head {
+                status: head.status,
+                length: head
+                    .headers
+                    .get("content-length")
+                    .and_then(|value| value.parse().ok()),
+            })),
+            Ok(Part::Chunk(bytes)) if bytes.is_empty() => on_part(Ok(StreamPart::End)),
+            Ok(Part::Chunk(bytes)) => on_part(Ok(StreamPart::Chunk(bytes))),
         });
     }
 

@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use crate::emoji;
 use crate::layout::{caret_rect, line_edges, offset_at};
-use crate::view::{RowView, font_size, row_view};
+use crate::view::{DriveBadge, DriveRowView, RowView, font_size, row_view};
 use crate::webview::embed_url;
 
 const PARAGRAPH: &str = "ParagraphBlock";
@@ -167,6 +167,77 @@ pub enum CommentRequest {
     },
 }
 
+/// What the drive file picker asks the app to do. The app drives its `DriveController` (and its upload queue) and
+/// answers with [`EditorController::set_drive_listing`] each time the listing changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DrivePickerCommand {
+    /// List the folder `folder` (`None` for the drive root) of `drive_id`, images only.
+    Open {
+        drive_id: String,
+        folder: Option<String>,
+    },
+    /// Go to the parent of the open folder of `drive_id`.
+    Up { drive_id: String },
+    /// Open the file dialog and enqueue the chosen file into the open folder of `drive_id`. When the upload is done the
+    /// app refreshes the listing.
+    Upload { drive_id: String },
+}
+
+/// What the app learned about one `drive://` reference (answer to `ControllerEffect::ResolveDrive`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DriveFileState {
+    /// The file exists. `public` is its public-link flag.
+    Found {
+        drive_id: String,
+        file_id: String,
+        name: String,
+        public: bool,
+    },
+    /// The file is gone (purged, or never there).
+    Missing,
+}
+
+/// A decoded thumbnail: `rgba` is `width * height * 4` bytes, row by row, RGBA.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveThumb {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// The picker's current listing, as the app reports it. `folders` and `files` are (id, name) pairs; `path` is the open
+/// folder's breadcrumb text ("" at the root).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct DrivePickerListing {
+    pub path: String,
+    pub folders: Vec<(String, String)>,
+    pub files: Vec<(String, String)>,
+    pub loading: bool,
+    pub error: String,
+}
+
+/// The drive file picker as the window shows it. `drives` are the labels; `drive_index` is the one listed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrivePickerView {
+    pub drives: Vec<String>,
+    pub drive_index: usize,
+    pub path: String,
+    pub folders: Vec<String>,
+    pub files: Vec<String>,
+    pub loading: bool,
+    pub error: String,
+    pub can_up: bool,
+}
+
+/// The open picker: the block and field it fills, the drive it lists and what it last listed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DrivePicker {
+    block_id: String,
+    key: String,
+    drive_index: usize,
+    listing: DrivePickerListing,
+}
+
 /// What the app must do after an action. The effects are ordered as the controller produced them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ControllerEffect {
@@ -188,6 +259,12 @@ pub enum ControllerEffect {
     CommentRequested { ids: Vec<String> },
     /// A comment was submitted, resolved or reopened. The app calls the API and then `set_comments`.
     Comment { request: CommentRequest },
+    /// Resolve these `drive://` references through the drive, then answer with `set_drive_states`.
+    ResolveDrive { uris: Vec<String> },
+    /// Make the drive file public (a public link), then resolve it again with `ResolveDrive`.
+    MakeDrivePublic { drive_id: String, file_id: String },
+    /// The drive file picker needs the drive: see [`DrivePickerCommand`]. The app answers with `set_drive_listing`.
+    DrivePicker(DrivePickerCommand),
     /// The locale switched. The app may load anything it keeps per locale.
     LocaleChanged { locale: String },
     /// The phone toolbar's Done: the app hides the keyboard.
@@ -530,6 +607,69 @@ fn error(err: impl Display) -> Vec<ControllerEffect> {
     vec![ControllerEffect::Error(err.to_string())]
 }
 
+/// The inspector fields of every registry block type, by block type: what [`EditorController::set_field_specs`] takes.
+/// The registry's field types map to the kinds the markup shows (`media` is an image's drive reference). Rich text is
+/// edited inline, so it is left out. Fields keep the registry's key order.
+pub fn registry_field_specs() -> HashMap<String, Vec<FieldSpec>> {
+    registry::all_blocks()
+        .iter()
+        .map(|block| {
+            let specs: Vec<FieldSpec> = block
+                .fields
+                .iter()
+                .filter_map(|(key, def)| {
+                    let kind = match def.field_type.as_str() {
+                        "text" => FieldKind::Text,
+                        "textarea" => FieldKind::TextArea,
+                        "select" => FieldKind::Select,
+                        "boolean" => FieldKind::Boolean,
+                        "number" => FieldKind::Number,
+                        "url" => FieldKind::Url,
+                        "json" => FieldKind::Json,
+                        "media" => FieldKind::Media,
+                        "tags" => FieldKind::Tags,
+                        _ => return None,
+                    };
+                    let options: Vec<String> = def
+                        .options
+                        .as_ref()
+                        .map(|options| options.iter().map(|o| o.value.clone()).collect())
+                        .unwrap_or_default();
+                    Some(FieldSpec {
+                        key: key.clone(),
+                        label: def.label.get("en").cloned().unwrap_or_else(|| key.clone()),
+                        kind,
+                        options,
+                    })
+                })
+                .collect();
+            (block.block_type.clone(), specs)
+        })
+        .collect()
+}
+
+/// A `drive://<drive id>/<file id>` reference as (drive id, file id). The drive id is `kind:subject` and holds no slash.
+/// `None` for anything else.
+pub fn parse_drive_uri(uri: &str) -> Option<(String, String)> {
+    let rest = uri.strip_prefix("drive://")?;
+    let (drive, file) = rest.split_once('/')?;
+    if drive.is_empty() || file.is_empty() || file.contains('/') {
+        return None;
+    }
+    Some((drive.to_string(), file.to_string()))
+}
+
+/// The `drive://` reference of a drive file.
+pub fn drive_uri(drive_id: &str, file_id: &str) -> String {
+    format!("drive://{drive_id}/{file_id}")
+}
+
+/// The `drive://` reference an image block's `src` holds, if it holds one.
+fn drive_src(block: &BlockRow) -> Option<String> {
+    let src = block.props.get("src")?.as_str()?;
+    src.starts_with("drive://").then(|| src.to_string())
+}
+
 /// The lists the shortcuts and the outdent rule know by name.
 const LIST_TYPES: [&str; 2] = [UNORDERED_LIST, ORDERED_LIST];
 
@@ -572,6 +712,13 @@ pub struct EditorController {
     remote: Vec<RemoteCursor>,
     layout_width: f32,
     web_base: Option<String>,
+    /// What the app learned about each resolved drive reference, by its URI.
+    drive_states: HashMap<String, DriveFileState>,
+    /// Decoded thumbnails of drive images, by URI.
+    drive_thumbs: HashMap<String, DriveThumb>,
+    /// The drives the picker offers, as (drive id, label). The org drive unless the app sets more.
+    drive_choices: Vec<(String, String)>,
+    picker: Option<DrivePicker>,
 }
 
 impl EditorController {
@@ -598,6 +745,10 @@ impl EditorController {
             remote: Vec::new(),
             layout_width: 640.0,
             web_base: None,
+            drive_states: HashMap::new(),
+            drive_thumbs: HashMap::new(),
+            drive_choices: vec![("org:org".to_string(), "Organization".to_string())],
+            picker: None,
         }
     }
 
@@ -661,9 +812,317 @@ impl EditorController {
                 view.marker = self.list_marker(block);
                 view.accent = self.accent_of(block);
                 view.indent = self.indent_of(block);
+                view.drive = self.drive_row(block);
                 view
             })
             .collect()
+    }
+
+    /// The drive file an image block points at, as its row shows it. `None` when the block has no `drive://` source.
+    fn drive_row(&self, block: &BlockRow) -> Option<DriveRowView> {
+        let uri = drive_src(block)?;
+        let (badge, name) = match self.drive_states.get(&uri) {
+            None => (DriveBadge::Checking, String::new()),
+            Some(DriveFileState::Missing) => (DriveBadge::Missing, String::new()),
+            Some(DriveFileState::Found { name, public, .. }) => {
+                let badge = if *public {
+                    DriveBadge::Ready
+                } else {
+                    DriveBadge::NeedsPublicLink
+                };
+                (badge, name.clone())
+            }
+        };
+        let has_thumb = self.drive_thumbs.contains_key(&uri);
+        Some(DriveRowView {
+            uri,
+            name,
+            badge,
+            has_thumb,
+        })
+    }
+
+    /// The thumbnail loaded for a drive URI, if any. The macro converts it to a Slint image.
+    pub fn drive_thumb(&self, uri: &str) -> Option<&DriveThumb> {
+        self.drive_thumbs.get(uri)
+    }
+
+    /// The `drive://` sources of the document whose state the app has not learned yet, one effect for all of them.
+    /// Empty when there are none.
+    fn unresolved_drive_effect(&self) -> Vec<ControllerEffect> {
+        let mut uris: Vec<String> = Vec::new();
+        for block in &self.rows {
+            if let Some(uri) = drive_src(block)
+                && !self.drive_states.contains_key(&uri)
+                && !uris.contains(&uri)
+            {
+                uris.push(uri);
+            }
+        }
+        if uris.is_empty() {
+            Vec::new()
+        } else {
+            vec![ControllerEffect::ResolveDrive { uris }]
+        }
+    }
+
+    /// Asks the app to resolve every `drive://` image in the document that is not resolved yet. The app calls this when
+    /// it opens a page; edits do it themselves.
+    pub fn resolve_drive_references(&mut self) -> Vec<ControllerEffect> {
+        self.unresolved_drive_effect()
+    }
+
+    /// The app's answer to `ResolveDrive`: one state per URI. A URI it omits stays unresolved (and is asked again on the
+    /// next change). Rows are redrawn.
+    pub fn set_drive_states(
+        &mut self,
+        states: Vec<(String, DriveFileState)>,
+    ) -> Vec<ControllerEffect> {
+        for (uri, state) in states {
+            self.drive_states.insert(uri, state);
+        }
+        vec![ControllerEffect::RowsChanged]
+    }
+
+    /// The app's decoded thumbnail for a drive URI. A thumbnail whose size does not match its pixels is refused.
+    pub fn set_drive_thumb(&mut self, uri: &str, thumb: DriveThumb) -> Vec<ControllerEffect> {
+        let expected = thumb.width as usize * thumb.height as usize * 4;
+        if thumb.width == 0 || thumb.height == 0 || thumb.rgba.len() != expected {
+            return error(format!("The thumbnail of {uri} is not a picture."));
+        }
+        self.drive_thumbs.insert(uri.to_string(), thumb);
+        vec![ControllerEffect::RowsChanged]
+    }
+
+    /// The drives the picker offers, as (drive id, label). The app sets them: the organisation's drive, and the project's
+    /// drive for project-scoped content. Starts with the organisation's drive.
+    pub fn set_drive_choices(&mut self, choices: Vec<(String, String)>) {
+        if !choices.is_empty() {
+            self.drive_choices = choices;
+        }
+    }
+
+    /// The row's public-link request: the drive file of its image, made public. Refused when the file is not known to
+    /// be there and private.
+    pub fn make_drive_public(&mut self, row: usize) -> Vec<ControllerEffect> {
+        let Some(block) = self.rows.get(row) else {
+            return error("No such block");
+        };
+        let Some(uri) = drive_src(block) else {
+            return error("This block has no drive file");
+        };
+        match self.drive_states.get(&uri) {
+            Some(DriveFileState::Found {
+                drive_id,
+                file_id,
+                public: false,
+                ..
+            }) => vec![ControllerEffect::MakeDrivePublic {
+                drive_id: drive_id.clone(),
+                file_id: file_id.clone(),
+            }],
+            Some(DriveFileState::Found { .. }) => error("That file is already public"),
+            Some(DriveFileState::Missing) => error("That file is missing"),
+            None => error("That file is still being checked"),
+        }
+    }
+
+    /// Opens the drive file picker for the image field `key` of the block at display row `row`. It lists the first
+    /// drive, images only. The app answers with [`EditorController::set_drive_listing`].
+    pub fn open_drive_picker(&mut self, row: usize, key: &str) -> Vec<ControllerEffect> {
+        let Some(block) = self.rows.get(row) else {
+            return error("No such block");
+        };
+        let is_media = self.fields.get(&block.block_type).is_some_and(|specs| {
+            specs
+                .iter()
+                .any(|s| s.key == key && s.kind == FieldKind::Media)
+        });
+        if !is_media {
+            return error(format!("No drive field '{key}' on this block"));
+        }
+        let Some((drive_id, _)) = self.drive_choices.first().cloned() else {
+            return error("No drive is set up for this page");
+        };
+        self.picker = Some(DrivePicker {
+            block_id: block.id.clone(),
+            key: key.to_string(),
+            drive_index: 0,
+            listing: DrivePickerListing {
+                loading: true,
+                ..DrivePickerListing::default()
+            },
+        });
+        vec![
+            ControllerEffect::DrivePicker(DrivePickerCommand::Open {
+                drive_id,
+                folder: None,
+            }),
+            ControllerEffect::MenusChanged,
+        ]
+    }
+
+    /// The picker as the window shows it, or `None` when it is closed.
+    pub fn drive_picker_view(&self) -> Option<DrivePickerView> {
+        let picker = self.picker.as_ref()?;
+        Some(DrivePickerView {
+            drives: self
+                .drive_choices
+                .iter()
+                .map(|(_, label)| label.clone())
+                .collect(),
+            drive_index: picker.drive_index,
+            path: picker.listing.path.clone(),
+            folders: picker
+                .listing
+                .folders
+                .iter()
+                .map(|(_, name)| name.clone())
+                .collect(),
+            files: picker
+                .listing
+                .files
+                .iter()
+                .map(|(_, name)| name.clone())
+                .collect(),
+            loading: picker.listing.loading,
+            error: picker.listing.error.clone(),
+            can_up: !picker.listing.path.is_empty(),
+        })
+    }
+
+    /// The app's answer to a picker command: the listing of `drive_id`. Ignored when the picker is closed or lists
+    /// another drive (a late answer).
+    pub fn set_drive_listing(
+        &mut self,
+        drive_id: &str,
+        listing: DrivePickerListing,
+    ) -> Vec<ControllerEffect> {
+        let Some(picker) = self.picker.as_mut() else {
+            return Vec::new();
+        };
+        if self
+            .drive_choices
+            .get(picker.drive_index)
+            .map(|(id, _)| id.as_str())
+            != Some(drive_id)
+        {
+            return Vec::new();
+        }
+        picker.listing = listing;
+        vec![ControllerEffect::MenusChanged]
+    }
+
+    /// A folder of the picker's listing was chosen (its index in the folders shown).
+    pub fn drive_picker_folder(&mut self, index: usize) -> Vec<ControllerEffect> {
+        let drive_id = self.current_drive_id();
+        let Some(picker) = self.picker.as_mut() else {
+            return Vec::new();
+        };
+        let Some((folder_id, _)) = picker.listing.folders.get(index).cloned() else {
+            return Vec::new();
+        };
+        picker.listing.loading = true;
+        picker.listing.error.clear();
+        vec![
+            ControllerEffect::DrivePicker(DrivePickerCommand::Open {
+                drive_id,
+                folder: Some(folder_id),
+            }),
+            ControllerEffect::MenusChanged,
+        ]
+    }
+
+    /// The picker's Up button: the parent of the open folder.
+    pub fn drive_picker_up(&mut self) -> Vec<ControllerEffect> {
+        let drive_id = self.current_drive_id();
+        let Some(picker) = self.picker.as_mut() else {
+            return Vec::new();
+        };
+        if picker.listing.path.is_empty() {
+            return Vec::new();
+        }
+        picker.listing.loading = true;
+        vec![
+            ControllerEffect::DrivePicker(DrivePickerCommand::Up { drive_id }),
+            ControllerEffect::MenusChanged,
+        ]
+    }
+
+    /// The picker's drive switch (an index into the drives shown). Lists that drive from its root.
+    pub fn drive_picker_drive(&mut self, index: usize) -> Vec<ControllerEffect> {
+        if index >= self.drive_choices.len() {
+            return Vec::new();
+        }
+        let drive_id = self.drive_choices[index].0.clone();
+        let Some(picker) = self.picker.as_mut() else {
+            return Vec::new();
+        };
+        picker.drive_index = index;
+        picker.listing = DrivePickerListing {
+            loading: true,
+            ..DrivePickerListing::default()
+        };
+        vec![
+            ControllerEffect::DrivePicker(DrivePickerCommand::Open {
+                drive_id,
+                folder: None,
+            }),
+            ControllerEffect::MenusChanged,
+        ]
+    }
+
+    /// The picker's Upload button.
+    pub fn drive_picker_upload(&mut self) -> Vec<ControllerEffect> {
+        if self.picker.is_none() {
+            return Vec::new();
+        }
+        vec![ControllerEffect::DrivePicker(DrivePickerCommand::Upload {
+            drive_id: self.current_drive_id(),
+        })]
+    }
+
+    /// A file of the picker's listing was chosen (its index in the files shown). The field gets the file's `drive://`
+    /// reference, the picker closes, and the reference is resolved.
+    pub fn drive_picker_file(&mut self, index: usize) -> Vec<ControllerEffect> {
+        let drive_id = self.current_drive_id();
+        let Some(picker) = self.picker.take() else {
+            return Vec::new();
+        };
+        let Some((file_id, _)) = picker.listing.files.get(index).cloned() else {
+            self.picker = Some(picker);
+            return Vec::new();
+        };
+        let uri = drive_uri(&drive_id, &file_id);
+        match self
+            .doc
+            .set_prop(&picker.block_id, &picker.key, Value::String(uri))
+        {
+            Ok(()) => {
+                let mut eff = self.after_change();
+                eff.push(ControllerEffect::MenusChanged);
+                self.refocus(eff)
+            }
+            Err(err) => error(err),
+        }
+    }
+
+    /// Closes the drive file picker.
+    pub fn drive_picker_close(&mut self) -> Vec<ControllerEffect> {
+        if self.picker.take().is_none() {
+            return Vec::new();
+        }
+        vec![ControllerEffect::MenusChanged]
+    }
+
+    /// The drive id the picker lists now.
+    fn current_drive_id(&self) -> String {
+        let index = self.picker.as_ref().map_or(0, |p| p.drive_index);
+        self.drive_choices
+            .get(index)
+            .or_else(|| self.drive_choices.first())
+            .map(|(id, _)| id.clone())
+            .unwrap_or_default()
     }
 
     /// The marker of a list item: a bullet in a bulleted list, its number in a numbered list. Empty for other blocks.
@@ -2491,7 +2950,9 @@ impl EditorController {
     /// After a document change: the rows are read again and the room is told.
     fn after_change(&mut self) -> Vec<ControllerEffect> {
         self.rows = self.doc.rows(&self.locale);
-        vec![ControllerEffect::RowsChanged, ControllerEffect::SyncNeeded]
+        let mut eff = vec![ControllerEffect::RowsChanged, ControllerEffect::SyncNeeded];
+        eff.extend(self.unresolved_drive_effect());
+        eff
     }
 
     /// Moves the focus to a block at a caret, and tells the app.

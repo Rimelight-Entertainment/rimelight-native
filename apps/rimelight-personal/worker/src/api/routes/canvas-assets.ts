@@ -32,18 +32,21 @@ import {
   VIDEO_PART_BYTES,
   type VideoMeta,
   assetObjectKey,
+  parseThumbSize,
+  parseVideoMeta,
+  thumbObjectKey,
+  videoPartCount,
+} from "#api/lib/canvas-image";
+import { R2Multipart } from "@rimelight/drive/multipart";
+import {
   checkImportUrl,
   inspectImage,
   inspectVideo,
   parseRange,
-  parseThumbSize,
-  parseVideoMeta,
   quotaRefusal,
   sha256Hex,
-  thumbObjectKey,
   videoExt,
-  videoPartCount,
-} from "#api/lib/canvas-image";
+} from "@rimelight/drive/media";
 
 const THUMB_MAX_BYTES = 2 * 1024 * 1024;
 const NO_IMAGE = "There is no such image.";
@@ -445,12 +448,10 @@ canvasAssetRoutes.post("/canvases/:id/uploads", async (c) => {
 
     const key = videoKey(canvas.id, meta.sha256, meta.mime);
     if (key === null) return badRequest("The video type is not supported.");
-    const upload = await bucket().createMultipartUpload(key, {
-      httpMetadata: { contentType: meta.mime },
-    });
+    const uploadId = await R2Multipart.begin(bucket(), key, meta.mime);
     return json(
       {
-        upload_id: upload.uploadId,
+        upload_id: uploadId,
         part_bytes: VIDEO_PART_BYTES,
         parts: videoPartCount(meta.bytes),
       },
@@ -484,8 +485,7 @@ canvasAssetRoutes.put("/canvases/:id/uploads/:upload/parts/:n", async (c) => {
     }
     const body = c.req.raw.body;
     if (body === null) return badRequest("The part is empty.");
-    const upload = bucket().resumeMultipartUpload(key, c.req.param("upload"));
-    const part = await upload.uploadPart(n, body);
+    const part = await R2Multipart.uploadPart(bucket(), key, c.req.param("upload"), n, body);
     return json({ part: part.partNumber, etag: part.etag }, 200);
   } catch (err) {
     console.error("canvas PUT /canvases/:id/uploads/:upload/parts/:n failed", err);
@@ -521,7 +521,7 @@ canvasAssetRoutes.post("/canvases/:id/uploads/:upload/complete", async (c) => {
     if (key === null) return badRequest("The video type is not supported.");
 
     const r2 = bucket();
-    const object = await r2.resumeMultipartUpload(key, c.req.param("upload")).complete(parts);
+    const object = await R2Multipart.complete(r2, key, c.req.param("upload"), parts);
     const removeObject = async (): Promise<void> => {
       // Only when no asset row points at this key (a finished duplicate shares it).
       if (await assetBySha(canvas.id, meta.sha256)) return;
@@ -588,7 +588,7 @@ canvasAssetRoutes.delete("/canvases/:id/uploads/:upload", async (c) => {
     if (canvas instanceof Response) return canvas;
     const key = videoKey(canvas.id, c.req.query("sha256") ?? "", c.req.query("mime") ?? "");
     if (key === null) return badRequest("sha256 and mime name the video being uploaded.");
-    await bucket().resumeMultipartUpload(key, c.req.param("upload")).abort();
+    await R2Multipart.abort(bucket(), key, c.req.param("upload"));
     return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("canvas DELETE /canvases/:id/uploads/:upload failed", err);

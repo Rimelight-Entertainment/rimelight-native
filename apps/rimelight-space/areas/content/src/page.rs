@@ -14,33 +14,40 @@
 //! `rimelight_platform::webview::WebViews`.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use drive_ui::upload::{UploadQueue, UploadState, UploadView};
+use drive_ui::{DriveController, DriveTransport, DriveView, TypeFilter};
 use rimelight_content::editor::EditorDoc;
 use rimelight_content::import_page;
 use rimelight_content::sync::{Frame, Received, SyncSession};
 use rimelight_editor::controller::{
     CommentRequest, CommentView as EditorComment, ControllerEffect, MentionChoice,
 };
-use rimelight_editor::{EditorController, HostEvent, RemoteCursor};
+use rimelight_editor::{
+    DriveFileState, DrivePickerCommand, DrivePickerListing, DriveThumb, EditorController,
+    HostEvent, RemoteCursor, drive_uri,
+};
 // RemoteCursor is the same type as rimelight_content::sync::RemoteCursor (re-exported by rimelight_editor).
 use serde_json::{Map, Value, json};
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use space_client::api::ApiClient;
 use space_client::content::{
-    CommentChange, CommentView, ContentCollection, DraftView, MentionResult, MovePage, PageDetail,
-    PatchPage, PublishResult, Visibility,
+    CommentChange, CommentView, ContentCollection, DraftView, DriveResolved, MentionResult,
+    MovePage, PageDetail, PatchPage, PublishResult, ScopeKind, Visibility,
 };
 use space_client::content_live::{
     ContentEventSink, ContentLiveEvent, ContentLiveSession, ContentRoom, RoomEvent,
 };
+use space_client::drive::{SpaceDrive, TokenSource};
 use space_client::error::ClientError;
 use space_page_kit::load::LoadState;
 use space_page_kit::lock::lock;
-use space_page_kit::page_data::{DataCell, DataSource, error_text};
+use space_page_kit::page_data::{DataCell, DataSource, decode_picture, error_text};
 use space_page_kit::projects;
 
 use crate::routes::home_route;
@@ -174,11 +181,45 @@ enum Inbox {
     Reload,
     /// The Move targets, in the order the panel lists them.
     MoveChoices(Vec<ScopeChoice>),
+    /// The drive's answer for some `drive://` references (see `resolve_drive`).
+    DriveStates(Vec<DriveResolved>),
+    /// Resolve these references again (after a file was made public).
+    ResolveDrive(Vec<String>),
+    /// A decoded thumbnail of a drive image: RGBA, `width * height * 4` bytes.
+    Thumb {
+        uri: String,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
+    /// A drive's listing changed (the picker's controller of that drive reports it).
+    DriveChanged(String),
+    /// The upload queue changed: finished uploads refresh their drive's listing.
+    UploadsChanged(UploadView),
+    /// The picker's file dialog chose a file to upload into `folder` of `drive_id`.
+    UploadPicked {
+        drive_id: String,
+        folder: Option<String>,
+        path: PathBuf,
+    },
+}
+
+/// Drive references resolved per request. Kept small so a page's images go in a few requests.
+const RESOLVE_BATCH: usize = 50;
+
+/// The drive side of the editor's file picker: one drive controller per drive listed, and the upload queue.
+#[derive(Default)]
+struct DriveHost {
+    controllers: HashMap<String, Arc<DriveController>>,
+    uploads: Option<Arc<UploadQueue>>,
+    /// Finished uploads whose listing was already refreshed, by upload id.
+    refreshed: HashSet<u64>,
 }
 
 /// The page's state. Only the UI thread reads and writes it.
 #[derive(Default)]
 struct State {
+    drive: DriveHost,
     detail: Option<PageDetail>,
     collections: Vec<ContentCollection>,
     comments: Vec<CommentView>,
@@ -698,6 +739,7 @@ impl<W: PageWindow> Page<W> {
         *self.inner.locale.borrow_mut() = locale.clone();
         let controller = Rc::new(RefCell::new(EditorController::new(doc, &locale)));
         let _ = controller.borrow_mut().set_web_base(self.web_base());
+        let drive_effects = self.prepare_editor(&controller);
         let page = self.clone();
         let on_host: Box<dyn Fn(HostEvent)> = Box::new(move |event| page.on_host(event));
         let editor = (self.inner.deps.binder)(controller.clone(), on_host);
@@ -707,6 +749,7 @@ impl<W: PageWindow> Page<W> {
             s.view_controller = Some(controller);
             s.view_editor = Some(editor);
         }
+        self.handle_effects(drive_effects);
         self.sync_comments();
     }
 
@@ -818,6 +861,35 @@ impl<W: PageWindow> Page<W> {
                         self.handle_effects(effects);
                     }
                 }
+                Inbox::DriveStates(items) => self.apply_drive_states(items),
+                Inbox::ResolveDrive(uris) => self.resolve_drive(uris),
+                Inbox::Thumb {
+                    uri,
+                    width,
+                    height,
+                    rgba,
+                } => {
+                    for controller in self.editor_controllers() {
+                        let thumb = DriveThumb {
+                            width,
+                            height,
+                            rgba: rgba.clone(),
+                        };
+                        let effects = controller.borrow_mut().set_drive_thumb(&uri, thumb);
+                        self.handle_effects(effects);
+                    }
+                }
+                Inbox::DriveChanged(drive_id) => self.drive_listing_changed(&drive_id),
+                Inbox::UploadsChanged(view) => self.uploads_changed(view),
+                Inbox::UploadPicked {
+                    drive_id,
+                    folder,
+                    path,
+                } => {
+                    if let Some(queue) = self.upload_queue() {
+                        queue.enqueue(drive_id, folder, path);
+                    }
+                }
             }
         }
     }
@@ -836,6 +908,356 @@ impl<W: PageWindow> Page<W> {
                     }
                 };
                 lock(&inbox).push_back(Inbox::Mentions(hits));
+            },
+        );
+    }
+
+    // ----- Drive files (the editor's images) -----
+
+    /// The drives the page's picker offers: the organisation's, and the project's for a project page.
+    fn drive_choices(&self) -> Vec<(String, String)> {
+        let project = self
+            .inner
+            .state
+            .borrow()
+            .detail
+            .as_ref()
+            .and_then(
+                |detail| match (detail.page.scope_kind, detail.page.scope_id.as_ref()) {
+                    (ScopeKind::Project, Some(id)) => Some(id.clone()),
+                    _ => None,
+                },
+            );
+        let mut choices = vec![("org:org".to_string(), "Organization".to_string())];
+        if let Some(id) = project {
+            choices.push((format!("project:{id}"), "Project".to_string()));
+        }
+        choices
+    }
+
+    /// Gives a new editor controller what it needs before it shows the document: the drives its picker offers, and the
+    /// resolution of its drive images. The caller hands the effects to `handle_effects` once the editor is in place.
+    fn prepare_editor(&self, controller: &Rc<RefCell<EditorController>>) -> Vec<ControllerEffect> {
+        let choices = self.drive_choices();
+        let mut editor = controller.borrow_mut();
+        editor.set_field_specs(rimelight_editor::registry_field_specs());
+        editor.set_drive_choices(choices);
+        editor.resolve_drive_references()
+    }
+
+    /// The editors the page shows: the draft's (in edit mode) and the read-only view's.
+    fn editor_controllers(&self) -> Vec<Rc<RefCell<EditorController>>> {
+        let s = self.inner.state.borrow();
+        let found: Vec<Rc<RefCell<EditorController>>> =
+            [s.controller.clone(), s.view_controller.clone()]
+                .into_iter()
+                .flatten()
+                .collect();
+        found
+    }
+
+    /// The drive transport over the session (the same one the drive page uses). `None` with no session.
+    fn drive_transport(&self) -> Option<Arc<dyn DriveTransport>> {
+        let source = self.inner.data.borrow().clone()?;
+        let api = source.api();
+        let session = source.clone();
+        let token: TokenSource = Arc::new(move || session.token());
+        let transport: Arc<dyn DriveTransport> = Arc::new(SpaceDrive::new(api, token));
+        Some(transport)
+    }
+
+    /// The picker's drive controller for `drive_id`, made on first use. Its changes come back through the inbox.
+    fn drive_controller(&self, drive_id: &str) -> Option<Arc<DriveController>> {
+        let known = self
+            .inner
+            .state
+            .borrow()
+            .drive
+            .controllers
+            .get(drive_id)
+            .cloned();
+        if known.is_some() {
+            return known;
+        }
+        let transport = self.drive_transport()?;
+        let inbox = self.inner.inbox.clone();
+        let id = drive_id.to_string();
+        let on_change: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            lock(&inbox).push_back(Inbox::DriveChanged(id.clone()));
+        });
+        let controller = Arc::new(DriveController::new(transport, drive_id, on_change));
+        self.inner
+            .state
+            .borrow_mut()
+            .drive
+            .controllers
+            .insert(drive_id.to_string(), controller.clone());
+        Some(controller)
+    }
+
+    /// The upload queue of the picker, made on first use. Its changes come back through the inbox.
+    fn upload_queue(&self) -> Option<Arc<UploadQueue>> {
+        let known = self.inner.state.borrow().drive.uploads.clone();
+        if known.is_some() {
+            return known;
+        }
+        let transport = self.drive_transport()?;
+        let inbox = self.inner.inbox.clone();
+        let state_dir = std::env::temp_dir().join("rimelight-space-uploads");
+        let queue = Arc::new(UploadQueue::new(
+            transport,
+            state_dir,
+            move |view: UploadView| {
+                lock(&inbox).push_back(Inbox::UploadsChanged(view));
+            },
+        ));
+        self.inner.state.borrow_mut().drive.uploads = Some(queue.clone());
+        Some(queue)
+    }
+
+    /// The picker's listing from a drive view: its folders, its images (other files are not offered) and the breadcrumb.
+    /// The breadcrumb is empty at the root, which is when Up is off.
+    fn listing_of(view: &DriveView) -> DrivePickerListing {
+        let path = if view.folder.is_some() {
+            view.path
+                .iter()
+                .map(|crumb| crumb.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" / ")
+        } else {
+            String::new()
+        };
+        DrivePickerListing {
+            path,
+            folders: view
+                .folders
+                .iter()
+                .map(|row| (row.folder.id.clone(), row.folder.name.clone()))
+                .collect(),
+            files: view
+                .files
+                .iter()
+                .filter(|row| TypeFilter::Images.matches(&row.file.mime))
+                .map(|row| (row.file.id.clone(), row.file.name.clone()))
+                .collect(),
+            loading: view.loading,
+            error: view.error.clone(),
+        }
+    }
+
+    /// Hands a picker listing to every editor. An editor whose picker is closed, or lists another drive, ignores it.
+    fn show_picker_listing(&self, drive_id: &str, listing: DrivePickerListing) {
+        for controller in self.editor_controllers() {
+            let effects = controller
+                .borrow_mut()
+                .set_drive_listing(drive_id, listing.clone());
+            self.handle_effects(effects);
+        }
+    }
+
+    /// A drive reported a change: its picker listing is read again and shown.
+    fn drive_listing_changed(&self, drive_id: &str) {
+        let controller = self
+            .inner
+            .state
+            .borrow()
+            .drive
+            .controllers
+            .get(drive_id)
+            .cloned();
+        let Some(controller) = controller else {
+            return;
+        };
+        let listing = Self::listing_of(&controller.view());
+        self.show_picker_listing(drive_id, listing);
+    }
+
+    /// The picker's command from the editor: open a folder, go up, or upload.
+    fn drive_picker(&self, command: DrivePickerCommand) {
+        match command {
+            DrivePickerCommand::Open { drive_id, folder } => {
+                match self.drive_controller(&drive_id) {
+                    Some(controller) => controller.open_folder(folder),
+                    None => self.picker_unavailable(&drive_id),
+                }
+            }
+            DrivePickerCommand::Up { drive_id } => match self.drive_controller(&drive_id) {
+                Some(controller) => controller.up(),
+                None => self.picker_unavailable(&drive_id),
+            },
+            DrivePickerCommand::Upload { drive_id } => self.pick_upload(drive_id),
+        }
+    }
+
+    /// The picker's drive cannot be reached (no session): its listing says so.
+    fn picker_unavailable(&self, drive_id: &str) {
+        let listing = DrivePickerListing {
+            error: "Sign in again to use the drive.".to_string(),
+            ..DrivePickerListing::default()
+        };
+        self.show_picker_listing(drive_id, listing);
+    }
+
+    /// The picker's Upload: a file dialog for images. The chosen file is queued (`Inbox::UploadPicked`) into the folder the
+    /// picker shows. The new file appears in the listing when its upload finishes.
+    fn pick_upload(&self, drive_id: String) {
+        let folder = self
+            .drive_controller(&drive_id)
+            .and_then(|controller| controller.view().folder);
+        let inbox = self.inner.inbox.clone();
+        self.run(
+            move |_api, _token| async move {
+                let file = rfd::AsyncFileDialog::new()
+                    .set_title("Choose an image to upload")
+                    .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif"])
+                    .pick_file()
+                    .await;
+                Ok::<Option<PathBuf>, ClientError>(file.map(|handle| handle.path().to_path_buf()))
+            },
+            move |_ui, result| match result {
+                Ok(Some(path)) => {
+                    lock(&inbox).push_back(Inbox::UploadPicked {
+                        drive_id,
+                        folder,
+                        path,
+                    });
+                }
+                Ok(None) => {}
+                Err(e) => lock(&inbox).push_back(Inbox::Notice(error_text(&e))),
+            },
+        );
+    }
+
+    /// The upload queue changed. A finished upload refreshes its drive's listing once, so the new file shows.
+    fn uploads_changed(&self, view: UploadView) {
+        let mut finished: Vec<String> = Vec::new();
+        {
+            let mut s = self.inner.state.borrow_mut();
+            for item in &view.items {
+                if item.state == UploadState::Done && s.drive.refreshed.insert(item.id) {
+                    finished.push(item.drive_id.clone());
+                }
+            }
+        }
+        for drive_id in finished {
+            let controller = self
+                .inner
+                .state
+                .borrow()
+                .drive
+                .controllers
+                .get(&drive_id)
+                .cloned();
+            if let Some(controller) = controller {
+                controller.refresh();
+            }
+        }
+    }
+
+    /// Resolves `drive://` references through the drive, in batches. The answer comes back through the inbox.
+    fn resolve_drive(&self, uris: Vec<String>) {
+        if uris.is_empty() {
+            return;
+        }
+        let inbox = self.inner.inbox.clone();
+        self.run(
+            move |api, token| async move {
+                let mut items: Vec<DriveResolved> = Vec::new();
+                for batch in uris.chunks(RESOLVE_BATCH) {
+                    items.extend(api.resolve_drive_uris(&token, batch).await?);
+                }
+                Ok::<Vec<DriveResolved>, ClientError>(items)
+            },
+            move |_ui, result| match result {
+                Ok(items) => lock(&inbox).push_back(Inbox::DriveStates(items)),
+                Err(e) => lock(&inbox).push_back(Inbox::Notice(error_text(&e))),
+            },
+        );
+    }
+
+    /// The drive's answer for some references: each one is missing, or found with its file's name and public flag. The
+    /// found images that have a thumbnail get one fetched.
+    fn apply_drive_states(&self, items: Vec<DriveResolved>) {
+        let mut states: Vec<(String, DriveFileState)> = Vec::new();
+        let mut thumbs: Vec<(String, String, String)> = Vec::new();
+        for item in items {
+            let DriveResolved {
+                uri,
+                missing,
+                drive_id,
+                file,
+            } = item;
+            let state = match file {
+                Some(file) if !missing => {
+                    let drive_id = drive_id.unwrap_or_default();
+                    if file.has_thumb {
+                        thumbs.push((uri.clone(), drive_id.clone(), file.id.clone()));
+                    }
+                    DriveFileState::Found {
+                        drive_id,
+                        file_id: file.id,
+                        name: file.name,
+                        public: file.public,
+                    }
+                }
+                _ => DriveFileState::Missing,
+            };
+            states.push((uri, state));
+        }
+        for controller in self.editor_controllers() {
+            let effects = controller.borrow_mut().set_drive_states(states.clone());
+            self.handle_effects(effects);
+        }
+        for (uri, drive_id, file_id) in thumbs {
+            self.fetch_thumb(uri, drive_id, file_id);
+        }
+    }
+
+    /// Fetches and decodes a drive image's thumbnail. The pixels come back through the inbox (`Inbox::Thumb`). A thumbnail
+    /// that fails to load leaves the placeholder in place.
+    fn fetch_thumb(&self, uri: String, drive_id: String, file_id: String) {
+        let inbox = self.inner.inbox.clone();
+        self.run(
+            move |api, token| async move {
+                let bytes = api.drive_thumb_bytes(&token, &drive_id, &file_id).await?;
+                let buffer = decode_picture(&bytes)?;
+                let rgba: Vec<u8> = buffer
+                    .as_slice()
+                    .iter()
+                    .flat_map(|p| [p.r, p.g, p.b, p.a])
+                    .collect();
+                Ok::<(u32, u32, Vec<u8>), ClientError>((buffer.width(), buffer.height(), rgba))
+            },
+            move |_ui, result| {
+                if let Ok((width, height, rgba)) = result {
+                    lock(&inbox).push_back(Inbox::Thumb {
+                        uri,
+                        width,
+                        height,
+                        rgba,
+                    });
+                }
+            },
+        );
+    }
+
+    /// Makes a drive file public (its public link), then resolves it again so the row's badge changes.
+    fn make_drive_public(&self, drive_id: String, file_id: String) {
+        let uri = drive_uri(&drive_id, &file_id);
+        let inbox = self.inner.inbox.clone();
+        self.run(
+            move |api, token| async move {
+                api.set_drive_file_public(&token, &drive_id, &file_id, true)
+                    .await
+                    .map(|_| ())
+            },
+            move |_ui, result| match result {
+                Ok(()) => {
+                    lock(&inbox)
+                        .push_back(Inbox::Notice("The file has a public link now.".to_string()));
+                    lock(&inbox).push_back(Inbox::ResolveDrive(vec![uri]));
+                }
+                Err(e) => lock(&inbox).push_back(Inbox::Notice(error_text(&e))),
             },
         );
     }
@@ -1039,6 +1461,7 @@ impl<W: PageWindow> Page<W> {
         // Web-only blocks (live preview, API docs) load their embed route from this base. UNSURE: the API base is used as the
         // website base; the embed route is `{base}/embed/block` (rimelight_editor `embed_url`).
         let _ = controller.borrow_mut().set_web_base(self.web_base());
+        let drive_effects = self.prepare_editor(&controller);
         let page = self.clone();
         let on_host: Box<dyn Fn(HostEvent)> = Box::new(move |event| page.on_host(event));
         let editor = (self.inner.deps.binder)(controller.clone(), on_host);
@@ -1061,6 +1484,7 @@ impl<W: PageWindow> Page<W> {
         if let Some(ui) = self.inner.ui.upgrade() {
             ui.show_connection("");
         }
+        self.handle_effects(drive_effects);
         self.sync_comments();
         self.refresh_editor();
         self.show_panel();
@@ -1092,6 +1516,11 @@ impl<W: PageWindow> Page<W> {
             // The editor's comment panel asks for its threads: they are the page's comments already loaded here.
             ControllerEffect::CommentRequested { .. } => self.sync_comments(),
             ControllerEffect::Comment { request } => self.send_comment(request),
+            ControllerEffect::ResolveDrive { uris } => self.resolve_drive(uris),
+            ControllerEffect::MakeDrivePublic { drive_id, file_id } => {
+                self.make_drive_public(drive_id, file_id)
+            }
+            ControllerEffect::DrivePicker(command) => self.drive_picker(command),
             ControllerEffect::LocaleChanged { locale } => {
                 *self.inner.locale.borrow_mut() = locale;
             }

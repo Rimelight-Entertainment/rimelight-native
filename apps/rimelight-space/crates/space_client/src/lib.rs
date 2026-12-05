@@ -10,6 +10,7 @@ pub mod canvas_live;
 pub mod canvases;
 pub mod content;
 pub mod content_live;
+pub mod drive;
 pub mod error;
 pub mod mail_live;
 pub mod people;

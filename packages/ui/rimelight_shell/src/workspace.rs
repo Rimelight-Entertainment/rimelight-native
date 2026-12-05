@@ -793,6 +793,12 @@ impl Store for FileStore {
     }
 }
 
+/// The app's data folder, `<OS app data folder>/<app_folder>`, for files an app keeps beside its own state (the same folder
+/// [`FileStore::in_app_data`] writes to). `None` when the OS has no app data folder.
+pub fn app_data_folder(app_folder: &str) -> Option<PathBuf> {
+    app_data_dir().map(|dir| dir.join(app_folder))
+}
+
 /// The OS folder for app data: `%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `$XDG_DATA_HOME` (or
 /// `~/.local/share`) on other desktop Unix systems.
 #[cfg(windows)]

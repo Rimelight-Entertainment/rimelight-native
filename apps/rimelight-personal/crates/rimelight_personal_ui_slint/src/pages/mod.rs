@@ -2,6 +2,7 @@
 //! feature controller, wires the page's Slint global (ui/pages/<page>.slint) to it, and fetches the page's data on
 //! activate. See crates/features/README.md for the pattern.
 
+pub mod admin;
 pub mod finances;
 pub mod focus;
 pub mod habits;

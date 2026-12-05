@@ -1,0 +1,123 @@
+// The Admin routes of Rimelight Personal: Asset tags and the Audit log. They compose the shared parts of packages/drive_ui
+// (DriveTagsEditor) and packages/audit_ui (AuditFilterField, AuditLogList). The filter row has no Actor field: Personal's
+// audit route ignores it. AdminState is filled by the Rust glue (src/pages/admin.rs), and the actions go back out through
+// its callbacks. No colour, size or font literal lives here.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { DriveTagsEditor, DriveTagItem } from "@drive_ui/admin.slint";
+import { AuditFilterField, AuditLogList, AuditRowItem } from "@audit_ui/audit.slint";
+
+export { DriveTagItem } from "@drive_ui/admin.slint";
+export { AuditRowItem } from "@audit_ui/audit.slint";
+
+// The data and actions of both routes. `tags-*` feed the tag list; `audit-*` the filter fields (two-way, so Rust reads
+// what was typed when Apply is pressed), the rows and the paging state.
+export global AdminState {
+    // Asset tags: the list in server order, whether a load or a write is running, and the error text.
+    in property <[DriveTagItem]> tags;
+    in property <bool> tags-busy: false;
+    in property <string> tags-error: "";
+    callback tag-create(string, string);
+    callback tag-rename(string, string);
+    callback tag-recolor(string, string);
+    // Tag id and step: -1 moves it up, 1 moves it down.
+    callback tag-move(string, int);
+    callback tag-delete(string);
+
+    // Audit log filters, rows and paging.
+    in-out property <string> audit-area;
+    in-out property <string> audit-action;
+    in-out property <string> audit-before;
+    in property <[AuditRowItem]> audit-rows;
+    in property <bool> audit-has-more: false;
+    in property <bool> audit-loading: false;
+    in property <string> audit-error: "";
+    callback audit-apply();
+    callback audit-clear();
+    callback audit-load-more();
+}
+
+// The Asset tags route: the tag list, which edits each tag in place (drive_ui's DriveTagsEditor).
+export component AdminAssetTagsRoute inherits VerticalLayout {
+    padding: Tokens.space-4;
+
+    DriveTagsEditor {
+        vertical-stretch: 1;
+        tags: AdminState.tags;
+        busy: AdminState.tags-busy;
+        error: AdminState.tags-error;
+        create-requested(name, color) => { AdminState.tag-create(name, color); }
+        rename-requested(id, name) => { AdminState.tag-rename(id, name); }
+        recolor-requested(id, color) => { AdminState.tag-recolor(id, color); }
+        move-requested(id, step) => { AdminState.tag-move(id, step); }
+        delete-requested(id) => { AdminState.tag-delete(id); }
+    }
+}
+
+// The Audit log route: the filter row (area, action, before), Apply and Clear, and the log (audit_ui's AuditLogList).
+export component AdminAuditRoute inherits VerticalLayout {
+    // The row expanded in the log. Cleared whenever the filter changes.
+    in-out property <string> expanded-id;
+
+    padding: Tokens.space-4;
+    spacing: Tokens.space-3;
+
+    function apply-filter() {
+        root.expanded-id = "";
+        AdminState.audit-apply();
+    }
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        AuditFilterField {
+            label: @tr("Area");
+            placeholder: @tr("for example drive-admin");
+            value <=> AdminState.audit-area;
+            submitted => { root.apply-filter(); }
+        }
+        AuditFilterField {
+            label: @tr("Action");
+            placeholder: @tr("for example tag.create");
+            value <=> AdminState.audit-action;
+            submitted => { root.apply-filter(); }
+        }
+        AuditFilterField {
+            label: @tr("Before");
+            placeholder: @tr("2026-12-01T00:00:00Z");
+            value <=> AdminState.audit-before;
+            submitted => { root.apply-filter(); }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: Tokens.space-2;
+        Button {
+            text: @tr("Apply");
+            leading-icon: Icons.funnel;
+            variant: ButtonVariant.primary;
+            size: ButtonSize.md;
+            clicked => { root.apply-filter(); }
+        }
+        Button {
+            text: @tr("Clear");
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.md;
+            clicked => {
+                root.expanded-id = "";
+                AdminState.audit-clear();
+            }
+        }
+    }
+
+    AuditLogList {
+        vertical-stretch: 1;
+        events: AdminState.audit-rows;
+        has-more: AdminState.audit-has-more;
+        loading: AdminState.audit-loading;
+        error: AdminState.audit-error;
+        expanded-id <=> root.expanded-id;
+        load-more => { AdminState.audit-load-more(); }
+    }
+}

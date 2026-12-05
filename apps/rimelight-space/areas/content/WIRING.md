@@ -23,7 +23,7 @@ Status of the CMS.6 wiring pass (W8). Nothing was built or tested (owner rule); 
   page for that route (`crates/space_ui/src/slint_ui/content.rs`, `open`). DEVIATION: the pages no longer subscribe to a global
   `opened()`. The `on_opened` trait methods are removed from the content modules, and each module's `load()` is called by the
   dispatcher after `wire`.
-- Section 5 (routes): the Team and Department docs rows, the Admin > Content section (Collections, Media library) and the
+- Section 5 (routes): the Team and Department docs rows, the Admin > Content section (Collections) and the
   Home > Reviews row are in `crates/space_nav/src/manifest.rs`. The admin rows went in a new `admin.content` section.
 - Section 6 (editor): `BlockEditor {}` is placed inside the content page block (no bindings). The editor is the window's
   `EditorBridge` global, so the page's binding is the window itself, not a second window. The bind is in
@@ -59,6 +59,10 @@ Status of the CMS.6 wiring pass (W8). Nothing was built or tested (owner rule); 
   - Web-only blocks: the controller gets the API base as its web base (`page.rs`, `start_editor`). The editor builds the embed
     URL itself with `embed_url`.
 
+- Drive images (section 12): `areas/content` depends on `drive_ui` and `rfd`. The editor's image rows show the thumbnail, the
+  badge (checking, ready, needs a public link, missing) and the drive buttons. The media library is removed from the content
+  area and from the route rows.
+
 ## Not applied, or applied differently
 
 - NOT APPLIED: the WIRING's `ContentEditorPage` as a second window. The editor's `EditorBridge` is a per-window global, so
@@ -88,8 +92,8 @@ Strings are English literals, as in the company area (see section 7).
 ## 0. Status
 
 - Written: `routes.rs`, `scope.rs`, `view.rs`, `home.rs`, `page.rs`, `review.rs` (drafts, reviews page), `collections.rs`,
-  `media.rs`, `lib.rs` (`wire_content!`), and the markup `ui/types.slint`, `home.slint`, `page.slint`, `collections.slint`,
-  `media.slint`, `reviews.slint`.
+  `lib.rs` (`wire_content!`), and the markup `ui/types.slint`, `home.slint`, `page.slint`, `collections.slint`,
+  `reviews.slint`. The media library is gone: images are drive files (section 12).
 - The editor is `rimelight_editor` (README read 2026-11-23, after the coordinator's API change). The page uses the editor's
   own emoji picker, link prompt, locale switcher, comment panel, block menu and presence strip. None is rebuilt here.
 - Not done: the app wiring below (section 3 onward) and the `UNSURE` items in section 8.
@@ -143,9 +147,8 @@ In the `with_library_paths` map, after the `space_area_projects` entry, same tup
 import { ContentHomePage, ContentHomeState } from "@space_area_content/home.slint";
 import { ContentPageView, ContentPageState } from "@space_area_content/page.slint";
 import { ContentCollectionsPage, ContentCollectionsState } from "@space_area_content/collections.slint";
-import { ContentMediaPage, ContentMediaState } from "@space_area_content/media.slint";
 import { ContentReviewsPage, ContentReviewsState } from "@space_area_content/reviews.slint";
-import { TabItem, ListRowItem, DraftRowItem, ChoiceItem, PageHeaderItem, CollectionRowItem, FieldRowItem, MediaCellItem, ReviewRowItem } from "@space_area_content/types.slint";
+import { TabItem, ListRowItem, DraftRowItem, ChoiceItem, PageHeaderItem, CollectionRowItem, FieldRowItem, ReviewRowItem } from "@space_area_content/types.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
 ```
 
@@ -171,16 +174,15 @@ if content-route == "page": ContentPageView {
     // The editor is the app's own page (section 6). Its element goes here.
 }
 if content-route == "collections": ContentCollectionsPage {}
-if content-route == "media": ContentMediaPage {}
 if content-route == "reviews": ContentReviewsPage {}
 ```
 
 Rust sets `content-route` in `app_shell.rs` from `space_area_content::routes::parse(route)`: `ScopeHome(_)` gives "home",
-`Page{..}` gives "page", `Collections` "collections", `Media` "media", `Reviews` "reviews". Add a small mapping function there
+`Page{..}` gives "page", `Collections` "collections", `Reviews` "reviews". Add a small mapping function there
 (`fn content_kind(route: &str) -> &'static str`) as the company area does for its team route.
 
-EmptyState exclusion list: the shell shows an empty state for routes with no page. Add the five content kinds (`"home"`,
-`"page"`, `"collections"`, `"media"`, `"reviews"`) to the exclusion list, as the company pages are excluded.
+EmptyState exclusion list: the shell shows an empty state for routes with no page. Add the four content kinds (`"home"`,
+`"page"`, `"collections"`, `"reviews"`) to the exclusion list, as the company pages are excluded.
 
 ## 5. Route rows (`crates/space_nav/src/manifest.rs`)
 
@@ -196,11 +198,10 @@ Existing and kept: `/p/:key/docs`, `/p/:key/docs/:page` (PROJECT_DOCS), `/compan
 ("/company/departments/:dept/docs/:page", "Department doc page", &[T::Doc], 8, "file-pen-line"),
 ```
 
-- The admin section that holds the `/admin/...` rows (find it with `grep -n "/admin/" manifest.rs`), icons `layers` and `image`:
+- The admin section that holds the `/admin/...` rows (find it with `grep -n "/admin/" manifest.rs`), icon `layers`:
 
 ```rust
 ("/admin/content/collections", "Collections", &[T::List], 9, "layers"),
-("/admin/content/media", "Media library", &[T::List], 9, "image"),
 ```
 
 - The Home section (near `/home/notes`), icon `clipboard-check`:
@@ -267,7 +268,6 @@ space_area_content::wire_content!(
     ContentHomeState,
     ContentPageState,
     ContentCollectionsState,
-    ContentMediaState,
     ContentReviewsState,
     TabItem,
     ListRowItem,
@@ -276,7 +276,6 @@ space_area_content::wire_content!(
     PageHeaderItem,
     CollectionRowItem,
     FieldRowItem,
-    MediaCellItem,
     ReviewRowItem,
     crate::slint_ui::clipboard::write_link, // the app's clipboard fn, as the projects area takes it
 );
@@ -287,11 +286,10 @@ space_area_content::wire_content!(
 Wiring, in the session's startup next to the company and projects wiring (`data` is the session's `DataCell`):
 
 ```rust
-use space_area_content::{collections, media, page, review, routes, scope::{Scope, scope_choices}, home};
+use space_area_content::{collections, page, review, routes, scope::{Scope, scope_choices}, home};
 
 // Once per window:
 let collections = collections::wire(&ui, data.clone());
-let media = media::wire(&ui, data.clone(), None);
 let reviews = review::wire_reviews(&ui, data.clone());
 reviews.set_scopes(scopes_from_session()); // Company, each project, team and department the caller can see
 
@@ -332,7 +330,7 @@ URL. Open question: which web-view calls the editor reports `hide_all` for; the 
 ## 8. Behaviour notes, and what is not in the client yet
 
 - Routes: scope home `/p/:key/docs`, `/company/knowledge`, `/company/teams/:id/docs`, `/company/departments/:id/docs`; pages add
-  `/:page` and `?mode=edit`. Collections `/admin/content/collections`, media `/admin/content/media`, reviews `/home/reviews`.
+  `/:page` and `?mode=edit`. Collections `/admin/content/collections`, reviews `/home/reviews`.
 - Share: see Section 8 of the status above (Public pages copy the API base plus the route).
 - Templates: the New page dialog lists templates and sends the template id to `new-create`, but `POST /v1/content/pages` takes a
   type and a title only. The template is not applied yet (UNSURE: the create route needs a template field).
@@ -349,9 +347,8 @@ URL. Open question: which web-view calls the editor reports `hide_all` for; the 
 - Collections: the list response has no fields, so an existing collection's fields cannot be read. Saving an existing collection
   is refused in the form (a PATCH without fields would drop them). New collections are created with their fields. Field types
   are the registry vocabulary; `date` is not in it (UNSURE: the CMS's full list).
-- Media: thumbnails are a placeholder label (UNSURE: decode through `space_page_kit::page_data`). Folders come from the asset keys
-  of the current listing (UNSURE: no folder list in the API). The grid is a list of cells, not a wrapping grid.
-- Upload uses the desktop file picker (`rfd`), as the canvas area does. Web and Android show a notice.
+- Images: the picker lists the drive's folders and images, and its Upload uses the desktop file picker (`rfd`), as the canvas
+  area does. Web and Android show a notice (section 12).
 
 ## 9. Unit tests (plain logic, in the modules)
 
@@ -365,9 +362,28 @@ URL. Open question: which web-view calls the editor reports `hide_all` for; the 
 - `page`: visibility wording (initials helper removed with the presence strip).
 - `collections`: field kinds round-trip, a good form validates and builds its input, bad forms refused, a 409 reads as "has
   pages".
-- `media`: keys split into folder and name, sizes, mime from the extension.
-
 No test was run (owner rule).
+
+## 12. Drive files (the images of a page)
+
+Images in content are drive files. A block's `src` holds `drive://<drive id>/<file id>` (the org drive is `org:org`; a
+project page also offers `project:<id>`, the scope rule the server enforces). The media library routes are gone.
+
+- Picking: an image row's "Choose from drive" (`EditorBridge.pick-drive-file`) opens the editor's picker. The controller emits
+  `ControllerEffect::DrivePicker(DrivePickerCommand::{Open, Up, Upload})`. `page.rs` (`drive_picker`) drives a
+  `drive_ui::DriveController` per drive with images-only listing (`TypeFilter::Images`, applied to the listing here). The
+  controller's view comes back through `set_drive_listing`. Choosing a file sets `src` to its URI and closes the picker.
+- Upload: the picker's "Upload image" opens `rfd` (images), then `drive_ui::upload::UploadQueue::enqueue` into the folder the
+  picker shows. When the upload is `Done` the listing refreshes, so the file shows; the user then picks it. The queue's state
+  directory is `temp_dir()/rimelight-space-uploads` (UNSURE: resumable uploads need a durable app data directory).
+- Resolving: `ControllerEffect::ResolveDrive` calls `ApiClient::resolve_drive_uris` (`GET /v1/drive/resolve`, batches of 50,
+  `RESOLVE_BATCH`) and answers through `set_drive_states`. Missing files show "Missing file"; private files show "Needs a
+  public link" with "Make public" (`ApiClient::set_drive_file_public`, `PATCH .../files/:id {public:true}`), then they resolve
+  again. Found images with a thumbnail get `drive_thumb_bytes` decoded (`decode_picture`) and set through `set_drive_thumb`.
+- Names relied on: `space_client::drive::{SpaceDrive, TokenSource}`, `DataSource::token`, `drive_ui::{DriveController,
+  DriveTransport, DriveView, TypeFilter}`, `rimelight_editor::{drive_uri, DriveFileState, DrivePickerListing, DriveThumb}`.
+- The picker opens on the organisation drive; on a project page its drive chips also switch to the project drive. Only images
+  are listed. The resolve batch size is not checked against the server's limit (UNSURE).
 
 ## 10. i18n
 
@@ -378,8 +394,9 @@ here.
 ## 11. Things the first build will show (UNSURE in the source)
 
 - `page.rs`: `Inbox` is sent across threads through `ContentEventSink` (`Arc<dyn Fn + Send + Sync>`); the sink must be `Send`.
-- `review.rs` and `media.rs`: `space_page_kit::task::spawn_task` and `page_data::ui_thread` take the closures shown; check their
-  exact bounds.
+- `review.rs`: `space_page_kit::task::spawn_task` and `page_data::ui_thread` take the closures shown; check their exact bounds.
+- `page.rs` drive code (section 12): the `Ok::<_, ClientError>` annotations in the worker closures, and `SharedPixelBuffer`
+  `as_slice`, `width` and `height` in `fetch_thumb`.
 - `lib.rs`: `wire_content!` implements the five traits for `$AppWindow`; method names on the generated globals (`on_open_new`,
   `on_new_item`, `on_open_folder`, `on_start_edit`, `set_edit_mode`, `set_behind`, `invoke_navigate_requested`) must match the
   Slint callbacks and properties in `ui/*.slint`. Those names were chosen to avoid callback/property name clashes.

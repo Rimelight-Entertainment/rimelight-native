@@ -14,6 +14,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
 
+use drive_ui::SearchHit;
 use slint::{
     CloseRequestResponse, ComponentHandle as _, Model as _, ModelRc, SharedString, Timer,
     TimerMode, VecModel,
@@ -23,6 +24,7 @@ use space_nav::{Area, Page, Template, format_view_route, pages_in, parse, quick}
 use crate::slint_ui::chat_sidebar::{self, Action};
 use crate::slint_ui::clipboard;
 use crate::slint_ui::content;
+use crate::slint_ui::drive_page;
 use crate::slint_ui::glue::theme as slint_theme;
 use crate::slint_ui::history;
 use crate::slint_ui::palette::{self, Entry};
@@ -1223,6 +1225,10 @@ pub fn build_with_store(
     let canvas = canvas_page::wire(&ui, data.clone());
     let canvas_lists = canvas_list::wire(&ui, data.clone());
     canvas_list::sharing::wire(&ui, &canvas_lists);
+    // Assets (`/home/assets`, `/p/{KEY}/assets`, `/company/assets`): the shared drive page. Its session services start at sign-in.
+    super::drive_page::wire(&ui, data.clone());
+    // Admin > Content (asset tags, roles, access) and Admin > Security > Audit log: the shared drive admin editors and audit log.
+    super::drive_page::wire_admin(&ui);
     let admin_users = users::wire(&ui, data.clone());
     let admin_org = organisation::wire(&ui, data.clone());
     let admin_roles = roles::wire(&ui, data.clone());
@@ -1586,11 +1592,11 @@ pub fn primary_action_label(page: &Page) -> Option<String> {
     Some(label.to_owned())
 }
 
-/// The public link pages (OQ20): docs, files and roadmaps (canvases are not public, A7). Their Share menu has the public link row.
+/// The public link pages (OQ20): docs, assets and roadmaps (canvases are not public, A7). Their Share menu has the public link row.
 const PUBLIC_LINK_PAGES: [&str; 4] = [
     "/p/:key/docs",
     "/p/:key/docs/:page",
-    "/p/:key/files",
+    "/p/:key/assets",
     "/p/:key/roadmap",
 ];
 
@@ -2857,35 +2863,61 @@ fn wire_workspaces(ui: &AppWindow, tabs: Rc<Tabs>, copier: LinkCopier) {
     });
 }
 
-/// The palette: Ctrl+K opens it with an empty query and every page. Typing filters, Up and Down move the highlight, Enter
-/// or a click opens the highlighted page, and Escape closes it.
-fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
-    // The entries follow the current project (tail C3), so they are read again each time the palette opens.
-    let all: Rc<RefCell<Vec<Entry>>> = Rc::new(RefCell::new(palette::entries()));
+/// What a palette row opens: a page, or a file or folder found by the drive search (its drive's Assets page, then the item).
+#[derive(Clone)]
+enum Pick {
+    Route(String),
+    Drive { route: String, hit: SearchHit },
+}
 
+/// The palette's state on the UI thread: the page entries, the drive hits of the last search, what each row picks, and the
+/// pending search timer. The drive search answers on another thread, so its reply is handed to the UI thread and reads this.
+#[derive(Default)]
+struct PaletteState {
+    entries: Vec<Entry>,
+    hits: Vec<SearchHit>,
+    picks: Vec<Pick>,
+    search: Option<Timer>,
+}
+
+thread_local! {
+    static PALETTE: RefCell<PaletteState> = RefCell::new(PaletteState::default());
+}
+
+/// How long the palette waits after the last keystroke before it searches the drives (as the Assets page's search does).
+const PALETTE_SEARCH_DELAY: Duration = Duration::from_millis(300);
+
+/// The most drive hits the palette lists.
+const PALETTE_DRIVE_HITS: usize = 20;
+
+/// The palette: Ctrl+K opens it with an empty query and every page. Typing filters the pages and, after a pause, adds the
+/// files and folders the drive search finds. Up and Down move the highlight, Enter or a click opens the highlighted row, and
+/// Escape closes it.
+fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
     let weak = ui.as_weak();
-    let entries = all.clone();
     ui.on_palette_requested(move || {
         if let Some(ui) = weak.upgrade() {
-            *entries.borrow_mut() = palette::entries();
+            // The entries follow the current project (tail C3), so they are read again each time the palette opens.
+            PALETTE.with(|cell| {
+                let mut state = cell.borrow_mut();
+                state.entries = palette::entries();
+                state.hits.clear();
+                state.search = None;
+            });
             ui.set_palette_query("".into());
-            ui.set_palette_rows(ModelRc::new(VecModel::from(palette::rows_for(
-                "",
-                &entries.borrow(),
-            ))));
+            fill_palette(&ui, "");
             ui.set_palette_highlight(0);
             ui.set_palette_open(true);
         }
     });
 
     let weak = ui.as_weak();
-    let entries = all.clone();
     ui.on_palette_query_changed(move |query| {
         if let Some(ui) = weak.upgrade() {
-            let rows = palette::rows_for(&query, &entries.borrow());
-            let highlight = if rows.is_empty() { -1 } else { 0 };
-            ui.set_palette_rows(ModelRc::new(VecModel::from(rows)));
-            ui.set_palette_highlight(highlight);
+            // The drive hits belong to the query they were found for, so a new query drops them until its own search answers.
+            PALETTE.with(|cell| cell.borrow_mut().hits.clear());
+            fill_palette(&ui, &query);
+            schedule_drive_search(&ui, &query);
         }
     });
 
@@ -2901,12 +2933,19 @@ fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
     ui.on_palette_picked(move |index| {
         let Some(ui) = weak.upgrade() else { return };
         // A pick on no row (an empty result, or a stale index) keeps the palette open.
-        let row: Option<PaletteRow> = usize::try_from(index)
+        let pick = usize::try_from(index)
             .ok()
-            .and_then(|i| ui.get_palette_rows().row_data(i));
-        if let Some(row) = row {
-            ui.set_palette_open(false);
-            navigate_to(&ui, &tabs, row.route.as_str());
+            .and_then(|i| PALETTE.with(|cell| cell.borrow().picks.get(i).cloned()));
+        let Some(pick) = pick else { return };
+        ui.set_palette_open(false);
+        match pick {
+            Pick::Route(route) => {
+                navigate_to(&ui, &tabs, &route);
+            }
+            Pick::Drive { route, hit } => {
+                navigate_to(&ui, &tabs, &route);
+                drive_page::reveal(&hit.drive_id, hit.folder, hit.item);
+            }
         }
     });
 
@@ -2916,6 +2955,68 @@ fn wire_palette(ui: &AppWindow, tabs: Rc<Tabs>) {
             ui.set_palette_open(false);
         }
     });
+}
+
+/// Fills the palette rows for `query`: the pages that match, then the drive hits of the last search. Records what each row picks.
+fn fill_palette(ui: &AppWindow, query: &str) {
+    let icons = ui.global::<Icons>();
+    let (rows, picks) = PALETTE.with(|cell| {
+        let state = cell.borrow();
+        let mut rows = palette::rows_for(query, &state.entries);
+        let mut picks: Vec<Pick> = rows
+            .iter()
+            .map(|row| Pick::Route(row.route.to_string()))
+            .collect();
+        for hit in &state.hits {
+            // A hit whose drive has no Assets page (a project the list does not have) is not listed.
+            let Some(route) = drive_page::assets_route_for_drive(&hit.drive_id) else {
+                continue;
+            };
+            rows.push(PaletteRow {
+                title: hit.name.as_str().into(),
+                route: route.as_str().into(),
+                subtitle: hit.location().into(),
+                category: "".into(),
+                icon: icon(&icons, hit.icon()),
+            });
+            picks.push(Pick::Drive {
+                route,
+                hit: hit.clone(),
+            });
+        }
+        (rows, picks)
+    });
+    let highlight = if rows.is_empty() { -1 } else { 0 };
+    PALETTE.with(|cell| cell.borrow_mut().picks = picks);
+    ui.set_palette_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_palette_highlight(highlight);
+}
+
+/// Starts the drive search for `query` once typing pauses. Each keystroke replaces the timer, which cancels the one before.
+/// A query under two characters searches nothing (the drive search answers no hits for it).
+fn schedule_drive_search(ui: &AppWindow, query: &str) {
+    let query = query.trim().to_owned();
+    let weak = ui.as_weak();
+    let timer = Timer::default();
+    timer.start(TimerMode::SingleShot, PALETTE_SEARCH_DELAY, move || {
+        let asked = query.clone();
+        let weak = weak.clone();
+        drive_page::search_drives(&query, PALETTE_DRIVE_HITS, move |hits| {
+            // The drive search may answer on another thread: its hits reach the palette on the UI thread.
+            let _ = slint::invoke_from_event_loop(move || drive_hits_arrived(weak, asked, hits));
+        });
+    });
+    PALETTE.with(|cell| cell.borrow_mut().search = Some(timer));
+}
+
+/// The drive search answered (UI thread). Its hits join the rows only while the palette still shows the query they were found for.
+fn drive_hits_arrived(weak: slint::Weak<AppWindow>, asked: String, hits: Vec<SearchHit>) {
+    let Some(ui) = weak.upgrade() else { return };
+    if !ui.get_palette_open() || ui.get_palette_query().trim() != asked {
+        return;
+    }
+    PALETTE.with(|cell| cell.borrow_mut().hits = hits);
+    fill_palette(&ui, &asked);
 }
 
 /// The tray menu is a Windows menu, so it takes the app's choice (1 like Windows, 2 dark, 3 light), as Media's does.

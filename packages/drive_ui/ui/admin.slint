@@ -1,0 +1,392 @@
+// Drive admin markup, shared by Rimelight Space and Rimelight Personal. It draws only.
+//
+// Shared components have no on/off flags. Each part is data in (properties, structs) and actions out (callbacks). An app
+// composes its own admin page and maps the Rust controllers' views (src/admin.rs: TagsView, RolesView,
+// AssignmentsView) onto the structs here. Permissions arrive as `can-manage`; a disabled control is data, not a feature
+// switch. Personal has tags only: it places DriveTagsEditor and leaves the roles and assignments editors out.
+//
+// No colour, size or font literal lives here: every value comes from Tokens or Type.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------------------------------------------------
+
+// One tag. `color` is its #rrggbb text. `sort` is its position in the list.
+export struct DriveTagItem {
+    id: string,
+    name: string,
+    color: string,
+    sort: int,
+}
+
+// One role in the roles list. `built-in` roles are read-only. `selected` marks the role open in the editor.
+export struct DriveRoleItem {
+    id: string,
+    name: string,
+    built-in: bool,
+    selected: bool,
+}
+
+// One row of the permission matrix. `granted` is the check state. `editable` is false for a built-in role.
+export struct DrivePermissionItem {
+    key: string,
+    label: string,
+    description: string,
+    granted: bool,
+    editable: bool,
+}
+
+// One person's role on the drive. `name` is empty when the employee has no name on record; show the email then.
+export struct DriveAssignmentItem {
+    employee-id: string,
+    name: string,
+    email: string,
+    role-id: string,
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tags
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The tag list with an add row. Each row edits its name and colour in place: Enter on the name renames, Enter on the
+// colour recolours. The arrows move a tag one place, and the bin deletes it. The app keeps the list in server order.
+export component DriveTagsEditor inherits Rectangle {
+    in property <[DriveTagItem]> tags;
+    in property <bool> can-manage: true;
+    in property <bool> busy: false;
+    in property <string> error: "";
+    // Name and colour (#rrggbb) of a new tag.
+    callback create-requested(string, string);
+    callback rename-requested(string, string);
+    callback recolor-requested(string, string);
+    // Tag id and step: -1 moves it up, 1 moves it down.
+    callback move-requested(string, int);
+    callback delete-requested(string);
+
+    VerticalLayout {
+        padding: Tokens.space-3;
+        spacing: Tokens.space-2;
+
+        if root.error != "" : Text {
+            text: root.error;
+            color: Tokens.status-danger-text-on-surface;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            new-name := Input {
+                horizontal-stretch: 1;
+                placeholder: @tr("New tag name");
+                accessible-name: @tr("New tag name");
+                enabled: root.can-manage && !root.busy;
+            }
+            new-color := Input {
+                placeholder: @tr("#rrggbb");
+                accessible-name: @tr("New tag colour");
+                text: "#6b7280";
+                enabled: root.can-manage && !root.busy;
+            }
+            Button {
+                text: @tr("Add tag");
+                leading-icon: Icons.plus;
+                variant: ButtonVariant.primary;
+                size: ButtonSize.md;
+                enabled: root.can-manage && !root.busy;
+                clicked => { root.create-requested(new-name.text, new-color.text); }
+            }
+        }
+
+        if root.tags.length == 0 : EmptyState {
+            icon: Icons.tag;
+            title: @tr("No tags yet");
+            description: @tr("Tags help people find files. Add the first one above.");
+            compact: true;
+        }
+
+        for tag[i] in root.tags : HorizontalLayout {
+            spacing: Tokens.space-2;
+            IconButton {
+                icon: Icons.arrow-up;
+                label: @tr("Move tag up");
+                tooltip: @tr("Move up");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.md;
+                enabled: root.can-manage && !root.busy && i > 0;
+                clicked => { root.move-requested(tag.id, -1); }
+            }
+            IconButton {
+                icon: Icons.arrow-down;
+                label: @tr("Move tag down");
+                tooltip: @tr("Move down");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.md;
+                enabled: root.can-manage && !root.busy && i < root.tags.length - 1;
+                clicked => { root.move-requested(tag.id, 1); }
+            }
+            Input {
+                horizontal-stretch: 1;
+                text: tag.name;
+                accessible-name: @tr("Tag name");
+                enabled: root.can-manage && !root.busy;
+                submitted(value) => { root.rename-requested(tag.id, value); }
+            }
+            Input {
+                text: tag.color;
+                accessible-name: @tr("Tag colour");
+                enabled: root.can-manage && !root.busy;
+                submitted(value) => { root.recolor-requested(tag.id, value); }
+            }
+            IconButton {
+                icon: Icons.trash;
+                label: @tr("Delete tag");
+                tooltip: @tr("Delete tag");
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.md;
+                enabled: root.can-manage && !root.busy;
+                clicked => { root.delete-requested(tag.id); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Roles (Space)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The custom roles: a list on the left, and the open role on the right with its permission matrix. Built-in roles open
+// read-only (`draft-editable` is false). `has-draft` is false when nothing is open.
+export component DriveRolesEditor inherits Rectangle {
+    in property <[DriveRoleItem]> roles;
+    in property <[DrivePermissionItem]> permissions;
+    in property <bool> has-draft: false;
+    // The open role's name. The app fills it when a role opens.
+    in property <string> draft-name: "";
+    // True for a role not yet created; it has no delete action.
+    in property <bool> draft-is-new: false;
+    in property <bool> draft-editable: false;
+    in property <bool> can-manage: true;
+    in property <bool> busy: false;
+    in property <string> error: "";
+    callback select-role(string);
+    callback new-role();
+    // Index into `permissions`, and the new state.
+    callback permission-toggled(int, bool);
+    // The name in the name field.
+    callback save-requested(string);
+    callback revert-requested();
+    callback delete-requested();
+
+    HorizontalLayout {
+        padding: Tokens.space-3;
+        spacing: Tokens.space-3;
+
+        VerticalLayout {
+            width: Tokens.size-control-xl * 4;
+            spacing: Tokens.space-2;
+            Button {
+                text: @tr("New role");
+                leading-icon: Icons.plus;
+                variant: ButtonVariant.secondary;
+                size: ButtonSize.md;
+                full-width: true;
+                enabled: root.can-manage && !root.busy;
+                clicked => { root.new-role(); }
+            }
+            ScrollArea {
+                vertical-stretch: 1;
+                accessible-name: @tr("Roles");
+                VerticalLayout {
+                    spacing: Tokens.space-1;
+                    for role in root.roles : Button {
+                        text: role.built-in ? role.name + " · " + @tr("Built in") : role.name;
+                        variant: role.selected ? ButtonVariant.primary : ButtonVariant.ghost;
+                        size: ButtonSize.md;
+                        full-width: true;
+                        enabled: !root.busy;
+                        clicked => { root.select-role(role.id); }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Tokens.space-2;
+
+            if root.error != "" : Text {
+                text: root.error;
+                color: Tokens.status-danger-text-on-surface;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                wrap: word-wrap;
+            }
+
+            if !root.has-draft : EmptyState {
+                icon: Icons.shield;
+                title: @tr("Pick a role");
+                description: @tr("Choose a role on the left, or start a new one.");
+                compact: true;
+            }
+
+            if root.has-draft : VerticalLayout {
+                spacing: Tokens.space-2;
+                draft-name-input := Input {
+                    text: root.draft-name;
+                    placeholder: @tr("Role name");
+                    accessible-name: @tr("Role name");
+                    enabled: root.draft-editable && root.can-manage && !root.busy;
+                }
+                Text {
+                    text: root.draft-editable ? @tr("Permissions") : @tr("Built-in roles are read-only.");
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                }
+                ScrollArea {
+                    vertical-stretch: 1;
+                    accessible-name: @tr("Permissions");
+                    VerticalLayout {
+                        spacing: Tokens.space-2;
+                        for perm[i] in root.permissions : VerticalLayout {
+                            spacing: Tokens.space-1;
+                            Checkbox {
+                                text: perm.label;
+                                accessible-name: perm.label;
+                                check-state: perm.granted ? CheckState.checked : CheckState.unchecked;
+                                enabled: perm.editable && root.draft-editable && root.can-manage && !root.busy;
+                                changed(on) => { root.permission-toggled(i, on); }
+                            }
+                            Text {
+                                text: perm.description;
+                                color: Tokens.text-muted;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Button {
+                        text: @tr("Save");
+                        leading-icon: Icons.check;
+                        variant: ButtonVariant.primary;
+                        size: ButtonSize.md;
+                        enabled: root.draft-editable && root.can-manage && !root.busy;
+                        clicked => { root.save-requested(draft-name-input.text); }
+                    }
+                    Button {
+                        text: @tr("Revert");
+                        leading-icon: Icons.x;
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.md;
+                        enabled: root.can-manage && !root.busy;
+                        clicked => { root.revert-requested(); }
+                    }
+                    Button {
+                        text: @tr("Delete role");
+                        leading-icon: Icons.trash;
+                        variant: ButtonVariant.danger;
+                        size: ButtonSize.md;
+                        enabled: root.draft-editable && !root.draft-is-new && root.can-manage && !root.busy;
+                        clicked => { root.delete-requested(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Assignments (Space)
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Who holds which role on the drive the app has picked. `roles` are the options of every role's Select, with the role
+// id as the value. Picking a role reports the employee and the role id; the bin removes the employee from the drive.
+export component DriveAssignmentsEditor inherits Rectangle {
+    in property <[DriveAssignmentItem]> assignments;
+    in property <[SelectOption]> roles;
+    in property <bool> can-manage: true;
+    in property <bool> busy: false;
+    in property <string> error: "";
+    callback role-changed(string, string);
+    callback remove-requested(string);
+
+    VerticalLayout {
+        padding: Tokens.space-3;
+        spacing: Tokens.space-2;
+
+        if root.error != "" : Text {
+            text: root.error;
+            color: Tokens.status-danger-text-on-surface;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            wrap: word-wrap;
+        }
+
+        if root.assignments.length == 0 : EmptyState {
+            icon: Icons.user-round;
+            title: @tr("Nobody has a role here yet");
+            description: @tr("Add people to this drive and give each one a role.");
+            compact: true;
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            accessible-name: @tr("People on this drive");
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                for row in root.assignments : HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Text {
+                            text: row.name != "" ? row.name : row.email;
+                            color: Tokens.text-primary;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            overflow: elide;
+                        }
+                        if row.name != "" : Text {
+                            text: row.email;
+                            color: Tokens.text-muted;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            overflow: elide;
+                        }
+                    }
+                    Select {
+                        value: row.role-id;
+                        options: root.roles;
+                        accessible-name: @tr("Role");
+                        enabled: root.can-manage && !root.busy;
+                        changed(value) => { root.role-changed(row.employee-id, value); }
+                    }
+                    IconButton {
+                        icon: Icons.user-minus;
+                        label: @tr("Remove from this drive");
+                        tooltip: @tr("Remove from this drive");
+                        variant: ButtonVariant.ghost;
+                        size: ButtonSize.md;
+                        enabled: root.can-manage && !root.busy;
+                        clicked => { root.remove-requested(row.employee-id); }
+                    }
+                }
+            }
+        }
+    }
+}

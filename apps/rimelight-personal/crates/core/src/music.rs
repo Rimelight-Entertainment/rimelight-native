@@ -2,7 +2,7 @@
 //! whole blob and the server replaces it, so the client keeps the full shape, including the
 //! guitar and DJ sections that the piano page never edits.
 
-use ehttp::{Headers, Method, Request};
+use ehttp::{Method, Request};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ApiClient, ApiError, json_request, percent_encode};
@@ -76,7 +76,8 @@ pub struct RepertoireItem {
 pub struct Attachment {
     pub id: String,
     pub name: String,
-    /// Either an absolute URL or a site-relative `/api/storage/files?key=…` path.
+    /// A `drive://<driveId>/<fileId>` reference to the owner's drive, an absolute external URL, or an older
+    /// `/api/storage/files?key=…` path that the storage migration has not moved yet.
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
@@ -277,14 +278,6 @@ struct SaveBody<'a> {
     data: &'a MusicData,
 }
 
-#[derive(Deserialize)]
-struct UploadResponse {
-    url: Option<String>,
-    key: Option<String>,
-}
-
-const UPLOAD_BOUNDARY: &str = "----rimelightPersonalMusicUpload8f3c2b1d";
-
 pub fn decode_music(bytes: &[u8]) -> Result<MusicData, ApiError> {
     let envelope: Envelope =
         serde_json::from_slice(bytes).map_err(|e| ApiError::Decode(e.to_string()))?;
@@ -293,49 +286,17 @@ pub fn decode_music(bytes: &[u8]) -> Result<MusicData, ApiError> {
         .ok_or_else(|| ApiError::Decode("response has no data".to_owned()))
 }
 
-/// The stored URL for an upload response, as Solid builds it: `url` when the server sends one,
-/// otherwise the relative files route for `key`.
-pub fn decode_upload(bytes: &[u8]) -> Result<String, ApiError> {
-    let response: UploadResponse =
-        serde_json::from_slice(bytes).map_err(|e| ApiError::Decode(e.to_string()))?;
-    if let Some(url) = response.url.filter(|url| !url.is_empty()) {
-        return Ok(url);
-    }
-    match response.key.filter(|key| !key.is_empty()) {
-        Some(key) => Ok(format!("/api/storage/files?key={}", percent_encode(&key))),
-        None => Err(ApiError::Decode(
-            "upload response has no url or key".to_owned(),
-        )),
-    }
+/// The stable reference a music file is stored under: `drive://<driveId>/<fileId>`, where the drive id is the
+/// owner's (`user:<ownerId>`).
+pub fn drive_uri(drive_id: &str, file_id: &str) -> String {
+    format!("drive://{drive_id}/{file_id}")
 }
 
-/// The `multipart/form-data` body Solid sends: the file, then `folder=music/repertoire`.
-fn upload_body(name: &str, mime: &str, bytes: &[u8]) -> Vec<u8> {
-    let safe_name: String = name
-        .chars()
-        .map(|c| {
-            if matches!(c, '"' | '\r' | '\n') {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let mut body = Vec::with_capacity(bytes.len() + 512);
-    body.extend_from_slice(
-        format!(
-            "--{UPLOAD_BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe_name}\"\r\nContent-Type: {mime}\r\n\r\n"
-        )
-        .as_bytes(),
-    );
-    body.extend_from_slice(bytes);
-    body.extend_from_slice(
-        format!(
-            "\r\n--{UPLOAD_BOUNDARY}\r\nContent-Disposition: form-data; name=\"folder\"\r\n\r\nmusic/repertoire\r\n--{UPLOAD_BOUNDARY}--\r\n"
-        )
-        .as_bytes(),
-    );
-    body
+/// The drive id and file id a `drive://` reference names, or `None` for any other stored URL.
+pub fn parse_drive_uri(stored: &str) -> Option<(&str, &str)> {
+    let rest = stored.strip_prefix("drive://")?;
+    let (drive_id, file_id) = rest.split_once('/')?;
+    (!drive_id.is_empty() && !file_id.is_empty()).then_some((drive_id, file_id))
 }
 
 impl ApiClient {
@@ -358,28 +319,17 @@ impl ApiClient {
         );
     }
 
-    /// Uploads a practice recording, score, or tab. The callback gets the URL to store on the
-    /// attachment.
-    pub fn upload_music_file(
-        &self,
-        name: &str,
-        mime: &str,
-        bytes: &[u8],
-        on_done: impl FnOnce(Result<String, ApiError>) + Send + 'static,
-    ) {
-        let content_type = format!("multipart/form-data; boundary={UPLOAD_BOUNDARY}");
-        let mut request = Request::new(
-            Method::POST,
-            self.url("/storage/upload"),
-            Headers::new(&[("Content-Type", content_type.as_str())]),
-        );
-        request.body = upload_body(name, mime, bytes);
-        self.send(request, decode_upload, on_done);
-    }
-
-    /// The absolute form of a stored attachment URL. Solid stores `/api/...` paths for its own
-    /// uploads, so those resolve against the origin that serves the API.
+    /// The absolute form of a stored attachment URL. A `drive://` reference resolves to the drive's content route
+    /// under the API. A `/api/...` path resolves against the origin that serves the API; any other URL passes through.
     pub fn resolve_url(&self, stored: &str) -> String {
+        if let Some((drive_id, file_id)) = parse_drive_uri(stored) {
+            return format!(
+                "{}/drive/drives/{}/files/{}/content",
+                self.url(""),
+                percent_encode(drive_id),
+                percent_encode(file_id),
+            );
+        }
         if stored.starts_with('/') && !stored.starts_with("//") {
             let base = self.url("");
             let origin = base.strip_suffix("/api").unwrap_or("");
@@ -387,5 +337,34 @@ impl ApiClient {
         } else {
             stored.to_owned()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drive_references_round_trip_and_reject_other_urls() {
+        let uri = drive_uri("user:abc", "f1");
+        assert_eq!(uri, "drive://user:abc/f1");
+        assert_eq!(parse_drive_uri(&uri), Some(("user:abc", "f1")));
+        assert_eq!(parse_drive_uri("/api/storage/files?key=a"), None);
+        assert_eq!(parse_drive_uri("drive://user:abc/"), None);
+        assert_eq!(parse_drive_uri("drive:///f1"), None);
+        assert_eq!(parse_drive_uri("https://example.com/a.mp3"), None);
+    }
+
+    #[test]
+    fn a_drive_reference_resolves_to_the_drive_content_route() {
+        let api = ApiClient::new("https://host/api");
+        assert_eq!(
+            api.resolve_url("drive://user:abc/f1"),
+            "https://host/api/drive/drives/user%3Aabc/files/f1/content"
+        );
+        assert_eq!(
+            api.resolve_url("https://example.com/a.mp3"),
+            "https://example.com/a.mp3"
+        );
     }
 }

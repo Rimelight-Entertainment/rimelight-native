@@ -20,11 +20,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use rimelight_sound::{ACCENT_CLICK, CLICK, Tone};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use drive_ui::{DriveError, DriveTransport};
 use rimelight_personal_core::music::{
     Attachment, DEFAULT_REPERTOIRE_STATES, Exercise, MusicData, RepertoireItem, RoutineCategory,
-    RoutineItem,
+    RoutineItem, drive_uri,
 };
 use rimelight_personal_core::{ApiClient, ApiError};
+use serde_json::{Value, json};
 
 /// The page's Slint markup, for the shell's build script (`apps/desktop/build.rs` adds it as `@rimelight_personal_music`).
 pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
@@ -63,7 +65,7 @@ pub trait MusicApi: Send + Sync {
     fn load(&self, on_done: Box<dyn FnOnce(Result<MusicData, ApiError>) + Send>);
     /// `POST /music`: replaces the whole blob on the server.
     fn save(&self, data: &MusicData, on_done: Box<dyn FnOnce(Result<(), ApiError>) + Send>);
-    /// Uploads an attachment. The reply is the URL to store on the attachment.
+    /// Uploads an attachment into the owner's drive. The reply is the `drive://` reference to store on the attachment.
     fn upload(
         &self,
         name: &str,
@@ -75,17 +77,24 @@ pub trait MusicApi: Send + Sync {
     fn resolve_url(&self, stored: &str) -> String;
 }
 
-impl MusicApi for ApiClient {
+/// The live API: the music blob over the instance's API, and the uploads into the owner's drive through `drive`
+/// (the same signed transport the Assets page uses).
+pub struct LiveMusicApi {
+    api: ApiClient,
+    drive: Arc<dyn DriveTransport>,
+}
+
+impl MusicApi for LiveMusicApi {
     fn resolve_url(&self, stored: &str) -> String {
-        ApiClient::resolve_url(self, stored)
+        self.api.resolve_url(stored)
     }
 
     fn load(&self, on_done: Box<dyn FnOnce(Result<MusicData, ApiError>) + Send>) {
-        ApiClient::music(self, on_done);
+        self.api.music(on_done);
     }
 
     fn save(&self, data: &MusicData, on_done: Box<dyn FnOnce(Result<(), ApiError>) + Send>) {
-        ApiClient::save_music(self, data, on_done);
+        self.api.save_music(data, on_done);
     }
 
     fn upload(
@@ -95,13 +104,308 @@ impl MusicApi for ApiClient {
         bytes: &[u8],
         on_done: Box<dyn FnOnce(Result<String, ApiError>) + Send>,
     ) {
-        ApiClient::upload_music_file(self, name, mime, bytes, on_done);
+        upload_to_drive(
+            self.drive.clone(),
+            name.to_owned(),
+            mime.to_owned(),
+            bytes.to_vec(),
+            Box::new(move |result| {
+                on_done(result.map_err(|error| ApiError::Transport(error.message)));
+            }),
+        );
     }
 }
 
-/// The live API for `api_base`, for example `https://example.com/api/personal`.
-pub fn http_api(api_base: impl Into<String>) -> Arc<dyn MusicApi> {
-    Arc::new(ApiClient::new(api_base))
+/// The live API over `api`, with uploads through `drive`.
+pub fn http_api(api: ApiClient, drive: Arc<dyn DriveTransport>) -> Arc<dyn MusicApi> {
+    Arc::new(LiveMusicApi { api, drive })
+}
+
+/// The drive folder the recordings go in, at the drive root. It is created by the first upload.
+pub const MUSIC_FOLDER: &str = "Music";
+
+/// The callback of one drive call.
+type Answer<T> = Box<dyn FnOnce(Result<T, DriveError>) + Send>;
+
+/// One file's upload in progress: the drive, the file the server created for it, and its bytes.
+#[derive(Clone)]
+struct Transfer {
+    transport: Arc<dyn DriveTransport>,
+    drive_id: String,
+    file_id: String,
+    part_bytes: usize,
+    /// True when the server made a single-part file (no multipart upload): its one PUT stores it whole.
+    single: bool,
+    bytes: Arc<Vec<u8>>,
+}
+
+/// The owner's drive: the first drive in `GET /drives` whose id starts with `user:`.
+fn owner_drive_id(list: &Value) -> Result<String, DriveError> {
+    list.get("drives")
+        .and_then(Value::as_array)
+        .and_then(|drives| {
+            drives
+                .iter()
+                .filter_map(|drive| drive.get("id").and_then(Value::as_str))
+                .find(|id| id.starts_with("user:"))
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| DriveError::new(None, None, "No personal drive was found for this account."))
+}
+
+/// The id of the Music folder in a drive's root listing, if it is there.
+fn music_folder_in(list: &Value) -> Option<String> {
+    list.get("folders")?
+        .as_array()?
+        .iter()
+        .find(|folder| folder.get("name").and_then(Value::as_str) == Some(MUSIC_FOLDER))
+        .and_then(|folder| folder.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+/// Looks the Music folder up in the drive root. `None` when it does not exist yet.
+fn find_music_folder(
+    transport: &Arc<dyn DriveTransport>,
+    drive_id: &str,
+    reply: Answer<Option<String>>,
+) {
+    let path = format!("/drives/{drive_id}/list");
+    transport.request(
+        "GET",
+        &path,
+        None,
+        Box::new(move |result| reply(result.map(|list| music_folder_in(&list)))),
+    );
+}
+
+/// The id of the Music folder, created in the drive root when missing.
+fn music_folder(transport: Arc<dyn DriveTransport>, drive_id: String, then: Answer<String>) {
+    let looked_up = transport.clone();
+    let looked_up_id = drive_id.clone();
+    find_music_folder(
+        &transport,
+        &drive_id,
+        Box::new(move |found| match found {
+            Err(error) => then(Err(error)),
+            Ok(Some(id)) => then(Ok(id)),
+            Ok(None) => create_music_folder(looked_up, looked_up_id, then),
+        }),
+    );
+}
+
+fn create_music_folder(transport: Arc<dyn DriveTransport>, drive_id: String, then: Answer<String>) {
+    let path = format!("/drives/{drive_id}/folders");
+    let body = json!({ "parent": null, "name": MUSIC_FOLDER });
+    let retry = transport.clone();
+    let retry_id = drive_id.clone();
+    transport.request(
+        "POST",
+        &path,
+        Some(body),
+        Box::new(move |result| match result {
+            Ok(created) => {
+                match created
+                    .get("folder")
+                    .and_then(|folder| folder.get("id"))
+                    .and_then(Value::as_str)
+                {
+                    Some(id) => then(Ok(id.to_owned())),
+                    None => then(Err(DriveError::new(
+                        None,
+                        None,
+                        "The Music folder could not be created.",
+                    ))),
+                }
+            }
+            // Another upload made the folder first, so the lookup finds it.
+            Err(error) if error.is_name_taken() => find_music_folder(
+                &retry,
+                &retry_id,
+                Box::new(move |again| {
+                    then(again.and_then(|found| {
+                        found.ok_or_else(|| {
+                            DriveError::new(None, None, "The Music folder could not be found.")
+                        })
+                    }))
+                }),
+            ),
+            Err(error) => then(Err(error)),
+        }),
+    );
+}
+
+/// Uploads `bytes` as `name` into the Music folder of the owner's drive. The reply is the `drive://` reference the
+/// attachment is stored under.
+pub fn upload_to_drive(
+    transport: Arc<dyn DriveTransport>,
+    name: String,
+    mime: String,
+    bytes: Vec<u8>,
+    done: Answer<String>,
+) {
+    let next = transport.clone();
+    transport.request(
+        "GET",
+        "/drives",
+        None,
+        Box::new(move |result| {
+            let drive_id = match result.and_then(|list| owner_drive_id(&list)) {
+                Ok(id) => id,
+                Err(error) => return done(Err(error)),
+            };
+            let folder_transport = next.clone();
+            let folder_drive = drive_id.clone();
+            music_folder(
+                folder_transport,
+                folder_drive,
+                Box::new(move |folder| match folder {
+                    Ok(folder_id) => {
+                        begin_upload(next, drive_id, folder_id, name, mime, bytes, true, done)
+                    }
+                    Err(error) => done(Err(error)),
+                }),
+            );
+        }),
+    );
+}
+
+/// Creates the drive file for the upload. A name taken in the folder is retried once with the server's free name.
+#[allow(clippy::too_many_arguments)]
+fn begin_upload(
+    transport: Arc<dyn DriveTransport>,
+    drive_id: String,
+    folder_id: String,
+    name: String,
+    mime: String,
+    bytes: Vec<u8>,
+    may_rename: bool,
+    done: Answer<String>,
+) {
+    let body = json!({
+        "folder": folder_id.clone(),
+        "name": name.clone(),
+        "size": bytes.len(),
+        "mime": mime.clone(),
+    });
+    let path = format!("/drives/{drive_id}/uploads");
+    let next = transport.clone();
+    transport.request(
+        "POST",
+        &path,
+        Some(body),
+        Box::new(move |result| match result {
+            Err(error) if may_rename && error.is_name_taken() => match error.suggestion.clone() {
+                Some(free) => {
+                    begin_upload(next, drive_id, folder_id, free, mime, bytes, false, done)
+                }
+                None => done(Err(error)),
+            },
+            Err(error) => done(Err(error)),
+            Ok(created) => start_parts(next, drive_id, created, bytes, done),
+        }),
+    );
+}
+
+/// Sends the bytes of a created file: one PUT for a single-part file, otherwise each part in turn and then complete.
+fn start_parts(
+    transport: Arc<dyn DriveTransport>,
+    drive_id: String,
+    created: Value,
+    bytes: Vec<u8>,
+    done: Answer<String>,
+) {
+    let Some(file_id) = created
+        .get("file")
+        .and_then(|file| file.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+    else {
+        return done(Err(DriveError::new(
+            None,
+            None,
+            "The upload could not be started.",
+        )));
+    };
+    let part_bytes = created
+        .get("partBytes")
+        .and_then(Value::as_u64)
+        .filter(|n| *n > 0)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or_else(|| bytes.len().max(1));
+    let single = matches!(created.get("uploadId"), None | Some(Value::Null));
+    let total = if single {
+        1
+    } else {
+        bytes.len().div_ceil(part_bytes).max(1)
+    };
+    let transfer = Transfer {
+        transport,
+        drive_id,
+        file_id,
+        part_bytes,
+        single,
+        bytes: Arc::new(bytes),
+    };
+    send_part(transfer, 1, total, done);
+}
+
+/// Sends part `part` (1-based) of `total`, then the next one; after the last part the upload is completed.
+fn send_part(transfer: Transfer, part: usize, total: usize, done: Answer<String>) {
+    if part > total {
+        return complete_upload(transfer, done);
+    }
+    let start = (part - 1) * transfer.part_bytes;
+    let end = (start + transfer.part_bytes).min(transfer.bytes.len());
+    let piece = transfer.bytes[start..end].to_vec();
+    let path = format!(
+        "/drives/{}/uploads/{}/parts/{part}",
+        transfer.drive_id, transfer.file_id
+    );
+    let transport = transfer.transport.clone();
+    transport.put_bytes(
+        &path,
+        piece,
+        Box::new(move |result| match result {
+            Ok(_) => send_part(transfer, part + 1, total, done),
+            Err(error) => {
+                abort_upload(&transfer);
+                done(Err(error));
+            }
+        }),
+    );
+}
+
+fn complete_upload(transfer: Transfer, done: Answer<String>) {
+    let reference = drive_uri(&transfer.drive_id, &transfer.file_id);
+    if transfer.single {
+        return done(Ok(reference));
+    }
+    let path = format!(
+        "/drives/{}/uploads/{}/complete",
+        transfer.drive_id, transfer.file_id
+    );
+    let transport = transfer.transport.clone();
+    transport.request(
+        "POST",
+        &path,
+        Some(json!({})),
+        Box::new(move |result| match result {
+            Ok(_) => done(Ok(reference)),
+            Err(error) => {
+                abort_upload(&transfer);
+                done(Err(error));
+            }
+        }),
+    );
+}
+
+/// Drops a half-sent upload, so its name and reserved size are freed. The reply does not matter.
+fn abort_upload(transfer: &Transfer) {
+    let path = format!("/drives/{}/uploads/{}", transfer.drive_id, transfer.file_id);
+    transfer
+        .transport
+        .request("DELETE", &path, None, Box::new(|_| {}));
 }
 
 /// The three studios. Each has its own routine and exercises; piano and guitar also have a repertoire, and the DJ studio
@@ -1443,7 +1747,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .take()
-                .unwrap_or_else(|| Ok(format!("/api/storage/files?key={name}")));
+                .unwrap_or_else(|| Ok(drive_uri("user:owner", &format!("file-{name}"))));
             on_done(reply);
         }
     }

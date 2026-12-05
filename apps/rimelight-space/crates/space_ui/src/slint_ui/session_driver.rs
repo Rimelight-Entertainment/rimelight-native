@@ -261,6 +261,7 @@ fn apply(ui: &AppWindow, update: Update) {
             space_area_home::mail::session_ended();
             super::app_shell::tasks_session_ended();
             super::app_shell::notebook_session_ended();
+            super::drive_page::session_ended();
             // An open attachment preview belongs to this session, so it closes with it.
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             crate::slint_ui::attachment_preview::close_current();
@@ -289,6 +290,8 @@ fn apply(ui: &AppWindow, update: Update) {
             crate::slint_ui::attachment_preview::close_current();
             space_area_home::mail::session_started();
             super::app_shell::tasks_session_started();
+            // Assets: the transport and the upload queue for this session, and the uploads the last run left resume.
+            super::drive_page::session_started();
             super::app_shell::notebook_session_started();
             reload_pages(ui);
         }

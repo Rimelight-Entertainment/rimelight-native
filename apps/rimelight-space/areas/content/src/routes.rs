@@ -2,14 +2,12 @@
 //!
 //! - `/p/:key/docs`, `/company/knowledge`, `/company/teams/:id/docs`, `/company/departments/:id/docs` (the scope home)
 //! - the same with `/:page` (one page; `?mode=edit` opens it in edit mode)
-//! - `/admin/content/collections`, `/admin/content/media`, `/home/reviews`
+//! - `/admin/content/collections`, `/home/reviews`
 
 use crate::scope::Scope;
 
 /// The collections admin page.
 pub const COLLECTIONS_ROUTE: &str = "/admin/content/collections";
-/// The media library page.
-pub const MEDIA_ROUTE: &str = "/admin/content/media";
 /// The reviews page (every pending version the caller can review).
 pub const REVIEWS_ROUTE: &str = "/home/reviews";
 
@@ -23,7 +21,6 @@ pub enum Route {
         edit: bool,
     },
     Collections,
-    Media,
     Reviews,
 }
 
@@ -66,7 +63,6 @@ pub fn parse(path: &str) -> Option<Route> {
     }
     match segments.as_slice() {
         ["admin", "content", "collections"] => Some(Route::Collections),
-        ["admin", "content", "media"] => Some(Route::Media),
         ["home", "reviews"] => Some(Route::Reviews),
         ["company", "knowledge"] => Some(Route::ScopeHome(Scope::Company)),
         ["company", "knowledge", page] => Some(Route::Page {
@@ -158,7 +154,6 @@ mod tests {
     #[test]
     fn admin_and_review_routes_parse() {
         assert_eq!(parse(COLLECTIONS_ROUTE), Some(Route::Collections));
-        assert_eq!(parse(MEDIA_ROUTE), Some(Route::Media));
         assert_eq!(parse(REVIEWS_ROUTE), Some(Route::Reviews));
     }
 

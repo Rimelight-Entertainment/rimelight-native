@@ -77,12 +77,14 @@ import { TasksRoute, QuickTodoModal } from "@tasks_ui/todos.slint";
 // Home > Notebook (`/home/notebook`, `/home/notebook/:id`): the shared Notes and Notebooks page (packages/notebook_ui).
 import { NotebookRoute } from "@notebook_ui/notebooks.slint";
 import { FocusState, FocusOverlay } from "focus.slint";
+// Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page (packages/drive_ui). Its state is wired by
+// drive_page.rs (space_ui); the dialogs are placed once at the window root.
+import { AssetsPage, AssetsDialogs, AdminAuditPage, AdminAssetTagsPage, AdminAssetRolesPage, AdminAssetAccessPage } from "drive-page.slint";
 import { ProjectSettingsPage } from "@space_area_management/settings.slint";
 import { ProjectMembersPage } from "@space_area_management/members.slint";
 import { ContentHomePage } from "@space_area_content/home.slint";
 import { ContentPageView } from "@space_area_content/page.slint";
 import { ContentCollectionsPage } from "@space_area_content/collections.slint";
-import { ContentMediaPage } from "@space_area_content/media.slint";
 import { ContentReviewsPage } from "@space_area_content/reviews.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
 
@@ -426,6 +428,8 @@ export component AppWindow inherits Window {
     // `/p/{KEY}/canvases`. Answered by Rust. canvas-open-route navigates the focused tab to a canvas route (Rust calls it).
     pure callback is-canvas-route(string) -> bool;
     pure callback is-canvas-list-route(string) -> bool;
+    // Assets: the routes of the shared drive page (`/home/assets`, `/p/{KEY}/assets`, `/company/assets`). Answered by Rust.
+    pure callback is-assets-route(string) -> bool;
     // An empty image: the canvas list's menu items have no icon.
     property <image> canvas-no-icon;
     // Home > Notebook routes (`/home/notebook` and `/home/notebook/:id`), the shared Notes and Notebooks page.
@@ -503,7 +507,7 @@ export component AppWindow inherits Window {
     in-out property <TeamView> team-view;
     in-out property <[EmployeeRow]> team-members;
     // True for a tab route that is a team (`/company/teams/{id}`). Answered by Rust.
-    // Content (CMS.6): the content page kind of a route ("home", "page", "collections", "media", "reviews", or "" for none),
+    // Content (CMS.6): the content page kind of a route ("home", "page", "collections", "reviews", or "" for none),
     // answered by Rust. The page reports `content-opened` with its route when it opens or the route changes.
     pure callback content-kind(string) -> string;
     callback content-opened(string);
@@ -1642,7 +1646,7 @@ export component AppWindow inherits Window {
                                         tab-menu.open-at(x * 1px, y * 1px);
                                     }
 
-                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/mail" && tile.route != "/home/tasks" && !root.is-notebook-route(tile.route) && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" : EmptyState {
+                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/admin/audit" && tile.route != "/admin/content/asset-tags" && tile.route != "/admin/content/asset-roles" && tile.route != "/admin/content/asset-access" && tile.route != "/mail" && tile.route != "/home/tasks" && !root.is-notebook-route(tile.route) && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" && !root.is-assets-route(tile.route) : EmptyState {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
@@ -2019,6 +2023,28 @@ export component AppWindow inherits Window {
                                             vertical-stretch: 1;
                                             width: parent.body-width;
                                         }
+                                        // Admin > Content: asset tags, asset roles and asset access (the shared drive admin editors).
+                                        if tile.route == "/admin/content/asset-tags" : AdminAssetTagsPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                        }
+                                        if tile.route == "/admin/content/asset-roles" : AdminAssetRolesPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                        }
+                                        if tile.route == "/admin/content/asset-access" : AdminAssetAccessPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                        }
+                                        // Admin > Security > Audit log (`/admin/audit`): the shared audit log.
+                                        if tile.route == "/admin/audit" : AdminAuditPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                        }
                                         // Home > Tasks (`/home/tasks`): the shared Tasks page. The app shell loads it when the session starts.
                                         if tile.route == "/home/tasks" : TasksRoute {
                                             height: parent.body-height;
@@ -2039,6 +2065,13 @@ export component AppWindow inherits Window {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
+                                        }
+                                        // Assets: the shared drive page. It reports its route when it opens, and Rust loads that drive.
+                                        if root.is-assets-route(tile.route) : AssetsPage {
+                                            height: parent.body-height;
+                                            vertical-stretch: 1;
+                                            width: parent.body-width;
+                                            route: tile.route;
                                         }
                                         if tile.route == "/admin/mail" : AdminMailPage {
                                             height: parent.body-height;
@@ -2105,13 +2138,6 @@ export component AppWindow inherits Window {
                                             BlockEditor { }
                                         }
                                         if root.content-kind(tile.route) == "collections" : ContentCollectionsPage {
-                                            height: parent.body-height;
-                                            vertical-stretch: 1;
-                                            width: parent.body-width;
-                                            route: tile.route;
-                                            opened(r) => { root.content-opened(r); }
-                                        }
-                                        if root.content-kind(tile.route) == "media" : ContentMediaPage {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
@@ -2631,6 +2657,9 @@ export component AppWindow inherits Window {
     // Home > Mail dialogs (compose, create inbox, delete confirmation, settings). Placed once, at the window root: the page can
     // be in a tile, and dialogs in the page would open twice. Zero-sized; each popup covers the window.
     MailDialogs {}
+
+    // Assets dialogs (new folder, rename, move, copy to another drive, confirmations). Placed once, at the window root.
+    AssetsDialogs {}
 
     // The quick to-do modal (Home > Tasks, "New Task"), centred over the window. Its state and callbacks are wired by the app shell
     // (app_shell.rs, the Tasks session).

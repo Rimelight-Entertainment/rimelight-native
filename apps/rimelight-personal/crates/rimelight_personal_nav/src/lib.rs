@@ -15,11 +15,12 @@ pub struct Link {
     pub icon: &'static str,
 }
 
-/// One sidebar entry: a section heading (drawn, not a route) or a route row.
+/// One sidebar entry: a section heading (drawn, not a route), a route row, or a route row nested under the row above it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
     Heading(&'static str),
     Row(Link),
+    Child(Link),
 }
 
 /// A left-rail domain. Its entries are the sidebar while it is active.
@@ -32,7 +33,7 @@ pub enum Domain {
     Health,
     Music,
     Watchlist,
-    Assets,
+    Admin,
 }
 
 impl Domain {
@@ -45,7 +46,7 @@ impl Domain {
         Domain::Health,
         Domain::Music,
         Domain::Watchlist,
-        Domain::Assets,
+        Domain::Admin,
     ];
 
     /// The name shown in the rail tooltip and the sidebar header.
@@ -58,7 +59,7 @@ impl Domain {
             Domain::Health => "Health & Fitness",
             Domain::Music => "Music",
             Domain::Watchlist => "Watchlist",
-            Domain::Assets => "Assets",
+            Domain::Admin => "Admin",
         }
     }
 
@@ -72,7 +73,7 @@ impl Domain {
             Domain::Health => "activity",
             Domain::Music => "music",
             Domain::Watchlist => "film",
-            Domain::Assets => "folder-open",
+            Domain::Admin => "shield",
         }
     }
 
@@ -86,14 +87,14 @@ impl Domain {
             Domain::Health => tree::HEALTH,
             Domain::Music => tree::MUSIC,
             Domain::Watchlist => tree::WATCHLIST,
-            Domain::Assets => tree::ASSETS,
+            Domain::Admin => tree::ADMIN,
         }
     }
 
     /// The route rows of the domain, in order. Section headings are left out.
     pub fn rows(self) -> impl Iterator<Item = &'static Link> {
         self.entries().iter().filter_map(|entry| match entry {
-            Entry::Row(link) => Some(link),
+            Entry::Row(link) | Entry::Child(link) => Some(link),
             Entry::Heading(_) => None,
         })
     }
@@ -106,16 +107,16 @@ impl Domain {
     /// The route of the sidebar entry at `index`. `None` for a heading or an index past the end.
     pub fn route_at(self, index: usize) -> Option<&'static str> {
         match self.entries().get(index)? {
-            Entry::Row(link) => Some(link.route),
+            Entry::Row(link) | Entry::Child(link) => Some(link.route),
             Entry::Heading(_) => None,
         }
     }
 
     /// The sidebar index of the row for `route`, counting headings. `None` when the domain has no row for it.
     pub fn sidebar_index(self, route: &str) -> Option<usize> {
-        self.entries()
-            .iter()
-            .position(|entry| matches!(entry, Entry::Row(link) if link.route == route))
+        self.entries().iter().position(
+            |entry| matches!(entry, Entry::Row(link) | Entry::Child(link) if link.route == route),
+        )
     }
 }
 
@@ -136,15 +137,11 @@ pub fn domain_for_route(route: &str) -> Option<usize> {
     Domain::ALL.iter().position(|&d| d == domain)
 }
 
-/// The page title for `route`: its row's label. `/storage` keeps its own title, as the egui navbar showed it. Returns
-/// "Not ported yet" for a route with no row.
+/// The page title for `route`: its row's label. Returns "Not ported yet" for a route with no row.
 pub fn title_for(route: &str) -> &'static str {
     let Some(route) = parse(route) else {
         return "Not ported yet";
     };
-    if route == "/storage" {
-        return "Assets & Storage";
-    }
     row_for(route).map_or("Not ported yet", |(_, row)| row.label)
 }
 
@@ -191,9 +188,26 @@ mod tests {
                 "Health & Fitness",
                 "Music",
                 "Watchlist",
-                "Assets"
+                "Admin",
             ]
         );
+    }
+
+    #[test]
+    fn admin_lists_the_asset_tags_and_the_audit_log_in_sections() {
+        let entries: Vec<_> = Domain::Admin
+            .entries()
+            .iter()
+            .map(|entry| match entry {
+                Entry::Heading(title) => *title,
+                Entry::Row(link) | Entry::Child(link) => link.label,
+            })
+            .collect();
+        assert_eq!(entries, ["Assets", "Asset tags", "Security", "Audit log"]);
+        assert_eq!(Domain::Admin.first_route(), Some("/admin/asset-tags"));
+        assert_eq!(Domain::Admin.route_at(1), Some("/admin/asset-tags"));
+        assert_eq!(Domain::Admin.route_at(3), Some("/admin/audit"));
+        assert_eq!(Domain::Admin.sidebar_index("/admin/audit"), Some(3));
     }
 
     #[test]
@@ -228,7 +242,7 @@ mod tests {
             .iter()
             .map(|entry| match entry {
                 Entry::Heading(title) => *title,
-                Entry::Row(link) => link.label,
+                Entry::Row(link) | Entry::Child(link) => link.label,
             })
             .collect();
         assert_eq!(
@@ -241,14 +255,18 @@ mod tests {
                 "Tasks",
                 "Notebook",
                 "Canvas",
+                "Assets",
                 "Lifestyle",
                 "Habits"
             ]
         );
         assert_eq!(Domain::Home.route_at(0), None);
         assert_eq!(Domain::Home.route_at(1), Some("/"));
-        assert_eq!(Domain::Home.route_at(8), Some("/habits"));
-        assert_eq!(Domain::Home.route_at(9), None);
+        assert_eq!(Domain::Home.route_at(7), Some("/assets"));
+        assert_eq!(Domain::Home.route_at(8), None);
+        assert_eq!(Domain::Home.route_at(9), Some("/habits"));
+        assert_eq!(Domain::Home.route_at(10), None);
+        assert_eq!(Domain::Home.sidebar_index("/assets"), Some(7));
         assert_eq!(Domain::Home.sidebar_index("/tasks"), Some(4));
         assert_eq!(Domain::Home.sidebar_index("/nope"), None);
     }
@@ -274,7 +292,6 @@ mod tests {
             Some("/finances/transactions")
         );
         assert_eq!(Domain::Home.first_route(), Some("/"));
-        assert_eq!(Domain::Assets.first_route(), Some("/storage"));
     }
 
     #[test]
@@ -286,7 +303,10 @@ mod tests {
         assert_eq!(domain_for_route("/health/fasting"), Some(4));
         assert_eq!(domain_for_route("/music/dj"), Some(5));
         assert_eq!(domain_for_route("/watchlist/books"), Some(6));
-        assert_eq!(domain_for_route("/storage"), Some(7));
+        assert_eq!(domain_for_route("/admin/asset-tags"), Some(7));
+        assert_eq!(domain_for_route("/admin/audit"), Some(7));
+        assert_eq!(domain_for_route("/admin"), None);
+        assert_eq!(domain_for_route("/assets"), Some(0));
         assert_eq!(domain_for_route("/tasks/"), Some(0));
         assert_eq!(domain_for_route("/notebook"), Some(0));
         assert_eq!(domain_for_route("/todos"), None);
@@ -304,14 +324,17 @@ mod tests {
         assert_eq!(title_for("/mail"), "Mail");
         assert_eq!(title_for("/"), "Dashboard");
         assert_eq!(title_for("/notes"), "Not ported yet");
-        assert_eq!(title_for("/storage"), "Assets & Storage");
+        assert_eq!(title_for("/assets"), "Assets");
         assert_eq!(title_for("/watchlist"), "All Media");
         assert_eq!(title_for("/nope"), "Not ported yet");
+        assert_eq!(title_for("/admin/asset-tags"), "Asset tags");
+        assert_eq!(title_for("/admin/audit"), "Audit log");
     }
 
     #[test]
     fn crumbs_are_area_then_page() {
         assert_eq!(crumbs("/finances/bills"), ["Finances", "Bills"]);
+        assert_eq!(crumbs("/admin/audit"), ["Admin", "Audit log"]);
         assert_eq!(crumbs("/"), ["Home", "Dashboard"]);
         assert_eq!(crumbs("/nope"), ["Not ported yet"]);
     }
@@ -322,7 +345,9 @@ mod tests {
         assert_eq!(parse("/todos"), None);
         assert_eq!(parse("/"), Some("/"));
         assert_eq!(parse("/finances/bills"), Some("/finances/bills"));
-        assert_eq!(parse("/storage"), Some("/storage"));
+        assert_eq!(parse("/assets"), Some("/assets"));
+        assert_eq!(parse("/admin/audit/"), Some("/admin/audit"));
+        assert_eq!(parse("/admin/users"), None);
         assert_eq!(parse("/finances/nope"), None);
         assert_eq!(parse("/nope"), None);
     }
@@ -363,7 +388,7 @@ mod tests {
             "/finances/debts",
             "/finances/wishlist",
             "/projects",
-            "/storage",
+            "/assets",
         ] {
             assert_eq!(parse(route), Some(route), "missing {route}");
         }

@@ -19,6 +19,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { EditorRowView } from "editor-row.slint";
 import { InsertMenu } from "insert-menu.slint";
 import { MentionPicker } from "mention-picker.slint";
@@ -75,6 +76,17 @@ export global EditorBridge {
     in-out property <int> focus-anchor: 0;
     in-out property <int> focus-head: 0;
     in-out property <int> focus-serial: 0;
+    // The drive file picker (the image block's "Choose from drive"). Its folders and files are names; a click reports
+    // the index, and Rust maps it to the id.
+    in-out property <bool> picker-open: false;
+    in-out property <[string]> picker-drives;
+    in-out property <int> picker-drive-index: 0;
+    in-out property <string> picker-path;
+    in-out property <[string]> picker-folders;
+    in-out property <[string]> picker-files;
+    in-out property <bool> picker-loading: false;
+    in-out property <string> picker-error;
+    in-out property <bool> picker-can-up: false;
 
     // ----- Set by the app -----
     in-out property <bool> compact: false;
@@ -120,6 +132,15 @@ export global EditorBridge {
     callback comment-closed();
     callback inspector-changed(string, string);
     callback web-block-geometry(string, length, length, length, length, string);
+    // An image row's "Choose from drive" and "Make public" (the row's index), and the picker's clicks.
+    callback pick-drive-file(int);
+    callback make-drive-public(int);
+    callback picker-drive-chosen(int);
+    callback picker-folder-chosen(int);
+    callback picker-file-chosen(int);
+    callback picker-up();
+    callback picker-upload();
+    callback picker-closed();
 }
 
 export component BlockEditor inherits Rectangle {
@@ -266,6 +287,12 @@ export component BlockEditor inherits Rectangle {
                     web-block-geometry(key, x, y, w, h, url) => {
                         EditorBridge.web-block-geometry(key, x, y, w, h, url);
                     }
+                    choose-drive-file(i) => {
+                        EditorBridge.pick-drive-file(i);
+                    }
+                    make-drive-public(i) => {
+                        EditorBridge.make-drive-public(i);
+                    }
                 }
 
                 // An empty page: one button to start.
@@ -373,6 +400,204 @@ export component BlockEditor inherits Rectangle {
         selected: EditorBridge.block-menu-selected;
         chosen(action) => {
             EditorBridge.block-menu-chosen(action);
+        }
+    }
+
+    // The drive file picker: a scrim (a click outside the panel closes it) and a panel that lists the drive's folders and
+    // images. Choosing a file sets the image's source to its drive reference.
+    if (EditorBridge.picker-open) : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #00000066;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => {
+                EditorBridge.picker-closed();
+            }
+        }
+
+        Rectangle {
+            width: min(560px, root.width - 32px);
+            height: min(560px, root.height - 64px);
+            x: (root.width - self.width) / 2;
+            y: 48px;
+            border-radius: Tokens.radius-control;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+            background: Tokens.surface-raised;
+
+            // Swallows the clicks on the panel itself, so they do not reach the scrim.
+            TouchArea { }
+
+            VerticalLayout {
+                padding: Tokens.space-4;
+                spacing: Tokens.space-2;
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: space-between;
+
+                    Text {
+                        text: "Choose an image from the drive";
+                        vertical-alignment: center;
+                        font-family: Type.label.family;
+                        font-size: Type.label.size;
+                        font-weight: 600;
+                        color: Tokens.text-primary;
+                    }
+
+                    Button {
+                        text: "Close";
+                        size: ButtonSize.sm;
+                        variant: ButtonVariant.secondary;
+                        clicked => {
+                            EditorBridge.picker-closed();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Tokens.space-1;
+                    alignment: start;
+
+                    for drive-name[i] in EditorBridge.picker-drives : Button {
+                        text: drive-name;
+                        size: ButtonSize.sm;
+                        variant: i == EditorBridge.picker-drive-index ? ButtonVariant.primary : ButtonVariant.secondary;
+                        clicked => {
+                            EditorBridge.picker-drive-chosen(i);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    Button {
+                        text: "Up";
+                        size: ButtonSize.sm;
+                        variant: ButtonVariant.secondary;
+                        enabled: EditorBridge.picker-can-up;
+                        clicked => {
+                            EditorBridge.picker-up();
+                        }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        text: EditorBridge.picker-path == "" ? "Drive root" : EditorBridge.picker-path;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        color: Tokens.text-muted;
+                    }
+
+                    Button {
+                        text: "Upload image";
+                        size: ButtonSize.sm;
+                        variant: ButtonVariant.secondary;
+                        clicked => {
+                            EditorBridge.picker-upload();
+                        }
+                    }
+                }
+
+                if (EditorBridge.picker-error != "") : Text {
+                    text: EditorBridge.picker-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    color: Tokens.status-danger;
+                }
+
+                if (EditorBridge.picker-loading) : Text {
+                    text: "Loading...";
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    color: Tokens.text-faint;
+                }
+
+                ScrollArea {
+                    VerticalLayout {
+                        spacing: 2px;
+
+                        for folder[i] in EditorBridge.picker-folders : Rectangle {
+                            height: 30px;
+                            border-radius: Tokens.radius-control;
+                            background: folder-touch.has-hover ? Tokens.surface-hover : transparent;
+
+                            HorizontalLayout {
+                                padding-left: Tokens.space-2;
+                                spacing: Tokens.space-2;
+                                alignment: start;
+
+                                Image {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 16px;
+                                    height: 16px;
+                                    source: Icons.folder;
+                                    colorize: Tokens.text-muted;
+                                }
+
+                                Text {
+                                    vertical-alignment: center;
+                                    text: folder;
+                                    font-family: Type.body.family;
+                                    font-size: Type.body.size;
+                                    color: Tokens.text-primary;
+                                }
+                            }
+
+                            folder-touch := TouchArea {
+                                clicked => {
+                                    EditorBridge.picker-folder-chosen(i);
+                                }
+                            }
+                        }
+
+                        for file[i] in EditorBridge.picker-files : Rectangle {
+                            height: 30px;
+                            border-radius: Tokens.radius-control;
+                            background: file-touch.has-hover ? Tokens.surface-hover : transparent;
+
+                            HorizontalLayout {
+                                padding-left: Tokens.space-2;
+                                spacing: Tokens.space-2;
+                                alignment: start;
+
+                                Image {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 16px;
+                                    height: 16px;
+                                    source: Icons.image;
+                                    colorize: Tokens.text-muted;
+                                }
+
+                                Text {
+                                    vertical-alignment: center;
+                                    text: file;
+                                    overflow: elide;
+                                    font-family: Type.body.family;
+                                    font-size: Type.body.size;
+                                    color: Tokens.text-primary;
+                                }
+                            }
+
+                            file-touch := TouchArea {
+                                clicked => {
+                                    EditorBridge.picker-file-chosen(i);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -4,6 +4,7 @@ import { music } from "#db/schema";
 import { eq } from "drizzle-orm";
 import { env } from "cloudflare:workers";
 import { ownerId } from "#api/lib/owner";
+import { syncDriveRefs } from "../../drive.ts";
 
 const app = new Hono()
   .get("/", async (c) => {
@@ -65,10 +66,12 @@ const app = new Hono()
           .update(music)
           .set({ data: body.data, updatedAt: new Date() })
           .where(eq(music.id, existing[0].id));
+        await syncDriveRefs(existing[0].data, body.data);
         return c.json({ success: true, data: body.data });
       } else {
         const newEntry = { id: crypto.randomUUID(), userId, data: body.data };
         await db.insert(music).values(newEntry);
+        await syncDriveRefs(undefined, body.data);
         return c.json({ success: true, data: newEntry.data }, 201);
       }
     } catch (err: any) {

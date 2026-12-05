@@ -7,7 +7,7 @@ import type { Context } from "hono";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "#db";
 import { canvases, type Canvas, type CanvasAsset } from "#db/schema";
-import { DEFAULT_USER_QUOTA_BYTES } from "#api/lib/canvas-image";
+import { CANVAS_QUOTA_BYTES } from "../../limits.ts";
 
 /* ---------- env ---------- */
 
@@ -151,13 +151,13 @@ export async function loadCanvas(
 
 /* ---------- quota ---------- */
 
-/** The bytes of the owner's assets (archived canvases included) and the owner's limit: 1 GB, fixed in code. */
+/** The bytes of the owner's assets (archived canvases included) and the canvas quota from limits.ts. */
 export async function quotaUsage(ownerId: string): Promise<{ usage: number; limit: number }> {
   // Raw SQL: a SUM over a join. The join keeps the sum to the owner's canvases.
   const rows = await db.all<{ used: number }>(sql`SELECT COALESCE(SUM(a.bytes), 0) AS used
        FROM canvas_assets a JOIN canvases c ON c.id = a.canvas_id
        WHERE c.owner_id = ${ownerId}`);
-  return { usage: Number(rows[0]?.used ?? 0), limit: DEFAULT_USER_QUOTA_BYTES };
+  return { usage: Number(rows[0]?.used ?? 0), limit: CANVAS_QUOTA_BYTES };
 }
 
 /* ---------- views ---------- */

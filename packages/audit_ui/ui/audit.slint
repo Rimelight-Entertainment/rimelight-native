@@ -1,0 +1,323 @@
+// Audit log markup, shared by Rimelight Space and Rimelight Personal. It draws only.
+//
+// Shared components have no on/off flags. The parts are data in and callbacks out. An app composes its page: it places
+// AuditFilters (Space) or its own row of AuditFilterField parts (Personal, which ignores the actor filter, so it leaves
+// the Actor field out), and it places AuditLogList with the rows the Rust AuditController gives it.
+//
+// Columns are sized by `horizontal-stretch`, the same numbers in the header and in every row, so they line up. A row
+// expands on click to show its detail JSON. The expanded row is kept in `expanded-id`.
+//
+// No colour, size or font literal lives here: every value comes from Tokens or Type.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------------------------------------------------
+
+// One row. `at` is the ISO 8601 instant as the server sends it. `actor` is a name, an id, or "System". `target` is
+// "kind: id". `scope` is empty when the event has none. `detail` is the indented JSON, empty when there is none.
+export struct AuditRowItem {
+    id: string,
+    at: string,
+    actor: string,
+    area: string,
+    action: string,
+    target: string,
+    scope: string,
+    detail: string,
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Filters
+// ---------------------------------------------------------------------------------------------------------------------
+
+// One labelled filter field. Enter reports `submitted`. The app reads `value` when it applies the filter.
+export component AuditFilterField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in-out property <string> value;
+    callback submitted();
+
+    horizontal-stretch: 1;
+    spacing: Tokens.space-1;
+
+    Text {
+        text: root.label;
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+    }
+    Input {
+        text <=> root.value;
+        placeholder: root.placeholder;
+        accessible-name: root.label;
+        submitted(entered) => { root.submitted(); }
+    }
+}
+
+// The four filters of the Space audit log, with Apply and Clear. `error` is the message for a malformed filter.
+export component AuditFilters inherits VerticalLayout {
+    in-out property <string> area;
+    in-out property <string> action;
+    in-out property <string> actor;
+    in-out property <string> before;
+    in property <string> error;
+    callback apply();
+    callback clear();
+
+    padding: Tokens.space-3;
+    spacing: Tokens.space-2;
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        AuditFilterField {
+            label: @tr("Area");
+            placeholder: @tr("for example drive-admin");
+            value <=> root.area;
+            submitted => { root.apply(); }
+        }
+        AuditFilterField {
+            label: @tr("Action");
+            placeholder: @tr("for example tag.create");
+            value <=> root.action;
+            submitted => { root.apply(); }
+        }
+        AuditFilterField {
+            label: @tr("Actor");
+            placeholder: @tr("user id (UUID)");
+            value <=> root.actor;
+            submitted => { root.apply(); }
+        }
+        AuditFilterField {
+            label: @tr("Before");
+            placeholder: @tr("2026-12-01T00:00:00Z");
+            value <=> root.before;
+            submitted => { root.apply(); }
+        }
+    }
+
+    if root.error != "" : Text {
+        text: root.error;
+        color: Tokens.status-danger-text-on-surface;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: Tokens.space-2;
+        Button {
+            text: @tr("Apply");
+            leading-icon: Icons.funnel;
+            variant: ButtonVariant.primary;
+            size: ButtonSize.md;
+            clicked => { root.apply(); }
+        }
+        Button {
+            text: @tr("Clear");
+            variant: ButtonVariant.ghost;
+            size: ButtonSize.md;
+            clicked => { root.clear(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The log
+// ---------------------------------------------------------------------------------------------------------------------
+
+// One row. The column stretches (2 for most, 3 for the target) are the same as the header's., with the detail under it when it is expanded. A click on the header line toggles it.
+component AuditLogRow inherits Rectangle {
+    in property <AuditRowItem> item;
+    in property <bool> expanded;
+    callback toggled();
+
+    background: root.expanded ? Tokens.surface-hover : transparent;
+
+    body := VerticalLayout {
+        header := HorizontalLayout {
+            padding: Tokens.space-2;
+            spacing: Tokens.space-2;
+            Text {
+                horizontal-stretch: 2;
+                text: root.item.at;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                overflow: elide;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: root.item.actor;
+                color: Tokens.text-primary;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                overflow: elide;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: root.item.area;
+                color: Tokens.text-primary;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                overflow: elide;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: root.item.action;
+                color: Tokens.text-primary;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                overflow: elide;
+            }
+            Text {
+                horizontal-stretch: 3;
+                text: root.item.target;
+                color: Tokens.text-primary;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                overflow: elide;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: root.item.scope;
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                overflow: elide;
+            }
+        }
+        if root.expanded && root.item.detail != "" : Text {
+            text: root.item.detail;
+            color: Tokens.text-muted;
+            font-family: Tokens.font-mono;
+            font-size: Type.caption.size;
+            wrap: word-wrap;
+        }
+    }
+
+    height: body.preferred-height;
+
+    TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: header.height;
+        clicked => { root.toggled(); }
+    }
+}
+
+// The audit log as a table. `events` are newest first. Click a row to show its detail. `has-more` shows Load more,
+// which the app answers with the controller's load_more.
+export component AuditLogList inherits Rectangle {
+    in property <[AuditRowItem]> events;
+    in property <bool> has-more: false;
+    in property <bool> loading: false;
+    in property <string> error: "";
+    // The id of the expanded row, or empty. Two-way, so the app can clear it on a new filter.
+    in-out property <string> expanded-id: "";
+    callback load-more();
+
+    VerticalLayout {
+        padding: Tokens.space-2;
+        spacing: Tokens.space-2;
+
+        if root.error != "" : Text {
+            text: root.error;
+            color: Tokens.status-danger-text-on-surface;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            wrap: word-wrap;
+        }
+
+        // Column titles.
+        HorizontalLayout {
+            padding: Tokens.space-2;
+            spacing: Tokens.space-2;
+            Text {
+                horizontal-stretch: 2;
+                text: @tr("Time");
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: @tr("Actor");
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: @tr("Area");
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: @tr("Action");
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            Text {
+                horizontal-stretch: 3;
+                text: @tr("Target");
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+            Text {
+                horizontal-stretch: 2;
+                text: @tr("Scope");
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+            }
+        }
+
+        if root.events.length == 0 && !root.loading : EmptyState {
+            icon: Icons.history;
+            title: @tr("No events");
+            description: @tr("Nothing matches these filters.");
+            compact: true;
+        }
+
+        ScrollArea {
+            vertical-stretch: 1;
+            accessible-name: @tr("Audit events");
+
+            for ev in root.events : AuditLogRow {
+                item: ev;
+                expanded: root.expanded-id == ev.id;
+                toggled => {
+                    root.expanded-id = root.expanded-id == ev.id ? "" : ev.id;
+                }
+            }
+        }
+
+        if root.loading : Text {
+            text: @tr("Loading");
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+
+        if root.has-more && !root.loading : Button {
+            text: @tr("Load more");
+            leading-icon: Icons.chevron-down;
+            variant: ButtonVariant.secondary;
+            size: ButtonSize.md;
+            clicked => { root.load-more(); }
+        }
+    }
+}

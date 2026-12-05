@@ -8,6 +8,10 @@ const fn row(label: &'static str, route: &'static str, icon: &'static str) -> En
     Entry::Row(Link { label, route, icon })
 }
 
+const fn child(label: &'static str, route: &'static str, icon: &'static str) -> Entry {
+    Entry::Child(Link { label, route, icon })
+}
+
 const fn heading(title: &'static str) -> Entry {
     Entry::Heading(title)
 }
@@ -21,6 +25,7 @@ pub const HOME: &[Entry] = &[
     row("Tasks", "/tasks", "list-checks"),
     row("Notebook", "/notebook", "notebook-pen"),
     row("Canvas", "/canvas", "presentation"),
+    child("Assets", "/assets", "folder-open"),
     heading("Lifestyle"),
     row("Habits", "/habits", "circle-check"),
 ];
@@ -72,5 +77,11 @@ pub const WATCHLIST: &[Entry] = &[
     row("Books", "/watchlist/books", "book-open"),
 ];
 
-/// Assets: the storage page.
-pub const ASSETS: &[Entry] = &[row("Assets", "/storage", "folder-open")];
+/// Admin: the owner's administration pages, grouped by section as Rimelight Space groups its admin rows. Only the pages
+/// Personal needs now are here (single user): asset tags, and the audit log.
+pub const ADMIN: &[Entry] = &[
+    heading("Assets"),
+    row("Asset tags", "/admin/asset-tags", "tag"),
+    heading("Security"),
+    row("Audit log", "/admin/audit", "scroll-text"),
+];

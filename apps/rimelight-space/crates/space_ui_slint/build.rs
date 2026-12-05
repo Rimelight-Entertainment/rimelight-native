@@ -61,6 +61,17 @@ fn main() {
             // The shared Mail page (packages/mail_ui): `@mail_ui/mail.slint`. Every Space app compiles this crate, so the
             // desktop, web, Android and gallery builds all get it from here.
             ("mail_ui".to_string(), PathBuf::from(mail_ui::UI_DIR)),
+            // The shared drive page (packages/drive_ui): `@drive_ui/drive.slint`. By path, like canvas_ui: drive_ui links
+            // rimelight_media (FFmpeg on Windows), and a build script cannot load those DLLs.
+            (
+                "drive_ui".to_string(),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/drive_ui/ui"),
+            ),
+            // The shared audit log (packages/audit_ui): `@audit_ui/audit.slint`. By path, like drive_ui.
+            (
+                "audit_ui".to_string(),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/audit_ui/ui"),
+            ),
             // The shared Tasks page (packages/tasks_ui): `@tasks_ui/todos.slint`.
             ("tasks_ui".to_string(), PathBuf::from(tasks_ui::UI_DIR)),
             // The shared Notes and Notebooks pages (packages/notebook_ui): `@notebook_ui/notes.slint` and `notebooks.slint`.

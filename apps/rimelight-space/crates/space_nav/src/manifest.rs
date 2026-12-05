@@ -265,6 +265,7 @@ const HOME_PERSONAL: &[Row] = &[
         2,
         "presentation",
     ),
+    ("/home/assets", "Assets", &[T::List], 2, "folder-open"),
 ];
 
 /// Home > Time & Pay (owner direction 5). Payslips keep the existing route and row (no duplicate route).
@@ -337,6 +338,8 @@ const PROJECT_PAGES: &[Row] = &[
         6,
         "presentation",
     ),
+    // Assets (owner, 2026-12-04): the project drive, right under Canvases.
+    ("/p/:key/assets", "Assets", &[T::List], 6, "folder-open"),
     (
         "/p/:key/timeline",
         "Timeline",
@@ -387,12 +390,9 @@ const PROJECT_DOCS: &[Row] = &[
         6,
         "table-properties",
     ),
-    ("/p/:key/files", "Files", &[T::List], 5, "folder"),
 ];
 
 const PROJECT_CODE: &[Row] = &[
-    ("/p/:key/assets", "Asset pipeline", &[T::List], 7, "layers"),
-    ("/p/:key/assets/:id", "Asset", &[T::Detail], 7, "box"),
     (
         "/p/:key/code/repos",
         "Repositories",
@@ -501,6 +501,7 @@ const COMPANY_INFORMATION: &[Row] = &[
         8,
         "book-marked",
     ),
+    ("/company/assets", "Assets", &[T::List], 8, "folder-open"),
     (
         "/company/learning",
         "Learning",
@@ -1197,7 +1198,7 @@ const ADMIN_INTEGRATIONS: &[Row] = &[
 ];
 const ADMIN_PROJECTS: &[Row] = &[("/admin/types-tags", "Types & Tags", &[T::Form], 1, "tag")];
 
-/// Admin > Content (CMS.6): the content types (collections) and the media library.
+/// Admin > Content (CMS.6): the content types (collections). The organisation's files are Company > Information > Assets.
 const ADMIN_CONTENT: &[Row] = &[
     (
         "/admin/content/collections",
@@ -1207,11 +1208,25 @@ const ADMIN_CONTENT: &[Row] = &[
         "layers",
     ),
     (
-        "/admin/content/media",
-        "Media library",
+        "/admin/content/asset-tags",
+        "Asset tags",
+        &[T::Form],
+        1,
+        "tag",
+    ),
+    (
+        "/admin/content/asset-roles",
+        "Asset roles",
+        &[T::Grid],
+        1,
+        "shield-check",
+    ),
+    (
+        "/admin/content/asset-access",
+        "Asset access",
         &[T::List],
-        9,
-        "folders",
+        1,
+        "user-check",
     ),
 ];
 

@@ -323,6 +323,8 @@ pub fn icon(icons: &Icons<'_>, name: &str) -> Image {
         "user-search" => icons.get_user_search(),
         "users-round" => icons.get_users_round(),
         "video" => icons.get_video(),
+        "image" => icons.get_image(),
+        "music" => icons.get_music(),
         "wallet" => icons.get_wallet(),
         "warehouse" => icons.get_warehouse(),
         "webhook" => icons.get_webhook(),

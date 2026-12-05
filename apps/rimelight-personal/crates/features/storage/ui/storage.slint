@@ -1,711 +1,308 @@
-// The Storage page (web: src/components/storage/R2FileManager.tsx). It draws only.
-// Data comes in through properties; every user action goes out through a `*-requested` callback. The Rust controller
-// (src/lib.rs of this crate) holds the state, and the shell's glue wires the two.
-// No colour, size, font or duration literal here: everything comes from Tokens, Type and Icons.
+// The Assets page: the shared asset browser (packages/drive_ui) composed for Personal. It draws only. Every value comes from
+// AssetsState, which the Rust glue (apps/rimelight-personal/.../pages/storage.rs) fills from the drive controller's view,
+// and every action goes back out through a callback of AssetsState.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
-import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
-import { Card } from "@rimelight_ui/components/card.slint";
+import {
+    DriveToolbar, DriveGrid, DriveList, DriveInspector, DriveUsageBar, DriveUploadsPanel, DriveDialogs,
+    DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption,
+    DrivePendingKind,
+} from "@drive_ui/drive.slint";
 
-export struct StorageFolderRow {
-    path: string,
-    label: string,
-    depth: int,
-    count: int,
-    selected: bool,
-}
+export {
+    DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption,
+    DrivePendingKind,
+} from "@drive_ui/drive.slint";
 
-export struct StorageCrumb {
-    label: string,
-    path: string,
-}
-
-export struct StorageFolderCard {
-    path: string,
-    name: string,
-    count: int,
-}
-
-export struct StorageFileRow {
-    id: string,
-    name: string,
-    key: string,
-    url: string,
-    size: string,
-    mime: string,
-    ext: string,
-    // image, video, audio or document.
-    kind: string,
-    nested: bool,
-    selected: bool,
-    copied: bool,
-    // "m:ss" for video and audio; empty until known.
-    duration: string,
-    // True when `preview` holds a decoded image for this card (the glue sets it from the controller's thumbnail).
-    has-preview: bool,
-    preview: image,
-    playing: bool,
-}
-
-export struct StorageInspector {
-    id: string,
-    name: string,
-    key: string,
-    url: string,
-    size: string,
-    mime: string,
-    ext: string,
-    kind: string,
-    basename: string,
-    folder: string,
-    folder-options: [SelectOption],
-    preview-key: string,
-    saving: bool,
-    has-preview: bool,
-    preview: image,
-}
-
-// A drag from a file's handle onto a folder row. The handle reports window coordinates; the page works out which
-// folder row is under them (the tree rows have a fixed height and spacing, so the row is a division).
-component DragHandle inherits Rectangle {
-    in property <string> file-id;
-    callback drag-started(string);
-    callback drag-moved(length);
-    callback drag-ended();
-
-    height: Tokens.size-control-md;
-    horizontal-stretch: 1;
-
-    ta := TouchArea {
-        width: parent.width;
-        height: parent.height;
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) {
-                root.drag-started(root.file-id);
-            }
-            if (event.kind == PointerEventKind.up) {
-                root.drag-ended();
-            }
-        }
-        moved => {
-            if (self.pressed) {
-                root.drag-moved(self.absolute-position.y + self.mouse-y);
-            }
-        }
-    }
-
-    Text {
-        text: @tr("Drag to a folder");
-        color: Tokens.text-muted;
-        vertical-alignment: center;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-    }
-}
-
-export component StoragePage inherits VerticalLayout {
-    // Data in.
-    in property <[StorageFolderRow]> folders;
-    in property <int> root-count;
-    in property <bool> root-selected;
-    in property <[StorageCrumb]> crumbs;
-    in property <[StorageFolderCard]> subfolders;
-    in property <[StorageFileRow]> files;
-    in property <bool> table-view;
-    // The type pill index: 0 all, 1 images, 2 videos, 3 audio, 4 documents.
-    in property <int> filter;
-    in property <int> selected-count;
-    in property <bool> all-visible-selected;
-    in property <bool> loading;
-    in property <bool> uploading;
-    in property <string> error;
-    in property <bool> folder-empty;
-    in property <bool> new-folder-open;
-    // The inspector is open when `inspector.id` is not empty.
-    in property <StorageInspector> inspector;
-    // The open confirmation text, empty when none is pending.
-    in property <string> confirm-message;
-    // The search text. Rust keeps it too, so it is two-way.
+// The page's data and actions. Names follow the drive parts: `inspector-*`, `upload-*`, `dialog-*` group the parts' inputs.
+export global AssetsState {
+    // Toolbar.
     in-out property <string> query;
-    // The name typed in the New Folder dialog. Rust clears it when the folder is made.
-    in-out property <string> new-folder-name;
+    in property <[DriveCrumb]> crumbs;
+    in property <int> type-index: 0;
+    in property <[DriveTagOption]> tags;
+    in property <int> sort-index: 0;
+    in property <bool> sort-desc: false;
+    in property <bool> grid-view: true;
+    in property <bool> trash-view: false;
+    in property <bool> can-view: false;
+    in property <bool> can-upload: false;
+    in property <bool> can-new-folder: false;
 
-    // Drag state, internal to the page. drag-over: -2 none, -1 the root row, otherwise the folder index.
-    property <string> drag-id;
-    property <int> drag-over: -2;
+    // Listing (the grid or the list, whichever `grid-view` picks).
+    in property <[DriveFolderItem]> folders;
+    in property <[DriveFileItem]> files;
+    in property <bool> can-move: false;
+    in property <bool> can-download: false;
+    in property <bool> can-rename: false;
+    in property <bool> can-copy-out: false;
+    in property <bool> can-tag: false;
+    in property <bool> can-trash: false;
+    in property <bool> can-restore: false;
+    in property <bool> can-purge: false;
+    in property <bool> can-public-link: false;
+    in property <string> startup-error;
+    in property <string> error;
+    in property <string> notice;
 
-    // Actions out.
-    callback refresh-requested();
-    callback open-folder-requested(string);
+    // Inspector, shown while `inspector-open`.
+    in property <bool> inspector-open: false;
+    in property <string> inspector-kind;
+    in property <string> inspector-name;
+    in property <image> inspector-icon;
+    in property <image> inspector-thumbnail;
+    in property <bool> inspector-has-thumb: false;
+    in property <string> inspector-size-text;
+    in property <string> inspector-date-text;
+    in property <string> inspector-location-text;
+    in property <bool> inspector-is-public: false;
+    in property <string> inspector-public-url;
+    in property <string> inspector-tags-text;
+    in property <[DriveRefItem]> inspector-refs;
+    // The tag text being edited. The glue sets it when a different item is inspected.
+    in-out property <string> inspector-tag-draft;
+
+    // Usage against the limit, in bytes.
+    in property <float> usage: 0;
+    in property <float> limit: 0;
+    in property <string> usage-text;
+    in property <string> limit-text;
+
+    // Uploads.
+    in property <[DriveUploadItem]> uploads;
+
+    // Dialogs.
+    in property <DrivePendingKind> dialog-pending: DrivePendingKind.none;
+    in property <int> dialog-item-count: 0;
+    in-out property <string> dialog-name-draft;
+    in property <string> dialog-attempted-name;
+    in property <string> dialog-suggestion;
+    in property <[DriveRefItem]> dialog-refs;
+    in property <[DriveCrumb]> dialog-picker-crumbs;
+    in property <[DriveFolderItem]> dialog-picker-folders;
+    in property <string> dialog-picker-folder;
+    in property <bool> dialog-picker-loading: false;
+    in property <[DriveTargetOption]> dialog-targets;
+    in property <bool> dialog-targets-loading: false;
+
+    callback crumb-activated(string);
     callback query-changed(string);
-    callback filter-requested(int);
-    callback table-requested(bool);
-    callback toggle-select-requested(string);
-    callback select-visible-requested(bool);
+    callback type-picked(int);
+    callback tag-picked(string);
+    callback sort-picked(int);
+    callback grid-view-requested(bool);
     callback new-folder-requested();
-    callback new-folder-name-changed(string);
-    callback create-folder-requested();
-    callback close-new-folder-requested();
     callback upload-requested();
-    callback open-detail-requested(string);
-    callback close-detail-requested();
-    callback detail-basename-changed(string);
-    callback detail-folder-changed(string);
-    callback save-detail-requested();
-    callback copy-requested(string);
-    callback delete-requested(string);
-    callback delete-selected-requested();
-    callback confirm-delete-requested();
-    callback cancel-delete-requested();
+    callback trash-view-requested();
+
+    // Kind ("folder" or "file"), id, ctrl, shift.
+    callback item-clicked(string, string, bool, bool);
+    callback item-double-clicked(string, string);
+    // Action id, target kind, target id.
+    callback item-action(string, string, string);
+    // Dragged kind, dragged id, target folder id.
+    callback item-dropped(string, string, string);
+    // The file cards or rows on screen, as indices into `files`. The glue loads their thumbnails.
+    callback visible-range-changed(int, int);
+
+    callback inspector-close-requested();
+    callback inspector-download-requested();
+    callback inspector-rename-requested();
+    callback inspector-trash-requested();
+    callback inspector-save-tags-requested(string);
+    callback inspector-public-changed-requested(bool);
+    callback inspector-copy-link-requested();
+    callback inspector-reference-clicked(int);
+
+    callback upload-pause-requested(string);
+    callback upload-resume-requested(string);
+    callback upload-cancel-requested(string);
+    callback upload-accept-name-requested(string);
+
+    callback dialog-dismissed();
+    callback dialog-submit-requested(string);
+    callback dialog-accept-suggestion-requested();
+    callback dialog-confirm-requested();
+    callback dialog-picker-open-requested(string);
+    callback dialog-move-here-requested();
+    callback dialog-transfer-requested(string, bool);
+
     callback dismiss-error-requested();
-    // A file was dropped on a folder row (or the root row): the file's id and the folder path ("" for the root).
-    callback move-requested(string, string);
-    callback toggle-audio-requested(string);
-    // The file ids of the cards the page shows, so the controller can load their previews lazily.
-    callback previews-visible-requested([string]);
+}
 
-    // The folder index under window y, or -1 for the root row, or -2 for none.
-    function drop-index(y: length) -> int {
-        if (y >= root-row.absolute-position.y && y < root-row.absolute-position.y + root-row.height) {
-            return -1;
-        }
-        if (y < tree.absolute-position.y) {
-            return -2;
-        }
-        if (floor((y - tree.absolute-position.y) / (Tokens.size-control-md + Tokens.space-1)) >= root.folders.length) {
-            return -2;
-        }
-        return floor((y - tree.absolute-position.y) / (Tokens.size-control-md + Tokens.space-1));
-    }
-
-    function folder-for(index: int) -> string {
-        if (index == -1) {
-            return "";
-        }
-        return root.folders[index].path;
-    }
-
+// The Assets page: the usage bar at the top, the banners, the toolbar, the listing with the inspector beside it, the uploads,
+// and the dialogs. Space composes the same parts in the same order (apps/rimelight-space/.../drive-page.slint).
+export component AssetsPage inherits VerticalLayout {
     spacing: Tokens.space-3;
 
-    // Toolbar: upload, new folder, batch delete, view switch, type pills and search.
-    HorizontalLayout {
-        spacing: Tokens.space-2;
-
-        Button {
-            text: root.uploading ? @tr("Uploading...") : @tr("Upload Files");
-            variant: ButtonVariant.primary;
-            size: ButtonSize.md;
-            enabled: !root.uploading;
-            clicked => { root.upload-requested(); }
-        }
-        Button {
-            text: @tr("New Folder");
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
-            clicked => { root.new-folder-requested(); }
-        }
-        if root.selected-count > 0 : Button {
-            text: @tr("Delete ({})", root.selected-count);
-            variant: ButtonVariant.danger;
-            size: ButtonSize.md;
-            clicked => { root.delete-selected-requested(); }
-        }
-        Button {
-            text: @tr("Grid");
-            accessible-name: @tr("Grid view");
-            variant: root.table-view ? ButtonVariant.secondary : ButtonVariant.primary;
-            size: ButtonSize.md;
-            clicked => { root.table-requested(false); }
-        }
-        Button {
-            text: @tr("Table");
-            accessible-name: @tr("Table / list view");
-            variant: root.table-view ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.md;
-            clicked => { root.table-requested(true); }
-        }
-        SearchField {
-            horizontal-stretch: 1;
-            text <=> root.query;
-            placeholder: @tr("Search assets");
-            accessible-name: @tr("Search assets");
-            changed(value) => { root.query-changed(value); }
-        }
+    DriveUsageBar {
+        usage: AssetsState.usage;
+        limit: AssetsState.limit;
+        usage-text: AssetsState.usage-text;
+        limit-text: AssetsState.limit-text;
     }
 
-    HorizontalLayout {
-        spacing: Tokens.space-2;
-        alignment: start;
-
-        for label[index] in [@tr("All"), @tr("Images"), @tr("Video"), @tr("Audio"), @tr("Documents")] : Button {
-            text: label;
-            variant: root.filter == index ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.filter-requested(index); }
-        }
-    }
-
-    if root.uploading || root.loading : HorizontalLayout {
-        spacing: Tokens.space-2;
-        alignment: start;
-
-        Spinner {
-            size: SpinnerSize.sm;
-        }
-        Text {
-            text: root.uploading ? @tr("Uploading...") : @tr("Loading…");
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-        }
-    }
-
-    if root.error != "" : Banner {
+    if AssetsState.error != "" : Banner {
         tone: BannerTone.danger;
-        title: @tr("Something went wrong");
-        description: root.error;
+        title: AssetsState.error;
         dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        dismiss-clicked => { AssetsState.dismiss-error-requested(); }
+    }
+
+    if AssetsState.startup-error != "" : Text {
+        text: AssetsState.startup-error;
+        color: Tokens.text-muted;
+    }
+
+    if AssetsState.notice != "" : Text {
+        text: AssetsState.notice;
+        color: Tokens.text-muted;
+    }
+
+    DriveToolbar {
+        query <=> AssetsState.query;
+        crumbs: AssetsState.crumbs;
+        type-index: AssetsState.type-index;
+        tags: AssetsState.tags;
+        sort-index: AssetsState.sort-index;
+        sort-desc: AssetsState.sort-desc;
+        grid-view: AssetsState.grid-view;
+        trash-view: AssetsState.trash-view;
+        can-view: AssetsState.can-view;
+        can-upload: AssetsState.can-upload;
+        can-new-folder: AssetsState.can-new-folder;
+
+        crumb-activated(id) => { AssetsState.crumb-activated(id); }
+        query-changed(value) => { AssetsState.query-changed(value); }
+        type-picked(index) => { AssetsState.type-picked(index); }
+        tag-picked(value) => { AssetsState.tag-picked(value); }
+        sort-picked(index) => { AssetsState.sort-picked(index); }
+        grid-view-requested(on) => { AssetsState.grid-view-requested(on); }
+        new-folder-requested() => { AssetsState.new-folder-requested(); }
+        upload-requested() => { AssetsState.upload-requested(); }
+        trash-view-requested() => { AssetsState.trash-view-requested(); }
     }
 
     HorizontalLayout {
-        spacing: Tokens.space-4;
+        spacing: Tokens.space-3;
         vertical-stretch: 1;
 
-        // Folder directory on the left. Files dragged from the main area drop onto these rows.
         VerticalLayout {
             horizontal-stretch: 1;
-            spacing: Tokens.space-1;
-
-            Text {
-                text: @tr("Folder Directory");
-                color: Tokens.text-muted;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-            }
-            root-row := Rectangle {
-                height: Tokens.size-control-md;
-                background: root.drag-over == -1 ? Tokens.surface-raised : transparent;
-                border-radius: Tokens.radius-control;
-
-                Button {
-                    text: @tr("All files ({})", root.root-count);
-                    variant: root.root-selected ? ButtonVariant.primary : ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    full-width: true;
-                    clicked => { root.open-folder-requested(""); }
-                }
-            }
-            Flickable {
-                vertical-stretch: 1;
-                interactive: true;
-                content-height: tree.preferred-height;
-
-                tree := VerticalLayout {
-                    width: parent.width;
-                    spacing: Tokens.space-1;
-                    alignment: start;
-
-                    for folder[index] in root.folders : Rectangle {
-                        height: Tokens.size-control-md;
-                        background: root.drag-over == index ? Tokens.surface-raised : transparent;
-                        border-radius: Tokens.radius-control;
-
-                        Button {
-                            text: folder.label + " (" + folder.count + ")";
-                            accessible-name: folder.path;
-                            variant: folder.selected ? ButtonVariant.primary : ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            full-width: true;
-                            clicked => { root.open-folder-requested(folder.path); }
-                        }
-                    }
-                }
-            }
-        }
-
-        // The main area: breadcrumbs, folders, files.
-        VerticalLayout {
-            horizontal-stretch: 4;
-            spacing: Tokens.space-3;
-
-            HorizontalLayout {
-                spacing: Tokens.space-1;
-                alignment: start;
-
-                for crumb[index] in root.crumbs : HorizontalLayout {
-                    spacing: Tokens.space-1;
-
-                    if index > 0 : Text {
-                        text: "/";
-                        color: Tokens.text-muted;
-                        vertical-alignment: center;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                    }
-                    Button {
-                        text: crumb.label;
-                        variant: ButtonVariant.link;
-                        size: ButtonSize.sm;
-                        clicked => { root.open-folder-requested(crumb.path); }
-                    }
-                }
-            }
-
-            if root.subfolders.length > 0 : Text {
-                text: @tr("Folders ({})", root.subfolders.length);
-                color: Tokens.text-muted;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-            }
-            if root.subfolders.length > 0 : HorizontalLayout {
-                spacing: Tokens.space-2;
-                alignment: start;
-
-                for folder in root.subfolders : Button {
-                    text: folder.name + " (" + folder.count + ")";
-                    accessible-name: folder.path;
-                    variant: ButtonVariant.secondary;
-                    size: ButtonSize.sm;
-                    clicked => { root.open-folder-requested(folder.path); }
-                }
-            }
-
-            if root.folder-empty && !root.loading : EmptyState {
-                title: @tr("Folder is empty");
-                description: @tr("Drag files here or use the upload button above.");
-            }
-
-            if root.table-view && root.files.length > 0 : HorizontalLayout {
-                spacing: Tokens.space-2;
-
-                Checkbox {
-                    accessible-name: @tr("Select all");
-                    check-state: root.all-visible-selected ? CheckState.checked : CheckState.unchecked;
-                    changed(checked) => { root.select-visible-requested(checked); }
-                }
-                Text {
-                    text: @tr("Name");
-                    horizontal-stretch: 4;
-                    color: Tokens.text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                }
-                Text {
-                    text: @tr("Type");
-                    horizontal-stretch: 1;
-                    color: Tokens.text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                }
-                Text {
-                    text: @tr("Size");
-                    horizontal-stretch: 1;
-                    color: Tokens.text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                }
-                Text {
-                    text: @tr("Actions");
-                    horizontal-stretch: 2;
-                    color: Tokens.text-muted;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                }
-            }
-
-            Flickable {
-                vertical-stretch: 1;
-                interactive: true;
-                content-height: body.preferred-height;
-
-                body := VerticalLayout {
-                    width: parent.width;
-                    spacing: Tokens.space-2;
-                    alignment: start;
-
-                    // Grid view: three cards per row.
-                    if !root.table-view : GridLayout {
-                        spacing: Tokens.space-2;
-
-                        for file[index] in root.files : Card {
-                            col: mod(index, 3);
-                            row: floor(index / 3);
-                            horizontal-stretch: 1;
-                            title: file.name;
-
-                            VerticalLayout {
-                                spacing: Tokens.space-1;
-
-                                // Preview: the decoded image when there is one, otherwise the type's label.
-                                if file.has-preview : Image {
-                                    source: file.preview;
-                                    image-fit: contain;
-                                    horizontal-stretch: 1;
-                                    height: Tokens.size-control-md * 4;
-                                }
-                                if !file.has-preview : Text {
-                                    text: file.kind == "image" ? @tr("Image") : file.kind == "video" ? @tr("Video") : file.kind == "audio" ? @tr("Audio") : @tr("Document");
-                                    color: Tokens.text-muted;
-                                    font-family: Type.body.family;
-                                    font-size: Type.body.size;
-                                }
-
-                                Checkbox {
-                                    accessible-name: @tr("Select {}", file.name);
-                                    text: file.name;
-                                    check-state: file.selected ? CheckState.checked : CheckState.unchecked;
-                                    changed(checked) => { root.toggle-select-requested(file.key); }
-                                }
-                                Text {
-                                    text: @tr("{}{} · {}", file.size, file.duration != "" ? " · " + file.duration : "", file.nested ? @tr("nested") : @tr("root"));
-                                    color: Tokens.text-muted;
-                                    font-family: Type.caption.family;
-                                    font-size: Type.caption.size;
-                                }
-                                if file.kind == "audio" : Button {
-                                    text: file.playing ? @tr("Stop") : @tr("Play");
-                                    accessible-name: (file.playing ? @tr("Stop ") : @tr("Play ")) + file.name;
-                                    variant: ButtonVariant.secondary;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.toggle-audio-requested(file.id); }
-                                }
-                                HorizontalLayout {
-                                    spacing: Tokens.space-1;
-                                    alignment: start;
-
-                                    Button {
-                                        text: file.copied ? @tr("Copied") : @tr("Copy public URL");
-                                        accessible-name: @tr("Copy public URL {}", file.name);
-                                        variant: ButtonVariant.ghost;
-                                        size: ButtonSize.sm;
-                                        clicked => { root.copy-requested(file.key); }
-                                    }
-                                    Button {
-                                        text: @tr("Inspect & rename");
-                                        accessible-name: @tr("Inspect and rename {}", file.name);
-                                        variant: ButtonVariant.ghost;
-                                        size: ButtonSize.sm;
-                                        clicked => { root.open-detail-requested(file.id); }
-                                    }
-                                    Button {
-                                        text: @tr("Delete");
-                                        accessible-name: @tr("Delete file {}", file.name);
-                                        variant: ButtonVariant.ghost;
-                                        size: ButtonSize.sm;
-                                        clicked => { root.delete-requested(file.id); }
-                                    }
-                                }
-                                DragHandle {
-                                    file-id: file.id;
-                                    drag-started(id) => { root.drag-id = id; root.drag-over = -2; }
-                                    drag-moved(y) => { root.drag-over = root.drop-index(y); }
-                                    drag-ended => {
-                                        if (root.drag-over != -2) {
-                                            root.move-requested(root.drag-id, root.folder-for(root.drag-over));
-                                        }
-                                        root.drag-id = "";
-                                        root.drag-over = -2;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Table view: one row per file.
-                    if root.table-view : VerticalLayout {
-                        spacing: Tokens.space-2;
-
-                        for file in root.files : HorizontalLayout {
-                            spacing: Tokens.space-2;
-
-                            Checkbox {
-                                accessible-name: @tr("Select {}", file.name);
-                                check-state: file.selected ? CheckState.checked : CheckState.unchecked;
-                                changed(checked) => { root.toggle-select-requested(file.key); }
-                            }
-                            Button {
-                                text: file.name;
-                                variant: ButtonVariant.link;
-                                size: ButtonSize.sm;
-                                horizontal-stretch: 4;
-                                clicked => { root.open-detail-requested(file.id); }
-                            }
-                            Text {
-                                text: file.mime == "" ? file.ext : file.mime;
-                                horizontal-stretch: 1;
-                                color: Tokens.text-muted;
-                                font-family: Type.body.family;
-                                font-size: Type.body.size;
-                            }
-                            Text {
-                                text: file.size + (file.duration != "" ? " · " + file.duration : "");
-                                horizontal-stretch: 1;
-                                color: Tokens.text-muted;
-                                font-family: Type.body.family;
-                                font-size: Type.body.size;
-                            }
-                            HorizontalLayout {
-                                horizontal-stretch: 2;
-                                spacing: Tokens.space-1;
-
-                                if file.kind == "audio" : Button {
-                                    text: file.playing ? @tr("Stop") : @tr("Play");
-                                    accessible-name: (file.playing ? @tr("Stop ") : @tr("Play ")) + file.name;
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.toggle-audio-requested(file.id); }
-                                }
-                                Button {
-                                    text: file.copied ? @tr("Copied") : @tr("Copy URL");
-                                    accessible-name: @tr("Copy URL {}", file.name);
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.copy-requested(file.key); }
-                                }
-                                Button {
-                                    text: @tr("Inspect & edit");
-                                    accessible-name: @tr("Inspect and edit {}", file.name);
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.open-detail-requested(file.id); }
-                                }
-                                Button {
-                                    text: @tr("Delete");
-                                    accessible-name: @tr("Delete {}", file.name);
-                                    variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.delete-requested(file.id); }
-                                }
-                                DragHandle {
-                                    file-id: file.id;
-                                    drag-started(id) => { root.drag-id = id; root.drag-over = -2; }
-                                    drag-moved(y) => { root.drag-over = root.drop-index(y); }
-                                    drag-ended => {
-                                        if (root.drag-over != -2) {
-                                            root.move-requested(root.drag-id, root.folder-for(root.drag-over));
-                                        }
-                                        root.drag-id = "";
-                                        root.drag-over = -2;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // New Folder dialog. Folder names exist only in this session; the server has no folder endpoint.
-    if root.new-folder-open : Dialog {
-        title: @tr("Create New Folder");
-        size: DialogSize.sm;
-        close-label: @tr("Close");
-        actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
-            { text: @tr("Create"), variant: ButtonVariant.primary },
-        ];
-        action-clicked(index) => {
-            if index == 0 { root.close-new-folder-requested(); } else { root.create-folder-requested(); }
-        }
-        closed => { root.close-new-folder-requested(); }
-
-        Input {
-            placeholder: @tr("e.g. avatars, mixes, projects");
-            accessible-name: @tr("Folder name");
-            text <=> root.new-folder-name;
-            changed(value) => { root.new-folder-name-changed(value); }
-            submitted(value) => { root.create-folder-requested(); }
-        }
-    }
-
-    // Asset inspector: rename, move, and the file's details.
-    if root.inspector.id != "" : Dialog {
-        title: @tr("Asset Inspector");
-        size: DialogSize.lg;
-        close-label: @tr("Close");
-        closed => { root.close-detail-requested(); }
-
-        if root.inspector.has-preview : Image {
-            source: root.inspector.preview;
-            image-fit: contain;
-            height: Tokens.size-control-md * 6;
-        }
-        if root.inspector.kind != "image" : Text {
-            text: root.inspector.kind == "video" ? @tr("Video") : root.inspector.kind == "audio" ? @tr("Audio") : @tr("Document (binary file)");
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-        }
-
-        Button {
-            text: @tr("Copy public URL");
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.sm;
-            clicked => { root.copy-requested(root.inspector.key); }
-        }
-        Input {
-            placeholder: @tr("Filename (Basename)");
-            accessible-name: @tr("Filename (Basename)");
-            text: root.inspector.basename;
-            changed(value) => { root.detail-basename-changed(value); }
-        }
-        Text {
-            text: @tr("Preview: {}", root.inspector.preview-key);
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-        }
-        Select {
-            accessible-name: @tr("Destination folder");
-            size: SelectSize.md;
-            value: root.inspector.folder;
-            options: root.inspector.folder-options;
-            changed(value) => { root.detail-folder-changed(value); }
-        }
-        Text {
-            text: @tr("Size {} · {} · .{}", root.inspector.size, root.inspector.mime, root.inspector.ext);
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-        }
-        HorizontalLayout {
             spacing: Tokens.space-2;
-            alignment: end;
 
-            Button {
-                text: @tr("Delete");
-                variant: ButtonVariant.danger;
-                size: ButtonSize.md;
-                clicked => { root.delete-requested(root.inspector.id); }
+            if AssetsState.grid-view : DriveGrid {
+                vertical-stretch: 1;
+                folders: AssetsState.folders;
+                files: AssetsState.files;
+                trash-view: AssetsState.trash-view;
+                can-move: AssetsState.can-move;
+                can-download: AssetsState.can-download;
+                can-rename: AssetsState.can-rename;
+                can-copy-out: AssetsState.can-copy-out;
+                can-tag: AssetsState.can-tag;
+                can-trash: AssetsState.can-trash;
+                can-restore: AssetsState.can-restore;
+                can-purge: AssetsState.can-purge;
+                can-public-link: AssetsState.can-public-link;
+
+                item-clicked(kind, id, ctrl, shift) => { AssetsState.item-clicked(kind, id, ctrl, shift); }
+                item-double-clicked(kind, id) => { AssetsState.item-double-clicked(kind, id); }
+                item-action(action, kind, id) => { AssetsState.item-action(action, kind, id); }
+                item-dropped(kind, id, target) => { AssetsState.item-dropped(kind, id, target); }
+                visible-range-changed(first, last) => { AssetsState.visible-range-changed(first, last); }
             }
-            Button {
-                text: root.inspector.saving ? @tr("Saving...") : @tr("Save");
-                variant: ButtonVariant.primary;
-                size: ButtonSize.md;
-                enabled: !root.inspector.saving;
-                clicked => { root.save-detail-requested(); }
+
+            if !AssetsState.grid-view : DriveList {
+                vertical-stretch: 1;
+                folders: AssetsState.folders;
+                files: AssetsState.files;
+                trash-view: AssetsState.trash-view;
+                can-move: AssetsState.can-move;
+                can-download: AssetsState.can-download;
+                can-rename: AssetsState.can-rename;
+                can-copy-out: AssetsState.can-copy-out;
+                can-tag: AssetsState.can-tag;
+                can-trash: AssetsState.can-trash;
+                can-restore: AssetsState.can-restore;
+                can-purge: AssetsState.can-purge;
+                can-public-link: AssetsState.can-public-link;
+
+                item-clicked(kind, id, ctrl, shift) => { AssetsState.item-clicked(kind, id, ctrl, shift); }
+                item-double-clicked(kind, id) => { AssetsState.item-double-clicked(kind, id); }
+                item-action(action, kind, id) => { AssetsState.item-action(action, kind, id); }
+                item-dropped(kind, id, target) => { AssetsState.item-dropped(kind, id, target); }
+                visible-range-changed(first, last) => { AssetsState.visible-range-changed(first, last); }
             }
+        }
+
+        // The inspector is a fixed-width panel on the right, shown while something is inspected.
+        if AssetsState.inspector-open : DriveInspector {
+            width: Tokens.size-sheet-sm;
+            vertical-stretch: 1;
+            kind: AssetsState.inspector-kind;
+            name: AssetsState.inspector-name;
+            icon: AssetsState.inspector-icon;
+            thumbnail: AssetsState.inspector-thumbnail;
+            has-thumb: AssetsState.inspector-has-thumb;
+            size-text: AssetsState.inspector-size-text;
+            date-text: AssetsState.inspector-date-text;
+            location-text: AssetsState.inspector-location-text;
+            is-public: AssetsState.inspector-is-public;
+            public-url: AssetsState.inspector-public-url;
+            tags-text: AssetsState.inspector-tags-text;
+            refs: AssetsState.inspector-refs;
+            tag-draft <=> AssetsState.inspector-tag-draft;
+            can-download: AssetsState.can-download;
+            can-rename: AssetsState.can-rename;
+            can-tag: AssetsState.can-tag;
+            can-public-link: AssetsState.can-public-link;
+            can-trash: AssetsState.can-trash;
+
+            close-requested() => { AssetsState.inspector-close-requested(); }
+            download-requested() => { AssetsState.inspector-download-requested(); }
+            rename-requested() => { AssetsState.inspector-rename-requested(); }
+            trash-requested() => { AssetsState.inspector-trash-requested(); }
+            save-tags-requested(value) => { AssetsState.inspector-save-tags-requested(value); }
+            public-changed-requested(on) => { AssetsState.inspector-public-changed-requested(on); }
+            copy-link-requested() => { AssetsState.inspector-copy-link-requested(); }
+            reference-clicked(index) => { AssetsState.inspector-reference-clicked(index); }
         }
     }
 
-    // Delete confirmation (the web page's confirm() prompts).
-    if root.confirm-message != "" : ConfirmDialog {
-        title: @tr("Confirm delete");
-        message: root.confirm-message;
-        confirm-label: @tr("Delete");
-        danger: true;
-        confirmed => { root.confirm-delete-requested(); }
-        cancelled => { root.cancel-delete-requested(); }
+    if AssetsState.uploads.length > 0 : DriveUploadsPanel {
+        uploads: AssetsState.uploads;
+
+        pause-requested(id) => { AssetsState.upload-pause-requested(id); }
+        resume-requested(id) => { AssetsState.upload-resume-requested(id); }
+        cancel-requested(id) => { AssetsState.upload-cancel-requested(id); }
+        accept-name-requested(id) => { AssetsState.upload-accept-name-requested(id); }
     }
+}
+
+// The drive dialogs (new folder, rename, name taken, trash and purge confirmations, move, transfer). Placed once, at the
+// window root, like MailDialogs: inside the page layout they would take part in its sizing.
+export component AssetsDialogs inherits DriveDialogs {
+    pending: AssetsState.dialog-pending;
+    item-count: AssetsState.dialog-item-count;
+    name-draft <=> AssetsState.dialog-name-draft;
+    attempted-name: AssetsState.dialog-attempted-name;
+    suggestion: AssetsState.dialog-suggestion;
+    refs: AssetsState.dialog-refs;
+    picker-crumbs: AssetsState.dialog-picker-crumbs;
+    picker-folders: AssetsState.dialog-picker-folders;
+    picker-folder: AssetsState.dialog-picker-folder;
+    picker-loading: AssetsState.dialog-picker-loading;
+    targets: AssetsState.dialog-targets;
+    targets-loading: AssetsState.dialog-targets-loading;
+    can-copy-out: AssetsState.can-copy-out;
+    can-move: AssetsState.can-move;
+
+    dismissed() => { AssetsState.dialog-dismissed(); }
+    submit-requested(name) => { AssetsState.dialog-submit-requested(name); }
+    accept-suggestion-requested() => { AssetsState.dialog-accept-suggestion-requested(); }
+    confirm-requested() => { AssetsState.dialog-confirm-requested(); }
+    picker-open-requested(folder) => { AssetsState.dialog-picker-open-requested(folder); }
+    move-here-requested() => { AssetsState.dialog-move-here-requested(); }
+    transfer-requested(target, to-move) => { AssetsState.dialog-transfer-requested(target, to-move); }
 }

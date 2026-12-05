@@ -54,6 +54,8 @@ pub mod tile_drop;
 
 // Back and forward history of one page tab (planned feature A): the route rules over the shared History (src/slint_ui/history.rs).
 pub mod history;
+// Assets: the shared drive page (packages/drive_ui) for Home > Personal, a project and Company > Information (src/slint_ui/drive_page.rs).
+pub mod drive_page;
 
 // Space routes for the shared shell models (ST2.5b): the rail areas, Home and the page titles (src/slint_ui/routes.rs).
 pub mod routes;

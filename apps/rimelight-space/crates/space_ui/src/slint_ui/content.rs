@@ -13,7 +13,7 @@ use space_area_content::page::{self, EditorBinder, EditorHandle, PageDeps};
 use space_area_content::presence;
 use space_area_content::routes::{self, Route};
 use space_area_content::scope::Scope;
-use space_area_content::{collections, home, media, review};
+use space_area_content::{collections, home, review};
 use space_page_kit::page_data::DataCell;
 use space_page_kit::projects;
 
@@ -61,14 +61,13 @@ fn editor_binder(window: slint::Weak<AppWindow>) -> EditorBinder {
     )
 }
 
-/// The content page kind of a route, for the shell's `content-kind` callback: "home", "page", "collections", "media",
+/// The content page kind of a route, for the shell's `content-kind` callback: "home", "page", "collections",
 /// "reviews", or "" when the route is not a content page.
 pub fn kind(route: &str) -> &'static str {
     match routes::parse(route) {
         Some(Route::ScopeHome(_)) => "home",
         Some(Route::Page { .. }) => "page",
         Some(Route::Collections) => "collections",
-        Some(Route::Media) => "media",
         Some(Route::Reviews) => "reviews",
         None => "",
     }
@@ -151,7 +150,6 @@ pub fn open(ui: &AppWindow, cx: &Context, route: &str) {
             view.load();
         }
         Route::Collections => collections::wire(ui, cx.data.clone()).load(),
-        Route::Media => media::wire(ui, cx.data.clone(), None).load(),
         Route::Reviews => {
             let view = review::wire_reviews(ui, cx.data.clone());
             view.set_scopes(review_scopes());

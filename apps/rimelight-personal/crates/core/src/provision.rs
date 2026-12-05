@@ -127,6 +127,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
         "0003_canvases",
         include_str!("../../../worker/drizzle/0003_canvases.sql"),
     ),
+    (
+        "0004_drive",
+        include_str!("../../../worker/drizzle/0004_drive.sql"),
+    ),
 ];
 
 /// The ledger that records applied migrations.
@@ -494,6 +498,8 @@ pub fn bindings(
         json!({ "type": "durable_object_namespace", "name": "INBOX", "class_name": "InboxDO" }),
         json!({ "type": "durable_object_namespace", "name": "MAIL_EVENTS", "class_name": "MailEventsDO" }),
         json!({ "type": "durable_object_namespace", "name": "CANVAS_ROOM", "class_name": "CanvasRoom" }),
+        json!({ "type": "r2_bucket", "name": "DRIVE_BUCKET", "bucket_name": NAME }),
+        json!({ "type": "durable_object_namespace", "name": "DRIVE_DO", "class_name": "DriveDO" }),
         json!({ "type": "send_email", "name": "EMAIL" }),
         json!({ "type": "plain_text", "name": "POLICY_AUD", "text": policy_aud }),
         json!({ "type": "plain_text", "name": "TEAM_DOMAIN", "text": team_domain }),
@@ -518,6 +524,7 @@ pub fn worker_metadata(bindings: Value, delete_mailbox: bool) -> Value {
         "InboxDO": { "type": "durable-object", "storage": "sqlite" },
         "MailEventsDO": { "type": "durable-object", "storage": "sqlite" },
         "CanvasRoom": { "type": "durable-object", "storage": "sqlite" },
+        "DriveDO": { "type": "durable-object", "storage": "sqlite" },
     });
     if delete_mailbox {
         exports["MailboxDO"] = json!({ "type": "durable-object", "state": "deleted" });
@@ -2200,6 +2207,7 @@ mod tests {
             "InboxDO": { "type": "durable-object", "storage": "sqlite" },
             "MailEventsDO": { "type": "durable-object", "storage": "sqlite" },
             "CanvasRoom": { "type": "durable-object", "storage": "sqlite" },
+            "DriveDO": { "type": "durable-object", "storage": "sqlite" },
         });
         let without = worker_metadata(json!([]), false);
         assert!(without.get("migrations").is_none());

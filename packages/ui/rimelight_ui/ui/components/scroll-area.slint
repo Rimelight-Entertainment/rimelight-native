@@ -142,6 +142,10 @@ export component ScrollArea inherits Rectangle {
     out property <bool> has-focus: fs.has-focus;
     out property <bool> scrollable: root.overflow > 0px;
     out property <float> scroll-fraction: root.overflow > 0px ? (-sv.content-y) / root.overflow : 0;
+    // The top of the visible part, from the top of the content, and the visible height. Lets a list work out which rows
+    // are on screen (its rows are measured from the content's top).
+    out property <length> viewport-y: -sv.content-y;
+    out property <length> visible-height: sv.visible-height;
 
     property <length> overflow: max(0px, sv.content-height - sv.visible-height);
     property <length> step: Tokens.space-6;

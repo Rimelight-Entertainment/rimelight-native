@@ -1,7 +1,6 @@
-//! Quick action categories (OQ14, OQ16, OQ17; `PROJECT.md section 6.6` section 4). Data only: one category per area,
-//! and each item names a create action that opens a dialog. No item names a route (OQ16).
-//!
-//! Only Personal (Home) and Chat exist. Other areas are added here as each area is built.
+//! Quick action categories (OQ14, OQ16, OQ17; `PROJECT.md section 6.6` section 4). Data only: each item
+//! names a create action that opens a dialog. No item names a route (OQ16). An area may have more than one category
+//! (Home has Personal and Miscellaneous).
 
 use crate::Area;
 
@@ -139,15 +138,9 @@ mod tests {
     }
 
     #[test]
-    fn one_category_per_area_and_unique_category_ids() {
-        let mut areas = HashSet::new();
+    fn unique_category_ids() {
         let mut ids = HashSet::new();
         for category in categories() {
-            assert!(
-                areas.insert(category.area),
-                "two categories for {:?}",
-                category.area
-            );
             assert!(
                 ids.insert(category.id),
                 "duplicate category {}",

@@ -20,15 +20,18 @@ export default defineConfig({
       InboxDO: exports.durableObject({ storage: "sqlite" }),
       MailEventsDO: exports.durableObject({ storage: "sqlite" }),
       CanvasRoom: exports.durableObject({ storage: "sqlite" }),
+      DriveDO: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
       DB: bindings.d1({ id: "d07175c2-421a-4c1f-8033-2b1fffe46b44", dev: { remote: true } }),
       PERSONAL_BLOB: bindings.r2({ name: "rimelight-personal", dev: { remote: true } }),
       MAIL_BLOB: bindings.r2({ name: "rimelight-personal", dev: { remote: true } }),
+      DRIVE_BUCKET: bindings.r2({ name: "rimelight-personal", dev: { remote: true } }),
       EMAIL: bindings.sendEmail(),
       INBOX: bindings.durableObject({ worker: "rimelight-personal", exportName: "InboxDO" }),
       MAIL_EVENTS: bindings.durableObject({ worker: "rimelight-personal", exportName: "MailEventsDO" }),
       CANVAS_ROOM: bindings.durableObject({ worker: "rimelight-personal", exportName: "CanvasRoom" }),
+      DRIVE_DO: bindings.durableObject({ worker: "rimelight-personal", exportName: "DriveDO" }),
       SENDING_ENABLED: bindings.text("false"),
       // Set by the app at deploy time: the Access team, the application's AUD, and the owner (the user_id on the rows).
       TEAM_DOMAIN: bindings.text("https://idantitydotme.cloudflareaccess.com"),

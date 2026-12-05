@@ -166,7 +166,6 @@ space_area_content::wire_content!(
     ContentHomeState,
     ContentPageState,
     ContentCollectionsState,
-    ContentMediaState,
     ContentReviewsState,
     ContentTabItem,
     ListRowItem,
@@ -175,7 +174,6 @@ space_area_content::wire_content!(
     PageHeaderItem,
     CollectionRowItem,
     FieldRowItem,
-    MediaCellItem,
     ReviewRowItem,
     PropertyItem,
     crate::clipboard::write_link

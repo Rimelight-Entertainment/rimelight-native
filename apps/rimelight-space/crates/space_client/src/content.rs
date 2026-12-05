@@ -1,16 +1,17 @@
 //! Typed client for the Space content API (CMS.3-CMS.5, decision 0049): content types (collections) and their templates,
 //! pages in a scope, drafts (open, members, discard, publish), review of pending versions, page and draft comments, the
-//! media library, and the live-room tickets that `content_live` connects with.
+//! drive references the blocks' images use (resolve, public links, thumbnails), and the live-room tickets that
+//! `content_live` connects with.
 //!
 //! Every call takes the session token. Ids, slugs and collection keys are checked to be plain path segments before a
 //! request is made, so `..`, slashes, `?` and spaces are refused without a request. Route paths and JSON shapes follow
 //! the website's `apps/rimelight.com/src/space/content/content-*.ts` routes. Shapes the website is still adding (the
-//! scope move, collection writes, media) are marked "guessed" on their functions.
+//! scope move, collection writes) are marked "guessed" on their functions.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::api::{ApiClient, Method, RawBody, encode_query_value, parse};
+use crate::api::{ApiClient, Method, encode_query_value, parse};
 use crate::error::ClientError;
 
 /// The scope a page lives in. Company pages have no scope id.
@@ -471,44 +472,44 @@ pub struct NewComment {
     pub body: String,
 }
 
-/// A media library asset (guessed: the media routes are being added). `alt` may be empty.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MediaAsset {
-    pub id: String,
-    pub key: String,
-    pub url: String,
-    #[serde(default)]
-    pub alt: Option<String>,
-    #[serde(default)]
-    pub width: Option<u32>,
-    #[serde(default)]
-    pub height: Option<u32>,
-    pub mime: String,
-    pub size: u64,
-    #[serde(rename = "createdAt")]
-    pub created_at: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct MediaList {
-    assets: Vec<MediaAsset>,
-}
-
-#[derive(Debug, Deserialize)]
-struct MediaUploaded {
-    asset: MediaAsset,
-}
-
-#[derive(Debug, Serialize)]
-struct MediaAltBody<'a> {
-    alt: &'a str,
-}
-
 /// A single-use ticket for a live room (`POST .../live-ticket`). `path` already carries `?ticket=`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContentLiveTicket {
     pub ticket: String,
     pub path: String,
+}
+
+/// One `drive://` reference as `GET /v1/drive/resolve` answers it: `missing` when the file is gone, else the file and
+/// its drive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveResolved {
+    pub uri: String,
+    #[serde(default)]
+    pub missing: bool,
+    #[serde(default)]
+    pub drive_id: Option<String>,
+    #[serde(default)]
+    pub file: Option<DriveResolvedFile>,
+}
+
+/// The file behind a resolved reference. `public` is its public-link flag.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveResolvedFile {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    pub size: u64,
+    #[serde(default)]
+    pub has_thumb: bool,
+    #[serde(default)]
+    pub public: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct DriveResolveList {
+    items: Vec<DriveResolved>,
 }
 
 /// Joins `key=value` pairs into a query string with a leading `?`, or an empty string when there are none.
@@ -540,34 +541,6 @@ fn segment<'a>(value: &'a str, what: &str) -> Result<&'a str, ClientError> {
 
 fn to_json<T: Serialize>(body: &T) -> Result<String, ClientError> {
     serde_json::to_string(body).map_err(|e| ClientError::Protocol(e.to_string()))
-}
-
-/// Builds a `multipart/form-data` body with one file part (`file`) and optional text parts. Returns the body and its
-/// boundary-bearing content type.
-fn multipart_body(
-    file_name: &str,
-    mime: &str,
-    bytes: &[u8],
-    fields: &[(&str, &str)],
-) -> (Vec<u8>, String) {
-    use std::io::Write as _;
-    let boundary = "rimelight-space-form-7f3a9c2e";
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len() + 512);
-    let safe_name = file_name.replace(['"', '\r', '\n'], "_");
-    let _ = write!(
-        out,
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe_name}\"\r\nContent-Type: {mime}\r\n\r\n"
-    );
-    out.extend_from_slice(bytes);
-    out.extend_from_slice(b"\r\n");
-    for (name, value) in fields {
-        let _ = write!(
-            out,
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
-        );
-    }
-    let _ = write!(out, "--{boundary}--\r\n");
-    (out, format!("multipart/form-data; boundary={boundary}"))
 }
 
 impl ApiClient {
@@ -978,70 +951,58 @@ impl ApiClient {
         Ok(list.results)
     }
 
-    /// `GET /v1/content/media?folder=`: the media library, optionally one folder (guessed route).
-    pub async fn content_media(
+    /// `GET /v1/drive/resolve?uri=&uri=`: the state of each `drive://<drive>/<file>` reference, in the order asked. An
+    /// empty list makes no request. The caller keeps each batch to a size the server accepts.
+    pub async fn resolve_drive_uris(
         &self,
         token: &str,
-        folder: Option<&str>,
-    ) -> Result<Vec<MediaAsset>, ClientError> {
-        let pairs: Vec<(&str, &str)> = folder.map(|f| vec![("folder", f)]).unwrap_or_default();
-        let path = format!("/content/media{}", join_query(&pairs));
+        uris: &[String],
+    ) -> Result<Vec<DriveResolved>, ClientError> {
+        if uris.is_empty() {
+            return Ok(Vec::new());
+        }
+        let pairs: Vec<(&str, &str)> = uris.iter().map(|uri| ("uri", uri.as_str())).collect();
+        let path = format!("/drive/resolve{}", join_query(&pairs));
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
-        let list: MediaList = parse(&reply.body)?;
-        Ok(list.assets)
+        let list: DriveResolveList = parse(&reply.body)?;
+        Ok(list.items)
     }
 
-    /// `POST /v1/content/media`: multipart with the file in `file` and optional `alt` and `folder` (guessed route).
-    pub async fn upload_content_media(
+    /// `PATCH /v1/drive/drives/:drive/files/:file` {public}: makes a file public (a public link) or private again.
+    /// The drive id is percent-encoded (`org:org` is sent as `org%3Aorg`). Returns the server's reply.
+    pub async fn set_drive_file_public(
         &self,
         token: &str,
-        file_name: &str,
-        mime: &str,
-        bytes: Vec<u8>,
-        alt: Option<&str>,
-        folder: Option<&str>,
-    ) -> Result<MediaAsset, ClientError> {
-        let mut fields: Vec<(&str, &str)> = Vec::new();
-        if let Some(a) = alt {
-            fields.push(("alt", a));
-        }
-        if let Some(f) = folder {
-            fields.push(("folder", f));
-        }
-        let (body, content_type) = multipart_body(file_name, mime, &bytes, &fields);
-        let raw = RawBody {
-            content_type,
-            bytes: body,
-            file_name: None,
-        };
+        drive_id: &str,
+        file_id: &str,
+        public: bool,
+    ) -> Result<Value, ClientError> {
+        let path = format!(
+            "/drive/drives/{}/files/{}",
+            encode_query_value(drive_id),
+            segment(file_id, "file id")?
+        );
+        let body = serde_json::json!({ "public": public }).to_string();
         let reply = self
-            .send_raw(Method::Post, "/content/media", Some(token), raw)
+            .send(Method::Patch, &path, Some(token), Some(body))
             .await?;
-        let uploaded: MediaUploaded = parse(&reply.body)?;
-        Ok(uploaded.asset)
+        parse(&reply.body)
     }
 
-    /// `PATCH /v1/content/media/:id` {alt} (guessed route).
-    pub async fn update_content_media_alt(
+    /// `GET /v1/drive/drives/:drive/files/:file/thumb`: the file's thumbnail bytes (WebP, from the server). Bearer auth.
+    pub async fn drive_thumb_bytes(
         &self,
         token: &str,
-        id: &str,
-        alt: &str,
-    ) -> Result<MediaAsset, ClientError> {
-        let path = format!("/content/media/{}", segment(id, "media id")?);
-        let body = MediaAltBody { alt };
-        let reply = self
-            .send(Method::Patch, &path, Some(token), Some(to_json(&body)?))
-            .await?;
-        let uploaded: MediaUploaded = parse(&reply.body)?;
-        Ok(uploaded.asset)
-    }
-
-    /// `DELETE /v1/content/media/:id` (guessed: the reply body is ignored).
-    pub async fn delete_content_media(&self, token: &str, id: &str) -> Result<(), ClientError> {
-        let path = format!("/content/media/{}", segment(id, "media id")?);
-        self.send(Method::Delete, &path, Some(token), None).await?;
-        Ok(())
+        drive_id: &str,
+        file_id: &str,
+    ) -> Result<Vec<u8>, ClientError> {
+        let path = format!(
+            "/drive/drives/{}/files/{}/thumb",
+            encode_query_value(drive_id),
+            segment(file_id, "file id")?
+        );
+        let reply = self.send(Method::Get, &path, Some(token), None).await?;
+        Ok(reply.bytes)
     }
 
     /// `POST /v1/content/drafts/:id/live-ticket`: a single-use ticket for the draft's live room (author or member, Open).
@@ -1209,34 +1170,6 @@ mod tests {
         ));
         let sent = &transport.requests()[0];
         assert_eq!(sent.json_body.as_deref(), Some(r#"{"body":"Looks good"}"#));
-    }
-
-    #[test]
-    fn multipart_upload_carries_file_and_fields() {
-        let (api, transport) = client(vec![json_response(
-            201,
-            r#"{"asset":{"id":"m1","key":"k","url":"u","alt":"Logo","width":10,"height":20,"mime":"image/png","size":5,"createdAt":"z"}}"#,
-        )]);
-        let asset = pollster::block_on(api.upload_content_media(
-            "tok",
-            "logo.png",
-            "image/png",
-            b"hello".to_vec(),
-            Some("Logo"),
-            None,
-        ))
-        .expect("uploaded");
-        assert_eq!(asset.alt.as_deref(), Some("Logo"));
-        let sent = &transport.requests()[0];
-        let raw = sent.raw_body.as_ref().expect("raw body");
-        assert!(
-            raw.content_type
-                .starts_with("multipart/form-data; boundary=")
-        );
-        let text = String::from_utf8_lossy(&raw.bytes);
-        assert!(text.contains("name=\"file\"; filename=\"logo.png\""));
-        assert!(text.contains("name=\"alt\"\r\n\r\nLogo"));
-        assert!(text.contains("hello"));
     }
 
     #[test]

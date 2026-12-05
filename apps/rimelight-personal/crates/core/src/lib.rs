@@ -25,14 +25,13 @@ pub mod settings;
 /// The desktop Access CLI login. Native only: the browser, the OS and the native crates.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod signin;
-pub mod storage;
 pub mod todo;
 pub mod watchlist;
 /// The browser's Access session: navigation and the cookie probe. Wasm only.
 #[cfg(target_arch = "wasm32")]
 pub mod web_session;
 
-pub use api::{ApiClient, ApiError};
+pub use api::{ApiClient, ApiError, StreamPart};
 pub use api::{BackendMeta, Me, UserSettings, UserSettingsPatch};
 pub use api::{BearerSource, HeaderToken};
 pub use auth::{ACCESS_HEADER, Auth, AuthError, MemoryStore, SessionStore};

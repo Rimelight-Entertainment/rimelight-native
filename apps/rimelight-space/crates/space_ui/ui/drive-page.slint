@@ -1,0 +1,512 @@
+// Assets: the shared drive page (packages/drive_ui) in Space. One page serves three routes: Home > Personal (`/home/assets`),
+// a project's Assets (`/p/:key/assets`) and Company > Information (`/company/assets`). Rust picks the drive for the route
+// and fills AssetsState (src/slint_ui/drive_page.rs). The page draws the parts of drive_ui and reports its actions back.
+//
+// AssetsPage goes in a tile. AssetsDialogs is placed once, at the window root, like MailDialogs: a dialog in a tile
+// would open twice when the page shows in two tiles.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { DriveToolbar, DriveGrid, DriveList, DriveInspector, DriveUsageBar, DriveUploadsPanel, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption } from "@drive_ui/drive.slint";
+import { DriveTagsEditor, DriveRolesEditor, DriveAssignmentsEditor, DriveTagItem, DriveRoleItem, DrivePermissionItem, DriveAssignmentItem } from "@drive_ui/admin.slint";
+import { AuditFilters, AuditLogList, AuditRowItem } from "@audit_ui/audit.slint";
+import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Combobox } from "@rimelight_ui/components/combobox.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
+
+// The page's state and its actions. Rust sets the properties and answers the callbacks. Names follow the action: a
+// `...-picked` or `...-clicked` callback is the user's choice, reported with its argument.
+export global AssetsState {
+    // The page.
+    in-out property <bool> loading: false;
+    in-out property <string> error;
+    in-out property <string> notice;
+    in-out property <[DriveCrumb]> crumbs;
+    in-out property <string> query;
+    in-out property <int> type-index: 0;
+    in-out property <[DriveTagOption]> tags;
+    in-out property <int> sort-index: 0;
+    in-out property <bool> sort-desc: false;
+    in-out property <bool> grid-view: true;
+    in-out property <bool> trash-view: false;
+    in-out property <[DriveFolderItem]> folders;
+    in-out property <[DriveFileItem]> files;
+    in-out property <float> usage: 0;
+    in-out property <float> limit: 0;
+    in-out property <string> usage-text;
+    in-out property <string> limit-text;
+    in-out property <[DriveUploadItem]> uploads;
+
+    // What the page may do (the caller's permissions on the drive).
+    in-out property <bool> can-view: false;
+    in-out property <bool> can-upload: false;
+    in-out property <bool> can-new-folder: false;
+    in-out property <bool> can-download: false;
+    in-out property <bool> can-rename: false;
+    in-out property <bool> can-move: false;
+    in-out property <bool> can-copy-out: false;
+    in-out property <bool> can-tag: false;
+    in-out property <bool> can-trash: false;
+    in-out property <bool> can-restore: false;
+    in-out property <bool> can-purge: false;
+    in-out property <bool> can-public-link: false;
+    // Cross-drive transfers: Move is offered only where the server allows it (an org drive).
+    in-out property <bool> transfer-can-move: false;
+
+    // The inspector: the item it shows. `inspector-kind` is "folder", "file" or "" (nothing selected).
+    in-out property <string> inspector-kind;
+    in-out property <string> inspector-name;
+    in-out property <image> inspector-icon;
+    in-out property <image> inspector-thumb;
+    in-out property <bool> inspector-has-thumb: false;
+    in-out property <string> inspector-size-text;
+    in-out property <string> inspector-date-text;
+    in-out property <string> inspector-location-text;
+    in-out property <bool> inspector-public: false;
+    in-out property <string> inspector-public-url;
+    in-out property <string> inspector-tags-text;
+    in-out property <string> inspector-tag-draft;
+    in-out property <[DriveRefItem]> inspector-refs;
+    in-out property <bool> inspector-busy: false;
+
+    // The dialogs. `pending` picks the one that shows (DriveDialogs).
+    in-out property <DrivePendingKind> pending: DrivePendingKind.none;
+    in-out property <int> item-count: 0;
+    in-out property <string> name-draft;
+    in-out property <string> attempted-name;
+    in-out property <string> suggestion;
+    in-out property <[DriveRefItem]> dialog-refs;
+    in-out property <[DriveCrumb]> picker-crumbs;
+    in-out property <[DriveFolderItem]> picker-folders;
+    in-out property <string> picker-folder;
+    in-out property <bool> picker-loading: false;
+    in-out property <[DriveTargetOption]> targets;
+    in-out property <bool> targets-loading: false;
+    in-out property <bool> dialog-busy: false;
+
+    // The route the page is on (AssetsPage reports it when it opens or the route changes).
+    callback route-opened(string);
+    callback error-dismissed();
+    callback crumb-picked(string);
+    callback search-changed(string);
+    callback type-picked(int);
+    callback tag-picked(string);
+    callback sort-picked(int);
+    callback view-picked(bool);
+    callback new-folder-clicked();
+    callback upload-clicked();
+    callback trash-view-clicked();
+    // kind ("folder" or "file"), id, ctrl, shift.
+    callback item-clicked(string, string, bool, bool);
+    callback item-double-clicked(string, string);
+    // action id, target kind, target id.
+    callback item-action(string, string, string);
+    // dragged kind, dragged id, target folder id.
+    callback item-dropped(string, string, string);
+    // The file cards or rows on screen, as indices into `files`. The glue loads their thumbnails.
+    callback visible-range-changed(int, int);
+    callback inspector-closed();
+    callback download-clicked();
+    callback rename-clicked();
+    callback trash-clicked();
+    callback tags-saved(string);
+    callback public-set(bool);
+    callback copy-link-clicked();
+    callback ref-clicked(int);
+    callback upload-paused(string);
+    callback upload-resumed(string);
+    callback upload-cancelled(string);
+    callback upload-name-accepted(string);
+    callback dialog-dismissed();
+    callback dialog-submitted(string);
+    callback dialog-suggestion-accepted();
+    callback dialog-confirmed();
+    callback picker-opened(string);
+    callback move-here-clicked();
+    callback transfer-picked(string, bool);
+}
+
+// The Assets page, composed the same as Personal's (apps/rimelight-personal/.../storage.slint): the usage bar at the top,
+// then the banners, the toolbar, the listing (grid or list) beside the inspector, the uploads panel, and the dialogs.
+export component AssetsPage inherits VerticalLayout {
+    // The route this page shows. Set by the window from the tile.
+    in property <string> route;
+
+    init => { AssetsState.route-opened(root.route); }
+    changed route => { AssetsState.route-opened(root.route); }
+
+    padding: Tokens.space-3;
+    spacing: Tokens.space-3;
+
+    DriveUsageBar {
+        usage: AssetsState.usage;
+        limit: AssetsState.limit;
+        usage-text: AssetsState.usage-text;
+        limit-text: AssetsState.limit-text;
+    }
+
+    if AssetsState.error != "" : Banner {
+        tone: BannerTone.danger;
+        title: AssetsState.error;
+        dismiss-label: @tr("Dismiss");
+        dismiss-clicked => { AssetsState.error-dismissed(); }
+    }
+
+    if AssetsState.notice != "" : Text {
+        text: AssetsState.notice;
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+    }
+
+    DriveToolbar {
+        query <=> AssetsState.query;
+        crumbs: AssetsState.crumbs;
+        type-index: AssetsState.type-index;
+        tags: AssetsState.tags;
+        sort-index: AssetsState.sort-index;
+        sort-desc: AssetsState.sort-desc;
+        grid-view: AssetsState.grid-view;
+        trash-view: AssetsState.trash-view;
+        can-view: AssetsState.can-view;
+        can-upload: AssetsState.can-upload;
+        can-new-folder: AssetsState.can-new-folder;
+
+        crumb-activated(id) => { AssetsState.crumb-picked(id); }
+        query-changed(value) => { AssetsState.search-changed(value); }
+        type-picked(index) => { AssetsState.type-picked(index); }
+        tag-picked(value) => { AssetsState.tag-picked(value); }
+        sort-picked(index) => { AssetsState.sort-picked(index); }
+        grid-view-requested(grid) => { AssetsState.view-picked(grid); }
+        new-folder-requested => { AssetsState.new-folder-clicked(); }
+        upload-requested => { AssetsState.upload-clicked(); }
+        trash-view-requested => { AssetsState.trash-view-clicked(); }
+    }
+
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        vertical-stretch: 1;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Tokens.space-2;
+
+            if AssetsState.grid-view : DriveGrid {
+                vertical-stretch: 1;
+                folders: AssetsState.folders;
+                files: AssetsState.files;
+                trash-view: AssetsState.trash-view;
+                can-move: AssetsState.can-move;
+                can-download: AssetsState.can-download;
+                can-rename: AssetsState.can-rename;
+                can-copy-out: AssetsState.can-copy-out;
+                can-tag: AssetsState.can-tag;
+                can-trash: AssetsState.can-trash;
+                can-restore: AssetsState.can-restore;
+                can-purge: AssetsState.can-purge;
+                can-public-link: AssetsState.can-public-link;
+
+                item-clicked(kind, id, ctrl, shift) => { AssetsState.item-clicked(kind, id, ctrl, shift); }
+                item-double-clicked(kind, id) => { AssetsState.item-double-clicked(kind, id); }
+                item-action(action, kind, id) => { AssetsState.item-action(action, kind, id); }
+                item-dropped(kind, id, target) => { AssetsState.item-dropped(kind, id, target); }
+                visible-range-changed(first, last) => { AssetsState.visible-range-changed(first, last); }
+            }
+            if !AssetsState.grid-view : DriveList {
+                vertical-stretch: 1;
+                folders: AssetsState.folders;
+                files: AssetsState.files;
+                trash-view: AssetsState.trash-view;
+                can-move: AssetsState.can-move;
+                can-download: AssetsState.can-download;
+                can-rename: AssetsState.can-rename;
+                can-copy-out: AssetsState.can-copy-out;
+                can-tag: AssetsState.can-tag;
+                can-trash: AssetsState.can-trash;
+                can-restore: AssetsState.can-restore;
+                can-purge: AssetsState.can-purge;
+                can-public-link: AssetsState.can-public-link;
+
+                item-clicked(kind, id, ctrl, shift) => { AssetsState.item-clicked(kind, id, ctrl, shift); }
+                item-double-clicked(kind, id) => { AssetsState.item-double-clicked(kind, id); }
+                item-action(action, kind, id) => { AssetsState.item-action(action, kind, id); }
+                item-dropped(kind, id, target) => { AssetsState.item-dropped(kind, id, target); }
+                visible-range-changed(first, last) => { AssetsState.visible-range-changed(first, last); }
+            }
+
+        }
+
+        // The inspector is a fixed-width panel on the right, shown while something is inspected.
+        if AssetsState.inspector-kind != "" : DriveInspector {
+            width: Tokens.size-sheet-sm;
+            vertical-stretch: 1;
+            kind: AssetsState.inspector-kind;
+            name: AssetsState.inspector-name;
+            icon: AssetsState.inspector-icon;
+            thumbnail: AssetsState.inspector-thumb;
+            has-thumb: AssetsState.inspector-has-thumb;
+            size-text: AssetsState.inspector-size-text;
+            date-text: AssetsState.inspector-date-text;
+            location-text: AssetsState.inspector-location-text;
+            is-public: AssetsState.inspector-public;
+            public-url: AssetsState.inspector-public-url;
+            tags-text: AssetsState.inspector-tags-text;
+            tag-draft <=> AssetsState.inspector-tag-draft;
+            refs: AssetsState.inspector-refs;
+            busy: AssetsState.inspector-busy;
+            can-download: AssetsState.can-download;
+            can-rename: AssetsState.can-rename;
+            can-tag: AssetsState.can-tag;
+            can-public-link: AssetsState.can-public-link;
+            can-trash: AssetsState.can-trash;
+
+            close-requested => { AssetsState.inspector-closed(); }
+            download-requested => { AssetsState.download-clicked(); }
+            rename-requested => { AssetsState.rename-clicked(); }
+            trash-requested => { AssetsState.trash-clicked(); }
+            save-tags-requested(text) => { AssetsState.tags-saved(text); }
+            public-changed-requested(value) => { AssetsState.public-set(value); }
+            copy-link-requested => { AssetsState.copy-link-clicked(); }
+            reference-clicked(index) => { AssetsState.ref-clicked(index); }
+        }
+    }
+
+    if AssetsState.uploads.length > 0 : DriveUploadsPanel {
+        uploads: AssetsState.uploads;
+
+        pause-requested(id) => { AssetsState.upload-paused(id); }
+        resume-requested(id) => { AssetsState.upload-resumed(id); }
+        cancel-requested(id) => { AssetsState.upload-cancelled(id); }
+        accept-name-requested(id) => { AssetsState.upload-name-accepted(id); }
+    }
+}
+
+// The dialogs of the drive page (new folder, rename, name taken, trash and purge confirmations, move, copy or move to
+// another drive). Place it once, at the window root.
+export component AssetsDialogs inherits DriveDialogs {
+    pending: AssetsState.pending;
+    item-count: AssetsState.item-count;
+    name-draft <=> AssetsState.name-draft;
+    attempted-name: AssetsState.attempted-name;
+    suggestion: AssetsState.suggestion;
+    refs: AssetsState.dialog-refs;
+    picker-crumbs: AssetsState.picker-crumbs;
+    picker-folders: AssetsState.picker-folders;
+    picker-folder: AssetsState.picker-folder;
+    picker-loading: AssetsState.picker-loading;
+    targets: AssetsState.targets;
+    targets-loading: AssetsState.targets-loading;
+    can-copy-out: AssetsState.can-copy-out;
+    can-move: AssetsState.transfer-can-move;
+    busy: AssetsState.dialog-busy;
+
+    dismissed => { AssetsState.dialog-dismissed(); }
+    submit-requested(name) => { AssetsState.dialog-submitted(name); }
+    accept-suggestion-requested => { AssetsState.dialog-suggestion-accepted(); }
+    confirm-requested => { AssetsState.dialog-confirmed(); }
+    picker-open-requested(folder) => { AssetsState.picker-opened(folder); }
+    move-here-requested => { AssetsState.move-here-clicked(); }
+    transfer-requested(target, move) => { AssetsState.transfer-picked(target, move); }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Admin pages: the audit log (Admin > Security) and asset tags, asset roles and asset access (Admin > Content). They draw
+// the shared drive admin editors (packages/drive_ui/ui/admin.slint) and the audit log (packages/audit_ui/ui/audit.slint).
+// Rust fills AdminPagesState and answers its callbacks (src/slint_ui/drive_page.rs, wire_admin). Each page loads when it
+// appears. The server enforces the admin role; a refused request shows its message.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export global AdminPagesState {
+    // Asset tags.
+    in-out property <[DriveTagItem]> tags;
+    in-out property <bool> tags-busy: false;
+    in-out property <string> tags-error;
+    // Asset roles: the list, the open role's matrix and name.
+    in-out property <[DriveRoleItem]> roles;
+    in-out property <[DrivePermissionItem]> permissions;
+    in-out property <bool> has-draft: false;
+    in-out property <string> draft-name;
+    in-out property <bool> draft-is-new: false;
+    in-out property <bool> draft-editable: false;
+    in-out property <bool> roles-busy: false;
+    in-out property <string> roles-error;
+    // Asset access: the drive picked, its people, the role options, and the add row. `access-load-error` is a failure to
+    // load the drive or people lists, kept apart from the assignments' own error.
+    in-out property <[SelectOption]> drive-options;
+    in-out property <string> drive;
+    in-out property <[DriveAssignmentItem]> assignments;
+    in-out property <[SelectOption]> role-options;
+    in-out property <[SelectOption]> people-options;
+    in-out property <string> add-employee;
+    in-out property <string> add-role;
+    in-out property <bool> access-busy: false;
+    in-out property <string> access-error;
+    in-out property <string> access-load-error;
+    // Audit log: the filter fields, the rows and the paging state.
+    in-out property <string> audit-area;
+    in-out property <string> audit-action;
+    in-out property <string> audit-actor;
+    in-out property <string> audit-before;
+    in-out property <[AuditRowItem]> audit-rows;
+    in-out property <bool> audit-has-more: false;
+    in-out property <bool> audit-loading: false;
+    in-out property <string> audit-error;
+    in-out property <string> audit-expanded-id;
+
+    // The page opened (its init).
+    callback tags-opened();
+    callback roles-opened();
+    callback access-opened();
+    callback audit-opened();
+    // Asset tags: name and colour (#rrggbb), id and name, id and colour, id and step (-1 up, 1 down), id.
+    callback tag-created(string, string);
+    callback tag-renamed(string, string);
+    callback tag-recolored(string, string);
+    callback tag-moved(string, int);
+    callback tag-deleted(string);
+    // Asset roles: id, index into permissions and the new state, the name to save.
+    callback role-selected(string);
+    callback role-new-clicked();
+    callback role-permission-toggled(int, bool);
+    callback role-saved(string);
+    callback role-reverted();
+    callback role-deleted();
+    // Asset access: the drive id, then the employee and role ids.
+    callback drive-picked(string);
+    callback assignment-add-clicked();
+    callback assignment-role-changed(string, string);
+    callback assignment-removed(string);
+    // Audit log.
+    callback audit-apply();
+    callback audit-clear();
+    callback audit-load-more();
+}
+
+// Admin > Content > Asset tags (`/admin/content/asset-tags`).
+export component AdminAssetTagsPage inherits VerticalLayout {
+    init => { AdminPagesState.tags-opened(); }
+
+    DriveTagsEditor {
+        vertical-stretch: 1;
+        tags: AdminPagesState.tags;
+        busy: AdminPagesState.tags-busy;
+        error: AdminPagesState.tags-error;
+
+        create-requested(name, color) => { AdminPagesState.tag-created(name, color); }
+        rename-requested(id, name) => { AdminPagesState.tag-renamed(id, name); }
+        recolor-requested(id, color) => { AdminPagesState.tag-recolored(id, color); }
+        move-requested(id, step) => { AdminPagesState.tag-moved(id, step); }
+        delete-requested(id) => { AdminPagesState.tag-deleted(id); }
+    }
+}
+
+// Admin > Content > Asset roles (`/admin/content/asset-roles`).
+export component AdminAssetRolesPage inherits VerticalLayout {
+    init => { AdminPagesState.roles-opened(); }
+
+    DriveRolesEditor {
+        vertical-stretch: 1;
+        roles: AdminPagesState.roles;
+        permissions: AdminPagesState.permissions;
+        has-draft: AdminPagesState.has-draft;
+        draft-name: AdminPagesState.draft-name;
+        draft-is-new: AdminPagesState.draft-is-new;
+        draft-editable: AdminPagesState.draft-editable;
+        busy: AdminPagesState.roles-busy;
+        error: AdminPagesState.roles-error;
+
+        select-role(id) => { AdminPagesState.role-selected(id); }
+        new-role => { AdminPagesState.role-new-clicked(); }
+        permission-toggled(index, on) => { AdminPagesState.role-permission-toggled(index, on); }
+        save-requested(name) => { AdminPagesState.role-saved(name); }
+        revert-requested => { AdminPagesState.role-reverted(); }
+        delete-requested => { AdminPagesState.role-deleted(); }
+    }
+}
+
+// Admin > Content > Asset access (`/admin/content/asset-access`): a drive picker, the add row, and who holds which role.
+export component AdminAssetAccessPage inherits VerticalLayout {
+    init => { AdminPagesState.access-opened(); }
+    padding: Tokens.space-3;
+    spacing: Tokens.space-2;
+
+    Select {
+        horizontal-stretch: 1;
+        value <=> AdminPagesState.drive;
+        options: AdminPagesState.drive-options;
+        accessible-name: @tr("Drive");
+        changed(value) => { AdminPagesState.drive-picked(value); }
+    }
+
+    if AdminPagesState.access-load-error != "" : Text {
+        text: AdminPagesState.access-load-error;
+        color: Tokens.status-danger-text-on-surface;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        Combobox {
+            horizontal-stretch: 1;
+            value <=> AdminPagesState.add-employee;
+            options: AdminPagesState.people-options;
+            placeholder: @tr("Add a person");
+            accessible-name: @tr("Person");
+            enabled: AdminPagesState.drive != "";
+        }
+        Select {
+            value <=> AdminPagesState.add-role;
+            options: AdminPagesState.role-options;
+            accessible-name: @tr("Role");
+            enabled: AdminPagesState.drive != "";
+        }
+        Button {
+            text: @tr("Add to drive");
+            leading-icon: Icons.user-plus;
+            variant: ButtonVariant.primary;
+            size: ButtonSize.md;
+            enabled: AdminPagesState.drive != "";
+            clicked => { AdminPagesState.assignment-add-clicked(); }
+        }
+    }
+
+    DriveAssignmentsEditor {
+        vertical-stretch: 1;
+        assignments: AdminPagesState.assignments;
+        roles: AdminPagesState.role-options;
+        busy: AdminPagesState.access-busy;
+        error: AdminPagesState.access-error;
+
+        role-changed(employee, role) => { AdminPagesState.assignment-role-changed(employee, role); }
+        remove-requested(employee) => { AdminPagesState.assignment-removed(employee); }
+    }
+}
+
+// Admin > Security > Audit log (`/admin/audit`): the filters, then the log with Load more.
+export component AdminAuditPage inherits VerticalLayout {
+    init => { AdminPagesState.audit-opened(); }
+    padding: Tokens.space-3;
+    spacing: Tokens.space-2;
+
+    AuditFilters {
+        area <=> AdminPagesState.audit-area;
+        action <=> AdminPagesState.audit-action;
+        actor <=> AdminPagesState.audit-actor;
+        before <=> AdminPagesState.audit-before;
+        apply => { AdminPagesState.audit-apply(); }
+        clear => { AdminPagesState.audit-clear(); }
+    }
+
+    AuditLogList {
+        vertical-stretch: 1;
+        events: AdminPagesState.audit-rows;
+        has-more: AdminPagesState.audit-has-more;
+        loading: AdminPagesState.audit-loading;
+        error: AdminPagesState.audit-error;
+        expanded-id <=> AdminPagesState.audit-expanded-id;
+        load-more => { AdminPagesState.audit-load-more(); }
+    }
+}

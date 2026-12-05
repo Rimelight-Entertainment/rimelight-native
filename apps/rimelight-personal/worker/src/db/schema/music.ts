@@ -21,6 +21,7 @@ export type Exercise = {
 export type Attachment = {
   id: string;
   name: string;
+  /** `drive://<driveId>/<fileId>` for files in the owner's drive; an absolute external URL is kept as it is. */
   url: string;
   size?: number;
   type?: string;

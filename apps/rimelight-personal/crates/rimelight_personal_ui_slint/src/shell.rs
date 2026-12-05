@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use drive_ui::SearchHit;
 use rimelight_personal_core::provision::version_is_newer;
 use rimelight_personal_core::{
     ApiClient, BackendMeta, InstanceConfig, Notification, UserSettingsPatch,
@@ -47,8 +48,8 @@ use crate::generated::{
     TrayAction,
 };
 use crate::pages::{
-    finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview, profile,
-    projects, settings, storage, todos, watchlist,
+    admin, finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview,
+    profile, projects, settings, storage, todos, watchlist,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::platform::FileDrops;
@@ -197,7 +198,7 @@ impl Routes for PersonalRoutes {
             Domain::Health => "health",
             Domain::Music => "music",
             Domain::Watchlist => "watchlist",
-            Domain::Assets => "assets",
+            Domain::Admin => "admin",
         }
     }
 
@@ -957,7 +958,9 @@ pub struct Shell {
     notebooks: notebooks::notebooks_glue::NotebooksPage,
     profile: profile::Profile,
     settings: settings::Settings,
-    storage: Rc<storage::Storage>,
+    assets: Rc<storage::Assets>,
+    /// The Admin routes: asset tags and the audit log.
+    admin: admin::Admin,
     /// The canvas page and the canvas list (packages/canvas_ui), kept alive for the window.
     _canvas: CanvasPage,
     _canvas_lists: CanvasList<AppWindow>,
@@ -967,7 +970,7 @@ pub struct Shell {
     _toasts: Timer,
     /// The status bar clock, once a second. Dropping the timer stops it.
     _clock: Timer,
-    /// The window's file drops. Storage files dropped on the window go to the storage page.
+    /// The window's file drops. The canvas page takes them; the other routes take none.
     #[cfg(not(target_arch = "wasm32"))]
     _drops: FileDrops,
 }
@@ -1274,7 +1277,9 @@ impl Shell {
             }
             "/habits" => self.habits.activate(),
             "/projects" => self.projects.activate(),
-            "/storage" => self.storage.activate(),
+            "/assets" => self.assets.activate(),
+            "/admin/asset-tags" => self.admin.activate_tags(),
+            "/admin/audit" => self.admin.activate_audit(),
             "/profile" => self.profile.activate(),
             "/settings" => self.settings.activate(),
             _ => {}
@@ -1374,13 +1379,13 @@ fn sidebar_item(icons: &Icons<'_>, entry: &Entry) -> SidebarItem {
             indented: false,
             ..Default::default()
         },
-        Entry::Row(link) => SidebarItem {
+        Entry::Row(link) | Entry::Child(link) => SidebarItem {
             label: link.label.into(),
             header: false,
             icon: icons.invoke_icon_for(link.icon.into()),
             kind: SidebarKind::Page,
             expanded: false,
-            indented: false,
+            indented: matches!(entry, Entry::Child(_)),
             ..Default::default()
         },
     }
@@ -1534,9 +1539,9 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         category: "Navigation",
-        title: "Assets & Storage",
-        subtitle: "Cloudflare R2 file explorer",
-        route: "/storage",
+        title: "Assets",
+        subtitle: "Files and folders in your drive",
+        route: "/assets",
     },
     Command {
         category: "Navigation",
@@ -1636,9 +1641,35 @@ pub const COMMANDS: &[Command] = &[
     },
 ];
 
-/// Fills the palette's rows with the commands whose title, subtitle or category contains `query` (case-insensitive), and
-/// records their routes in the same order, so a picked row index maps to its route.
-fn fill_palette(ui: &AppWindow, query: &str, routes: &RefCell<Vec<&'static str>>) {
+/// What a palette row opens: a page (a command's route), or a file or folder the drive search found.
+#[derive(Clone)]
+enum Pick {
+    Route(&'static str),
+    Drive(SearchHit),
+}
+
+/// The palette's state on the UI thread: the drive hits of the last search, what each row picks, and the pending search
+/// timer. The drive search answers on another thread, so its reply is handed to the UI thread and reads this.
+#[derive(Default)]
+struct PaletteState {
+    hits: Vec<SearchHit>,
+    picks: Vec<Pick>,
+    search: Option<Timer>,
+}
+
+thread_local! {
+    static PALETTE: RefCell<PaletteState> = RefCell::new(PaletteState::default());
+}
+
+/// How long the palette waits after the last keystroke before it searches the drives (as the Assets page's search does).
+const PALETTE_SEARCH_DELAY: Duration = Duration::from_millis(300);
+
+/// The most drive hits the palette lists.
+const PALETTE_DRIVE_HITS: usize = 20;
+
+/// Fills the palette's rows: the commands whose title, subtitle or category contains `query` (case-insensitive), then the
+/// drive hits of the last search. Records each row's pick, so a picked row index maps to what it opens.
+fn fill_palette(ui: &AppWindow, query: &str) {
     let needle = query.trim().to_lowercase();
     let matches: Vec<&Command> = COMMANDS
         .iter()
@@ -1649,22 +1680,67 @@ fn fill_palette(ui: &AppWindow, query: &str, routes: &RefCell<Vec<&'static str>>
                     .any(|field| field.to_lowercase().contains(&needle))
         })
         .collect();
-    *routes.borrow_mut() = matches.iter().map(|command| command.route).collect();
     // Each row shows its route's sidebar icon, as the nav rows do.
     let icons = ui.global::<Icons>();
-    let rows: Vec<PaletteRow> = matches
-        .iter()
-        .map(|command| PaletteRow {
-            title: command.title.into(),
-            route: command.route.into(),
-            subtitle: command.subtitle.into(),
-            category: command.category.into(),
-            icon: icons.invoke_icon_for(icon_of(command.route).into()),
-        })
-        .collect();
+    let (rows, picks) = PALETTE.with(|cell| {
+        let state = cell.borrow();
+        let mut rows: Vec<PaletteRow> = matches
+            .iter()
+            .map(|command| PaletteRow {
+                title: command.title.into(),
+                route: command.route.into(),
+                subtitle: command.subtitle.into(),
+                category: command.category.into(),
+                icon: icons.invoke_icon_for(icon_of(command.route).into()),
+            })
+            .collect();
+        let mut picks: Vec<Pick> = matches
+            .iter()
+            .map(|command| Pick::Route(command.route))
+            .collect();
+        for hit in &state.hits {
+            rows.push(PaletteRow {
+                title: hit.name.as_str().into(),
+                route: "/assets".into(),
+                subtitle: hit.location().into(),
+                category: "Assets".into(),
+                icon: icons.invoke_icon_for(hit.icon().into()),
+            });
+            picks.push(Pick::Drive(hit.clone()));
+        }
+        (rows, picks)
+    });
     let highlight = if rows.is_empty() { -1 } else { 0 };
+    PALETTE.with(|cell| cell.borrow_mut().picks = picks);
     ui.set_palette_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_palette_highlight(highlight);
+}
+
+/// Starts the drive search for `query` once typing pauses: each keystroke replaces the timer, which cancels the one before.
+fn schedule_drive_search(ui: &AppWindow, assets: &Rc<storage::Assets>, query: &str) {
+    let query = query.trim().to_owned();
+    let weak = ui.as_weak();
+    let assets = assets.clone();
+    let timer = Timer::default();
+    timer.start(TimerMode::SingleShot, PALETTE_SEARCH_DELAY, move || {
+        let asked = query.clone();
+        let weak = weak.clone();
+        assets.search_drives(&query, PALETTE_DRIVE_HITS, move |hits| {
+            // The drive search may answer on another thread: its hits reach the palette on the UI thread.
+            let _ = slint::invoke_from_event_loop(move || drive_hits_arrived(weak, asked, hits));
+        });
+    });
+    PALETTE.with(|cell| cell.borrow_mut().search = Some(timer));
+}
+
+/// The drive search answered (UI thread). Its hits join the rows only while the palette still shows the query they were found for.
+fn drive_hits_arrived(weak: slint::Weak<AppWindow>, asked: String, hits: Vec<SearchHit>) {
+    let Some(ui) = weak.upgrade() else { return };
+    if !ui.get_palette_open() || ui.get_palette_query().trim() != asked {
+        return;
+    }
+    PALETTE.with(|cell| cell.borrow_mut().hits = hits);
+    fill_palette(&ui, &asked);
 }
 
 /// Brings the toast model in line with the queue's visible toasts, newest first.
@@ -2177,16 +2253,45 @@ pub fn run(
     // The Focus controller is cloned for the health hook: a routine's stretch steps start the Focus card's timer.
     let focus_controller = focus.controller().clone();
     let routine_ui = ui.as_weak();
-    let storage = Rc::new(storage::Storage::new(&ui, api.clone()));
-    #[cfg(not(target_arch = "wasm32"))]
-    let storage_for_drops = storage.clone();
+    // The Assets page's uploads in flight are kept beside the workspaces file, so they resume after a restart.
+    let uploads_dir = rimelight_shell::workspace::app_data_folder(APP_FOLDER)
+        .unwrap_or_else(|| std::env::temp_dir().join(APP_FOLDER))
+        .join("uploads");
+    let assets = Rc::new(storage::Assets::new(
+        &ui,
+        (*api).clone(),
+        &instance.api_base,
+        instance.app_origin(),
+        uploads_dir,
+    ));
+    // The Admin routes call the origin-rooted admin API (/api/admin/...), through the same signed client.
+    let admin = admin::Admin::new(
+        &ui,
+        Arc::new(
+            rimelight_personal_feature_storage::PersonalOriginTransport::new(
+                (*api).clone(),
+                instance.app_origin(),
+            ),
+        ),
+    );
+    // Music recordings upload into the owner's drive, through the same signed transport the Assets page uses.
+    let music_api = rimelight_personal_feature_music::http_api(
+        (*api).clone(),
+        Arc::new(
+            rimelight_personal_feature_storage::PersonalDriveTransport::new(
+                (*api).clone(),
+                &instance.api_base,
+            ),
+        ),
+    );
     #[cfg(not(target_arch = "wasm32"))]
     let drops = FileDrops::install(ui.window());
     #[cfg(not(target_arch = "wasm32"))]
     let drops_ui = ui.as_weak();
     #[cfg(not(target_arch = "wasm32"))]
     let subscription = drops.subscribe(move |drop| {
-        // A canvas route takes the files (the canvas page's drop targets); the storage page takes them everywhere else.
+        // Only a canvas route takes the files (the canvas page's drop targets). The Assets page adds files through its
+        // Upload button, so a drop elsewhere does nothing.
         let on_canvas = drops_ui
             .upgrade()
             .is_some_and(|ui| canvas_page::canvas_id_of(ui.get_route().as_str()).is_some());
@@ -2201,8 +2306,6 @@ pub fn run(
                 if on_canvas {
                     canvas_page::drop_hover(false);
                     canvas_page::files_dropped(vec![path.clone()], None);
-                } else {
-                    storage_for_drops.files_dropped(&[path.to_string_lossy().into_owned()]);
                 }
             }
         }
@@ -2317,16 +2420,17 @@ pub fn run(
         #[cfg(not(target_arch = "wasm32"))]
         music: music::Music::new(
             &ui,
-            api.clone(),
+            music_api.clone(),
             Rc::new(crate::platform::System),
             drops.clone(),
         ),
         #[cfg(target_arch = "wasm32")]
-        music: music::Music::new(&ui, api.clone()),
+        music: music::Music::new(&ui, music_api.clone()),
         notebooks: notebooks::notebooks_glue::NotebooksPage::new(&ui, notebooks_api),
         profile: profile::Profile::new(&ui, api.clone()),
         settings: settings::Settings::new(&ui, api.clone()),
-        storage,
+        assets,
+        admin,
         _canvas: canvas,
         _canvas_lists: canvas_lists,
         _focus: focus,
@@ -2798,24 +2902,32 @@ pub fn run(
         }
     });
 
-    // The command palette (Ctrl+K): the web's commands. `palette_routes` holds the routes of the rows shown.
-    let palette_routes: Rc<RefCell<Vec<&'static str>>> = Rc::default();
+    // The command palette (Ctrl+K): the web's commands, then the files and folders the drive search finds.
     let palette_ui = ui.as_weak();
+    let palette_assets = shell.assets.clone();
     {
-        let (ui_ref, routes) = (palette_ui.clone(), palette_routes.clone());
+        let ui_ref = palette_ui.clone();
         ui.on_palette_requested(move || {
             if let Some(ui) = ui_ref.upgrade() {
+                PALETTE.with(|cell| {
+                    let mut state = cell.borrow_mut();
+                    state.hits.clear();
+                    state.search = None;
+                });
                 ui.set_palette_query("".into());
-                fill_palette(&ui, "", &routes);
+                fill_palette(&ui, "");
                 ui.set_palette_open(true);
             }
         });
     }
     {
-        let (ui_ref, routes) = (palette_ui.clone(), palette_routes.clone());
+        let (ui_ref, assets) = (palette_ui.clone(), palette_assets.clone());
         ui.on_palette_query_changed(move |query| {
             if let Some(ui) = ui_ref.upgrade() {
-                fill_palette(&ui, &query, &routes);
+                // The drive hits belong to the query they were found for, so a new query drops them until its own search answers.
+                PALETTE.with(|cell| cell.borrow_mut().hits.clear());
+                fill_palette(&ui, &query);
+                schedule_drive_search(&ui, &assets, &query);
             }
         });
     }
@@ -2831,22 +2943,25 @@ pub fn run(
         });
     }
     {
-        let (ui_ref, routes, weak_shell) = (
-            palette_ui.clone(),
-            palette_routes.clone(),
-            Rc::downgrade(&shell),
-        );
+        let (ui_ref, weak_shell) = (palette_ui.clone(), Rc::downgrade(&shell));
         ui.on_palette_picked(move |index| {
             // A pick on no row (an empty result, or a stale index) keeps the palette open.
-            let route = usize::try_from(index)
+            let pick = usize::try_from(index)
                 .ok()
-                .and_then(|i| routes.borrow().get(i).copied());
-            let Some(route) = route else { return };
+                .and_then(|i| PALETTE.with(|cell| cell.borrow().picks.get(i).cloned()));
+            let Some(pick) = pick else { return };
             if let Some(ui) = ui_ref.upgrade() {
                 ui.set_palette_open(false);
             }
             if let Some(shell) = weak_shell.upgrade() {
-                shell.navigate(route);
+                match pick {
+                    Pick::Route(route) => shell.navigate(route),
+                    Pick::Drive(hit) => {
+                        // The Assets page opens first, then the item is revealed in its folder.
+                        shell.navigate("/assets");
+                        shell.assets.reveal(&hit.drive_id, hit.folder, hit.item);
+                    }
+                }
             }
         });
     }
@@ -3270,8 +3385,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// The rail has one item per domain, the first domain opens Overview and the last opens Assets. The palette has the web's
-    /// 22 entries.
+    /// The rail has one item per domain, the first domain opens Overview and the last (Admin) opens the audit log. The palette
+    /// has the web's 22 entries.
     pub(crate) fn scenario() {
         assert_eq!(Domain::ALL[0].first_route(), Some("/"));
         assert_eq!(
@@ -3279,7 +3394,7 @@ pub(crate) mod tests {
                 .last()
                 .and_then(|domain| domain.rows().last())
                 .map(|link| link.route),
-            Some("/storage")
+            Some("/admin/audit")
         );
         assert_eq!(COMMANDS.len(), 22);
     }

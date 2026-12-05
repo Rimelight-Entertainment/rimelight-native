@@ -27,6 +27,10 @@ fn main() {
         ),
         // The shared Mail page and its dialogs (packages/mail_ui), imported as `@mail_ui/mail.slint`.
         ("mail_ui".to_owned(), PathBuf::from(mail_ui::UI_DIR)),
+        // The shared asset browser (packages/drive_ui), imported as `@drive_ui/drive.slint`. The Assets page composes its parts.
+        ("drive_ui".to_owned(), PathBuf::from(drive_ui::UI_DIR)),
+        // The shared audit log (packages/audit_ui), imported as `@audit_ui/audit.slint`. The Admin page composes its parts.
+        ("audit_ui".to_owned(), PathBuf::from(audit_ui::UI_DIR)),
         // The shared Notes and Notebooks pages (packages/notebook_ui), imported as `@notebook_ui/notes.slint` and `notebooks.slint`.
         ("notebook_ui".to_owned(), PathBuf::from(notebook_ui::UI_DIR)),
         // The shared Tasks page (packages/tasks_ui), imported as `@tasks_ui/todos.slint`.

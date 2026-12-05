@@ -677,6 +677,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "audit_ui"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1927,6 +1934,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
+name = "drive_ui"
+version = "0.1.0"
+dependencies = [
+ "rimelight_media",
+ "rimelight_picture",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "drm"
 version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2000,10 +2017,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4d1c51126a4e8242c5b3bcd4c5b350ed3540f0c13c10e0c3c840a3833fa3474c"
 dependencies = [
  "document-features",
+ "futures-util",
  "js-sys",
  "ureq",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm-streams",
  "web-sys",
 ]
 
@@ -7184,9 +7203,11 @@ dependencies = [
 name = "rimelight_personal_feature_music"
 version = "0.1.0"
 dependencies = [
+ "drive_ui",
  "rimelight_personal_core",
  "rimelight_platform",
  "rimelight_sound",
+ "serde_json",
 ]
 
 [[package]]
@@ -7211,10 +7232,11 @@ dependencies = [
 name = "rimelight_personal_feature_storage"
 version = "0.1.0"
 dependencies = [
- "ehttp",
- "rimelight_media",
+ "audit_ui",
+ "drive_ui",
  "rimelight_personal_core",
  "rimelight_picture",
+ "serde_json",
 ]
 
 [[package]]
@@ -7235,8 +7257,10 @@ name = "rimelight_personal_ui_slint"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "audit_ui",
  "canvas_ui",
  "chrono",
+ "drive_ui",
  "ehttp",
  "futures-util",
  "i-slint-backend-testing",
@@ -8265,6 +8289,7 @@ dependencies = [
 name = "space_area_content"
 version = "0.1.0"
 dependencies = [
+ "drive_ui",
  "js-sys",
  "rfd",
  "rimelight_content",
@@ -8326,7 +8351,9 @@ dependencies = [
 name = "space_client"
 version = "0.1.0"
 dependencies = [
+ "audit_ui",
  "base64 0.22.1",
+ "drive_ui",
  "futures-util",
  "getrandom 0.3.4",
  "gloo-net",
@@ -8414,10 +8441,12 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "arboard",
+ "audit_ui",
  "canvas_model",
  "canvas_ui",
  "chrono",
  "dirs 6.0.0",
+ "drive_ui",
  "i-slint-backend-testing",
  "image",
  "imageproc",
@@ -9848,6 +9877,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "wasm-streams"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "434504846030952e6c0d1e0abf6cb4be16f56e129a9af54a4452d5a2a40f84b1"
+dependencies = [
+ "futures-util",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

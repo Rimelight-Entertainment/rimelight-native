@@ -17,12 +17,13 @@ pub mod webview;
 
 pub use controller::{
     BlockMenuChoice, CommentPanelView, CommentRequest, CommentRow, CommentView, ControllerEffect,
+    DriveFileState, DrivePickerCommand, DrivePickerListing, DrivePickerView, DriveThumb,
     EditorController, EmojiChoice, FieldKind, FieldSpec, InsertChoice, InspectorFieldView, Key,
     KeyInput, KeyResult, LinkPromptView, LocaleChoice, MentionChoice, Mods, PresenceView,
-    RemoteCaretView, insert_catalogue,
+    RemoteCaretView, drive_uri, insert_catalogue, parse_drive_uri, registry_field_specs,
 };
 pub use rimelight_content::sync::RemoteCursor;
-pub use view::{RowView, font_size, to_markdown};
+pub use view::{DriveBadge, DriveRowView, RowView, font_size, to_markdown};
 pub use webview::{WebViewHost, embed_url};
 
 /// Absolute path of the editor's `.slint` markup folder, for an app's `build.rs` to register as the library path
@@ -103,7 +104,37 @@ macro_rules! wire_block_editor {
             })
         }
 
-        fn editor_row(view: &$crate::RowView) -> $row {
+        /// The drive badge code the markup switches on: 0 none, 1 checking, 2 ready, 3 needs a public link, 4 missing.
+        fn drive_badge_code(view: &$crate::RowView) -> i32 {
+            match view.drive.as_ref().map(|d| d.badge) {
+                None => 0,
+                Some($crate::DriveBadge::Checking) => 1,
+                Some($crate::DriveBadge::Ready) => 2,
+                Some($crate::DriveBadge::NeedsPublicLink) => 3,
+                Some($crate::DriveBadge::Missing) => 4,
+            }
+        }
+
+        /// A decoded drive thumbnail as a Slint image. The controller refuses a thumbnail whose pixels do not match its
+        /// size, so the copy has the buffer's length.
+        fn thumb_image(thumb: &$crate::DriveThumb) -> ::slint::Image {
+            let mut buffer =
+                ::slint::SharedPixelBuffer::<::slint::Rgba8Pixel>::new(thumb.width, thumb.height);
+            buffer.make_mut_bytes().copy_from_slice(&thumb.rgba);
+            ::slint::Image::from_rgba8(buffer)
+        }
+
+        /// Strings as a Slint model.
+        fn strings(items: &[String]) -> ::slint::ModelRc<::slint::SharedString> {
+            model(
+                items
+                    .iter()
+                    .map(|s| ::slint::SharedString::from(s.as_str()))
+                    .collect::<::std::vec::Vec<_>>(),
+            )
+        }
+
+        fn editor_row(view: &$crate::RowView, thumb: Option<&$crate::DriveThumb>) -> $row {
             let (presence, colour, name) = match &view.presence {
                 Some((hex, name)) => (
                     true,
@@ -142,6 +173,12 @@ macro_rules! wire_block_editor {
                 marker: view.marker.as_str().into(),
                 accent: view.accent.as_str().into(),
                 language: view.language.as_str().into(),
+                drive_name: ::slint::SharedString::from(
+                    view.drive.as_ref().map_or("", |d| d.name.as_str()),
+                ),
+                drive_badge: drive_badge_code(view),
+                has_thumb: thumb.is_some(),
+                thumb: thumb.map_or_else(::slint::Image::default, thumb_image),
             }
         }
 
@@ -278,7 +315,11 @@ macro_rules! wire_block_editor {
                         if shown.get(at) == Some(view) {
                             continue;
                         }
-                        let row = editor_row(view);
+                        let thumb = view
+                            .drive
+                            .as_ref()
+                            .and_then(|d| controller.drive_thumb(&d.uri));
+                        let row = editor_row(view, thumb);
                         if at < self.rows.row_count() {
                             self.rows.set_row_data(at, row);
                         } else {
@@ -381,6 +422,21 @@ macro_rules! wire_block_editor {
                         .map(field_row)
                         .collect(),
                 ));
+
+                match controller.drive_picker_view() {
+                    Some(picker) => {
+                        bridge.set_picker_open(true);
+                        bridge.set_picker_drives(strings(&picker.drives));
+                        bridge.set_picker_drive_index(picker.drive_index as i32);
+                        bridge.set_picker_path(::slint::SharedString::from(picker.path.as_str()));
+                        bridge.set_picker_folders(strings(&picker.folders));
+                        bridge.set_picker_files(strings(&picker.files));
+                        bridge.set_picker_loading(picker.loading);
+                        bridge.set_picker_error(::slint::SharedString::from(picker.error.as_str()));
+                        bridge.set_picker_can_up(picker.can_up);
+                    }
+                    None => bridge.set_picker_open(false),
+                }
             }
 
             /// Updates the window from a list of effects, then tells the host about each one.
@@ -646,6 +702,63 @@ macro_rules! wire_block_editor {
                     .current()
                     .borrow_mut()
                     .inspector_changed(key.as_str(), value.as_str());
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_pick_drive_file(move |row| {
+                let effects = b
+                    .current()
+                    .borrow_mut()
+                    .open_drive_picker(row_index(row), "src");
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_make_drive_public(move |row| {
+                let effects = b.current().borrow_mut().make_drive_public(row_index(row));
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_picker_drive_chosen(move |index| {
+                let effects = b
+                    .current()
+                    .borrow_mut()
+                    .drive_picker_drive(row_index(index));
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_picker_folder_chosen(move |index| {
+                let effects = b
+                    .current()
+                    .borrow_mut()
+                    .drive_picker_folder(row_index(index));
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_picker_file_chosen(move |index| {
+                let effects = b.current().borrow_mut().drive_picker_file(row_index(index));
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_picker_up(move || {
+                let effects = b.current().borrow_mut().drive_picker_up();
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_picker_upload(move || {
+                let effects = b.current().borrow_mut().drive_picker_upload();
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_picker_closed(move || {
+                let effects = b.current().borrow_mut().drive_picker_close();
                 b.apply(effects);
             });
 

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Rimelight Space content area (CMS.6): per-scope wiki, docs and blog trees, the page with the shared block editor, collection admin, media library and reviews. Plain logic here; the window glue is wire_content!."
+description = "Rimelight Space content area (CMS.6): per-scope wiki, docs and blog trees, the page with the shared block editor (its images are drive files), collection admin and reviews. Plain logic here; the window glue is wire_content!."
 
 [lints]
 workspace = true
@@ -20,9 +20,9 @@ rimelight_ui_kit = { workspace = true }
 rimelight_editor = { workspace = true }
 # The block and document model (rimelight-rs rimelight_content): EditorDoc, SyncSession, the registry.
 rimelight_content = { workspace = true }
-
-# The native file dialogs (media upload and picker): desktop only, as the canvas area does.
-[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
+# The drive controller and upload queue behind the editor's drive file picker (rimelight-rs drive_ui).
+drive_ui = { workspace = true }
+# The native file dialog for the picker's upload (the same dialog the other areas use).
 rfd = "0.15"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

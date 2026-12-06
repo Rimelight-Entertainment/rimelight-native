@@ -29737,9 +29737,9 @@ unsafe extern "C" {
         func: ::std::option::Option<
             unsafe extern "C" fn(
                 c2: *mut AVCodecContext,
-                arg2: *mut libc::c_void,
-                arg1: libc::c_int,
-                arg2: libc::c_int,
+                arg: *mut libc::c_void,
+                jobnr: libc::c_int,
+                threadnr: libc::c_int,
             ) -> libc::c_int,
         >,
         arg: *mut libc::c_void,

@@ -5,6 +5,8 @@ const USAGE: &str = "\
 usage: cargo xtask dev <space|media|personal> [cargo-run-args...]
 
 apps:
+  (every app runs with Slint live preview: .slint edits reload in the running app without a rebuild)
+
   space       run rimelight-space in dev
   media       run rimelight-media in dev
   personal    build the Worker bundle into target/debug/worker, then run rimelight-personal in dev";
@@ -31,8 +33,16 @@ pub fn run(args: &[&str]) -> ExitCode {
         }
     };
 
+    // Live preview: slint-build generates a thin wrapper that loads the .slint files through the interpreter at
+    // runtime and reloads them on save, instead of compiling the generated Rust. A markup edit needs no rebuild.
     let mut cmd = Command::new("cargo");
-    cmd.arg("run").arg("-p").arg(package).args(rest);
+    cmd.env("SLINT_LIVE_PREVIEW", "1")
+        .arg("run")
+        .arg("-p")
+        .arg(package)
+        .arg("--features")
+        .arg("slint/live-preview")
+        .args(rest);
     println!("==> running {package}");
     match cmd.status() {
         Ok(status) if status.success() => ExitCode::SUCCESS,

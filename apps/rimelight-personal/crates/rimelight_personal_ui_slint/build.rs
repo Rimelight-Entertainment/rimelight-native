@@ -76,6 +76,7 @@ fn build() {
     // The translations (translations/<lang>/LC_MESSAGES/<crate>.po) are compiled in; `select_bundled_translation` picks one at run
     // time (src/shell.rs, `apply_language`).
     let config = slint_build::CompilerConfiguration::new()
+        .with_edition((1, 19))
         .with_library_paths(libraries)
         .with_bundled_translations("translations")
         .with_debug_info(true);

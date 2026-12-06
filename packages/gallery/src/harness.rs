@@ -161,6 +161,7 @@ pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
     let stories = app_dir.map_or_else(|| Path::new(UI_DIR).join(NO_APP_STORIES), Path::to_path_buf);
     libraries.insert(APP_LIBRARY.to_string(), stories);
     let mut compiler = Compiler::default();
+    compiler.set_edition((1, 19));
     compiler.set_library_paths(libraries);
     let result = block_on(compiler.build_from_path(dev_slint()));
     if result.has_errors() {

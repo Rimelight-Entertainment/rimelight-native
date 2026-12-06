@@ -18,7 +18,7 @@
 //!     ("rimelight_ui".to_owned(), PathBuf::from(rimelight_ui::UI_DIR)),
 //!     ("rimelight_design".to_owned(), PathBuf::from(rimelight_design::UI_DIR)),
 //! ]);
-//! let config = slint_build::CompilerConfiguration::new().with_library_paths(libraries);
+//! let config = slint_build::CompilerConfiguration::new().with_edition((1, 19)).with_library_paths(libraries);
 //! slint_build::compile_with_config("ui/main.slint", config)?;
 //! ```
 //!

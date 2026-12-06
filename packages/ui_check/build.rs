@@ -24,7 +24,9 @@ fn main() {
             PathBuf::from(rimelight_design::UI_DIR),
         ),
     ]);
-    let config = slint_build::CompilerConfiguration::new().with_library_paths(libraries);
+    let config = slint_build::CompilerConfiguration::new()
+        .with_edition((1, 19))
+        .with_library_paths(libraries);
     slint_build::compile_with_config("ui/main.slint", config)
         .expect("slint: ui/main.slint failed to compile");
 }

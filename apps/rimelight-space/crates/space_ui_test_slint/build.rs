@@ -57,6 +57,7 @@ fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
     // `@rimelight_design/tokens.slint` is the shared design tokens (packages/design in the web monorepo).
     // `@rimelight_ui/...` is the shared component library (rimelight-rs, ST2.3); `@rimelight_shell/...` the shared shell (ST2.5a).
     let config = slint_build::CompilerConfiguration::new()
+        .with_edition((1, 19))
         .with_include_paths(vec![ui_crate.to_path_buf()])
         .with_library_paths(HashMap::from([
             (

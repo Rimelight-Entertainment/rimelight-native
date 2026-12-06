@@ -21,6 +21,7 @@ fn build() {
     // Debug builds keep element debug info: the UI tests find elements by accessible label (ElementHandle).
     let debug_info = std::env::var("PROFILE").is_ok_and(|profile| profile == "debug");
     let config = slint_build::CompilerConfiguration::new()
+        .with_edition((1, 19))
         .with_debug_info(debug_info)
         .with_library_paths(HashMap::from([
             (

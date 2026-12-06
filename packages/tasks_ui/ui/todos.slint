@@ -253,7 +253,6 @@ export component TodosPage inherits VerticalLayout {
 
         SearchField {
             min-width: 320px;
-            size: InputSize.md;
             placeholder: @tr("Search tasks");
             accessible-name: @tr("Search tasks");
             text <=> root.search;
@@ -263,7 +262,6 @@ export component TodosPage inherits VerticalLayout {
             text: @tr("New Task");
             leading-icon: Icons.plus;
             variant: ButtonVariant.primary;
-            size: ButtonSize.md;
             clicked => { root.new-task-requested(); }
         }
     }
@@ -286,7 +284,6 @@ export component TodosPage inherits VerticalLayout {
             Rectangle { horizontal-stretch: 1; }
             Button {
                 text: @tr("Mark Complete");
-                variant: ButtonVariant.secondary;
                 size: ButtonSize.sm;
                 clicked => { root.batch-complete-requested(); }
             }
@@ -355,7 +352,6 @@ export component TodosPage inherits VerticalLayout {
     // Builtin Flickable (feature markup cannot import std-widgets' ScrollView).
     Flickable {
         vertical-stretch: 1;
-        interactive: true;
         content-height: list.preferred-height;
 
         list := VerticalLayout {
@@ -454,7 +450,6 @@ export component QuickTodoModal inherits Rectangle {
     dialog := Dialog {
         title: @tr("New task");
         description: @tr("Add a task to your checklist");
-        size: DialogSize.md;
         close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.danger-outline },
@@ -476,7 +471,6 @@ export component QuickTodoModal inherits Rectangle {
             alignment: start;
 
             Input {
-                size: InputSize.md;
                 placeholder: @tr("What needs to be done?");
                 accessible-name: @tr("Task title");
                 text <=> root.title;
@@ -485,7 +479,6 @@ export component QuickTodoModal inherits Rectangle {
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 Select {
-                    size: SelectSize.md;
                     accessible-name: @tr("Category");
                     options: [
                         { value: "General", label: @tr("General") },
@@ -497,7 +490,6 @@ export component QuickTodoModal inherits Rectangle {
                     value <=> root.category;
                 }
                 Select {
-                    size: SelectSize.md;
                     accessible-name: @tr("Priority");
                     options: [
                         { value: "low", label: @tr("Low priority") },
@@ -511,8 +503,6 @@ export component QuickTodoModal inherits Rectangle {
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 Input {
-                    horizontal-stretch: 1;
-                    size: InputSize.md;
                     placeholder: @tr("Due date (YYYY-MM-DD)");
                     accessible-name: @tr("Due date");
                     text <=> root.due;
@@ -528,7 +518,6 @@ export component QuickTodoModal inherits Rectangle {
             if root.recurring : HorizontalLayout {
                 spacing: Tokens.space-2;
                 Select {
-                    size: SelectSize.md;
                     accessible-name: @tr("Recurring interval");
                     options: root.intervals;
                     value <=> root.interval;

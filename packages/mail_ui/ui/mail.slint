@@ -354,7 +354,6 @@ export global MailFolderIcons {
 }
 
 export component MailPage inherits Rectangle {
-    background: transparent;
 
     // Breakpoints (see the header). The nav is 220px and the thread list 340px when they are shown.
     property <length> nav-width: 220px;
@@ -671,7 +670,6 @@ export component MailPage inherits Rectangle {
                 }
                 Rectangle {
                     vertical-stretch: 1;
-                    background: transparent;
                 }
             }
 
@@ -813,7 +811,6 @@ export component MailPage inherits Rectangle {
                     HorizontalLayout {
                         alignment: center;
                         Spinner {
-                            size: SpinnerSize.md;
                         }
                     }
                 }
@@ -833,7 +830,6 @@ export component MailPage inherits Rectangle {
                         alignment: start;
 
                         for thread in MailState.threads : VerticalLayout {
-                            spacing: 0px;
                             Rectangle {
                             height: 72px;
                             background: thread.selected ? Tokens.status-info-surface : (thread-touch.has-hover ? Tokens.surface-raised : transparent);
@@ -858,7 +854,6 @@ export component MailPage inherits Rectangle {
                                 padding-right: Tokens.space-3;
                                 padding-top: Tokens.space-2;
                                 padding-bottom: Tokens.space-2;
-                                spacing: 0px;
 
                                 HorizontalLayout {
                                     spacing: Tokens.space-2;
@@ -944,7 +939,6 @@ export component MailPage inherits Rectangle {
                 if MailState.has-more : Button {
                     text: "Load more";
                     accessible-name: "Load more conversations";
-                    variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
                     clicked => {
                         MailState.load-more();
@@ -1096,7 +1090,6 @@ export component MailPage inherits Rectangle {
                     if MailState.thread-loading : HorizontalLayout {
                         alignment: center;
                         Spinner {
-                            size: SpinnerSize.md;
                         }
                     }
 
@@ -1117,7 +1110,6 @@ export component MailPage inherits Rectangle {
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         min-width: 0px;
-                                        spacing: 0px;
 
                                         Text {
                                             text: message.sender;
@@ -1148,7 +1140,6 @@ export component MailPage inherits Rectangle {
                                         text: message.date;
                                         color: Tokens.text-muted;
                                         overflow: elide;
-                                        vertical-alignment: top;
                                         font-family: Type.caption.family;
                                         font-size: Type.caption.size;
                                         font-weight: Type.caption.weight;
@@ -1382,7 +1373,6 @@ export component MailPage inherits Rectangle {
                                                     colorize: Tokens.text-muted;
                                                     width: Tokens.icon-small;
                                                     height: Tokens.icon-small;
-                                                    vertical-alignment: center;
                                                 }
                                                 Text {
                                                     text: attachment.name;
@@ -1638,8 +1628,6 @@ export component MailDialogs inherits Rectangle {
     compose-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "New message";
         size: DialogSize.lg;
         close-label: "Close compose";
@@ -1785,7 +1773,6 @@ export component MailDialogs inherits Rectangle {
                     Button {
                         text: "Attach file";
                         accessible-name: "Attach file";
-                        variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         leading-icon: Icons.paperclip;
                         enabled: !MailState.compose-uploading;
@@ -1854,7 +1841,6 @@ export component MailDialogs inherits Rectangle {
                     Button {
                         text: root.schedule-shown ? "Hide send later" : "Send later";
                         accessible-name: root.schedule-shown ? "Hide send later" : "Send later";
-                        variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         enabled: !MailState.compose-uploading && !MailState.compose.sending;
                         clicked => {
@@ -1881,7 +1867,6 @@ export component MailDialogs inherits Rectangle {
                         Button {
                             text: "Tomorrow 09:00";
                             accessible-name: "Send tomorrow at 09:00";
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             enabled: !MailState.compose-uploading && !MailState.compose.sending;
                             clicked => {
@@ -1891,7 +1876,6 @@ export component MailDialogs inherits Rectangle {
                         Button {
                             text: "Next Monday 09:00";
                             accessible-name: "Send next Monday at 09:00";
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             enabled: !MailState.compose-uploading && !MailState.compose.sending;
                             clicked => {
@@ -1913,7 +1897,6 @@ export component MailDialogs inherits Rectangle {
                         Button {
                             text: "Schedule send";
                             accessible-name: "Schedule send";
-                            variant: ButtonVariant.secondary;
                             enabled: !MailState.compose-uploading && !MailState.compose.sending && root.schedule-text != "";
                             clicked => {
                                 MailState.compose-schedule(root.schedule-text);
@@ -1942,7 +1925,6 @@ export component MailDialogs inherits Rectangle {
             Button {
                 text: "Save draft";
                 accessible-name: "Save draft";
-                variant: ButtonVariant.secondary;
                 enabled: !MailState.compose.sending;
                 clicked => {
                     MailState.compose-save();
@@ -1965,11 +1947,8 @@ export component MailDialogs inherits Rectangle {
     create-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "New inbox";
         description: "Mail sent to this address lands in its own inbox.";
-        size: DialogSize.md;
         close-label: "Close new inbox";
         closed => {
             if MailState.create-open {
@@ -2029,14 +2008,9 @@ export component MailDialogs inherits Rectangle {
 
     // ----- Delete inbox -----
     delete-dlg := ConfirmDialog {
-        x: 0px;
-        y: 0px;
-        width: 0px;
-        height: 0px;
         title: "Delete this inbox?";
         message: "New mail to this address will go to your catch-all inbox. Mail already stored here will no longer be shown.";
         confirm-label: "Delete inbox";
-        cancel-label: "Cancel";
         danger: true;
         confirmed => {
             if MailState.confirm-delete-open {
@@ -2056,8 +2030,6 @@ export component MailDialogs inherits Rectangle {
     settings-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "Mail settings";
         description: "Your signature, labels and blocked senders.";
         size: DialogSize.lg;
@@ -2094,7 +2066,6 @@ export component MailDialogs inherits Rectangle {
                 Textarea {
                     text <=> MailState.signature-text;
                     rows: 4;
-                    max-rows: 8;
                     placeholder: "Added to the end of new messages";
                     accessible-name: "Signature";
                 }
@@ -2194,7 +2165,6 @@ export component MailDialogs inherits Rectangle {
                     Button {
                         text: "Add label";
                         accessible-name: "Add label";
-                        variant: ButtonVariant.secondary;
                         enabled: !MailState.settings-saving;
                         clicked => {
                             MailState.label-added(root.new-label-name, root.swatch-hex[root.new-label-swatch]);
@@ -2257,7 +2227,6 @@ export component MailDialogs inherits Rectangle {
                     Button {
                         text: "Block sender";
                         accessible-name: "Block sender";
-                        variant: ButtonVariant.secondary;
                         enabled: !MailState.settings-saving;
                         clicked => {
                             MailState.block-added(root.new-block);
@@ -2272,8 +2241,6 @@ export component MailDialogs inherits Rectangle {
     contacts-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "Contacts";
         description: "Saved contacts appear as suggestions when you address mail.";
         size: DialogSize.lg;
@@ -2405,8 +2372,6 @@ export component MailDialogs inherits Rectangle {
     event-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "New event";
         size: DialogSize.lg;
         close-label: "Close new event";
@@ -2482,7 +2447,6 @@ export component MailDialogs inherits Rectangle {
                     Textarea {
                         text <=> MailState.event.description;
                         rows: 4;
-                        max-rows: 8;
                         accessible-name: "Description";
                     }
                 }
@@ -2517,8 +2481,6 @@ export component MailDialogs inherits Rectangle {
     preview-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: MailState.preview.title;
         size: DialogSize.lg;
         close-label: "Close preview";
@@ -2543,7 +2505,6 @@ export component MailDialogs inherits Rectangle {
                     spacing: Tokens.space-2;
 
                     Spinner {
-                        size: SpinnerSize.md;
                     }
                     Text {
                         text: "Loading preview";
@@ -2589,7 +2550,6 @@ export component MailDialogs inherits Rectangle {
                             text: MailState.preview.playing ? "Pause" : "Play";
                             accessible-name: MailState.preview.playing ? "Pause" : "Play";
                             variant: ButtonVariant.primary;
-                            size: ButtonSize.md;
                             clicked => {
                                 MailState.preview-play-toggled();
                             }
@@ -2597,10 +2557,8 @@ export component MailDialogs inherits Rectangle {
                         // Controlled: the value follows playback and is never written back. `released` fires only when the
                         // person ends a drag, so playback updates never seek.
                         Slider {
-                            horizontal-stretch: 1;
                             accessible-name: "Seek";
                             controlled: true;
-                            minimum: 0;
                             maximum: MailState.preview.duration-ms;
                             value: MailState.preview.position-ms;
                             released(ms) => {
@@ -2620,10 +2578,8 @@ export component MailDialogs inherits Rectangle {
                             vertical-alignment: center;
                         }
                         Slider {
-                            horizontal-stretch: 1;
                             accessible-name: "Volume";
                             controlled: true;
-                            minimum: 0;
                             maximum: 1;
                             value: MailState.preview.volume;
                             released(v) => {
@@ -2645,7 +2601,6 @@ export component MailDialogs inherits Rectangle {
             Button {
                 text: "Save";
                 accessible-name: "Save attachment";
-                variant: ButtonVariant.secondary;
                 leading-icon: Icons.download;
                 clicked => {
                     MailState.preview-saved();
@@ -2658,10 +2613,7 @@ export component MailDialogs inherits Rectangle {
     promote-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "Make an inbox";
-        size: DialogSize.md;
         close-label: "Close make an inbox";
         closed => {
             if MailState.promote-open {

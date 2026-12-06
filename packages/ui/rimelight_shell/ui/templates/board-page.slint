@@ -98,8 +98,6 @@ component BoardCardView inherits Rectangle {
     opacity: root.dragging ? 0.4 : 1;
 
     fs := FocusScope {
-        width: parent.width;
-        height: parent.height;
         key-pressed(event) => {
             if (event.text == Key.Escape && root.dragging) {
                 root.dragging = false;
@@ -125,8 +123,6 @@ component BoardCardView inherits Rectangle {
 
     // Behind the content, so the button and the move list take their own presses.
     ta := TouchArea {
-        width: parent.width;
-        height: parent.height;
         accessible-role: button;
         accessible-label: root.item.badge != "" ? root.item.badge + " " + root.item.title : root.item.title;
         pointer-event(event) => {
@@ -307,7 +303,6 @@ component BoardCardView inherits Rectangle {
                 if index != root.column : Button {
                     text: lane.name;
                     size: ButtonSize.sm;
-                    variant: ButtonVariant.secondary;
                     accessible-name: root.move-verb + " " + root.item.title + " to " + lane.name;
                     clicked => {
                         move-pop.close();
@@ -374,7 +369,6 @@ export component BoardPage inherits Rectangle {
     // The column the dragged card would drop on, or -1.
     property <int> over: -1;
 
-    background: transparent;
     init => {
         root.opened();
     }
@@ -476,7 +470,6 @@ export component BoardPage inherits Rectangle {
         board-scroll := ScrollView {
             visible: root.state == PageLoadState.loaded;
             vertical-stretch: root.state == PageLoadState.loaded ? 1 : 0;
-            horizontal-scrollbar-policy: as-needed;
             vertical-scrollbar-policy: always-off;
 
             HorizontalLayout {

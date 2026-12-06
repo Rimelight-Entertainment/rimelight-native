@@ -125,7 +125,6 @@ export component ProfilePage inherits Rectangle {
     out property <bool> edit-button-shown: root.own && !root.editing && root.state == PageLoadState.loaded;
     out property <bool> photo-button-shown: root.own && root.photo-supported && root.state == PageLoadState.loaded;
 
-    background: transparent;
     init => {
         root.opened(root.route);
     }
@@ -244,7 +243,6 @@ export component ProfilePage inherits Rectangle {
                     text: "Edit";
                     accessible-name: "Edit profile";
                     leading-icon: Icons.pen-tool;
-                    variant: ButtonVariant.secondary;
                     clicked => {
                         root.start-edit();
                     }
@@ -253,7 +251,6 @@ export component ProfilePage inherits Rectangle {
                     text: "Change photo";
                     accessible-name: "Change photo";
                     leading-icon: Icons.user-round;
-                    variant: ButtonVariant.secondary;
                     enabled: !root.photo-busy;
                     loading: root.photo-busy;
                     clicked => {
@@ -417,7 +414,6 @@ export component ProfilePage inherits Rectangle {
                     Button {
                         text: "Cancel";
                         accessible-name: "Cancel editing";
-                        variant: ButtonVariant.secondary;
                         enabled: !root.saving;
                         clicked => {
                             root.cancel-edit();

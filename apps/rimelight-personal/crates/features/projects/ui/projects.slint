@@ -64,7 +64,6 @@ export component ProjectsPage inherits VerticalLayout {
 
             Flickable {
                 horizontal-stretch: 1;
-                interactive: true;
                 content-width: boards-row.preferred-width;
                 content-height: boards-row.preferred-height;
 
@@ -76,7 +75,6 @@ export component ProjectsPage inherits VerticalLayout {
                         text: board.title;
                         accessible-name: @tr("Board {}", board.title);
                         variant: board.active ? ButtonVariant.primary : ButtonVariant.secondary;
-                        size: ButtonSize.md;
                         clicked => { root.select-board-requested(board.id); }
                     }
                 }
@@ -85,14 +83,12 @@ export component ProjectsPage inherits VerticalLayout {
             Input {
                 placeholder: @tr("New board name");
                 accessible-name: @tr("New board name");
-                size: InputSize.md;
                 text <=> root.new-board-title;
                 submitted(value) => { root.create-board-requested(); }
             }
             Button {
                 text: @tr("+ Board");
                 variant: ButtonVariant.primary;
-                size: ButtonSize.md;
                 clicked => { root.create-board-requested(); }
             }
         }
@@ -135,7 +131,6 @@ export component ProjectsPage inherits VerticalLayout {
         Button {
             text: @tr("Delete card");
             accessible-name: @tr("Delete selected card");
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => {
                 root.delete-card-requested(root.picked-key);
@@ -160,7 +155,6 @@ export component ProjectsPage inherits VerticalLayout {
             Input {
                 placeholder: @tr("Task card title");
                 accessible-name: @tr("Task card title");
-                size: InputSize.md;
                 text <=> root.card-title;
                 submitted(value) => { root.submit-card-requested(); }
             }
@@ -213,14 +207,11 @@ export component ProjectsPage inherits VerticalLayout {
             Input {
                 placeholder: @tr("e.g. Blocked, Testing");
                 accessible-name: @tr("New column name");
-                size: InputSize.md;
                 text <=> root.new-list-title;
                 submitted(value) => { root.create-list-requested(); }
             }
             Button {
                 text: @tr("+ Add Column");
-                variant: ButtonVariant.secondary;
-                size: ButtonSize.md;
                 full-width: true;
                 clicked => { root.create-list-requested(); }
             }

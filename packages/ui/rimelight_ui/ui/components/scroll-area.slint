@@ -49,7 +49,6 @@ export component ScrollThumb inherits Rectangle {
         root.content-offset = -max(0px, min(root.track - root.thumb-length, top)) / (root.track - root.thumb-length) * root.overflow;
     }
 
-    background: transparent;
 
     // The bar itself.
     if root.shown : Rectangle {
@@ -116,7 +115,6 @@ export component ScrollView inherits Rectangle {
     vthumb := ScrollThumb {
         width: root.width;
         height: root.height;
-        horizontal: false;
         policy: root.vertical-scrollbar-policy;
         content-length: sv.content-height;
         visible-length: sv.visible-height;
@@ -156,7 +154,6 @@ export component ScrollArea inherits Rectangle {
         sv.content-y = max(-root.overflow, min(0px, sv.content-y + d));
     }
 
-    background: transparent;
     clip: true;
     min-width: 40px;
     min-height: 40px;
@@ -212,8 +209,6 @@ export component ScrollArea inherits Rectangle {
 
     // The focus ring, drawn over everything so it is not hidden by the content.
     Rectangle {
-        width: parent.width;
-        height: parent.height;
         border-radius: Tokens.radius-control;
         border-width: root.ring-on ? 2px : 0px;
         border-color: Tokens.focus-ring;

@@ -88,7 +88,6 @@ export component DriveTagsEditor inherits Rectangle {
         HorizontalLayout {
             spacing: Tokens.space-2;
             new-name := Input {
-                horizontal-stretch: 1;
                 placeholder: @tr("New tag name");
                 accessible-name: @tr("New tag name");
                 enabled: root.can-manage && !root.busy;
@@ -103,7 +102,6 @@ export component DriveTagsEditor inherits Rectangle {
                 text: @tr("Add tag");
                 leading-icon: Icons.plus;
                 variant: ButtonVariant.primary;
-                size: ButtonSize.md;
                 enabled: root.can-manage && !root.busy;
                 clicked => { root.create-requested(new-name.text, new-color.text); }
             }
@@ -123,7 +121,6 @@ export component DriveTagsEditor inherits Rectangle {
                 label: @tr("Move tag up");
                 tooltip: @tr("Move up");
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 enabled: root.can-manage && !root.busy && i > 0;
                 clicked => { root.move-requested(tag.id, -1); }
             }
@@ -132,12 +129,10 @@ export component DriveTagsEditor inherits Rectangle {
                 label: @tr("Move tag down");
                 tooltip: @tr("Move down");
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 enabled: root.can-manage && !root.busy && i < root.tags.length - 1;
                 clicked => { root.move-requested(tag.id, 1); }
             }
             Input {
-                horizontal-stretch: 1;
                 text: tag.name;
                 accessible-name: @tr("Tag name");
                 enabled: root.can-manage && !root.busy;
@@ -154,7 +149,6 @@ export component DriveTagsEditor inherits Rectangle {
                 label: @tr("Delete tag");
                 tooltip: @tr("Delete tag");
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 enabled: root.can-manage && !root.busy;
                 clicked => { root.delete-requested(tag.id); }
             }
@@ -199,8 +193,6 @@ export component DriveRolesEditor inherits Rectangle {
             Button {
                 text: @tr("New role");
                 leading-icon: Icons.plus;
-                variant: ButtonVariant.secondary;
-                size: ButtonSize.md;
                 full-width: true;
                 enabled: root.can-manage && !root.busy;
                 clicked => { root.new-role(); }
@@ -213,7 +205,6 @@ export component DriveRolesEditor inherits Rectangle {
                     for role in root.roles : Button {
                         text: role.built-in ? role.name + " · " + @tr("Built in") : role.name;
                         variant: role.selected ? ButtonVariant.primary : ButtonVariant.ghost;
-                        size: ButtonSize.md;
                         full-width: true;
                         enabled: !root.busy;
                         clicked => { root.select-role(role.id); }
@@ -285,7 +276,6 @@ export component DriveRolesEditor inherits Rectangle {
                         text: @tr("Save");
                         leading-icon: Icons.check;
                         variant: ButtonVariant.primary;
-                        size: ButtonSize.md;
                         enabled: root.draft-editable && root.can-manage && !root.busy;
                         clicked => { root.save-requested(draft-name-input.text); }
                     }
@@ -293,7 +283,6 @@ export component DriveRolesEditor inherits Rectangle {
                         text: @tr("Revert");
                         leading-icon: Icons.x;
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.md;
                         enabled: root.can-manage && !root.busy;
                         clicked => { root.revert-requested(); }
                     }
@@ -301,7 +290,6 @@ export component DriveRolesEditor inherits Rectangle {
                         text: @tr("Delete role");
                         leading-icon: Icons.trash;
                         variant: ButtonVariant.danger;
-                        size: ButtonSize.md;
                         enabled: root.draft-editable && !root.draft-is-new && root.can-manage && !root.busy;
                         clicked => { root.delete-requested(); }
                     }
@@ -381,7 +369,6 @@ export component DriveAssignmentsEditor inherits Rectangle {
                         label: @tr("Remove from this drive");
                         tooltip: @tr("Remove from this drive");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.md;
                         enabled: root.can-manage && !root.busy;
                         clicked => { root.remove-requested(row.employee-id); }
                     }

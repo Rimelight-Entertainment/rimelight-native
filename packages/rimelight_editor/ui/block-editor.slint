@@ -178,7 +178,6 @@ export component BlockEditor inherits Rectangle {
 
             VerticalLayout {
                 width: root.column-width;
-                spacing: 0px;
 
                 // Title and description, in the column of the text (past the gutter).
                 VerticalLayout {
@@ -196,7 +195,6 @@ export component BlockEditor inherits Rectangle {
                             font-weight: 700;
                             color: Tokens.text-primary;
                             wrap: word-wrap;
-                            single-line: true;
                             read-only: EditorBridge.read-only;
                             accessible-label: "Title";
                             edited => {
@@ -349,8 +347,6 @@ export component BlockEditor inherits Rectangle {
     if (root.any-menu) : TouchArea {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
         clicked => {
             EditorBridge.insert-menu-dismissed();
             EditorBridge.mention-dismissed();
@@ -408,13 +404,9 @@ export component BlockEditor inherits Rectangle {
     if (EditorBridge.picker-open) : Rectangle {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         background: #00000066;
 
         TouchArea {
-            width: parent.width;
-            height: parent.height;
             clicked => {
                 EditorBridge.picker-closed();
             }
@@ -453,7 +445,6 @@ export component BlockEditor inherits Rectangle {
                     Button {
                         text: "Close";
                         size: ButtonSize.sm;
-                        variant: ButtonVariant.secondary;
                         clicked => {
                             EditorBridge.picker-closed();
                         }
@@ -481,7 +472,6 @@ export component BlockEditor inherits Rectangle {
                     Button {
                         text: "Up";
                         size: ButtonSize.sm;
-                        variant: ButtonVariant.secondary;
                         enabled: EditorBridge.picker-can-up;
                         clicked => {
                             EditorBridge.picker-up();
@@ -501,7 +491,6 @@ export component BlockEditor inherits Rectangle {
                     Button {
                         text: "Upload image";
                         size: ButtonSize.sm;
-                        variant: ButtonVariant.secondary;
                         clicked => {
                             EditorBridge.picker-upload();
                         }

@@ -5,11 +5,12 @@ const USAGE: &str = "\
 usage: cargo xtask dev <space|media|personal> [cargo-run-args...]
 
 apps:
-  (every app runs with Slint live preview: .slint edits reload in the running app without a rebuild)
+  Every app runs with Slint live preview (.slint edits reload in the running app without a rebuild), built in
+  target/dev so tests, clippy and the gate keep their compiled-UI build in target/debug.
 
   space       run rimelight-space in dev
   media       run rimelight-media in dev
-  personal    build the Worker bundle into target/debug/worker, then run rimelight-personal in dev";
+  personal    build the Worker bundle into target/dev/debug/worker, then run rimelight-personal in dev";
 
 pub fn run(args: &[&str]) -> ExitCode {
     let Some((&app, rest)) = args.split_first() else {
@@ -42,6 +43,8 @@ pub fn run(args: &[&str]) -> ExitCode {
         .arg(package)
         .arg("--features")
         .arg("slint/live-preview")
+        .arg("--target-dir")
+        .arg(dev_target_dir())
         .args(rest);
     println!("==> running {package}");
     match cmd.status() {
@@ -77,7 +80,7 @@ fn prepare_personal_worker() -> Result<(), String> {
         )?;
     }
 
-    let out_dir = root.join("target").join("debug").join("worker");
+    let out_dir = dev_target_dir().join("debug").join("worker");
     let out_dir_str = out_dir.to_string_lossy().into_owned();
     run_pnpm(
         "build the worker bundle",
@@ -113,4 +116,10 @@ fn run_pnpm(label: &str, dir: &Path, args: &[&str]) -> Result<(), String> {
         return Err(format!("{label}: exited with {status}"));
     }
     Ok(())
+}
+
+/// The target folder of `xtask dev`. Live preview changes how slint-build generates the UI crates, so sharing
+/// target/debug with tests and the gate would recompile the whole UI each time you switch between them.
+fn dev_target_dir() -> std::path::PathBuf {
+    crate::ffmpeg::workspace_root().join("target").join("dev")
 }

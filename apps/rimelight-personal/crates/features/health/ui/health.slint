@@ -218,7 +218,6 @@ export component HealthPage inherits VerticalLayout {
                 }
             }
             if root.protocol == 5 : Input {
-                size: InputSize.md;
                 placeholder: @tr("e.g. 14, 22, 48");
                 accessible-name: @tr("Custom fast hours");
                 text <=> root.custom-hours;
@@ -417,7 +416,6 @@ export component HealthPage inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Input {
-                        size: InputSize.md;
                         placeholder: @tr("Workout day name, e.g. Chest & triceps");
                         accessible-name: @tr("Workout day name");
                         text <=> root.new-day-name;
@@ -430,7 +428,6 @@ export component HealthPage inherits VerticalLayout {
                     }
                 }
                 Input {
-                    size: InputSize.md;
                     placeholder: @tr("Exercise name");
                     accessible-name: @tr("Exercise name");
                     text <=> root.new-exercise-name;
@@ -607,7 +604,6 @@ export component HealthPage inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Input {
-                        size: InputSize.md;
                         placeholder: @tr("Routine name, e.g. Morning full body");
                         accessible-name: @tr("Routine name");
                         text <=> root.new-routine-name;
@@ -622,13 +618,11 @@ export component HealthPage inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Input {
-                        size: InputSize.md;
                         placeholder: @tr("Stretch name");
                         accessible-name: @tr("Stretch name");
                         text <=> root.new-stretch-name;
                     }
                     Input {
-                        size: InputSize.md;
                         placeholder: @tr("Seconds");
                         accessible-name: @tr("Stretch duration in seconds");
                         text <=> root.new-stretch-duration;
@@ -753,7 +747,6 @@ export component HealthPage inherits VerticalLayout {
 
             goals-dialog := Dialog {
                 title: @tr("Set Goals");
-                size: DialogSize.md;
                 actions: [
                     { text: @tr("Save Goals"), variant: ButtonVariant.primary },
                     { text: @tr("Cancel"), variant: ButtonVariant.ghost }
@@ -766,18 +759,17 @@ export component HealthPage inherits VerticalLayout {
                 }
                 VerticalLayout {
                     spacing: Tokens.space-2;
-                    Input { size: InputSize.md; placeholder: @tr("Unit: kg or lb"); accessible-label: @tr("Weight unit"); text <=> root.goal-unit; }
-                    Input { size: InputSize.md; placeholder: @tr("Current weight"); accessible-label: @tr("Current weight"); text <=> root.goal-current-weight; }
-                    Input { size: InputSize.md; placeholder: @tr("Target weight"); accessible-label: @tr("Target weight"); text <=> root.goal-target-weight; }
-                    Input { size: InputSize.md; placeholder: @tr("Current body fat %"); accessible-label: @tr("Current body fat"); text <=> root.goal-current-body-fat; }
-                    Input { size: InputSize.md; placeholder: @tr("Target body fat %"); accessible-label: @tr("Target body fat"); text <=> root.goal-target-body-fat; }
+                    Input { placeholder: @tr("Unit: kg or lb"); accessible-label: @tr("Weight unit"); text <=> root.goal-unit; }
+                    Input { placeholder: @tr("Current weight"); accessible-label: @tr("Current weight"); text <=> root.goal-current-weight; }
+                    Input { placeholder: @tr("Target weight"); accessible-label: @tr("Target weight"); text <=> root.goal-target-weight; }
+                    Input { placeholder: @tr("Current body fat %"); accessible-label: @tr("Current body fat"); text <=> root.goal-current-body-fat; }
+                    Input { placeholder: @tr("Target body fat %"); accessible-label: @tr("Target body fat"); text <=> root.goal-target-body-fat; }
                 }
             }
 
             // Bar chart of the chosen track's twelve months (the web scales the bars to 120).
             if root.chart-metric-name != "" : BarChart {
                 points: root.chart;
-                y-min: 0;
                 y-max: 120;
                 accessible-name: @tr("Chart of {}", root.chart-metric-name);
                 empty-text: @tr("No readings yet");
@@ -786,7 +778,7 @@ export component HealthPage inherits VerticalLayout {
             // Add a track.
             HorizontalLayout {
                 spacing: Tokens.space-2;
-                Input { size: InputSize.md; placeholder: @tr("Track name, e.g. Waist"); accessible-label: @tr("Track name"); text <=> root.new-metric-name; }
+                Input { placeholder: @tr("Track name, e.g. Waist"); accessible-label: @tr("Track name"); text <=> root.new-metric-name; }
                 Input { size: InputSize.sm; placeholder: @tr("Unit"); accessible-label: @tr("Track unit"); text <=> root.new-metric-unit; }
                 Input { size: InputSize.sm; placeholder: @tr("Target"); accessible-label: @tr("Track target"); text <=> root.new-metric-target; }
                 Button {

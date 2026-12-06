@@ -186,22 +186,16 @@ export component WatchlistPage inherits Rectangle {
         }
         Button {
             text: root.categories-label;
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             accessible-name: @tr("Manage categories");
             clicked => { root.categories-requested(); }
         }
         Button {
             text: root.archived ? @tr("Hide Archive") : @tr("Archive Bin");
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             accessible-name: @tr("Archive bin");
             clicked => { root.archive-requested(); }
         }
         Button {
             text: @tr("Edit");
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             enabled: root.selected-count == 1;
             accessible-name: @tr("Edit selected entry");
             clicked => { root.edit-selected-requested(); }
@@ -209,15 +203,12 @@ export component WatchlistPage inherits Rectangle {
         Button {
             text: @tr("Delete selected");
             variant: ButtonVariant.danger;
-            size: ButtonSize.md;
             enabled: root.selected-count > 0;
             accessible-name: @tr("Delete selected entries");
             clicked => { root.delete-selected-requested(); }
         }
         Button {
             text: @tr("Export CSV");
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             accessible-name: @tr("Export CSV");
             clicked => { root.export-requested(); }
         }
@@ -229,7 +220,6 @@ export component WatchlistPage inherits Rectangle {
     category-dlg := Dialog {
         title: root.category-title;
         description: @tr("Organize your library collections and groupings");
-        size: DialogSize.md;
         close-label: @tr("Close");
         closed => { root.category-closed(); }
 
@@ -237,8 +227,6 @@ export component WatchlistPage inherits Rectangle {
             spacing: Tokens.space-2;
 
             Input {
-                horizontal-stretch: 1;
-                size: InputSize.md;
                 placeholder: @tr("New Category (e.g. Favorites, Re-watch)...");
                 accessible-name: @tr("New category");
                 text <=> root.new-category;
@@ -247,7 +235,6 @@ export component WatchlistPage inherits Rectangle {
                 text: @tr("Add");
                 accessible-name: @tr("Add category");
                 variant: ButtonVariant.primary;
-                size: ButtonSize.md;
                 clicked => { root.category-add-requested(root.new-category); }
             }
         }
@@ -292,8 +279,6 @@ export component WatchlistPage inherits Rectangle {
             Button {
                 text: @tr("Done");
                 accessible-name: @tr("Done");
-                variant: ButtonVariant.secondary;
-                size: ButtonSize.md;
                 clicked => { category-dlg.close(); }
             }
         }
@@ -329,7 +314,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             if !root.form-editing : Select {
-                size: SelectSize.md;
                 accessible-name: @tr("Media Type");
                 options: root.section-options;
                 value <=> root.form-section;
@@ -344,7 +328,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Select {
-                size: SelectSize.md;
                 accessible-name: @tr("Category");
                 placeholder: @tr("No category");
                 options: root.form-category-options;
@@ -368,7 +351,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Input {
-                size: InputSize.md;
                 placeholder: @tr("e.g. Interstellar, Severance, Neuromancer...");
                 accessible-name: @tr("Title");
                 text <=> root.draft-title;
@@ -382,7 +364,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Input {
-                size: InputSize.md;
                 accessible-name: root.form-section == "books" ? @tr("Author") : @tr("Director / Creator");
                 text <=> root.draft-creator;
             }
@@ -395,7 +376,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Select {
-                size: SelectSize.md;
                 accessible-name: @tr("Status");
                 options: root.form-status-options;
                 value <=> root.draft-status;
@@ -409,7 +389,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Input {
-                size: InputSize.md;
                 placeholder: "9.5";
                 accessible-name: @tr("Rating");
                 text <=> root.draft-rating;
@@ -423,7 +402,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Input {
-                size: InputSize.md;
                 placeholder: @tr("Sci-Fi, Cyberpunk...");
                 accessible-name: @tr("Genre");
                 text <=> root.draft-genre;
@@ -437,7 +415,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Input {
-                size: InputSize.md;
                 placeholder: "2024";
                 accessible-name: @tr("Release Year");
                 text <=> root.draft-year;
@@ -454,7 +431,6 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    size: InputSize.md;
                     placeholder: @tr("e.g. 164m, 2h 44m");
                     accessible-name: @tr("Duration");
                     text <=> root.draft-duration;
@@ -472,7 +448,6 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    size: InputSize.md;
                     accessible-name: @tr("Seasons");
                     text <=> root.draft-seasons;
                 }
@@ -484,7 +459,6 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    size: InputSize.md;
                     accessible-name: @tr("Episodes");
                     text <=> root.draft-episodes;
                 }
@@ -501,7 +475,6 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    size: InputSize.md;
                     accessible-name: @tr("Page Count");
                     text <=> root.draft-pages;
                 }
@@ -515,7 +488,6 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body-strong.weight;
             }
             Input {
-                size: InputSize.md;
                 placeholder: @tr("Friend, Twitter, Podcast...");
                 accessible-name: @tr("Recommended By");
                 text <=> root.draft-recommended-by;
@@ -531,7 +503,6 @@ export component WatchlistPage inherits Rectangle {
             Textarea {
                 placeholder: @tr("Thoughts or streaming link...");
                 accessible-name: @tr("Notes / Review");
-                rows: 3;
                 text <=> root.draft-notes;
             }
 
@@ -542,15 +513,12 @@ export component WatchlistPage inherits Rectangle {
                 Button {
                     text: @tr("Cancel");
                     accessible-name: @tr("Cancel");
-                    variant: ButtonVariant.secondary;
-                    size: ButtonSize.md;
                     clicked => { form-dlg.close(); }
                 }
                 Button {
                     text: root.form-save-label;
                     accessible-name: root.form-save-label;
                     variant: ButtonVariant.primary;
-                    size: ButtonSize.md;
                     enabled: root.form-can-save && root.draft-title != "";
                     clicked => { root.form-submit-requested(); }
                 }

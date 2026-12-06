@@ -98,7 +98,6 @@ export component NotebooksPage inherits Rectangle {
     callback confirm-accept-requested();
     callback confirm-cancel-requested();
 
-    background: transparent;
 
     init => { root.opened(); }
 
@@ -120,7 +119,6 @@ export component NotebooksPage inherits Rectangle {
 
             SearchField {
                 min-width: 320px;
-                size: InputSize.md;
                 placeholder: @tr("Search topics");
                 accessible-name: @tr("Search topics");
                 text <=> root.search-text;
@@ -130,7 +128,6 @@ export component NotebooksPage inherits Rectangle {
                 text: @tr("New Topic");
                 leading-icon: Icons.plus;
                 variant: ButtonVariant.primary;
-                size: ButtonSize.md;
                 clicked => { root.new-requested(); }
             }
         }
@@ -316,14 +313,12 @@ export component NotebooksPage inherits Rectangle {
     thread-dialog := Dialog {
         title: root.thread-title == "" ? @tr("Untitled") : root.thread-title;
         size: DialogSize.lg;
-        dismissible: true;
         closed => { root.thread-closed(); }
 
         VerticalLayout {
             spacing: Tokens.space-3;
 
             Input {
-                size: InputSize.md;
                 placeholder: @tr("Topic title");
                 accessible-name: @tr("Topic title");
                 text <=> root.thread-title;
@@ -335,14 +330,12 @@ export component NotebooksPage inherits Rectangle {
 
                 if !root.thread-archived && !root.thread-trashed : Button {
                     text: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
-                    variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
                     accessible-name: root.thread-pinned ? @tr("Unpin Topic") : @tr("Pin Topic");
                     clicked => { root.thread-pin-requested(); }
                 }
                 Button {
                     text: root.thread-archived ? @tr("Unarchive") : @tr("Archive");
-                    variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
                     accessible-name: root.thread-archived ? @tr("Unarchive Topic") : @tr("Archive Topic");
                     clicked => { root.thread-archive-requested(); }
@@ -355,7 +348,6 @@ export component NotebooksPage inherits Rectangle {
                 }
                 if root.thread-trashed : Button {
                     text: @tr("Restore");
-                    variant: ButtonVariant.secondary;
                     size: ButtonSize.sm;
                     clicked => { root.thread-restore-requested(); }
                 }
@@ -399,7 +391,6 @@ export component NotebooksPage inherits Rectangle {
             // Builtin Flickable so a long thread scrolls inside the dialog.
             Flickable {
                 vertical-stretch: 1;
-                interactive: true;
                 content-height: entry-list.preferred-height;
 
                 entry-list := VerticalLayout {
@@ -488,7 +479,6 @@ export component NotebooksPage inherits Rectangle {
                 Button {
                     text: root.thread-adding ? @tr("Adding…") : @tr("Add");
                     variant: ButtonVariant.primary;
-                    size: ButtonSize.md;
                     enabled: !root.thread-adding;
                     clicked => { root.thread-draft-add-requested(root.thread-draft); }
                 }
@@ -499,7 +489,6 @@ export component NotebooksPage inherits Rectangle {
     // The create form: a first dump is optional. Cancel sits bottom-left (danger), the create button bottom-right.
     create-dialog := Dialog {
         title: @tr("New topic");
-        size: DialogSize.md;
         dismissible: !root.creating;
         closed => { root.create-cancel-requested(); }
 
@@ -507,7 +496,6 @@ export component NotebooksPage inherits Rectangle {
             spacing: Tokens.space-3;
 
             Input {
-                size: InputSize.md;
                 placeholder: @tr("e.g. Homelab, book notes, recipes");
                 accessible-name: @tr("Topic title");
                 text <=> root.create-title;
@@ -524,13 +512,11 @@ export component NotebooksPage inherits Rectangle {
                 Button {
                     text: @tr("Cancel");
                     variant: ButtonVariant.danger-outline;
-                    size: ButtonSize.md;
                     clicked => { root.create-cancel-requested(); }
                 }
                 Button {
                     text: root.creating ? @tr("Creating...") : @tr("Create Topic");
                     variant: ButtonVariant.primary;
-                    size: ButtonSize.md;
                     enabled: !root.creating;
                     clicked => { root.create-requested(); }
                 }

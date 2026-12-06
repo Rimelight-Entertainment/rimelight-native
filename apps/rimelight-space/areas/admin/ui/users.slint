@@ -162,7 +162,6 @@ export component AdminUsersPage inherits Rectangle {
         }
     }
 
-    background: transparent;
     init => {
         // `changed` does not run for a flag that is already set when the page appears.
         if (root.add-shown) {
@@ -235,7 +234,6 @@ export component AdminUsersPage inherits Rectangle {
                 // person's edit modal. The shared Table component is not used.
                 Rectangle {
                     vertical-stretch: 1;
-                    background: transparent;
 
                     VerticalLayout {
                         spacing: Tokens.space-1;
@@ -368,7 +366,6 @@ export component AdminUsersPage inherits Rectangle {
                     text: "Load more";
                     accessible-name: "Load more people";
                     size: ButtonSize.sm;
-                    variant: ButtonVariant.secondary;
                     enabled: !AdminUsersState.loading-more;
                     loading: AdminUsersState.loading-more;
                     clicked => {
@@ -384,8 +381,6 @@ export component AdminUsersPage inherits Rectangle {
     add-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "Add a person";
         description: "They sign in with this email and the temporary password shown after you add them.";
         size: DialogSize.lg;
@@ -489,11 +484,8 @@ export component AdminUsersPage inherits Rectangle {
     created-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "User added";
         description: AdminUsersState.created-name + " · " + AdminUsersState.created-email;
-        size: DialogSize.md;
         close-label: "Close user added";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -544,8 +536,6 @@ export component AdminUsersPage inherits Rectangle {
     detail-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: AdminUsersState.detail-name;
         description: AdminUsersState.detail-email + " · " + AdminUsersState.detail-status + " · Roles: " + AdminUsersState.detail-roles;
         size: DialogSize.lg;
@@ -652,7 +642,6 @@ export component AdminUsersPage inherits Rectangle {
                 Button {
                     text: AdminUsersState.detail-admin ? "Revoke admin" : "Grant admin";
                     accessible-name: AdminUsersState.detail-admin ? "Revoke admin role" : "Grant admin role";
-                    variant: ButtonVariant.secondary;
                     clicked => {
                         AdminUsersState.set-role("admin", !AdminUsersState.detail-admin);
                     }
@@ -660,7 +649,6 @@ export component AdminUsersPage inherits Rectangle {
                 Button {
                     text: AdminUsersState.detail-hr ? "Revoke HR" : "Grant HR";
                     accessible-name: AdminUsersState.detail-hr ? "Revoke HR role" : "Grant HR role";
-                    variant: ButtonVariant.secondary;
                     clicked => {
                         AdminUsersState.set-role("hr", !AdminUsersState.detail-hr);
                     }
@@ -686,11 +674,8 @@ export component AdminUsersPage inherits Rectangle {
     delete-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         title: "Delete this person?";
         description: "Their account and sign-in are removed. You can add them again with the same email.";
-        size: DialogSize.md;
         close-label: "Close delete";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -721,7 +706,6 @@ export component AdminUsersPage inherits Rectangle {
                 Button {
                     text: "Retry";
                     accessible-name: "Retry loading mail inboxes";
-                    variant: ButtonVariant.secondary;
                     clicked => {
                         AdminUsersState.delete-retry();
                     }
@@ -772,7 +756,6 @@ export component AdminUsersPage inherits Rectangle {
                 Button {
                     text: "Cancel";
                     accessible-name: "Cancel delete";
-                    variant: ButtonVariant.secondary;
                     clicked => {
                         delete-dlg.close();
                     }

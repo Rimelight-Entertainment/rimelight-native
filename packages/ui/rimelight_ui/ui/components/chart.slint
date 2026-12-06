@@ -85,7 +85,6 @@ export component LineChart inherits Rectangle {
     accessible-label: root.accessible-name;
     min-width: 160px * Tokens.zoom-factor;
     min-height: 120px * Tokens.zoom-factor;
-    background: transparent;
 
     // Guides and their value labels: five levels from y-min to y-max.
     for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Rectangle {
@@ -111,13 +110,8 @@ export component LineChart inherits Rectangle {
     // so its coordinates are the chart's own.
     for point[i] in root.points : Path {
         visible: i > 0;
-        width: root.width;
-        height: root.height;
-        viewbox-x: 0;
-        viewbox-y: 0;
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
-        fill: transparent;
         stroke: root.colour;
         stroke-width: 2px * Tokens.zoom-factor;
         MoveTo {
@@ -136,7 +130,6 @@ export component LineChart inherits Rectangle {
         y: root.pad-top;
         width: root.slot;
         height: root.plot-h;
-        background: transparent;
 
         hit := TouchArea { }
 
@@ -226,7 +219,6 @@ export component BarChart inherits Rectangle {
     accessible-label: root.accessible-name;
     min-width: 160px * Tokens.zoom-factor;
     min-height: 120px * Tokens.zoom-factor;
-    background: transparent;
 
     for level[k] in [0.0, 0.25, 0.5, 0.75, 1.0] : Rectangle {
         x: root.pad-left;
@@ -252,7 +244,6 @@ export component BarChart inherits Rectangle {
         y: root.pad-top;
         width: root.slot;
         height: root.plot-h;
-        background: transparent;
 
         hit := TouchArea { }
 
@@ -330,7 +321,6 @@ export component ProgressRing inherits Rectangle {
     accessible-label: root.accessible-name;
     min-width: 64px * Tokens.zoom-factor;
     min-height: 64px * Tokens.zoom-factor;
-    background: transparent;
 
     // The track: the full circle.
     Rectangle {
@@ -341,18 +331,12 @@ export component ProgressRing inherits Rectangle {
         border-radius: root.d / 2;
         border-width: root.thickness;
         border-color: Tokens.border-subtle;
-        background: transparent;
     }
 
     // The arc. Drawn only above zero; a full ring is the track filled with the arc ending at the top again.
     if root.fraction > 0.001 : Path {
-        width: root.width;
-        height: root.height;
-        viewbox-x: 0;
-        viewbox-y: 0;
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
-        fill: transparent;
         stroke: root.colour;
         stroke-width: root.thickness;
         MoveTo {
@@ -400,7 +384,6 @@ export component DonutChart inherits Rectangle {
     accessible-label: root.accessible-name;
     min-width: 96px * Tokens.zoom-factor;
     min-height: 96px * Tokens.zoom-factor;
-    background: transparent;
 
     Rectangle {
         x: (root.width - root.d) / 2;
@@ -410,17 +393,11 @@ export component DonutChart inherits Rectangle {
         border-radius: root.d / 2;
         border-width: root.thickness;
         border-color: Tokens.border-subtle;
-        background: transparent;
     }
 
     for slice[i] in root.slices : Path {
-        width: root.width;
-        height: root.height;
-        viewbox-x: 0;
-        viewbox-y: 0;
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
-        fill: transparent;
         stroke: slice.colour;
         stroke-width: root.thickness;
         MoveTo {

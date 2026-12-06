@@ -123,7 +123,6 @@ export component HabitsPage inherits VerticalLayout {
         for year in root.years : Button {
             text: year.label;
             variant: year.selected ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.md;
             clicked => { root.year-requested(year.year); }
         }
     }
@@ -132,15 +131,12 @@ export component HabitsPage inherits VerticalLayout {
 
         Input {
             horizontal-stretch: 0;
-            size: InputSize.md;
             placeholder: @tr("Year");
             accessible-name: @tr("Year");
             text <=> root.new-year;
         }
         Button {
             text: @tr("Add year");
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             clicked => { root.add-year-requested(root.new-year); }
         }
     }
@@ -153,13 +149,11 @@ export component HabitsPage inherits VerticalLayout {
         Button {
             text: @tr("Calendar");
             variant: root.streaks-mode ? ButtonVariant.secondary : ButtonVariant.primary;
-            size: ButtonSize.md;
             clicked => { root.streaks-mode-requested(false); }
         }
         Button {
             text: @tr("Streaks & heatmap");
             variant: root.streaks-mode ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.md;
             clicked => { root.streaks-mode-requested(true); }
         }
     }
@@ -177,7 +171,6 @@ export component HabitsPage inherits VerticalLayout {
         Select {
             value: root.month;
             options: root.month-options;
-            size: SelectSize.md;
             accessible-name: @tr("Month");
             changed(value) => { root.month-requested(value); }
         }
@@ -187,7 +180,6 @@ export component HabitsPage inherits VerticalLayout {
     // categories overflow the height, as the Todos list does.
     if root.has-year : Flickable {
         vertical-stretch: 1;
-        interactive: true;
         content-height: list.preferred-height;
 
         list := VerticalLayout {
@@ -341,16 +333,12 @@ export component HabitsPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
 
                     Input {
-                        horizontal-stretch: 1;
-                        size: InputSize.md;
                         placeholder: @tr("New habit");
                         accessible-name: @tr("New habit in {}", cat.name);
                         text <=> habit-draft;
                     }
                     Button {
                         text: @tr("Add habit");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.md;
                         // The draft is cleared on any non-blank click. The controller refuses a whitespace-only name.
                         clicked => {
                             if (habit-draft != "") {
@@ -366,16 +354,12 @@ export component HabitsPage inherits VerticalLayout {
                 spacing: Tokens.space-2;
 
                 Input {
-                    horizontal-stretch: 1;
-                    size: InputSize.md;
                     placeholder: @tr("New category");
                     accessible-name: @tr("New category");
                     text <=> root.new-category;
                 }
                 Button {
                     text: @tr("Add category");
-                    variant: ButtonVariant.secondary;
-                    size: ButtonSize.md;
                     clicked => { root.add-category-requested(root.new-category); }
                 }
             }

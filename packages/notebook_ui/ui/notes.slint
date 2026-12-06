@@ -115,7 +115,6 @@ component NoteCardItem inherits Rectangle {
             spacing: Tokens.space-2;
 
             Checkbox {
-                text: "";
                 accessible-name: @tr("Select {}", root.note.title);
                 check-state: root.note.selected ? CheckState.checked : CheckState.unchecked;
                 changed(checked) => { root.select-requested(); }
@@ -359,7 +358,6 @@ export component NotesPage inherits VerticalLayout {
 
         SearchField {
             min-width: 320px;
-            size: InputSize.md;
             placeholder: @tr("Search notes or tags");
             accessible-name: @tr("Search notes or tags");
             text <=> root.search;
@@ -369,7 +367,6 @@ export component NotesPage inherits VerticalLayout {
             text: @tr("New Note");
             leading-icon: Icons.plus;
             variant: ButtonVariant.primary;
-            size: ButtonSize.md;
             clicked => { root.new-note-requested(); }
         }
     }
@@ -419,31 +416,26 @@ export component NotesPage inherits VerticalLayout {
         }
         if root.tab == 0 : Button {
             text: @tr("Archive Selected");
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.archive-selected-requested(); }
         }
         if root.tab == 0 : Button {
             text: @tr("Move to Trash");
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.trash-selected-requested(); }
         }
         if root.tab == 1 : Button {
             text: @tr("Unarchive Selected");
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.restore-selected-requested(); }
         }
         if root.tab == 1 : Button {
             text: @tr("Move to Trash");
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.trash-selected-requested(); }
         }
         if root.tab == 2 : Button {
             text: @tr("Restore Selected");
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.restore-selected-requested(); }
         }
@@ -551,7 +543,6 @@ export component NotesPage inherits VerticalLayout {
                 alignment: start;
 
                 Input {
-                    size: InputSize.md;
                     placeholder: @tr("Title");
                     accessible-name: @tr("Note title");
                     text <=> root.editor-title;
@@ -571,7 +562,6 @@ export component NotesPage inherits VerticalLayout {
                         removed => { root.editor-tag-removed(index); }
                     }
                     Input {
-                        horizontal-stretch: 1;
                         size: InputSize.sm;
                         placeholder: @tr("Add tag (Enter)");
                         accessible-name: @tr("New tag");
@@ -587,7 +577,6 @@ export component NotesPage inherits VerticalLayout {
                             width: Tokens.size-control-sm;
                             text: "+";
                             accessible-name: @tr("Pick an existing tag");
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             square: true;
                             pointer-pressed => { tag-pop.trigger-pressed(); }
@@ -757,7 +746,6 @@ export component NotesPage inherits VerticalLayout {
                         if root.editor-existing && root.editor-trashed : Button {
                             text: @tr("Restore");
                             accessible-name: @tr("Restore note");
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             clicked => { root.editor-restore-requested(); }
                         }
@@ -778,7 +766,6 @@ export component NotesPage inherits VerticalLayout {
     // The quick-create form.
     quick-dialog := Dialog {
         title: @tr("Create Note");
-        size: DialogSize.md;
         close-label: @tr("Close");
         closed => { root.quick-cancel-requested(); }
 
@@ -794,7 +781,6 @@ export component NotesPage inherits VerticalLayout {
                 font-weight: Type.body.weight;
             }
             Input {
-                size: InputSize.md;
                 placeholder: @tr("e.g. Meeting notes, Idea, Grocery list");
                 accessible-name: @tr("Quick note title");
                 text <=> root.quick-title;
@@ -812,8 +798,6 @@ export component NotesPage inherits VerticalLayout {
                 alignment: start;
 
                 Input {
-                    horizontal-stretch: 1;
-                    size: InputSize.md;
                     placeholder: @tr("Work, Ideas, Personal");
                     accessible-name: @tr("Quick note tags");
                     text <=> root.quick-tags;
@@ -827,8 +811,6 @@ export component NotesPage inherits VerticalLayout {
                         width: Tokens.size-control-md;
                         text: "+";
                         accessible-name: @tr("Pick an existing tag");
-                        variant: ButtonVariant.secondary;
-                        size: ButtonSize.md;
                         square: true;
                         pointer-pressed => { quick-tag-pop.trigger-pressed(); }
                         clicked => {
@@ -869,7 +851,6 @@ export component NotesPage inherits VerticalLayout {
                 Button {
                     text: @tr("Cancel");
                     variant: ButtonVariant.danger-outline;
-                    size: ButtonSize.md;
                     clicked => { root.quick-cancel-requested(); }
                 }
                 Rectangle {
@@ -878,7 +859,6 @@ export component NotesPage inherits VerticalLayout {
                 Button {
                     text: root.quick-creating ? @tr("Creating...") : @tr("Create Note");
                     variant: ButtonVariant.primary;
-                    size: ButtonSize.md;
                     enabled: !root.quick-creating;
                     clicked => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
                 }

@@ -45,13 +45,10 @@ export component QuickAction inherits Rectangle {
     // Whole-pixel size, so the circle's edge lands on the pixel grid.
     width: round(Tokens.size-control-lg / 1px) * 1px;
     height: round(Tokens.size-control-lg / 1px) * 1px;
-    background: transparent;
 
     // The round button. The primary colours of the Button family (rest, hover, pressed), round instead of rounded corners.
     // The radius is exactly half the height (a true circle); the focus ring is a border on this same rectangle.
     Rectangle {
-        width: 100%;
-        height: 100%;
         border-radius: self.height / 2;
         background: ta.pressed ? Tokens.button-primary-bg-active
             : (ta.has-hover ? Tokens.button-primary-bg-hover : Tokens.button-primary-bg);
@@ -72,8 +69,6 @@ export component QuickAction inherits Rectangle {
     }
 
     fs := FocusScope {
-        width: 100%;
-        height: 100%;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
                 pop.toggle();
@@ -102,7 +97,6 @@ export component QuickAction inherits Rectangle {
 
     tip := Tooltip {
         text: "Quick action";
-        placement: TooltipPlacement.top;
         anchor-width: root.width;
         anchor-height: root.height;
         anchor-focused: fs.has-focus;
@@ -186,12 +180,9 @@ export component QuickAction inherits Rectangle {
                 // A disabled entry shows its hint as a tooltip (it cannot be clicked).
                 if !item.enabled : Rectangle {
                     entry-touch := TouchArea {
-                        width: parent.width;
-                        height: parent.height;
                     }
                     entry-tip := Tooltip {
                         text: item.hint;
-                        placement: TooltipPlacement.top;
                         anchor-width: parent.width;
                         anchor-height: parent.height;
                         anchor-hovered: entry-touch.has-hover;

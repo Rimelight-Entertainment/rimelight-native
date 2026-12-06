@@ -62,7 +62,6 @@ component SortHeader inherits TouchArea {
             height: 12px;
             colorize: Tokens.text-primary;
             transform-rotation: root.desc ? 0deg : 180deg;
-            vertical-alignment: center;
         }
     }
 }
@@ -129,7 +128,6 @@ export component IssuesPage inherits Rectangle {
     property <length> w-assignee: 64px;
     property <length> w-updated: 104px;
 
-    background: transparent;
     init => {
         root.opened(root.route);
     }
@@ -162,7 +160,6 @@ export component IssuesPage inherits Rectangle {
             }
             Button {
                 text: "New sprint";
-                variant: ButtonVariant.secondary;
                 accessible-name: "New sprint";
                 clicked => {
                     root.new-sprint();
@@ -226,7 +223,6 @@ export component IssuesPage inherits Rectangle {
         // Quick filter chips. Each one toggles its clause in the query.
         HorizontalLayout {
             spacing: Tokens.space-2;
-            alignment: stretch;
 
             for label[index] in ["Assigned to me", "Unresolved", "Current sprint"] : Button {
                 text: label;
@@ -246,7 +242,6 @@ export component IssuesPage inherits Rectangle {
                 trigger-height: Tokens.size-control-sm;
                 options: root.view-options;
                 active: root.view-mode;
-                accessible-name: "View";
                 picked(index) => {
                     root.view-mode = index;
                     root.view-changed(index);
@@ -317,16 +312,10 @@ export component IssuesPage inherits Rectangle {
                     min-width: root.w-type;
                     max-width: root.w-type;
                     label: "Type";
-                    field: "";
-                    sortable: false;
-                    active: false;
                 }
                 SortHeader {
                     horizontal-stretch: 1;
                     label: "Title";
-                    field: "";
-                    sortable: false;
-                    active: false;
                 }
                 SortHeader {
                     min-width: root.w-state;
@@ -356,9 +345,6 @@ export component IssuesPage inherits Rectangle {
                     min-width: root.w-assignee;
                     max-width: root.w-assignee;
                     label: "Assignee";
-                    field: "";
-                    sortable: false;
-                    active: false;
                 }
                 SortHeader {
                     min-width: root.w-updated;
@@ -490,7 +476,6 @@ export component IssuesPage inherits Rectangle {
 
                     if root.has-more : Button {
                         text: "Load more";
-                        variant: ButtonVariant.secondary;
                         enabled: !root.loading-more;
                         loading: root.loading-more;
                         clicked => {

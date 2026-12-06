@@ -205,8 +205,6 @@ export component Combobox inherits Rectangle {
     hover-area := TouchArea {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         enabled: root.enabled;
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
         pointer-event(pe) => {
@@ -304,8 +302,6 @@ export component Combobox inherits Rectangle {
 
             // Captures the list keys before the filter's text field sees them. Declared as an ancestor of the field.
             kb := FocusScope {
-                width: parent.width;
-                height: parent.height;
                 // Mirrors the open counter and moves focus into the filter each time the menu opens.
                 property <int> tick: root.focus-tick;
                 changed tick => { filter.focus(); }
@@ -341,7 +337,6 @@ export component Combobox inherits Rectangle {
                     spacing: 4px;
 
                     filter := Input {
-                        horizontal-stretch: 1;
                         size: InputSize.sm;
                         leading-icon: Icons.search;
                         placeholder: root.filter-placeholder;
@@ -389,11 +384,9 @@ export component Combobox inherits Rectangle {
                             width: parent.width - 12px;
                             height: parent.height;
                             content-height: popup-list.preferred-height;
-                            interactive: true;
 
                             popup-list := VerticalLayout {
                                 width: parent.width;
-                                spacing: 0px;
 
                                 for opt[i] in root.shown : SelectRow {
                                     option: opt;

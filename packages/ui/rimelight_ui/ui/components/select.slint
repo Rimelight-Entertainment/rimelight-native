@@ -94,7 +94,6 @@ export component SelectRow inherits Rectangle {
     callback hovered();
     callback revealed(top: length, height: length);
 
-    background: transparent;
     height: (root.heading-visible ? Tokens.size-menu-row-height * 0.75 : 0px) + root.row-height;
 
     changed highlighted => {
@@ -359,8 +358,6 @@ export component Select inherits Rectangle {
     hover-area := TouchArea {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         enabled: root.enabled;
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
         pointer-event(pe) => {
@@ -531,11 +528,9 @@ export component Select inherits Rectangle {
                 width: parent.width - 16px;
                 height: parent.height - 8px;
                 content-height: popup-list.preferred-height;
-                interactive: true;
 
                 popup-list := VerticalLayout {
                     width: parent.width;
-                    spacing: 0px;
 
                     for opt[i] in root.options : SelectRow {
                         option: opt;

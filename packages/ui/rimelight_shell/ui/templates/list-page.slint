@@ -79,7 +79,6 @@ export component ListPage inherits Rectangle {
     // Sent from init, so the first page loads as soon as the page is shown.
     callback opened();
 
-    background: transparent;
     init => {
         root.opened();
     }
@@ -147,7 +146,6 @@ export component ListPage inherits Rectangle {
             }
             Button {
                 text: root.bulk-label;
-                variant: ButtonVariant.secondary;
                 accessible-name: root.bulk-label;
                 clicked => {
                     root.bulk-action();
@@ -211,7 +209,6 @@ export component ListPage inherits Rectangle {
 
             Flickable {
                 vertical-stretch: 1;
-                interactive: true;
                 content-height: action-rows.preferred-height;
 
                 action-rows := VerticalLayout {
@@ -253,7 +250,6 @@ export component ListPage inherits Rectangle {
 
         if root.state == PageLoadState.loaded && root.has-more : Button {
             text: "Load more";
-            variant: ButtonVariant.secondary;
             accessible-name: "Load more";
             enabled: !root.loading-more;
             loading: root.loading-more;

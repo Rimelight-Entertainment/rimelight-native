@@ -147,7 +147,6 @@ component WorkspaceSwitchRow inherits Rectangle {
         padding-left: Tokens.space-3;
         padding-right: Tokens.space-1;
         spacing: Tokens.space-2;
-        alignment: stretch;
 
         Rectangle {
             horizontal-stretch: 1;
@@ -168,8 +167,6 @@ component WorkspaceSwitchRow inherits Rectangle {
             // Drawn last, so the whole name area is the tap target.
             TouchArea {
                 x: 0px;
-                width: parent.width;
-                height: parent.height;
                 accessible-role: button;
                 accessible-label: root.label;
                 clicked => { root.activated(); }
@@ -630,8 +627,6 @@ export component AppWindow inherits Window {
         mac-keys: root.mac-keys;
         host-width: root.width;
         host-height: root.height;
-        title: "Keyboard Shortcuts";
-        description: "";
         sections: [
             {
                 title: "Navigation",
@@ -662,8 +657,6 @@ export component AppWindow inherits Window {
     // menu (Ctrl+Alt+N), the tab and workspace shortcuts, and back and forward. No shell shortcut runs while the sign-in page covers
     // the shell, and every key is taken while the connection-lost overlay blocks the app.
     keys := FocusScope {
-        width: 100%;
-        height: 100%;
         capture-key-pressed(event) => {
             if (!Session.signed-in) {
                 return reject;
@@ -886,8 +879,6 @@ export component AppWindow inherits Window {
 
     // Mouse buttons 4 and 5 (Back and Forward). This layer is drawn under the shell, so a control that takes the press keeps it.
     mouse-history := TouchArea {
-        width: 100%;
-        height: 100%;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.up && event.button == PointerEventButton.back) {
                 root.back-requested();
@@ -1093,8 +1084,6 @@ export component AppWindow inherits Window {
                     background: Tokens.border-subtle;
 
                     TouchArea {
-                        width: parent.width;
-                        height: parent.height;
                         mouse-cursor: handle.vertical-bar ? MouseCursor.ew-resize : MouseCursor.ns-resize;
                         moved => {
                             if (self.pressed) {
@@ -1128,7 +1117,6 @@ export component AppWindow inherits Window {
                         font-family: Type.body.family;
                         font-size: Type.body.size;
                         font-weight: Type.body.weight;
-                        wrap: no-wrap;
                         overflow: elide;
                         vertical-alignment: center;
                     }
@@ -1290,7 +1278,6 @@ export component AppWindow inherits Window {
             spacing: Tokens.space-2;
 
             ScrollView {
-                vertical-stretch: 1;
 
                 VerticalLayout {
                     spacing: Tokens.space-1;
@@ -1318,7 +1305,6 @@ export component AppWindow inherits Window {
             Button {
                 text: "New workspace";
                 variant: ButtonVariant.primary;
-                size: ButtonSize.md;
                 enabled: root.workspace-can-add;
                 clicked => {
                     root.new-workspace-requested();
@@ -1329,7 +1315,6 @@ export component AppWindow inherits Window {
             Button {
                 text: "Reopen closed";
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 enabled: root.workspace-can-reopen;
                 clicked => { root.reopen-workspace-requested(); }
             }
@@ -1411,8 +1396,6 @@ export component AppWindow inherits Window {
     lost-overlay := Rectangle {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         visible: Session.connection-lost;
         background: Tokens.scrim;
 
@@ -1420,16 +1403,12 @@ export component AppWindow inherits Window {
         TouchArea {
             x: 0px;
             y: 0px;
-            width: parent.width;
-            height: parent.height;
         }
 
         // Takes the keyboard while shown and accepts every key.
         lost-keys := FocusScope {
             x: 0px;
             y: 0px;
-            width: parent.width;
-            height: parent.height;
             key-pressed(event) => { return accept; }
             key-released(event) => { return accept; }
         }
@@ -1449,7 +1428,7 @@ export component AppWindow inherits Window {
                 spacing: Tokens.space-4;
                 alignment: center;
 
-                Spinner { size: SpinnerSize.md; }
+                Spinner { }
 
                 Text {
                     text: "Connection lost";

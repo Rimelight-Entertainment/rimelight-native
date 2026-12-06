@@ -103,7 +103,6 @@ component FocusCard inherits Card {
             horizontal-stretch: 1;
             text: @tr("Reset");
             leading-icon: Icons.timer;
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.reset-requested(); }
         }
@@ -162,7 +161,6 @@ component MetronomeCard inherits Card {
     Slider {
         minimum: root.bpm-min;
         maximum: root.bpm-max;
-        step: 1;
         value: root.bpm;
         accessible-name: @tr("Tempo");
         changed(v) => { root.bpm-changed(round(v)); }
@@ -172,7 +170,6 @@ component MetronomeCard inherits Card {
         text: root.running ? @tr("Stop Metronome") : @tr("Start Metronome");
         leading-icon: Icons.timer;
         variant: ButtonVariant.primary;
-        size: ButtonSize.md;
         clicked => { root.toggle-requested(); }
     }
 }
@@ -249,7 +246,6 @@ component StretchCard inherits Card {
             horizontal-stretch: 1;
             text: root.paused ? @tr("Resume") : @tr("Pause");
             variant: ButtonVariant.primary;
-            size: ButtonSize.md;
             clicked => {
                 if (root.paused) { root.resume-requested(); } else { root.pause-requested(); }
             }
@@ -258,7 +254,6 @@ component StretchCard inherits Card {
             horizontal-stretch: 1;
             text: @tr("Stop");
             variant: ButtonVariant.danger;
-            size: ButtonSize.md;
             clicked => { root.stop-requested(); }
         }
     }

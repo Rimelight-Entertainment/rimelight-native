@@ -23,7 +23,6 @@ export component CanvasItem inherits Rectangle {
     opacity: item.opacity;
     transform-origin: { x: self.width / 2, y: self.height / 2 };
     transform-rotation: item.rotation * 1deg;
-    background: transparent;
 
     // Image: the picture, flipped in place and cropped to the crop window (pixels of the picture), or a placeholder while it
     // loads or after a failure. crop-w 0 means no crop: the clip is then the whole picture (a clip of width 0 would draw
@@ -44,8 +43,6 @@ export component CanvasItem inherits Rectangle {
         transform-origin: { x: self.width / 2, y: self.height / 2 };
     }
     if (item.kind == "Image" || item.kind == "Video") && !item.has-image : Rectangle {
-        width: parent.width;
-        height: parent.height;
         background: Tokens.surface-raised;
         border-width: 1px;
         border-color: Tokens.border-subtle;
@@ -96,8 +93,6 @@ export component CanvasItem inherits Rectangle {
     // Text note: the static text. Hidden while it is being edited (the editor on the canvas shows it) or when hide-text is set.
     if item.kind == "Text" && !item.editing && !root.hide-text : Rectangle {
         property <length> pad: item.fill == "" ? 0px : 6px * root.zoom;
-        width: parent.width;
-        height: parent.height;
         background: item.fill == "" ? transparent : CanvasPalette.fill(item.fill);
         border-radius: item.fill == "" ? 0px : 4px;
 
@@ -111,17 +106,13 @@ export component CanvasItem inherits Rectangle {
             font-family: Type.body.family;
             font-size: max(1px, item.font-size * root.zoom * 1px);
             wrap: word-wrap;
-            overflow: clip;
             horizontal-alignment: item.align == "center" ? center : (item.align == "right" ? right : left);
-            vertical-alignment: top;
         }
     }
 
     // Frame: a tinted region with a border and its title above it (the title is not scaled with zoom). Frames are drawn
     // below every other item. An untitled frame shows "Frame", so there is always a title to double-click and rename.
     if item.kind == "Frame" : Rectangle {
-        width: parent.width;
-        height: parent.height;
         background: Tokens.accent-default.with-alpha(0.07);
         border-width: 1px;
         border-color: Tokens.accent-default.with-alpha(0.45);
@@ -141,10 +132,6 @@ export component CanvasItem inherits Rectangle {
     // Shape and Stroke: a Slint Path in local 0..w / 0..h, so it scales with the item. The stroke width scales with zoom.
     // Lines, arrows and strokes are never filled.
     if item.kind == "Shape" || item.kind == "Stroke" : Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0;
-        viewbox-y: 0;
         viewbox-width: item.w;
         viewbox-height: item.h;
         commands: item.path;

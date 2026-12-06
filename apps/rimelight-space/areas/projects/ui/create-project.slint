@@ -54,7 +54,6 @@ export component CreateProjectDialog inherits Rectangle {
 
     dlg := Dialog {
         title: "Create project";
-        size: DialogSize.md;
         dismissible: !root.creating;
         close-label: "Close create project";
         host-width: root.host-width;
@@ -95,12 +94,10 @@ export component CreateProjectDialog inherits Rectangle {
                         font-size: Type.caption.size;
                         font-weight: Type.caption.weight;
                         overflow: elide;
-                        wrap: no-wrap;
                         vertical-alignment: center;
                     }
                     Button {
                         text: root.picture-name != "" ? "Change picture" : "Choose picture";
-                        variant: ButtonVariant.secondary;
                         enabled: !root.creating;
                         clicked => {
                             root.choose-picture();
@@ -125,7 +122,6 @@ export component CreateProjectDialog inherits Rectangle {
                 placeholder: "Description (optional)";
                 accessible-name: "Description";
                 rows: 4;
-                max-rows: 8;
                 enabled: !root.creating;
             }
 
@@ -144,7 +140,6 @@ export component CreateProjectDialog inherits Rectangle {
 
                 Button {
                     text: "Cancel";
-                    variant: ButtonVariant.secondary;
                     enabled: !root.creating;
                     clicked => {
                         root.cancel();

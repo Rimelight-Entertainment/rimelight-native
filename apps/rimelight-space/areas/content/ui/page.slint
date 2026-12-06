@@ -161,7 +161,7 @@ export component ContentPageView inherits Rectangle {
             Text { text: ContentPageState.error; color: Tokens.text-muted; wrap: word-wrap; }
             HorizontalLayout {
                 alignment: start;
-                Button { text: "Try again"; variant: ButtonVariant.secondary; clicked => { ContentPageState.retry(); } }
+                Button { text: "Try again"; clicked => { ContentPageState.retry(); } }
             }
         }
 
@@ -376,7 +376,6 @@ export component ContentPageView inherits Rectangle {
                     Button {
                         y: (parent.height - self.height) / 2;
                         text: "Catch up";
-                        variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         clicked => { ContentPageState.catch-up(); }
                     }
@@ -525,7 +524,6 @@ export component ContentPageView inherits Rectangle {
                                         }
                                         if ContentPageState.header.can-manage && !ContentPageState.move-open : Button {
                                             text: "Move…";
-                                            variant: ButtonVariant.secondary;
                                             size: ButtonSize.sm;
                                             clicked => { ContentPageState.move-requested(); }
                                         }
@@ -563,7 +561,6 @@ export component ContentPageView inherits Rectangle {
                                         }
                                         if prop.kind == "textarea" || prop.kind == "richtext" || prop.kind == "json" : Textarea {
                                             text: prop.value;
-                                            rows: 3;
                                             read-only: !root.editing;
                                             accessible-name: prop.label;
                                             changed(text) => { ContentPageState.property-changed(prop.key, text); }

@@ -95,7 +95,6 @@ component MenuRowView inherits Rectangle {
     property <color> muted: root.item.disabled ? Tokens.disabled-text : Tokens.text-muted;
 
     height: root.is-rule ? root.rule-height : (root.is-heading ? root.item-height * 0.75 : root.item-height);
-    background: transparent;
     accessible-role: list-item;
     accessible-label: root.item.label;
     accessible-checked: root.item.checked == MenuChecked.on;
@@ -220,7 +219,6 @@ export component MenuList inherits Rectangle {
 
     height: MenuNav.list-height(root.items, root.rows, root.item-height, root.rule-height);
     horizontal-stretch: 1;
-    background: transparent;
 
     changed focus-request => {
         fs.focus();
@@ -350,7 +348,6 @@ export component MenuList inherits Rectangle {
     }
 
     VerticalLayout {
-        spacing: 0px;
 
         for row[ri] in root.rows : MenuRowView {
             item: root.items[row.index];
@@ -559,8 +556,6 @@ export component ContextMenu inherits Rectangle {
     // The target: the children, inside a focus scope so the Menu key and Shift+F10 reach it. A right press on the target opens
     // the menu at the pointer. The right-press area is declared after the children, so it covers them.
     tfs := FocusScope {
-        width: parent.width;
-        height: parent.height;
         key-pressed(event) => {
             if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
                 root.open-at(Tokens.space-2, root.height);
@@ -572,8 +567,6 @@ export component ContextMenu inherits Rectangle {
         @children
 
         ta := TouchArea {
-            width: parent.width;
-            height: parent.height;
             pointer-event(pe) => {
                 if (pe.kind == PointerEventKind.down && pe.button == PointerEventButton.right) {
                     root.open-at(self.mouse-x, self.mouse-y);

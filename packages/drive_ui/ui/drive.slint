@@ -170,8 +170,6 @@ component DriveGesture inherits Rectangle {
     @children
 
     ta := TouchArea {
-        width: parent.width;
-        height: parent.height;
 
         property <bool> ctrl-down: false;
         property <bool> shift-down: false;
@@ -359,16 +357,12 @@ export component DriveToolbar inherits VerticalLayout {
         Button {
             text: @tr("New folder");
             leading-icon: Icons.folder-plus;
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             enabled: root.can-new-folder && !root.trash-view;
             clicked => { root.new-folder-requested(); }
         }
         Button {
             text: @tr("Upload folder");
             leading-icon: Icons.upload;
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             enabled: root.can-upload && root.can-new-folder;
             clicked => { root.upload-folder-requested(); }
         }
@@ -376,7 +370,6 @@ export component DriveToolbar inherits VerticalLayout {
             text: @tr("Upload");
             leading-icon: Icons.upload;
             variant: ButtonVariant.primary;
-            size: ButtonSize.md;
             enabled: root.can-upload;
             clicked => { root.upload-requested(); }
         }
@@ -519,7 +512,6 @@ export component DriveFolderTree inherits Rectangle {
     max-width: Tokens.size-sidebar-width;
     horizontal-stretch: 0;
     vertical-stretch: 1;
-    background: transparent;
 
     DrivePaneTitle {
         width: root.width - 1px;
@@ -643,7 +635,6 @@ export component DriveGrid inherits VerticalLayout {
         root.hover-folder = "";
     }
 
-    spacing: 0px;
 
     DrivePaneTitle {
         title: root.title;
@@ -945,7 +936,6 @@ export component DriveList inherits VerticalLayout {
         return i < root.folders.length ? root.folders[i].id : root.files[i - root.folders.length].id;
     }
 
-    spacing: 0px;
 
     DrivePaneTitle {
         title: root.title;
@@ -1145,7 +1135,6 @@ export component DriveInspector inherits HorizontalLayout {
                         if root.kind == "file" : Button {
                             text: @tr("Download");
                             leading-icon: Icons.download;
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             enabled: !root.busy && root.can-download;
                             clicked => { root.download-requested(); }
@@ -1153,7 +1142,6 @@ export component DriveInspector inherits HorizontalLayout {
                         Button {
                             text: @tr("Rename");
                             leading-icon: Icons.pencil;
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             enabled: !root.busy && root.can-rename;
                             clicked => { root.rename-requested(); }
@@ -1179,7 +1167,6 @@ export component DriveInspector inherits HorizontalLayout {
                         spacing: Tokens.space-2;
 
                         Input {
-                            horizontal-stretch: 1;
                             placeholder: @tr("Comma-separated tags");
                             accessible-name: @tr("Tags");
                             enabled: root.can-tag;
@@ -1188,7 +1175,6 @@ export component DriveInspector inherits HorizontalLayout {
                         }
                         Button {
                             text: @tr("Save tags");
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             enabled: !root.busy && root.can-tag;
                             clicked => { root.save-tags-requested(root.tag-draft); }
@@ -1218,7 +1204,6 @@ export component DriveInspector inherits HorizontalLayout {
                         Button {
                             text: @tr("Copy link");
                             leading-icon: Icons.copy;
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             clicked => { root.copy-link-requested(); }
                         }
@@ -1420,13 +1405,11 @@ export component DriveUploadsPanel inherits Rectangle {
                         }
                         if item.suggested-name != "" : Button {
                             text: @tr("Use suggested name: {}", item.suggested-name);
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             clicked => { root.accept-name-requested(item.id); }
                         }
                         if item.failed : Button {
                             text: @tr("Retry");
-                            variant: ButtonVariant.secondary;
                             size: ButtonSize.sm;
                             clicked => { root.retry-requested(item.id); }
                         }
@@ -1563,8 +1546,6 @@ export component DriveDialogs inherits Rectangle {
         }
         if root.suggestion != "" : Button {
             text: @tr("Use suggested name: {}", root.suggestion);
-            variant: ButtonVariant.secondary;
-            size: ButtonSize.md;
             clicked => { root.accept-suggestion-requested(); }
         }
         Input {
@@ -1579,7 +1560,6 @@ export component DriveDialogs inherits Rectangle {
     if root.pending == DrivePendingKind.confirm-trash-referenced : Dialog {
         title: @tr("Still referenced");
         init => { self.open(); }
-        size: DialogSize.md;
         close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
@@ -1634,7 +1614,6 @@ export component DriveDialogs inherits Rectangle {
     if root.pending == DrivePendingKind.move-to : Dialog {
         title: @tr("Move {} item(s)", root.item-count);
         init => { self.open(); }
-        size: DialogSize.md;
         close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
@@ -1702,7 +1681,6 @@ export component DriveDialogs inherits Rectangle {
     if root.pending == DrivePendingKind.transfer : Dialog {
         title: @tr("Copy or move to another drive");
         init => { self.open(); }
-        size: DialogSize.md;
         close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
@@ -1740,7 +1718,6 @@ export component DriveDialogs inherits Rectangle {
                     }
                     Button {
                         text: @tr("Copy");
-                        variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         enabled: !root.busy && root.can-copy-out;
                         clicked => { root.transfer-requested(target.id, false); }
@@ -1775,7 +1752,6 @@ export component DriveDropOverlay inherits Rectangle {
         y: 4px;
         width: root.width - 8px;
         height: root.height - 8px;
-        fill: transparent;
         stroke: Tokens.accent-default;
         stroke-width: 2px;
         stroke-dash-array: [8px, 6px];

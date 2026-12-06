@@ -13,14 +13,10 @@ import { CanvasState } from "canvas-types.slint";
 // Grid (View setting). Lines: a 1px line at each grid position, at half strength. Dots: a 2px dot at each crossing; skipped
 // when there would be more than 4000 dots. Positions are SCREEN px, computed by Rust.
 export component CanvasGridLayer inherits Rectangle {
-    background: transparent;
 
     if CanvasState.grid-mode == "lines" : Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
 
         for gx in CanvasState.grid-xs : Rectangle {
             x: gx * 1px;
@@ -41,9 +37,6 @@ export component CanvasGridLayer inherits Rectangle {
     if CanvasState.grid-mode == "dots" && CanvasState.grid-xs.length * CanvasState.grid-ys.length <= 4000 : Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
 
         for gx in CanvasState.grid-xs : Rectangle {
             x: gx * 1px;
@@ -65,7 +58,6 @@ export component CanvasGridLayer inherits Rectangle {
 
 // Presence (CV.10): each peer's selection outline and cursor (an arrow with a name tag), in their colour. Screen px.
 export component CanvasPeersLayer inherits Rectangle {
-    background: transparent;
 
     for b in CanvasState.peer-boxes : Rectangle {
         x: b.x * 1px;
@@ -74,7 +66,6 @@ export component CanvasPeersLayer inherits Rectangle {
         height: b.h * 1px;
         transform-origin: { x: self.width / 2, y: self.height / 2 };
         transform-rotation: b.rotation * 1deg;
-        background: transparent;
         border-width: 2px;
         border-color: b.color;
     }
@@ -91,15 +82,12 @@ export component CanvasPeersLayer inherits Rectangle {
             y: p.cursor-y * 1px;
             width: 12px;
             height: 18px;
-            background: transparent;
 
             Path {
                 x: 0px;
                 y: 0px;
                 width: 12px;
                 height: 18px;
-                viewbox-x: 0;
-                viewbox-y: 0;
                 viewbox-width: 12;
                 viewbox-height: 18;
                 commands: "M 0 0 L 0 16 L 4 12.5 L 7 18 L 9.5 17 L 6.5 11.5 L 11.5 11.5 Z";
@@ -135,7 +123,6 @@ export component CanvasPeersLayer inherits Rectangle {
 export component CanvasAvatars inherits Rectangle {
     height: 28px;
     width: row.preferred-width;
-    background: transparent;
 
     row := HorizontalLayout {
         x: 0px;
@@ -170,8 +157,6 @@ export component CanvasAvatars inherits Rectangle {
             TouchArea {
                 x: 0px;
                 y: 0px;
-                width: parent.width;
-                height: parent.height;
                 mouse-cursor: pointer;
                 clicked => {
                     CanvasState.follow(p.following ? "" : p.conn-id);
@@ -185,7 +170,6 @@ export component CanvasAvatars inherits Rectangle {
 // handles. The container is the whole picture's rect, rotated about its centre; its children use its own top left.
 // Drawn only: the page handles the drag of the handles.
 export component CanvasCropLayer inherits Rectangle {
-    background: transparent;
 
     if CanvasState.crop-active : Rectangle {
         property <length> cx: (CanvasState.crop-x - CanvasState.crop-full-x) * 1px;
@@ -199,7 +183,6 @@ export component CanvasCropLayer inherits Rectangle {
         height: CanvasState.crop-full-h * 1px;
         transform-origin: { x: self.width / 2, y: self.height / 2 };
         transform-rotation: CanvasState.crop-rotation * 1deg;
-        background: transparent;
 
         // Four bands of dimming around the crop window.
         Rectangle {
@@ -237,7 +220,6 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy;
             width: parent.cw;
             height: parent.ch;
-            background: transparent;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -414,8 +396,6 @@ export component CanvasHierarchyPanel inherits Rectangle {
                 TouchArea {
                     x: 0px;
                     y: 0px;
-                    width: parent.width;
-                    height: parent.height;
                     mouse-cursor: pointer;
                     pointer-event(e) => {
                         if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
@@ -440,8 +420,6 @@ export component CanvasSlideshow inherits Rectangle {
     TouchArea {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
     }
 
     Image {
@@ -469,8 +447,6 @@ export component CanvasSlideshow inherits Rectangle {
     FocusScope {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
 
         init => {
             self.focus();
@@ -549,7 +525,6 @@ export component CanvasAssetsDialog inherits Rectangle {
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
-    background: transparent;
     width: 0px;
     height: 0px;
 
@@ -650,7 +625,6 @@ export component CanvasAssetsDialog inherits Rectangle {
 
             Button {
                 text: "Delete unused images";
-                variant: ButtonVariant.secondary;
                 enabled: !CanvasState.assets-busy;
                 clicked => {
                     CanvasState.assets-delete-unused();
@@ -676,7 +650,6 @@ export component CanvasWindowPicker inherits Rectangle {
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
-    background: transparent;
     width: 0px;
     height: 0px;
 
@@ -731,8 +704,6 @@ export component CanvasWindowPicker inherits Rectangle {
                 pick-ta := TouchArea {
                     x: 0px;
                     y: 0px;
-                    width: parent.width;
-                    height: parent.height;
                     mouse-cursor: pointer;
                     clicked => {
                         CanvasState.window-picked(w.handle);
@@ -746,7 +717,6 @@ export component CanvasWindowPicker inherits Rectangle {
 
             Button {
                 text: "Cancel";
-                variant: ButtonVariant.secondary;
                 clicked => {
                     CanvasState.windows-close();
                 }

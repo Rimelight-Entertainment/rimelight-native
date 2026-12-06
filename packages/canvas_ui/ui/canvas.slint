@@ -141,9 +141,6 @@ export component CanvasPage inherits Rectangle {
     canvas := Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
-        background: transparent;
         clip: true;
         // While the canvas is open in its own window, the main window shows only the placeholder (below).
         visible: !(CanvasState.popped-out && !root.embedded);
@@ -192,7 +189,6 @@ export component CanvasPage inherits Rectangle {
             height: CanvasState.sel-h * CanvasState.zoom * 1px;
             transform-origin: { x: self.width / 2, y: self.height / 2 };
             transform-rotation: CanvasState.sel-rotation * 1deg;
-            background: transparent;
             border-width: 1px;
             border-color: CanvasState.sel-locked ? Tokens.text-muted : Tokens.accent-default;
 
@@ -270,8 +266,6 @@ export component CanvasPage inherits Rectangle {
         fs := FocusScope {
             x: 0px;
             y: 0px;
-            width: parent.width;
-            height: parent.height;
             init => {
                 self.focus();
             }
@@ -285,8 +279,6 @@ export component CanvasPage inherits Rectangle {
             ta := TouchArea {
                 x: 0px;
                 y: 0px;
-                width: parent.width;
-                height: parent.height;
                 mouse-cursor: root.cursor-of(CanvasState.cursor);
 
                 // Every pointer kind goes to Rust: down, move (hover and drag) and up. A cancel is sent as an up without a button.
@@ -329,7 +321,6 @@ export component CanvasPage inherits Rectangle {
             y: v.y * 1px;
             width: v.w * 1px;
             height: v.h * 1px;
-            background: transparent;
 
             if !v.playing && !v.loading : Rectangle {
                 x: (parent.width - self.width) / 2;
@@ -348,8 +339,6 @@ export component CanvasPage inherits Rectangle {
                     colorize: #ffffff;
                 }
                 TouchArea {
-                    width: parent.width;
-                    height: parent.height;
                     clicked => {
                         CanvasState.video-toggle(v.id);
                     }
@@ -406,7 +395,6 @@ export component CanvasPage inherits Rectangle {
                         width: 24px;
                         height: 24px;
                         border-radius: 12px;
-                        background: transparent;
                         Image {
                             width: 18px;
                             height: 18px;
@@ -416,8 +404,6 @@ export component CanvasPage inherits Rectangle {
                             colorize: #ffffff;
                         }
                         TouchArea {
-                            width: parent.width;
-                            height: parent.height;
                             clicked => {
                                 CanvasState.video-toggle(v.id);
                             }
@@ -429,7 +415,6 @@ export component CanvasPage inherits Rectangle {
                         horizontal-stretch: 1;
                         min-width: 40px;
                         height: 24px;
-                        background: transparent;
                         Rectangle {
                             x: 0px;
                             y: (parent.height - self.height) / 2;
@@ -447,8 +432,6 @@ export component CanvasPage inherits Rectangle {
                             }
                         }
                         TouchArea {
-                            width: parent.width;
-                            height: parent.height;
                             pointer-event(e) => {
                                 if e.kind == PointerEventKind.down {
                                     CanvasState.video-seek(v.id, max(0, min(1, self.mouse-x / self.width)));
@@ -477,7 +460,6 @@ export component CanvasPage inherits Rectangle {
                         width: 20px;
                         height: 20px;
                         border-radius: 4px;
-                        background: transparent;
                         Image {
                             width: 16px;
                             height: 16px;
@@ -487,8 +469,6 @@ export component CanvasPage inherits Rectangle {
                             colorize: v.following ? Tokens.accent-default : #ffffff.with-alpha(0.6);
                         }
                         TouchArea {
-                            width: parent.width;
-                            height: parent.height;
                             clicked => {
                                 CanvasState.video-together(v.id);
                             }
@@ -500,7 +480,6 @@ export component CanvasPage inherits Rectangle {
                         width: 20px;
                         height: 20px;
                         border-radius: 4px;
-                        background: transparent;
                         Image {
                             width: 16px;
                             height: 16px;
@@ -510,8 +489,6 @@ export component CanvasPage inherits Rectangle {
                             colorize: v.looping ? Tokens.accent-default : #ffffff.with-alpha(0.6);
                         }
                         TouchArea {
-                            width: parent.width;
-                            height: parent.height;
                             clicked => {
                                 CanvasState.video-loop(v.id);
                             }
@@ -523,7 +500,6 @@ export component CanvasPage inherits Rectangle {
                         width: 20px;
                         height: 20px;
                         border-radius: 4px;
-                        background: transparent;
                         Image {
                             width: 16px;
                             height: 16px;
@@ -533,8 +509,6 @@ export component CanvasPage inherits Rectangle {
                             colorize: #ffffff;
                         }
                         TouchArea {
-                            width: parent.width;
-                            height: parent.height;
                             clicked => {
                                 CanvasState.video-mute(v.id);
                             }
@@ -585,7 +559,6 @@ export component CanvasPage inherits Rectangle {
                 color: parent.is-text ? CanvasPalette.color(it.color) : Tokens.text-muted;
                 wrap: word-wrap;
                 horizontal-alignment: it.align == "center" ? center : (it.align == "right" ? right : left);
-                vertical-alignment: top;
 
                 init => {
                     self.focus();
@@ -903,8 +876,6 @@ export component CanvasPage inherits Rectangle {
             if !CanvasState.read-only && !CanvasState.renaming : TouchArea {
                 x: 0px;
                 y: 0px;
-                width: parent.width;
-                height: parent.height;
                 mouse-cursor: pointer;
                 clicked => {
                     CanvasState.renaming = true;
@@ -917,7 +888,6 @@ export component CanvasPage inherits Rectangle {
                 width: parent.width - 24px;
                 height: 24px;
                 text: CanvasState.title;
-                single-line: true;
                 color: Tokens.text-primary;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
@@ -1027,16 +997,11 @@ export component CanvasPage inherits Rectangle {
         if CanvasState.menu-open : Rectangle {
             x: 0px;
             y: 0px;
-            width: parent.width;
-            height: parent.height;
-            background: transparent;
 
             // Declared first, so every panel and row is above it.
             TouchArea {
                 x: 0px;
                 y: 0px;
-                width: parent.width;
-                height: parent.height;
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down {
                         CanvasState.menu-dismiss();
@@ -1061,8 +1026,6 @@ export component CanvasPage inherits Rectangle {
                 TouchArea {
                     x: 0px;
                     y: 0px;
-                    width: parent.width;
-                    height: parent.height;
                 }
 
                 for r[ri] in CanvasState.menu-rows : Rectangle {
@@ -1071,7 +1034,6 @@ export component CanvasPage inherits Rectangle {
                     y: (r.y - p.y) * 1px;
                     width: r.w * 1px;
                     height: r.h * 1px;
-                    background: transparent;
 
                     // Separator: a 1px rule, inset 4px each side.
                     if r.kind == "separator" : Rectangle {
@@ -1086,8 +1048,6 @@ export component CanvasPage inherits Rectangle {
                     if r.kind == "item" || r.kind == "submenu" : Rectangle {
                         x: 0px;
                         y: 0px;
-                        width: parent.width;
-                        height: parent.height;
                         background: (r.highlighted && r.enabled) ? Tokens.button-ghost-bg-hover : transparent;
                         border-radius: Tokens.radius-r4;
 
@@ -1155,9 +1115,6 @@ export component CanvasPage inherits Rectangle {
                     if r.kind == "toggle" : Rectangle {
                         x: 0px;
                         y: 0px;
-                        width: parent.width;
-                        height: parent.height;
-                        background: transparent;
 
                         Rectangle {
                             x: Tokens.space-2;
@@ -1214,8 +1171,6 @@ export component CanvasPage inherits Rectangle {
                     if r.kind != "separator" : TouchArea {
                         x: 0px;
                         y: 0px;
-                        width: parent.width;
-                        height: parent.height;
                         changed has-hover => {
                             if self.has-hover {
                                 CanvasState.menu-hover(ri);
@@ -1234,8 +1189,6 @@ export component CanvasPage inherits Rectangle {
     if CanvasState.drop-hover : Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
         background: Tokens.accent-default.with-alpha(0.08);
         border-width: 2px;
         border-color: Tokens.accent-default;
@@ -1268,15 +1221,11 @@ export component CanvasPage inherits Rectangle {
     if CanvasState.state != PageLoadState.loaded && !(CanvasState.popped-out && !root.embedded) : Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
         background: Tokens.surface-sunken;
 
         TouchArea {
             x: 0px;
             y: 0px;
-            width: parent.width;
-            height: parent.height;
         }
         VerticalLayout {
             x: 0px;

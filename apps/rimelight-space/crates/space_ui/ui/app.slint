@@ -120,7 +120,6 @@ component WorkspaceSwitchRow inherits Rectangle {
         padding-left: Tokens.space-3;
         padding-right: Tokens.space-1;
         spacing: Tokens.space-2;
-        alignment: stretch;
 
         Rectangle {
             horizontal-stretch: 1;
@@ -141,8 +140,6 @@ component WorkspaceSwitchRow inherits Rectangle {
             // Drawn last, so the whole name area is the tap target.
             TouchArea {
                 x: 0px;
-                width: parent.width;
-                height: parent.height;
                 accessible-role: button;
                 accessible-label: root.label;
                 clicked => { root.activated(); }
@@ -1210,8 +1207,6 @@ export component AppWindow inherits Window {
     // Window keyboard entry point. Ctrl+K is taken in the capture phase, which Slint visits from the window down to the
     // focused control, so it opens the palette even when a control inside the shell has keyboard focus.
     keys := FocusScope {
-        width: 100%;
-        height: 100%;
         capture-key-pressed(event) => {
             // While the sign-in screen covers the shell (SA.4, decision 0016), no shell shortcut runs: Ctrl+K, the quick action
             // and the zoom keys stay off until the session is signed in. The key is not taken.
@@ -1439,8 +1434,6 @@ export component AppWindow inherits Window {
                 TooltipHub.dismiss();
                 return reject;
             }
-            width: 100%;
-            height: 100%;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down) {
                     TooltipHub.pointer-down();
@@ -1997,7 +1990,6 @@ export component AppWindow inherits Window {
                                         }
                                         if tile.route == "/admin/organisation" : AdminOrganisationPage {
                                             height: parent.body-height;
-                                            vertical-stretch: 1;
                                             width: parent.body-width;
                                             host-width: root.width;
                                             host-height: root.height;
@@ -2085,7 +2077,6 @@ export component AppWindow inherits Window {
                                         // Canvases (CV.6): the list and one canvas. Each reports its route from its init.
                                         if root.is-canvas-list-route(tile.route) : CanvasListPage {
                                             height: parent.body-height;
-                                            vertical-stretch: 1;
                                             width: parent.body-width;
                                             route: tile.route;
                                             host-width: root.width;
@@ -2156,7 +2147,6 @@ export component AppWindow inherits Window {
                                         // Company > Locations: the offices, sites and remote hubs table. It loads when it appears.
                                         if tile.route == "/company/locations" : LocationsPage {
                                             height: parent.body-height;
-                                            vertical-stretch: 1;
                                             width: parent.body-width;
                                             host-width: root.width;
                                             host-height: root.height;
@@ -2205,8 +2195,6 @@ export component AppWindow inherits Window {
                                     background: Tokens.border-subtle;
 
                                     TouchArea {
-                                        width: parent.width;
-                                        height: parent.height;
                                         mouse-cursor: handle.vertical-bar ? MouseCursor.ew-resize : MouseCursor.ns-resize;
                                         moved => {
                                             if (self.pressed) {
@@ -2240,7 +2228,6 @@ export component AppWindow inherits Window {
                                     font-family: Type.body.family;
                                     font-size: Type.body.size;
                                     font-weight: Type.body.weight;
-                                    wrap: no-wrap;
                                     overflow: elide;
                                     vertical-alignment: center;
                                 }
@@ -2493,7 +2480,6 @@ export component AppWindow inherits Window {
             spacing: Tokens.space-2;
 
             ScrollView {
-                vertical-stretch: 1;
 
                 VerticalLayout {
                     spacing: Tokens.space-1;
@@ -2521,7 +2507,6 @@ export component AppWindow inherits Window {
             Button {
                 text: "New workspace";
                 variant: ButtonVariant.primary;
-                size: ButtonSize.md;
                 enabled: root.workspace-can-add;
                 clicked => {
                     root.new-workspace-requested();
@@ -2533,7 +2518,6 @@ export component AppWindow inherits Window {
             Button {
                 text: "Reopen closed";
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 enabled: root.workspace-can-reopen;
                 clicked => { root.reopen-workspace-requested(); }
             }
@@ -2564,8 +2548,6 @@ export component AppWindow inherits Window {
     lost-overlay := Rectangle {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
         visible: root.connection-lost-shown;
         background: Tokens.scrim;
 
@@ -2573,16 +2555,12 @@ export component AppWindow inherits Window {
         lost-pointer := TouchArea {
             x: 0px;
             y: 0px;
-            width: parent.width;
-            height: parent.height;
         }
 
         // Takes the keyboard while shown (see `changed connection-lost-shown` below) and accepts every key.
         lost-keys := FocusScope {
             x: 0px;
             y: 0px;
-            width: parent.width;
-            height: parent.height;
             key-pressed(event) => { return accept; }
             key-released(event) => { return accept; }
         }
@@ -2603,7 +2581,6 @@ export component AppWindow inherits Window {
                 alignment: center;
 
                 Spinner {
-                    size: SpinnerSize.md;
                 }
 
                 Text {

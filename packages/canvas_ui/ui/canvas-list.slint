@@ -120,7 +120,6 @@ export component CanvasListPage inherits Rectangle {
         { id: "delete", kind: MenuKind.item, label: "Delete…", icon: root.no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: true, checked: MenuChecked.none, parent: "" },
     ];
 
-    background: transparent;
     vertical-stretch: 1;
     init => {
         CanvasListState.opened(root.route);
@@ -204,7 +203,6 @@ export component CanvasListPage inherits Rectangle {
                 Button {
                     text: CanvasListState.show-archived ? "Back to canvases" : "Archived";
                     accessible-name: CanvasListState.show-archived ? "Back to canvases" : "Archived";
-                    variant: ButtonVariant.secondary;
                     clicked => {
                         CanvasListState.toggle-archived();
                     }
@@ -258,7 +256,6 @@ export component CanvasListPage inherits Rectangle {
                 width: 0px;
                 height: 0px;
                 accessible-name: "Canvas actions";
-                menu-width: 220px;
                 items: root.row-menu-items;
                 selected(id) => {
                     if (id == "open" || id == "rename" || id == "archive" || id == "unarchive" || id == "delete") {
@@ -306,8 +303,6 @@ export component CanvasListPage inherits Rectangle {
     create-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
         title: "New canvas";
@@ -357,8 +352,6 @@ export component CanvasListPage inherits Rectangle {
     rename-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
         title: "Rename canvas";
@@ -404,8 +397,6 @@ export component CanvasListPage inherits Rectangle {
     delete-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
         title: "Delete canvas?";
@@ -464,12 +455,9 @@ export component CanvasSharingDialogs inherits Rectangle {
     share-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
         title: "Share \"" + CanvasListState.share-title + "\"";
-        size: DialogSize.md;
         close-label: "Close share canvas";
         actions: [
             { text: "Done", variant: ButtonVariant.primary },
@@ -580,8 +568,6 @@ export component CanvasSharingDialogs inherits Rectangle {
     move-dlg := Dialog {
         x: 0px;
         y: 0px;
-        width: 0px;
-        height: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
         title: "Move to project";

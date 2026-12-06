@@ -176,15 +176,11 @@ export component Table inherits Rectangle {
     out property <length> test-header-height: root.header-height;
     out property <length> test-handle-width: root.handle-width;
 
-    background: transparent;
     min-width: 240px;
 
     // Plain positioning, not a layout: a VerticalLayout reported its children's sizes back to the parent and made a
     // height binding loop when a page sized the table from its content.
     Rectangle {
-        width: root.width;
-        height: root.height;
-        background: transparent;
 
         // The header. Clipped, so columns wider than the table do not draw past it.
         Rectangle {
@@ -198,8 +194,6 @@ export component Table inherits Rectangle {
             header-fs := FocusScope {
                 enabled: root.column-count > 0;
                 focus-on-click: false;
-                width: parent.width;
-                height: parent.height;
 
                 key-pressed(event) => {
                     if (event.text == Key.LeftArrow) {
@@ -232,7 +226,6 @@ export component Table inherits Rectangle {
                         min-width: col.width;
                         max-width: col.width;
                         height: parent.height;
-                        background: transparent;
                         border-width: root.header-ring-on && root.header-column == ci ? 2px : 0px;
                         border-color: Tokens.focus-ring;
 
@@ -279,7 +272,6 @@ export component Table inherits Rectangle {
                             x: parent.width - root.handle-width;
                             width: root.handle-width;
                             height: parent.height;
-                            background: transparent;
 
                             TouchArea {
                                 mouse-cursor: ew-resize;
@@ -318,8 +310,6 @@ export component Table inherits Rectangle {
             body-fs := FocusScope {
                 enabled: root.count > 0;
                 focus-on-click: false;
-                width: parent.width;
-                height: parent.height;
 
                 key-pressed(event) => {
                     if (event.text == Key.DownArrow) {

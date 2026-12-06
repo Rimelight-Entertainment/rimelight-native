@@ -76,8 +76,6 @@ export component ViewSwitcher inherits Rectangle {
 
     // The trigger's keys. Enter, Space and Down open the list; the list itself takes the keys while it is open.
     keys := FocusScope {
-        width: parent.width;
-        height: parent.height;
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == Key.Space || event.text == Key.DownArrow) {
                 root.open-list();
@@ -89,8 +87,6 @@ export component ViewSwitcher inherits Rectangle {
 
     // The trigger's pointer area. A press that closes an open list does not reopen it (see Popover.trigger-clicked).
     TouchArea {
-        width: parent.width;
-        height: parent.height;
         mouse-cursor: MouseCursor.pointer;
         pointer-event(pe) => {
             if (pe.kind == PointerEventKind.down) {
@@ -190,7 +186,6 @@ export component ViewSwitcher inherits Rectangle {
             }
 
             VerticalLayout {
-                spacing: 0px;
 
                 for item[index] in root.options : SelectRow {
                     option: {
@@ -203,7 +198,6 @@ export component ViewSwitcher inherits Rectangle {
                     };
                     selected: root.active == index;
                     highlighted: root.highlight == index;
-                    heading-visible: false;
                     row-height: Tokens.size-menu-row-height;
                     text-size: Type.body.size;
                     text-style: Type.body;

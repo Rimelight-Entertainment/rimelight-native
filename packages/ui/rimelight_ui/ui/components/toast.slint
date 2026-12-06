@@ -131,8 +131,6 @@ component ToastItem inherits Rectangle {
     ta := TouchArea {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
     }
 
     // The tone: a 4px bar on the leading edge, in the status border colour.
@@ -201,7 +199,6 @@ component ToastItem inherits Rectangle {
 
             act := Button {
                 text: root.entry.action-label;
-                variant: ButtonVariant.secondary;
                 size: ButtonSize.sm;
                 property <int> seen-focus-tick: root.action-focus-tick;
                 changed seen-focus-tick => {
@@ -254,7 +251,6 @@ export component ToastStack inherits Rectangle {
     // Zero-size anchor for the caller's placement: the stack is a column of toasts at its top left.
     width: min(360px, root.host-width - 2 * Tokens.space-4);
     height: column.preferred-height;
-    background: transparent;
     accessible-role: none;
 
     column := VerticalLayout {

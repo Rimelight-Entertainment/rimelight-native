@@ -47,8 +47,6 @@ component NotificationItem inherits Rectangle {
 
     // Drawn first, so the dismiss button above it takes its own press.
     row-touch := TouchArea {
-        width: parent.width;
-        height: parent.height;
         accessible-role: button;
         accessible-label: root.entry.title;
         clicked => { root.opened(root.entry.id, root.entry.route); }
@@ -223,7 +221,6 @@ export component ShellTopBar inherits Rectangle {
         padding-top: Tokens.space-2;
         padding-bottom: Tokens.space-2;
         spacing: Tokens.space-2;
-        alignment: stretch;
 
         Rectangle {
             horizontal-stretch: 1;
@@ -242,7 +239,6 @@ export component ShellTopBar inherits Rectangle {
                 label: "Workspaces";
                 tooltip: "Workspaces";
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 clicked => { root.open-workspace-sheet(); }
             }
 
@@ -263,15 +259,12 @@ export component ShellTopBar inherits Rectangle {
             label: "Search";
             tooltip: "Search";
             variant: ButtonVariant.ghost;
-            size: ButtonSize.md;
             clicked => { root.palette-requested(); }
         }
 
         // Desktop: the search input, with the Ctrl K hint inside it. Enter opens the command palette.
         if !root.phone : SearchField {
             width: 240px;
-            placeholder: "Search";
-            accessible-name: "Search";
             shortcut-hint: "Ctrl K";
             submitted(value) => { root.palette-requested(); }
         }
@@ -288,7 +281,6 @@ export component ShellTopBar inherits Rectangle {
                 label: "Notifications";
                 tooltip: "Notifications";
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 pointer-pressed => { notif.trigger-pressed(); }
                 clicked => {
                     notify-btn.focus-me();
@@ -326,10 +318,8 @@ export component ShellTopBar inherits Rectangle {
             avatar-btn := Button {
                 width: 100%;
                 height: 100%;
-                text: "";
                 square: true;
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.md;
                 accessible-name: "Account: \{root.user-name}";
                 pointer-pressed => { profile.trigger-pressed(); }
                 clicked => {
@@ -343,7 +333,6 @@ export component ShellTopBar inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 name: root.user-name;
                 initials: root.user-initials;
-                size: AvatarSize.md;
             }
 
             PresenceMark {
@@ -357,7 +346,6 @@ export component ShellTopBar inherits Rectangle {
     // The notifications panel, under the bell. Its right edge is the bell's right edge (the bell sits left of the avatar slot).
     notif := Popover {
         x: root.width - Tokens.space-3 - Tokens.space-2 - Tokens.size-control-md * 2;
-        y: 0px;
         accessible-name: @tr("Notifications");
         anchor-height: root.height;
         anchor-width: Tokens.size-control-md;
@@ -380,7 +368,6 @@ export component ShellTopBar inherits Rectangle {
     // The profile menu, opened by the avatar. Right-aligned under it; the panel opens below the top bar.
     profile := Popover {
         x: root.width - Tokens.space-3 - Tokens.size-control-md - root.profile-width;
-        y: 0px;
         accessible-name: "Profile";
         anchor-height: root.height;
         panel-width: root.profile-width;
@@ -440,7 +427,6 @@ export component ShellTabRow inherits Rectangle {
     callback workspace-focus-changed(bool, int);
     callback workspace-tip-changed(bool, string, float, float, float, float);
 
-    background: transparent;
 
                     HorizontalLayout {
                         x: 0px;
@@ -469,7 +455,6 @@ export component ShellTabRow inherits Rectangle {
                                     label: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
                                     tooltip: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
                                     square-corners: true;
                                     clicked => { sidebar-collapsed = !sidebar-collapsed; }
                                 }
@@ -484,7 +469,6 @@ export component ShellTabRow inherits Rectangle {
                                     tooltip-shortcut: mac-keys ? ["Cmd", "["] : ["Alt", "Left"];
                                     enabled: can-back;
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
                                     square-corners: true;
                                     clicked => { back-requested(); }
                                 }
@@ -498,7 +482,6 @@ export component ShellTabRow inherits Rectangle {
                                     tooltip-shortcut: mac-keys ? ["Cmd", "]"] : ["Alt", "Right"];
                                     enabled: can-forward;
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.md;
                                     square-corners: true;
                                     clicked => { forward-requested(); }
                                 }
@@ -553,7 +536,6 @@ export component ShellTabRow inherits Rectangle {
                             tooltip-shortcut: mac-keys ? ["Cmd", "Option", "T"] : ["Ctrl", "Alt", "T"];
                             enabled: workspace-can-add;
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.md;
                             square-corners: true;
                             clicked => { new-workspace-requested(); }
                         }
@@ -633,8 +615,6 @@ export component ShellTileFrame inherits Rectangle {
                                     // Focus: a click on the group's page focuses it. Declared first, so the strip and the
                                     // page draw over it and their own clicks do not reach it.
                                     TouchArea {
-                                        width: parent.width;
-                                        height: parent.height;
                                         clicked => { root.group-focused(); }
                                     }
 
@@ -696,7 +676,6 @@ export component ShellTileFrame inherits Rectangle {
                                             // Breadcrumb row: the crumbs on the left, the page actions on the right.
                                             HorizontalLayout {
                                                 spacing: Tokens.space-2;
-                                                alignment: stretch;
 
                                                 group-crumbs := Breadcrumbs {
                                                     horizontal-stretch: 1;
@@ -737,7 +716,6 @@ export component ShellTileFrame inherits Rectangle {
                                             // Title row: the back arrow, the page icon, the title, and the primary action.
                                             HorizontalLayout {
                                                 spacing: Tokens.space-2;
-                                                alignment: stretch;
                                                 // One row height for the icon and the title, so both centre on the same line.
                                                 height: max(Icons.medium-size, group-title.preferred-height);
 
@@ -1168,14 +1146,10 @@ export component AppShell inherits Rectangle {
         // Phone drawer (PLAN 6.2): a scrim over the window, and the active area's sidebar rows sliding in from the left.
         // The panel is parked off the left edge while closed. A scrim click or a row pick closes it.
         if root.phone : Rectangle {
-            width: 100%;
-            height: 100%;
             background: Tokens.scrim;
             visible: root.drawer-open;
 
             drawer-scrim := TouchArea {
-                width: 100%;
-                height: 100%;
                 clicked => { root.drawer-open = false; }
             }
         }

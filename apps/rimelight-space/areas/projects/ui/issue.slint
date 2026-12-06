@@ -157,8 +157,6 @@ component PanelValue inherits Rectangle {
     }
 
     TouchArea {
-        width: root.width;
-        height: root.height;
         enabled: root.clickable;
         mouse-cursor: pointer;
         clicked => {
@@ -241,7 +239,6 @@ export component IssueDetailPage inherits Rectangle {
         { value: "duplicates", label: "Duplicates" },
     ];
 
-    background: transparent;
     init => {
         root.opened(root.route);
     }
@@ -282,7 +279,6 @@ export component IssueDetailPage inherits Rectangle {
                     width: parent.width;
                     horizontal-stretch: 1;
                     spacing: Tokens.space-2;
-                    alignment: stretch;
 
                     Text {
                         text: "Projects";
@@ -416,7 +412,6 @@ export component IssueDetailPage inherits Rectangle {
                         HorizontalLayout {
                             horizontal-stretch: 1;
                             spacing: Tokens.space-3;
-                            alignment: stretch;
                             Text {
                                 horizontal-stretch: 1;
                                 horizontal-alignment: left;
@@ -577,14 +572,12 @@ export component IssueDetailPage inherits Rectangle {
                                 accessible-name: "Link kind";
                             }
                             Input {
-                                horizontal-stretch: 1;
                                 text <=> root.link-target;
                                 placeholder: "Issue key, for example EMB-12";
                                 accessible-name: "Link target";
                             }
                             Button {
                                 text: "Add link";
-                                variant: ButtonVariant.secondary;
                                 enabled: root.link-target != "";
                                 clicked => {
                                     root.link-add(root.link-target, root.link-kind);
@@ -640,7 +633,6 @@ export component IssueDetailPage inherits Rectangle {
                                     Button {
                                         text: "Attach files";
                                         leading-icon: Icons.upload;
-                                        variant: ButtonVariant.secondary;
                                         size: ButtonSize.sm;
                                         clicked => {
                                             root.attach();
@@ -703,14 +695,12 @@ export component IssueDetailPage inherits Rectangle {
                             if root.can-edit : HorizontalLayout {
                                 spacing: Tokens.space-2;
                                 Input {
-                                    horizontal-stretch: 1;
                                     text <=> root.subtask-draft;
                                     placeholder: "Title of a new subtask";
                                     accessible-name: "Subtask title";
                                 }
                                 Button {
                                     text: "Add subtask";
-                                    variant: ButtonVariant.secondary;
                                     enabled: root.subtask-draft != "";
                                     clicked => {
                                         root.subtask-add(root.subtask-draft);
@@ -849,7 +839,6 @@ export component IssueDetailPage inherits Rectangle {
                                     Textarea {
                                         text <=> root.comment-edit-draft;
                                         accessible-name: "Edit comment";
-                                        rows: 3;
                                         line-count: 3;
                                     }
                                     HorizontalLayout {
@@ -965,7 +954,6 @@ export component IssueDetailPage inherits Rectangle {
                                     accessible-name: "Spent on";
                                 }
                                 Input {
-                                    horizontal-stretch: 1;
                                     text <=> root.work-note;
                                     placeholder: "Note";
                                     accessible-name: "Work note";
@@ -1010,7 +998,6 @@ export component IssueDetailPage inherits Rectangle {
                                 text <=> root.comment-draft;
                                 placeholder: "Write a comment";
                                 accessible-name: "New comment";
-                                rows: 3;
                                 line-count: 3;
                             }
                             HorizontalLayout {

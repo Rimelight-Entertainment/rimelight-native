@@ -101,7 +101,6 @@ export component HousingPage inherits VerticalLayout {
 
         Button {
             text: @tr("Refresh");
-            variant: ButtonVariant.secondary;
             size: ButtonSize.sm;
             clicked => { root.refresh-requested(); }
         }
@@ -131,7 +130,6 @@ export component HousingPage inherits VerticalLayout {
 
     Flickable {
         vertical-stretch: 1;
-        interactive: true;
         content-height: page.preferred-height;
 
         page := VerticalLayout {
@@ -171,7 +169,6 @@ export component HousingPage inherits VerticalLayout {
             }
 
             if root.tab == "groceries" : Input {
-                size: InputSize.md;
                 placeholder: @tr("Search groceries, brands, produce");
                 accessible-name: @tr("Search groceries");
                 text: root.search;
@@ -234,14 +231,12 @@ export component HousingPage inherits VerticalLayout {
                     }
                     if row.primary-label != "" : Button {
                         text: row.primary-label;
-                        variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         accessible-name: row.primary-label + " " + row.title;
                         clicked => { root.row-primary-requested(row.id); }
                     }
                     if row.secondary-label != "" : Button {
                         text: row.secondary-label;
-                        variant: ButtonVariant.secondary;
                         size: ButtonSize.sm;
                         accessible-name: row.secondary-label + " " + row.title;
                         clicked => { root.row-secondary-requested(row.id); }
@@ -267,7 +262,6 @@ export component HousingPage inherits VerticalLayout {
 
     if root.form-open : Dialog {
         title: root.form-title;
-        size: DialogSize.md;
         actions: [
             { text: root.form-submit, variant: ButtonVariant.primary },
             { text: @tr("Cancel"), variant: ButtonVariant.ghost },
@@ -294,7 +288,6 @@ export component HousingPage inherits VerticalLayout {
                     font-size: Type.body.size;
                 }
                 if field.kind == "select" : Select {
-                    size: SelectSize.md;
                     accessible-name: field.label;
                     value: field.value;
                     options: field.options;
@@ -311,7 +304,6 @@ export component HousingPage inherits VerticalLayout {
                     month-step(delta) => { root.date-stepped(field.key, delta); }
                 }
                 if field.kind == "text" : Input {
-                    size: InputSize.md;
                     placeholder: field.placeholder;
                     accessible-name: field.label;
                     text: field.value;

@@ -189,7 +189,6 @@ component HeaderRow inherits Rectangle {
         font-size: Type.scaled(root.heading ? SidebarSize.heading-font : SidebarSize.sub-font);
         font-weight: root.heading ? 600 : 500;
         letter-spacing: root.heading ? SidebarSize.heading-tracking : 0px;
-        wrap: no-wrap;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -322,8 +321,6 @@ component SidebarRow inherits Rectangle {
         height: SidebarSize.tile;
 
         Rectangle {
-            width: parent.width;
-            height: parent.height;
             border-radius: Tokens.radius-r4;
             background: Tokens.sidebar-hover-bg;
             clip: true;
@@ -401,7 +398,6 @@ component SidebarRow inherits Rectangle {
         font-family: Type.body.family;
         font-size: Type.scaled(SidebarSize.row-font);
         font-weight: root.bold ? 500 : 400;
-        wrap: no-wrap;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -534,13 +530,10 @@ component ProjectSwitch inherits Rectangle {
     // "Create New Project" in the list: opens the create dialog (the shell owns it).
     callback create-requested();
 
-    background: transparent;
 
     trigger := Rectangle {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
         background: ta.has-hover ? Tokens.sidebar-hover-bg : transparent;
         border-radius: Tokens.radius-r6;
 
@@ -548,7 +541,6 @@ component ProjectSwitch inherits Rectangle {
             padding-left: SidebarSize.pad-x;
             padding-right: Tokens.space-1;
             spacing: SidebarSize.gap;
-            alignment: stretch;
 
             if root.current-has-image : Image {
                 width: 24px;
@@ -585,7 +577,6 @@ component ProjectSwitch inherits Rectangle {
                 font-family: Type.body-strong.family;
                 font-size: Type.scaled(SidebarSize.row-font);
                 font-weight: 600;
-                wrap: no-wrap;
                 overflow: elide;
                 vertical-alignment: center;
             }
@@ -629,8 +620,6 @@ component ProjectSwitch inherits Rectangle {
     }
 
     pop := Popover {
-        x: 0px;
-        y: 0px;
         accessible-name: root.list-label;
         anchor-height: SidebarSize.header-height;
         panel-width: root.sidebar-width;
@@ -671,7 +660,6 @@ component ProjectSwitch inherits Rectangle {
                         font-size: Type.body.size;
                         font-weight: Type.body.weight;
                         overflow: elide;
-                        wrap: no-wrap;
                         vertical-alignment: center;
                     }
                 }
@@ -742,7 +730,6 @@ component ProjectSwitch inherits Rectangle {
                                 font-size: Type.body.size;
                                 font-weight: Type.body.weight;
                                 overflow: elide;
-                                wrap: no-wrap;
                                 vertical-alignment: center;
                             }
 
@@ -835,7 +822,6 @@ export component Sidebar inherits Rectangle {
         // Header row: the title (with the area icon), then the collapse button at the right end, both centred vertically.
         header := Rectangle {
             height: SidebarSize.header-height;
-            background: transparent;
 
             if root.icon.width > 0 && !root.switcher : Image {
                 x: SidebarSize.pad-x;
@@ -856,7 +842,6 @@ export component Sidebar inherits Rectangle {
                 font-family: Type.body-strong.family;
                 font-size: Type.scaled(SidebarSize.row-font);
                 font-weight: 600;
-                wrap: no-wrap;
                 overflow: elide;
                 vertical-alignment: center;
             }
@@ -904,7 +889,6 @@ export component Sidebar inherits Rectangle {
         }
 
         scroll := ScrollView {
-            vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
             content-height: list.height;
 
@@ -917,7 +901,6 @@ export component Sidebar inherits Rectangle {
                 height: root.items.length * SidebarSize.row-height;
                 for item[index] in root.items : Rectangle {
                     height: SidebarSize.row-height;
-                    background: transparent;
                     clip: true;
 
                     // A collapsible header: a section heading, a Pinned row or a Group row. Toggled, not selected.

@@ -150,3 +150,4 @@ Not yet scheduled:
 - Notes: evaluate whether a note allows multiple tags or only a single one
 - Notes: add filters (title asc/desc, tag asc/desc, date, etc.)
 - Notes: add markdown / rich text support so notes can hold more complex content
+- Asset Drive: Add versioning. Upon upload of file with repeat name, offer renaming and also Save as new version. Add this same option to the details pane and right click menu, as Add New Version.

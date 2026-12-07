@@ -2,7 +2,7 @@
 //! chips, and the rows the lists draw. No Slint types here; `wire_content!` converts these to the generated structs.
 
 use serde_json::Value;
-use space_client::content::{ContentCollection, PageSummary, Visibility};
+use space_client::content::{PageSummary, PageType, Visibility};
 
 use crate::scope::{Access, parse_access};
 
@@ -100,84 +100,72 @@ pub fn parse_hex(hex: &str) -> Option<(u8, u8, u8)> {
     Some((channel(0)?, channel(2)?, channel(4)?))
 }
 
-/// The colour chip of a collection; grey when it has none.
-pub fn chip_colour(collection: Option<&ContentCollection>) -> (u8, u8, u8) {
-    collection
+/// The colour chip of a page type; grey when it has none. The collections admin draws it.
+pub fn chip_colour(page_type: Option<&PageType>) -> (u8, u8, u8) {
+    page_type
         .and_then(|c| c.color.as_deref())
         .and_then(parse_hex)
         .unwrap_or((0x80, 0x80, 0x80))
 }
 
-/// One row of a page list (the scope home's tree and search results).
+/// The name of a page type of the collection, or its slug when the collection does not list it.
+pub fn type_name(page_types: &[PageType], slug: &str) -> String {
+    page_types
+        .iter()
+        .find(|c| c.slug == slug)
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| slug.to_string())
+}
+
+/// One row of a page list (the scope home's table).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageRow {
     pub id: String,
     pub title: String,
     pub slug: String,
-    pub collection: String,
-    pub chip: (u8, u8, u8),
+    pub type_name: String,
     pub status: &'static str,
     pub updated: String,
     pub visibility: &'static str,
     pub public: bool,
     pub access: Access,
+    /// The author's name, or empty when the page has no author.
+    pub author: String,
 }
 
-/// Maps a page summary to its row. `locale` picks the title text; `collections` gives the colour chip.
-pub fn page_row(page: &PageSummary, locale: &str, collections: &[ContentCollection]) -> PageRow {
-    let collection = collections.iter().find(|c| c.slug == page.page_type);
+/// Maps a page summary to its row. `locale` picks the title text; `page_types` (the page types of the page's collection)
+/// give the type's name.
+pub fn page_row(page: &PageSummary, locale: &str, page_types: &[PageType]) -> PageRow {
     PageRow {
         id: page.id.clone(),
         title: localized(&page.title, locale),
         slug: page.slug.clone(),
-        collection: collection
-            .map(|c| c.name.clone())
-            .unwrap_or_else(|| page.page_type.clone()),
-        chip: chip_colour(collection),
+        type_name: type_name(page_types, &page.page_type),
         status: status_label(&page.status),
         updated: short_time(&page.updated_at),
         visibility: visibility_label(page.visibility),
         public: page.visibility == Visibility::Public,
         access: parse_access(&page.my_access),
+        author: page
+            .author
+            .as_ref()
+            .map(|a| a.name.clone())
+            .unwrap_or_default(),
     }
 }
 
-/// A search over rows: the title, slug and collection name contain the text (case-insensitive). An empty query keeps all.
-pub fn matches_query(row: &PageRow, query: &str) -> bool {
+/// A search over rows: the title, slug and type name contain the text (case-insensitive). An empty query keeps all.
+pub fn matches_query(title: &str, slug: &str, type_name: &str, query: &str) -> bool {
     let q = query.trim().to_lowercase();
     q.is_empty()
-        || row.title.to_lowercase().contains(&q)
-        || row.slug.to_lowercase().contains(&q)
-        || row.collection.to_lowercase().contains(&q)
+        || title.to_lowercase().contains(&q)
+        || slug.to_lowercase().contains(&q)
+        || type_name.to_lowercase().contains(&q)
 }
 
-/// One collection tab. `slug` is empty for "All".
-#[derive(Debug, Clone, PartialEq)]
-pub struct TabView {
-    pub slug: String,
-    pub label: String,
-    pub chip: (u8, u8, u8),
-    pub count: i32,
-}
-
-/// The tabs of a scope home: "All" first, then one tab per collection that has pages, with its page count.
-pub fn tabs(collections: &[ContentCollection], pages: &[PageSummary]) -> Vec<TabView> {
-    let mut out = vec![TabView {
-        slug: String::new(),
-        label: "All".to_string(),
-        chip: (0x80, 0x80, 0x80),
-        count: pages.len() as i32,
-    }];
-    for c in collections {
-        let count = pages.iter().filter(|p| p.page_type == c.slug).count() as i32;
-        out.push(TabView {
-            slug: c.slug.clone(),
-            label: c.name.clone(),
-            chip: chip_colour(Some(c)),
-            count,
-        });
-    }
-    out
+/// The Type filter: with no type picked every type passes; otherwise the page type's slug must be one of the picked ones.
+pub fn type_passes(picked: &[String], page_type: &str) -> bool {
+    picked.is_empty() || picked.iter().any(|slug| slug == page_type)
 }
 
 #[cfg(test)]
@@ -234,23 +222,88 @@ mod tests {
         assert_eq!(chip_colour(None), (0x80, 0x80, 0x80));
     }
 
+    fn page_type(slug: &str, name: &str, color: Option<&str>) -> PageType {
+        PageType {
+            collection: "blog".into(),
+            slug: slug.into(),
+            name: name.into(),
+            description: None,
+            icon: String::new(),
+            color: color.map(str::to_string),
+            mode: String::new(),
+            fields: Vec::new(),
+            features: Value::Null,
+            label_plural: None,
+            routable: false,
+            routable_path: None,
+        }
+    }
+
+    fn summary(id: &str, page_type: &str) -> PageSummary {
+        PageSummary {
+            id: id.into(),
+            slug: id.into(),
+            page_type: page_type.into(),
+            collection: "blog".into(),
+            parent_id: None,
+            position: 0,
+            is_archived: false,
+            is_trashed: false,
+            title: json!({"en": "Post"}),
+            description: None,
+            scope_kind: space_client::content::ScopeKind::Company,
+            scope_id: None,
+            visibility: Visibility::Internal,
+            status: "Open".into(),
+            published_version_id: None,
+            created_at: String::new(),
+            updated_at: String::new(),
+            my_access: "edit".into(),
+            author: None,
+        }
+    }
+
     #[test]
-    fn search_matches_title_slug_or_collection() {
-        let row = PageRow {
-            id: "1".into(),
-            title: "Onboarding".into(),
-            slug: "onboarding".into(),
-            collection: "Wiki".into(),
-            chip: (0, 0, 0),
-            status: "Draft",
-            updated: String::new(),
-            visibility: "Internal",
-            public: false,
-            access: Access::Edit,
-        };
-        assert!(matches_query(&row, ""));
-        assert!(matches_query(&row, "  ONBOARD "));
-        assert!(matches_query(&row, "wiki"));
-        assert!(!matches_query(&row, "blog"));
+    fn page_rows_take_the_type_name() {
+        let types = vec![page_type("news", "News", Some("#00ff00"))];
+        let row = page_row(&summary("a", "news"), "en", &types);
+        assert_eq!(row.type_name, "News");
+        assert_eq!(row.slug, "a");
+        assert_eq!(row.status, "Draft");
+        let unknown = page_row(&summary("b", "gone"), "en", &types);
+        assert_eq!(unknown.type_name, "gone");
+    }
+
+    #[test]
+    fn page_rows_take_the_author_name_or_none() {
+        let types: Vec<PageType> = Vec::new();
+        let mut page = summary("a", "news");
+        assert_eq!(page_row(&page, "en", &types).author, "");
+        page.author = Some(space_client::content::PageAuthor {
+            id: "u1".into(),
+            name: "Ana".into(),
+        });
+        assert_eq!(page_row(&page, "en", &types).author, "Ana");
+    }
+
+    #[test]
+    fn search_matches_title_slug_or_type_name() {
+        assert!(matches_query("Onboarding", "onboarding", "Wiki", ""));
+        assert!(matches_query(
+            "Onboarding",
+            "onboarding",
+            "Wiki",
+            "  ONBOARD "
+        ));
+        assert!(matches_query("Onboarding", "onboarding", "Wiki", "wiki"));
+        assert!(!matches_query("Onboarding", "onboarding", "Wiki", "blog"));
+    }
+
+    #[test]
+    fn the_type_filter_keeps_all_types_when_none_is_picked() {
+        assert!(type_passes(&[], "news"));
+        let picked = vec!["news".to_string()];
+        assert!(type_passes(&picked, "news"));
+        assert!(!type_passes(&picked, "essay"));
     }
 }

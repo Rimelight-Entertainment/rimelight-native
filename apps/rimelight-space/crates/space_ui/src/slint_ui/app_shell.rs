@@ -1605,10 +1605,17 @@ pub fn primary_action_label(page: &Page) -> Option<String> {
     Some(label.to_owned())
 }
 
-/// The public link pages (OQ20): docs, assets and roadmaps (canvases are not public, A7). Their Share menu has the public link row.
-const PUBLIC_LINK_PAGES: [&str; 4] = [
+/// The public link pages (OQ20): the project's documents (each collection's home and pages), assets and roadmaps (canvases
+/// are not public, A7). Their Share menu has the public link row.
+const PUBLIC_LINK_PAGES: [&str; 10] = [
+    "/p/:key/wiki",
+    "/p/:key/wiki/:page",
+    "/p/:key/blog",
+    "/p/:key/blog/:page",
     "/p/:key/docs",
     "/p/:key/docs/:page",
+    "/p/:key/legal",
+    "/p/:key/legal/:page",
     "/p/:key/assets",
     "/p/:key/roadmap",
 ];
@@ -2092,8 +2099,8 @@ fn wire_projects(ui: &AppWindow, data: DataCell) {
         source.fetch(
             &weak,
             |api, token| async move { api.projects(&token).await },
-            move |ui, result| {
-                if let Ok(summaries) = result {
+            move |ui, result| match result {
+                Ok(summaries) => {
                     let editable: Vec<String> = summaries
                         .iter()
                         .filter(|project| can_create(project.my_role.as_deref()))
@@ -2102,11 +2109,19 @@ fn wire_projects(ui: &AppWindow, data: DataCell) {
                     projects::set_picture_paths(&summaries);
                     projects::set_list(projects::from_summaries(summaries));
                     projects::set_editable(editable);
+                    // A content page that waited for its project opens now.
+                    content::projects_loaded(ui);
                     ui.set_project_choices(project_choices(""));
                     refresh_project_pictures(ui);
                     fetch_project_pictures(&pictures_source, ui);
                     refresh_projects_sidebar(ui);
                     refresh_quick_categories(ui);
+                }
+                Err(error) => {
+                    // A content page that waits for its project shows the failure, not the loading state, with a retry.
+                    let message = space_page_kit::page_data::error_text(&error);
+                    projects::set_failed(message.clone());
+                    content::projects_failed(ui, &message);
                 }
             },
         );

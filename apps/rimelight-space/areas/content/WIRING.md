@@ -37,9 +37,12 @@ Status of the CMS.6 wiring pass (W8). Nothing was built or tested (owner rule); 
   overlay or the New page dialog is open, and shows them again on a 16 ms timer (`tick`).
 - Section 8 (behaviour, content area fixes):
   - `CreatePage.template_id` is sent when a template is chosen (`home.rs`, `create`).
-  - The four new `ContentCollection` fields are in the test literals (`home.rs`).
-  - Editing an existing collection is enabled: the list's fields and features open the form, and the update is a PATCH with
+  - The page type fields (`PageType`, `collection` and `routable_path` among them) are in the test literals (`home.rs`).
+  - Editing an existing page type is enabled: the list's fields and features open the form, and the update is a PATCH with
     the whole form (`collections.rs`, `open_form`, `save`, `FieldDraft::from_json`).
+  - Page types are per collection. The admin page's selector (wiki, blog, docs, legal) picks the collection the list and the
+    form act on (`collections.rs`, `select`; `ui/collections.slint`). A scope home lists its own collection's page types and
+    pages (`home.rs`, `load`), and its pages are listed with `state` active.
   - The Drafts tab and the reviews page use `list_content_drafts` (no per-page walk). The Drafts tab asks for `role` Mine and
     Member, each with status Open, and merges the two by draft id (`review.rs`, `gather_drafts`). The reviews page asks for
     status InReview with `role` Reviewer (`review.rs`, `gather_reviews`).
@@ -148,7 +151,7 @@ import { ContentHomePage, ContentHomeState } from "@space_area_content/home.slin
 import { ContentPageView, ContentPageState } from "@space_area_content/page.slint";
 import { ContentCollectionsPage, ContentCollectionsState } from "@space_area_content/collections.slint";
 import { ContentReviewsPage, ContentReviewsState } from "@space_area_content/reviews.slint";
-import { TabItem, ListRowItem, DraftRowItem, ChoiceItem, PageHeaderItem, CollectionRowItem, FieldRowItem, ReviewRowItem } from "@space_area_content/types.slint";
+import { ListRowItem, ChoiceItem, PageHeaderItem, CollectionRowItem, FieldRowItem, ReviewRowItem } from "@space_area_content/types.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
 ```
 
@@ -173,35 +176,35 @@ if content-route == "home": ContentHomePage {}
 if content-route == "page": ContentPageView {
     // The editor is the app's own page (section 6). Its element goes here.
 }
-if content-route == "collections": ContentCollectionsPage {}
+if content-route == "page-types": ContentCollectionsPage {}
 if content-route == "reviews": ContentReviewsPage {}
 ```
 
-Rust sets `content-route` in `app_shell.rs` from `space_area_content::routes::parse(route)`: `ScopeHome(_)` gives "home",
-`Page{..}` gives "page", `Collections` "collections", `Reviews` "reviews". Add a small mapping function there
-(`fn content_kind(route: &str) -> &'static str`) as the company area does for its team route.
+Rust sets `content-route` in `app_shell.rs` from `space_area_content::routes::parse(route)`: `ScopeHome(..)` gives "home",
+`Page{..}` gives "page", `PageTypes` "page-types", `Reviews` "reviews". Add a small mapping function there
+(`fn content_kind(route: &str) -> &'static str`) as the company area does for its team route. (`crates/space_ui/src/slint_ui/content.rs`
+already has `kind`, which does this.)
 
 EmptyState exclusion list: the shell shows an empty state for routes with no page. Add the four content kinds (`"home"`,
-`"page"`, `"collections"`, `"reviews"`) to the exclusion list, as the company pages are excluded.
+`"page"`, `"page-types"`, `"reviews"`) to the exclusion list, as the company pages are excluded.
 
 ## 5. Route rows (`crates/space_nav/src/manifest.rs`)
 
-Existing and kept: `/p/:key/docs`, `/p/:key/docs/:page` (PROJECT_DOCS), `/company/knowledge`, `/company/knowledge/:page`
-(COMPANY_INFORMATION). Add:
-
-- `COMPANY_ORG`, after the `/company/teams/:team` row (section 8, Company > Organisation), icons `file-text` and `file-pen-line`:
+Scope homes and pages (PROJECT_DOCUMENTS, COMPANY_INFORMATION): `/p/:key/{wiki,blog,docs,legal}`,
+`/company/{wiki,blog,docs,legal}`, each with a `/:page` row. Team and department rows (COMPANY_ORG, section 8, Company >
+Organisation) are the wiki only:
 
 ```rust
-("/company/teams/:team/docs", "Team docs", &[T::Doc], 8, "file-text"),
-("/company/teams/:team/docs/:page", "Team doc page", &[T::Doc], 8, "file-pen-line"),
-("/company/departments/:dept/docs", "Department docs", &[T::Doc], 8, "file-text"),
-("/company/departments/:dept/docs/:page", "Department doc page", &[T::Doc], 8, "file-pen-line"),
+("/company/teams/:team/wiki", "Team wiki", &[T::Doc], 8, "book-open"),
+("/company/teams/:team/wiki/:page", "Team wiki page", &[T::Doc], 8, "file-pen-line"),
+("/company/departments/:dept/wiki", "Department wiki", &[T::Doc], 8, "book-open"),
+("/company/departments/:dept/wiki/:page", "Department wiki page", &[T::Doc], 8, "file-pen-line"),
 ```
 
-- The admin section that holds the `/admin/...` rows (find it with `grep -n "/admin/" manifest.rs`), icon `layers`:
+- The admin section (ADMIN_CONTENT), icon `layers`:
 
 ```rust
-("/admin/content/collections", "Collections", &[T::List], 9, "layers"),
+("/admin/content/page-types", "Page types", &[T::List], 9, "layers"),
 ```
 
 - The Home section (near `/home/notes`), icon `clipboard-check`:
@@ -269,9 +272,9 @@ space_area_content::wire_content!(
     ContentPageState,
     ContentCollectionsState,
     ContentReviewsState,
-    TabItem,
+    TableRow,
     ListRowItem,
-    DraftRowItem,
+    MultiOption,
     ChoiceItem,
     PageHeaderItem,
     CollectionRowItem,
@@ -295,8 +298,8 @@ reviews.set_scopes(scopes_from_session()); // Company, each project, team and de
 
 // Per navigation (the callbacks are replaced each time, so re-wiring a page is the way to change its route):
 match routes::parse(&route) {
-    Some(routes::Route::ScopeHome(scope)) => {
-        let home = home::wire(&ui, data.clone(), scope);
+    Some(routes::Route::ScopeHome(scope, collection)) => {
+        let home = home::wire(&ui, data.clone(), scope, collection);
         home.set_scope_choices(scope_choices(&projects, &teams, &departments));
     }
     Some(routes::Route::Page { scope, page: id, edit }) => {
@@ -329,11 +332,12 @@ URL. Open question: which web-view calls the editor reports `hide_all` for; the 
 
 ## 8. Behaviour notes, and what is not in the client yet
 
-- Routes: scope home `/p/:key/docs`, `/company/knowledge`, `/company/teams/:id/docs`, `/company/departments/:id/docs`; pages add
-  `/:page` and `?mode=edit`. Collections `/admin/content/collections`, reviews `/home/reviews`.
+- Routes: scope home `/p/:key/{wiki,blog,docs,legal}`, `/company/{wiki,blog,docs,legal}`, `/company/teams/:id/wiki`,
+  `/company/departments/:id/wiki`; pages add `/:page` and `?mode=edit`. Page types `/admin/content/page-types`, reviews
+  `/home/reviews`.
 - Share: see Section 8 of the status above (Public pages copy the API base plus the route).
-- Templates: the New page dialog lists templates and sends the template id to `new-create`, but `POST /v1/content/pages` takes a
-  type and a title only. The template is not applied yet (UNSURE: the create route needs a template field).
+- Templates: the New page dialog lists the templates of the page type and sends the template id as `templateId` with
+  `POST /v1/content/pages`, which also takes the collection and the page type.
 - Move (`PATCH .../scope`): the UI needs manage on the page's scope; the target scope's access is not known to the list, so the
   server's answer is the check. A refusal shows as an error line.
 - Drafts tab and reviews page: both use `list_content_drafts` with the filters in the status above (no walk over pages).

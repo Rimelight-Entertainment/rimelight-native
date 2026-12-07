@@ -505,7 +505,7 @@ export component AppWindow inherits Window {
     in-out property <TeamView> team-view;
     in-out property <[EmployeeRow]> team-members;
     // True for a tab route that is a team (`/company/teams/{id}`). Answered by Rust.
-    // Content (CMS.6): the content page kind of a route ("home", "page", "collections", "reviews", or "" for none),
+    // Content (CMS.6): the content page kind of a route ("home", "page", "page-types", "reviews", or "" for none),
     // answered by Rust. The page reports `content-opened` with its route when it opens or the route changes.
     pure callback content-kind(string) -> string;
     callback content-opened(string);
@@ -1976,7 +1976,7 @@ export component AppWindow inherits Window {
                                                 root.team-open-person(id);
                                             }
                                             open-content => {
-                                                root.navigate-requested(tile.route + "/docs");
+                                                root.navigate-requested(tile.route + "/wiki");
                                             }
                                         }
 
@@ -2129,7 +2129,7 @@ export component AppWindow inherits Window {
                                             // Sized by the page's editor slot (a layout).
                                             BlockEditor { }
                                         }
-                                        if root.content-kind(tile.route) == "collections" : ContentCollectionsPage {
+                                        if root.content-kind(tile.route) == "page-types" : ContentCollectionsPage {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
@@ -2163,7 +2163,7 @@ export component AppWindow inherits Window {
                                             error: root.dept-error;
                                             view: root.dept-view;
                                             open-content(id) => {
-                                                root.navigate-requested("/company/departments/" + id + "/docs");
+                                                root.navigate-requested("/company/departments/" + id + "/wiki");
                                             }
                                             opened => {
                                                 root.dept-opened();

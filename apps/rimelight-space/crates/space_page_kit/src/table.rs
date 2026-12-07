@@ -35,6 +35,9 @@ macro_rules! table_glue {
                             .collect::<Vec<_>>(),
                     )),
                     selected,
+                    indent: 0,
+                    expandable: false,
+                    expanded: false,
                 });
             }
             Table {

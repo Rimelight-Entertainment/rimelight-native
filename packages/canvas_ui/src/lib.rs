@@ -394,6 +394,9 @@ macro_rules! wire_canvas {
                             .collect::<Vec<_>>(),
                     )),
                     selected,
+                    indent: 0,
+                    expandable: false,
+                    expanded: false,
                 }
             }
 

@@ -31,27 +31,13 @@ thread_local! {
     static COLLAPSED: RefCell<HashSet<(&'static str, &'static str)>> = RefCell::new(HashSet::new());
 }
 
-/// Project pages built so far. The sidebar lists only these under a project; the rest are design placeholders.
-const BUILT_PROJECT_PAGES: [&str; 7] = [
-    "/p/:key",
-    "/p/:key/issues",
-    // The project's content: docs, wiki, blog and any other collection, as tabs (CMS.6).
-    "/p/:key/docs",
-    "/p/:key/canvases",
-    // The project drive (shared asset browser).
-    "/p/:key/assets",
-    "/p/:key/settings",
-    "/p/:key/members",
-];
-
-/// Whether the sidebar lists `page`: parameter-free pages always; a project page only when a project is current and built.
+/// Whether the sidebar lists `page`: parameter-free pages always; a page whose only parameter is the project key whenever a
+/// project is current.
 fn listed(page: &Page) -> bool {
     if !page.has_params() {
         return true;
     }
-    page.only_key_param()
-        && !projects::current_key().is_empty()
-        && BUILT_PROJECT_PAGES.contains(&page.route)
+    page.only_key_param() && !projects::current_key().is_empty()
 }
 
 /// The route a sidebar row of `page` opens: its pattern, with the current project's key filled in for a `/p/:key` page
@@ -283,6 +269,7 @@ pub fn icon(icons: &Icons<'_>, name: &str) -> Image {
         "message-circle" => icons.get_message_circle(),
         "message-square-reply" => icons.get_message_square_reply(),
         "network" => icons.get_network(),
+        "newspaper" => icons.get_newspaper(),
         "notebook" => icons.get_notebook(),
         "notebook-pen" => icons.get_notebook_pen(),
         "package" => icons.get_package(),

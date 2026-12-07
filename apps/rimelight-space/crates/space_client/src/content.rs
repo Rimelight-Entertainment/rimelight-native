@@ -1,4 +1,4 @@
-//! Typed client for the Space content API (CMS.3-CMS.5, decision 0049): content types (collections) and their templates,
+//! Typed client for the Space content API (CMS.3-CMS.5, decision 0049): page types (per collection) and their templates,
 //! pages in a scope, drafts (open, members, discard, publish), review of pending versions, page and draft comments, the
 //! drive references the blocks' images use (resolve, public links, thumbnails), and the live-room tickets that
 //! `content_live` connects with.
@@ -37,9 +37,11 @@ pub enum Visibility {
     Public,
 }
 
-/// A content type (collection) as `GET /v1/content/collections` lists it.
+/// A page type as `GET /v1/content/page-types?collection=` lists it. Page types are per collection; `collection` is the
+/// collection slug (`wiki`, `blog`, `docs`, `legal`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ContentCollection {
+pub struct PageType {
+    pub collection: String,
     pub slug: String,
     /// The label. The server stores it per locale (`{"en": "Blog"}`); the English one (else the first) is used here.
     #[serde(deserialize_with = "localized_text")]
@@ -66,6 +68,9 @@ pub struct ContentCollection {
     /// `false` or the route pattern (a string, which means routable).
     #[serde(default, deserialize_with = "routable_flag")]
     pub routable: bool,
+    /// The public path pattern of the page type's entries, when the server sends one.
+    #[serde(rename = "routablePath", default)]
+    pub routable_path: Option<String>,
 }
 
 /// A label stored per locale (`{"en": "...", "pt": "..."}`) or as a plain string: the English text, else the first.
@@ -122,24 +127,61 @@ fn routable_flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Erro
 }
 
 #[derive(Debug, Deserialize)]
-struct CollectionList {
-    collections: Vec<ContentCollection>,
+struct PageTypeList {
+    #[serde(rename = "pageTypes")]
+    page_types: Vec<PageType>,
 }
 
-/// The body of `POST /v1/content/collections` and `PATCH /v1/content/collections/:slug` (guessed: the route is being added).
+#[derive(Debug, Deserialize)]
+struct PageTypeReply {
+    #[serde(rename = "pageType")]
+    page_type: PageType,
+}
+
+/// The body of `POST /v1/content/page-types`: a new page type in a collection.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct CollectionInput {
+pub struct PageTypeInput {
+    pub collection: String,
     pub slug: String,
     pub label: String,
-    #[serde(rename = "labelPlural")]
-    pub label_plural: String,
-    pub icon: String,
+    #[serde(rename = "labelPlural", skip_serializing_if = "Option::is_none")]
+    pub label_plural: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    pub features: Value,
-    pub fields: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub features: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Value>,
 }
 
-/// A page template for one collection, from `GET /v1/content/templates?collection=` (guessed: the route is being added).
+/// The body of `PATCH /v1/content/page-types/:collection/:slug`. Only the set fields are sent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct PageTypePatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(rename = "labelPlural", skip_serializing_if = "Option::is_none")]
+    pub label_plural: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub features: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Value>,
+}
+
+/// `DELETE /v1/content/page-types/:collection/:slug` reply. The server answers 409 while pages still use the type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageTypeDeleted {
+    pub deleted: bool,
+    pub collection: String,
+    pub slug: String,
+}
+
+/// A page template, from `GET /v1/content/templates?collection=`. Templates belong to a collection and a page type.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContentTemplate {
     pub id: String,
@@ -147,6 +189,8 @@ pub struct ContentTemplate {
     /// A localized title (`{"en": "..."}`), kept as JSON.
     pub title: Value,
     pub collection: String,
+    #[serde(rename = "pageType")]
+    pub page_type: String,
     #[serde(rename = "initialBlocks", default)]
     pub initial_blocks: Vec<Value>,
 }
@@ -156,6 +200,31 @@ struct TemplateList {
     templates: Vec<ContentTemplate>,
 }
 
+/// Which of a collection's pages a list shows: live (`Active`), `Archived`, or in the `Trashed` bin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageState {
+    Active,
+    Archived,
+    Trashed,
+}
+
+impl PageState {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Archived => "archived",
+            Self::Trashed => "trashed",
+        }
+    }
+}
+
+/// The person who wrote a page, as a page summary gives them (`author: { id, name } | null`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageAuthor {
+    pub id: String,
+    pub name: String,
+}
+
 /// A page in a list or a header (no content). `title` and `description` are localized JSON, as the server stores them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageSummary {
@@ -163,6 +232,19 @@ pub struct PageSummary {
     pub slug: String,
     #[serde(rename = "type")]
     pub page_type: String,
+    /// The collection the page belongs to.
+    #[serde(default)]
+    pub collection: String,
+    /// The parent page's id, or None for a top-level page.
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    /// The page's place among its siblings.
+    #[serde(default)]
+    pub position: i64,
+    #[serde(default)]
+    pub is_archived: bool,
+    #[serde(default)]
+    pub is_trashed: bool,
     pub title: Value,
     #[serde(default)]
     pub description: Option<Value>,
@@ -177,6 +259,8 @@ pub struct PageSummary {
     pub updated_at: String,
     /// The caller's access on the page's scope: view, edit or manage.
     pub my_access: String,
+    /// The page's author, or None when the server sends null.
+    pub author: Option<PageAuthor>,
 }
 
 /// The blocks of a page as the caller may see them (`GET /v1/content/pages/:id`).
@@ -200,29 +284,42 @@ struct PageList {
     pages: Vec<PageSummary>,
 }
 
-/// The body of `POST /v1/content/pages`: a new Internal draft page, optionally started from a template.
+/// The body of `POST /v1/content/pages`: a new Internal draft page in a collection, optionally started from a template.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CreatePage {
     #[serde(rename = "scopeKind")]
     pub scope_kind: ScopeKind,
     #[serde(rename = "scopeId", skip_serializing_if = "Option::is_none")]
     pub scope_id: Option<String>,
+    pub collection: String,
     #[serde(rename = "type")]
     pub page_type: String,
     pub slug: String,
     pub title: String,
-    /// A template of the page's collection to start from (`GET /v1/content/templates`). Omitted when none.
+    /// The parent page's id. Omitted for a top-level page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    /// A template of the page's collection and type to start from (`GET /v1/content/templates`). Omitted when none.
     #[serde(rename = "templateId", skip_serializing_if = "Option::is_none")]
     pub template_id: Option<String>,
 }
 
-/// The body of `PATCH /v1/content/pages/:id`. Only the set fields are sent.
+/// The body of `PATCH /v1/content/pages/:id`. Only the set fields are sent. `parent_id` is three-state: `None` leaves
+/// the parent alone, `Some(None)` makes the page top-level (null), `Some(Some(id))` moves it under `id`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct PatchPage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub visibility: Option<Visibility>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slug: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_archived: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_trashed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<i64>,
 }
 
 /// The body of `PATCH /v1/content/pages/:id/scope` (guessed: the route is being added). A Company move sends a null scopeId.
@@ -308,6 +405,8 @@ pub struct DraftPageRef {
     /// A localized title (`{"en": "..."}`), kept as JSON.
     pub title: Value,
     pub slug: String,
+    /// The collection the page belongs to (`wiki`, `blog`, `docs`, `legal`); empty when the server does not send it.
+    pub collection: String,
     #[serde(rename = "type")]
     pub page_type: String,
     #[serde(rename = "scopeKind")]
@@ -322,6 +421,8 @@ struct DraftPageWire {
     id: String,
     title: Value,
     slug: String,
+    #[serde(default)]
+    collection: String,
     #[serde(rename = "type")]
     page_type: String,
     scope: DraftScopeWire,
@@ -341,6 +442,7 @@ impl From<DraftPageWire> for DraftPageRef {
             id: w.id,
             title: w.title,
             slug: w.slug,
+            collection: w.collection,
             page_type: w.page_type,
             scope_kind: w.scope.kind,
             scope_id: w.scope.id,
@@ -544,61 +646,74 @@ fn to_json<T: Serialize>(body: &T) -> Result<String, ClientError> {
 }
 
 impl ApiClient {
-    /// `GET /v1/content/collections`: the content types pages can be created with.
-    pub async fn content_collections(
+    /// `GET /v1/content/page-types?collection=`: the page types of one collection that pages can be created with.
+    pub async fn content_page_types(
         &self,
         token: &str,
-    ) -> Result<Vec<ContentCollection>, ClientError> {
-        let reply = self
-            .send(Method::Get, "/content/collections", Some(token), None)
-            .await?;
-        let list: CollectionList = parse(&reply.body)?;
-        Ok(list.collections)
+        collection: &str,
+    ) -> Result<Vec<PageType>, ClientError> {
+        let query = join_query(&[("collection", collection)]);
+        let path = format!("/content/page-types{query}");
+        let reply = self.send(Method::Get, &path, Some(token), None).await?;
+        let list: PageTypeList = parse(&reply.body)?;
+        Ok(list.page_types)
     }
 
-    /// `POST /v1/content/collections` (guessed reply: the stored collection as JSON).
-    pub async fn create_content_collection(
+    /// `POST /v1/content/page-types`: creates a page type in `input.collection`. Returns it as stored.
+    pub async fn create_content_page_type(
         &self,
         token: &str,
-        input: &CollectionInput,
-    ) -> Result<Value, ClientError> {
+        input: &PageTypeInput,
+    ) -> Result<PageType, ClientError> {
         let reply = self
             .send(
                 Method::Post,
-                "/content/collections",
+                "/content/page-types",
                 Some(token),
                 Some(to_json(input)?),
             )
             .await?;
-        parse(&reply.body)
+        let wrapped: PageTypeReply = parse(&reply.body)?;
+        Ok(wrapped.page_type)
     }
 
-    /// `PATCH /v1/content/collections/:slug` (guessed reply: the stored collection as JSON).
-    pub async fn update_content_collection(
+    /// `PATCH /v1/content/page-types/:collection/:slug`. Returns the page type as stored.
+    pub async fn update_content_page_type(
         &self,
         token: &str,
+        collection: &str,
         slug: &str,
-        input: &CollectionInput,
-    ) -> Result<Value, ClientError> {
-        let path = format!("/content/collections/{}", segment(slug, "collection")?);
+        patch: &PageTypePatch,
+    ) -> Result<PageType, ClientError> {
+        let path = format!(
+            "/content/page-types/{}/{}",
+            segment(collection, "collection")?,
+            segment(slug, "page type")?
+        );
         let reply = self
-            .send(Method::Patch, &path, Some(token), Some(to_json(input)?))
+            .send(Method::Patch, &path, Some(token), Some(to_json(patch)?))
             .await?;
+        let wrapped: PageTypeReply = parse(&reply.body)?;
+        Ok(wrapped.page_type)
+    }
+
+    /// `DELETE /v1/content/page-types/:collection/:slug`. Refused with 409 while pages use the type.
+    pub async fn delete_content_page_type(
+        &self,
+        token: &str,
+        collection: &str,
+        slug: &str,
+    ) -> Result<PageTypeDeleted, ClientError> {
+        let path = format!(
+            "/content/page-types/{}/{}",
+            segment(collection, "collection")?,
+            segment(slug, "page type")?
+        );
+        let reply = self.send(Method::Delete, &path, Some(token), None).await?;
         parse(&reply.body)
     }
 
-    /// `DELETE /v1/content/collections/:slug` (guessed: the reply body is ignored).
-    pub async fn delete_content_collection(
-        &self,
-        token: &str,
-        slug: &str,
-    ) -> Result<(), ClientError> {
-        let path = format!("/content/collections/{}", segment(slug, "collection")?);
-        self.send(Method::Delete, &path, Some(token), None).await?;
-        Ok(())
-    }
-
-    /// `GET /v1/content/templates?collection=`: the templates a page of one collection can start from (guessed route).
+    /// `GET /v1/content/templates?collection=`: the templates of one collection that a page can start from.
     pub async fn content_templates(
         &self,
         token: &str,
@@ -611,12 +726,15 @@ impl ApiClient {
         Ok(list.templates)
     }
 
-    /// `GET /v1/content/pages?scopeKind=&scopeId=&type=`: the pages in a scope the caller can view, optionally of one type.
+    /// `GET /v1/content/pages?scopeKind=&scopeId=&collection=&type=&state=`: the pages of one collection in a scope the
+    /// caller can view, optionally of one page type and in one state (the server's default when `state` is None).
     pub async fn content_pages(
         &self,
         token: &str,
         scope: &PageScope,
+        collection: &str,
         page_type: Option<&str>,
+        state: Option<PageState>,
     ) -> Result<Vec<PageSummary>, ClientError> {
         let kind = match scope.kind {
             ScopeKind::Project => "Project",
@@ -628,8 +746,12 @@ impl ApiClient {
         if let Some(id) = scope.id.as_deref() {
             pairs.push(("scopeId", id));
         }
+        pairs.push(("collection", collection));
         if let Some(t) = page_type {
             pairs.push(("type", t));
+        }
+        if let Some(s) = state {
+            pairs.push(("state", s.as_str()));
         }
         let path = format!("/content/pages{}", join_query(&pairs));
         let reply = self.send(Method::Get, &path, Some(token), None).await?;
@@ -661,7 +783,8 @@ impl ApiClient {
         parse(&reply.body)
     }
 
-    /// `PATCH /v1/content/pages/:id` {visibility?, slug?}. Manage only. Returns the page summary.
+    /// `PATCH /v1/content/pages/:id` {visibility?, slug?, is_archived?, is_trashed?, parent_id?, position?}. Manage only.
+    /// Returns the page summary.
     pub async fn update_content_page(
         &self,
         token: &str,
@@ -675,7 +798,7 @@ impl ApiClient {
         parse(&reply.body)
     }
 
-    /// `DELETE /v1/content/pages/:id`: soft delete. Manage only.
+    /// `DELETE /v1/content/pages/:id`: permanent delete. Manage only. The server refuses (409) unless the page is trashed.
     pub async fn delete_content_page(&self, token: &str, id: &str) -> Result<Deleted, ClientError> {
         let path = format!("/content/pages/{}", segment(id, "page id")?);
         let reply = self.send(Method::Delete, &path, Some(token), None).await?;
@@ -1050,7 +1173,7 @@ mod tests {
         (api, transport)
     }
 
-    const PAGE: &str = r#"{"id":"p1","slug":"intro","type":"article","title":{"en":"Intro"},"description":null,"scope_kind":"Company","scope_id":null,"visibility":"Internal","status":"draft","published_version_id":null,"created_at":"2026-11-01T00:00:00.000Z","updated_at":"2026-11-02T00:00:00.000Z","my_access":"edit"}"#;
+    const PAGE: &str = r#"{"id":"p1","slug":"intro","type":"article","title":{"en":"Intro"},"description":null,"scope_kind":"Company","scope_id":null,"visibility":"Internal","status":"draft","published_version_id":null,"created_at":"2026-11-01T00:00:00.000Z","updated_at":"2026-11-02T00:00:00.000Z","my_access":"edit","author":null}"#;
 
     #[test]
     fn pages_list_sends_scope_and_type_and_parses_summaries() {
@@ -1060,17 +1183,39 @@ mod tests {
             kind: ScopeKind::Company,
             id: None,
         };
-        let pages =
-            pollster::block_on(api.content_pages("tok", &scope, Some("article"))).expect("pages");
+        let pages = pollster::block_on(api.content_pages(
+            "tok",
+            &scope,
+            "wiki",
+            Some("article"),
+            Some(PageState::Trashed),
+        ))
+        .expect("pages");
         assert_eq!(pages[0].scope_kind, ScopeKind::Company);
         assert_eq!(pages[0].visibility, Visibility::Internal);
         assert_eq!(pages[0].page_type, "article");
+        assert!(!pages[0].is_trashed);
         let sent = &transport.requests()[0];
         assert_eq!(sent.method, Method::Get);
         assert_eq!(
             sent.url,
-            "https://api.test/v1/content/pages?scopeKind=Company&type=article"
+            "https://api.test/v1/content/pages?scopeKind=Company&collection=wiki&type=article&state=trashed"
         );
+    }
+
+    #[test]
+    fn page_summary_reads_the_author_or_none() {
+        let with = PAGE.replace(r#""author":null}"#, r#""author":{"id":"u1","name":"Ana"}}"#);
+        let page: PageSummary = serde_json::from_str(&with).expect("page with author");
+        assert_eq!(
+            page.author,
+            Some(PageAuthor {
+                id: "u1".into(),
+                name: "Ana".into()
+            })
+        );
+        let page: PageSummary = serde_json::from_str(PAGE).expect("page with null author");
+        assert_eq!(page.author, None);
     }
 
     #[test]
@@ -1079,9 +1224,11 @@ mod tests {
         let body = CreatePage {
             scope_kind: ScopeKind::Company,
             scope_id: None,
+            collection: "wiki".into(),
             page_type: "article".into(),
             slug: "intro".into(),
             title: "Intro".into(),
+            parent_id: None,
             template_id: None,
         };
         pollster::block_on(api.create_content_page("tok", &body)).expect("created");
@@ -1089,7 +1236,9 @@ mod tests {
         assert_eq!(sent.method, Method::Post);
         assert_eq!(
             sent.json_body.as_deref(),
-            Some(r#"{"scopeKind":"Company","type":"article","slug":"intro","title":"Intro"}"#)
+            Some(
+                r#"{"scopeKind":"Company","collection":"wiki","type":"article","slug":"intro","title":"Intro"}"#
+            )
         );
     }
 
@@ -1098,7 +1247,7 @@ mod tests {
         let (api, transport) = client(vec![json_response(200, PAGE)]);
         let patch = PatchPage {
             visibility: Some(Visibility::Public),
-            slug: None,
+            ..PatchPage::default()
         };
         pollster::block_on(api.update_content_page("tok", "p1", &patch)).expect("patched");
         let sent = &transport.requests()[0];
@@ -1106,6 +1255,81 @@ mod tests {
         assert_eq!(
             sent.json_body.as_deref(),
             Some(r#"{"visibility":"Public"}"#)
+        );
+    }
+
+    #[test]
+    fn patch_page_parent_is_three_state_and_archive_flags_are_sent() {
+        let (api, transport) = client(vec![json_response(200, PAGE), json_response(200, PAGE)]);
+        let top = PatchPage {
+            parent_id: Some(None),
+            is_archived: Some(true),
+            position: Some(3),
+            ..PatchPage::default()
+        };
+        pollster::block_on(api.update_content_page("tok", "p1", &top)).expect("patched");
+        let nested = PatchPage {
+            parent_id: Some(Some("p0".into())),
+            is_trashed: Some(false),
+            ..PatchPage::default()
+        };
+        pollster::block_on(api.update_content_page("tok", "p1", &nested)).expect("patched");
+        let sent = transport.requests();
+        assert_eq!(
+            sent[0].json_body.as_deref(),
+            Some(r#"{"is_archived":true,"parent_id":null,"position":3}"#)
+        );
+        assert_eq!(
+            sent[1].json_body.as_deref(),
+            Some(r#"{"is_trashed":false,"parent_id":"p0"}"#)
+        );
+    }
+
+    #[test]
+    fn page_type_create_and_update_read_the_wrapped_page_type() {
+        let reply = r#"{"pageType":{"collection":"blog","slug":"news","name":"News","icon":"Newspaper","mode":"Collection","fields":{"fields":{}},"labelPlural":"News items","routable":true,"routablePath":"/blog/{slug}"}}"#;
+        let (api, transport) = client(vec![json_response(201, reply), json_response(200, reply)]);
+        let input = PageTypeInput {
+            collection: "blog".into(),
+            slug: "news".into(),
+            label: "News".into(),
+            label_plural: None,
+            icon: None,
+            color: None,
+            features: None,
+            fields: None,
+        };
+        let created = pollster::block_on(api.create_content_page_type("tok", &input)).expect("ok");
+        assert_eq!(created.collection, "blog");
+        assert_eq!(created.routable_path.as_deref(), Some("/blog/{slug}"));
+        let patch = PageTypePatch {
+            label: Some("Story".into()),
+            ..PageTypePatch::default()
+        };
+        pollster::block_on(api.update_content_page_type("tok", "blog", "news", &patch))
+            .expect("ok");
+        let sent = transport.requests();
+        assert_eq!(
+            sent[0].json_body.as_deref(),
+            Some(r#"{"collection":"blog","slug":"news","label":"News"}"#)
+        );
+        assert_eq!(
+            sent[1].url,
+            "https://api.test/v1/content/page-types/blog/news"
+        );
+        assert_eq!(sent[1].json_body.as_deref(), Some(r#"{"label":"Story"}"#));
+    }
+
+    #[test]
+    fn page_type_delete_hits_the_collection_path() {
+        let reply = r#"{"deleted":true,"collection":"wiki","slug":"guide"}"#;
+        let (api, transport) = client(vec![json_response(200, reply)]);
+        let deleted =
+            pollster::block_on(api.delete_content_page_type("tok", "wiki", "guide")).expect("ok");
+        assert!(deleted.deleted);
+        assert_eq!(
+            transport.requests()[0].url,
+            "https://api.test/v1/content/page-types/wiki/guide"
         );
     }
 
@@ -1199,48 +1423,58 @@ mod tests {
     /// The shape the live server sends (owner hit "invalid type: map, expected a string" on the Knowledge Base):
     /// a per-locale name, the CMS field schema object, and a route pattern for `routable`.
     #[test]
-    fn collection_parses_the_live_server_shape() {
-        let body = r##"{"slug":"wiki","name":{"en":"Wiki","pt":"Wiki"},"description":{"en":"Lore"},"icon":"book","color":"#0af","mode":"document","features":{"routable":"/wiki/{slug}"},"fields":{"groups":{},"fields":{"era":{"type":"text","label":"Era"}}},"labelPlural":"Wiki","routable":"/wiki/{slug}","routablePath":"/wiki/{slug}"}"##;
-        let c: ContentCollection = serde_json::from_str(body).expect("parses");
+    fn page_type_parses_the_live_server_shape() {
+        let body = r##"{"collection":"wiki","slug":"wiki","name":{"en":"Wiki","pt":"Wiki"},"description":{"en":"Lore"},"icon":"book","color":"#0af","mode":"document","features":{"routable":"/wiki/{slug}"},"fields":{"groups":{},"fields":{"era":{"type":"text","label":"Era"}}},"labelPlural":"Wiki","routable":"/wiki/{slug}","routablePath":"/wiki/{slug}"}"##;
+        let c: PageType = serde_json::from_str(body).expect("parses");
+        assert_eq!(c.collection, "wiki");
         assert_eq!(c.name, "Wiki");
         assert_eq!(c.description.as_deref(), Some("Lore"));
         assert!(c.routable);
+        assert_eq!(c.routable_path.as_deref(), Some("/wiki/{slug}"));
         assert_eq!(c.fields.len(), 1);
         assert_eq!(c.fields[0]["name"], "era");
         assert_eq!(c.fields[0]["type"], "text");
     }
 
     #[test]
-    fn collection_parses_the_new_fields_and_tolerates_their_absence() {
-        let full = r##"{"collections":[{"slug":"news","name":"News","description":null,"icon":"Newspaper","color":"#ff0","mode":"Collection","fields":[{"key":"date","kind":"date"}],"features":{"labelPlural":"News items","routable":true},"labelPlural":"News items","routable":true,"extra":"ignored"}]}"##;
-        let (api, _transport) = client(vec![json_response(200, full)]);
-        let list = pollster::block_on(api.content_collections("tok")).expect("collections");
+    fn page_types_list_sends_the_collection_and_tolerates_absent_fields() {
+        let full = r##"{"pageTypes":[{"collection":"blog","slug":"news","name":"News","description":null,"icon":"Newspaper","color":"#ff0","mode":"Collection","fields":[{"key":"date","kind":"date"}],"features":{"labelPlural":"News items","routable":true},"labelPlural":"News items","routable":true,"extra":"ignored"}]}"##;
+        let (api, transport) = client(vec![json_response(200, full)]);
+        let list = pollster::block_on(api.content_page_types("tok", "blog")).expect("page types");
+        assert_eq!(
+            transport.requests()[0].url,
+            "https://api.test/v1/content/page-types?collection=blog"
+        );
+        assert_eq!(list[0].collection, "blog");
         assert_eq!(list[0].fields.len(), 1);
         assert_eq!(list[0].features["labelPlural"], "News items");
         assert_eq!(list[0].label_plural.as_deref(), Some("News items"));
         assert!(list[0].routable);
 
-        let old = r#"{"collections":[{"slug":"news","name":"News","icon":"Newspaper","mode":"Collection"}]}"#;
+        let old = r#"{"pageTypes":[{"collection":"blog","slug":"news","name":"News","icon":"Newspaper","mode":"Collection"}]}"#;
         let (api, _transport) = client(vec![json_response(200, old)]);
-        let list = pollster::block_on(api.content_collections("tok")).expect("collections");
+        let list = pollster::block_on(api.content_page_types("tok", "blog")).expect("page types");
         assert!(list[0].fields.is_empty());
         assert!(list[0].features.is_null());
         assert!(!list[0].routable);
     }
 
     #[test]
-    fn create_page_sends_the_template_only_when_set() {
+    fn create_page_sends_the_parent_and_template_only_when_set() {
         let (api, transport) = client(vec![json_response(201, PAGE), json_response(201, PAGE)]);
         let body = CreatePage {
             scope_kind: ScopeKind::Company,
             scope_id: None,
+            collection: "wiki".into(),
             page_type: "article".into(),
             slug: "intro".into(),
             title: "Intro".into(),
+            parent_id: Some("p0".into()),
             template_id: Some("t1".into()),
         };
         pollster::block_on(api.create_content_page("tok", &body)).expect("created");
         let plain = CreatePage {
+            parent_id: None,
             template_id: None,
             ..body.clone()
         };
@@ -1249,7 +1483,7 @@ mod tests {
         assert_eq!(
             sent[0].json_body.as_deref(),
             Some(
-                r#"{"scopeKind":"Company","type":"article","slug":"intro","title":"Intro","templateId":"t1"}"#
+                r#"{"scopeKind":"Company","collection":"wiki","type":"article","slug":"intro","title":"Intro","parent_id":"p0","templateId":"t1"}"#
             )
         );
         assert!(
@@ -1263,7 +1497,7 @@ mod tests {
 
     #[test]
     fn drafts_list_sends_both_filters_and_parses_the_nested_page() {
-        let reply = r#"{"drafts":[{"id":"d1","page":{"id":"p1","title":{"en":"Intro"},"slug":"intro","type":"article","scope":{"kind":"Company","id":null},"visibility":"Internal"},"authorId":"u1","authorName":"Ana","status":"InReview","versionId":"v1","members":[],"updatedAt":"2026-11-02T00:00:00.000Z"}]}"#;
+        let reply = r#"{"drafts":[{"id":"d1","page":{"id":"p1","title":{"en":"Intro"},"slug":"intro","collection":"wiki","type":"article","scope":{"kind":"Company","id":null},"visibility":"Internal"},"authorId":"u1","authorName":"Ana","status":"InReview","versionId":"v1","members":[],"updatedAt":"2026-11-02T00:00:00.000Z"}]}"#;
         let (api, transport) = client(vec![json_response(200, reply)]);
         let drafts = pollster::block_on(api.list_content_drafts(
             "tok",
@@ -1274,6 +1508,7 @@ mod tests {
         assert_eq!(drafts[0].page.scope_kind, ScopeKind::Company);
         assert_eq!(drafts[0].page.visibility, Visibility::Internal);
         assert_eq!(drafts[0].page.page_type, "article");
+        assert_eq!(drafts[0].page.collection, "wiki");
         assert_eq!(drafts[0].author_name.as_deref(), Some("Ana"));
         assert_eq!(drafts[0].version_id.as_deref(), Some("v1"));
         assert_eq!(

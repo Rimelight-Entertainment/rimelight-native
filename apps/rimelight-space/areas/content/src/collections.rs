@@ -1,6 +1,6 @@
-//! Collections admin (CMS.6, `/admin/content/collections`): the content types pages are made from. List, create, edit (label,
-//! plural label, icon, colour, routable path pattern, taxonomies feature, and the field list), delete (the 409 "has pages"
-//! error is shown as a sentence).
+//! Page types admin (CMS.6, `/admin/content/page-types`): the page types pages are made from, for the selected collection
+//! (wiki, blog, docs or legal; the selector is at the top). List, create, edit (label, plural label, icon, colour, routable
+//! path pattern, taxonomies feature, and the field list), delete (the 409 "pages still use it" error is shown as a sentence).
 //!
 //! Field types are the registry's vocabulary (`rimelight_content` registry `FieldDef.type`): text, textarea, richtext, number,
 //! boolean, select, url, media, json. UNSURE: the CMS's full field list is not in this repo; add a type here and in the
@@ -11,14 +11,18 @@
 //! such a collection changes that field's type.
 
 use serde_json::{Value, json};
-use space_client::content::{CollectionInput, ContentCollection};
+use space_client::content::{PageType, PageTypeInput, PageTypePatch};
 use space_client::error::ClientError;
 use space_page_kit::load::LoadState;
 use space_page_kit::lock::lock;
 use space_page_kit::page_data::{DataCell, DataSource, error_text};
 use std::sync::{Arc, Mutex};
 
+use crate::routes::Collection;
 use crate::view::{parse_hex, valid_slug};
+
+/// The collection the selector starts on (the first segment).
+const DEFAULT_COLLECTION: Collection = Collection::Wiki;
 
 /// The field types a collection's field can have (the registry vocabulary).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,10 +166,12 @@ impl FieldDraft {
     }
 }
 
-/// The collection as the admin form holds it.
+/// The page type as the admin form holds it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CollectionDraft {
-    /// Set for an existing collection (its slug cannot change).
+    /// The collection the page type belongs to (its slug, for example `wiki`).
+    pub collection: String,
+    /// Set for an existing page type (its slug cannot change).
     pub editing: Option<String>,
     pub slug: String,
     pub label: String,
@@ -203,42 +209,58 @@ impl CollectionDraft {
         Ok(())
     }
 
-    /// The request body (`POST` and `PATCH`). The fields and the path pattern go in `features` and `fields`.
-    pub fn to_input(&self) -> CollectionInput {
-        CollectionInput {
+    /// The request body of a create: every field of the form, the optional ones as set.
+    pub fn to_input(&self) -> PageTypeInput {
+        let patch = self.to_patch();
+        PageTypeInput {
+            collection: self.collection.clone(),
             slug: self.slug.clone(),
-            label: self.label.trim().to_string(),
-            label_plural: if self.label_plural.trim().is_empty() {
+            label: patch.label.unwrap_or_default(),
+            label_plural: patch.label_plural,
+            icon: patch.icon,
+            color: patch.color,
+            features: patch.features,
+            fields: patch.fields,
+        }
+    }
+
+    /// The request body of an update: the whole form (fields included). The slug and collection are in the path.
+    pub fn to_patch(&self) -> PageTypePatch {
+        PageTypePatch {
+            label: Some(self.label.trim().to_string()),
+            label_plural: Some(if self.label_plural.trim().is_empty() {
                 self.label.trim().to_string()
             } else {
                 self.label_plural.trim().to_string()
-            },
-            icon: if self.icon.trim().is_empty() {
+            }),
+            icon: Some(if self.icon.trim().is_empty() {
                 "file-text".to_string()
             } else {
                 self.icon.trim().to_string()
-            },
+            }),
             color: (!self.color.trim().is_empty()).then(|| self.color.trim().to_string()),
-            features: json!({
+            features: Some(json!({
                 "taxonomies": self.taxonomies,
                 "pathPattern": self.path_pattern.trim(),
-            }),
-            fields: Value::Array(self.fields.iter().map(FieldDraft::to_json).collect()),
+            })),
+            fields: Some(Value::Array(
+                self.fields.iter().map(FieldDraft::to_json).collect(),
+            )),
         }
     }
 }
 
-/// The message for a failed delete or save. A 409 on delete means the collection still has pages.
+/// The message for a failed delete or save. A 409 on delete means pages still use the page type.
 pub fn admin_error(error: &ClientError) -> String {
     match error {
         ClientError::Api { status: 409, .. } => {
-            "This collection has pages. Move or delete them first.".to_string()
+            "Pages still use this page type. Move or delete them first.".to_string()
         }
         other => error_text(other),
     }
 }
 
-/// One row of the collections list.
+/// One row of the page types list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionRow {
     pub slug: String,
@@ -249,8 +271,8 @@ pub struct CollectionRow {
 }
 
 /// Maps the list to its rows.
-pub fn rows(collections: &[ContentCollection]) -> Vec<CollectionRow> {
-    collections
+pub fn rows(page_types: &[PageType]) -> Vec<CollectionRow> {
+    page_types
         .iter()
         .map(|c| CollectionRow {
             slug: c.slug.clone(),
@@ -262,7 +284,7 @@ pub fn rows(collections: &[ContentCollection]) -> Vec<CollectionRow> {
         .collect()
 }
 
-/// The window side of the collections admin page.
+/// The window side of the page types admin page.
 pub trait CollectionsWindow: slint::ComponentHandle + 'static {
     fn show_state(&self, state: LoadState);
     fn show_error(&self, text: &str);
@@ -273,27 +295,43 @@ pub trait CollectionsWindow: slint::ComponentHandle + 'static {
     fn show_notice(&self, text: &str);
     fn ask_reload(&self);
     fn on_reload(&self, f: impl Fn() + 'static);
+    /// The selector chose a collection (its slug: wiki, blog, docs or legal).
+    fn on_select(&self, f: impl Fn(String) + 'static);
     fn on_new(&self, f: impl Fn() + 'static);
     fn on_edit(&self, f: impl Fn(String) + 'static);
     fn on_cancel(&self, f: impl Fn() + 'static);
     fn on_save(&self, f: impl Fn() + 'static);
     fn on_delete(&self, f: impl Fn(String) + 'static);
-    /// A form value changed: index -1 is the collection's own field; otherwise the field at that index. `key` names it.
+    /// A form value changed: index -1 is the page type's own field; otherwise the field at that index. `key` names it.
     fn on_form_field(&self, f: impl Fn(i32, String, String) + 'static);
     fn on_field_add(&self, f: impl Fn() + 'static);
     fn on_field_remove(&self, f: impl Fn(i32) + 'static);
 }
 
-#[derive(Default)]
 struct Shared {
     generation: u64,
-    collections: Vec<ContentCollection>,
+    /// The selected collection; the list and the form act on it.
+    collection: Collection,
+    page_types: Vec<PageType>,
     loaded: bool,
     error: Option<String>,
     draft: Option<CollectionDraft>,
 }
 
-/// The collections admin page. Clones share the state.
+impl Default for Shared {
+    fn default() -> Self {
+        Self {
+            generation: 0,
+            collection: DEFAULT_COLLECTION,
+            page_types: Vec::new(),
+            loaded: false,
+            error: None,
+            draft: None,
+        }
+    }
+}
+
+/// The page types admin page. Clones share the state.
 pub struct Collections<W: CollectionsWindow> {
     ui: slint::Weak<W>,
     data: DataCell,
@@ -319,6 +357,8 @@ pub fn wire<W: CollectionsWindow>(ui: &W, data: DataCell) -> Collections<W> {
     };
     let p = page.clone();
     ui.on_reload(move || p.load());
+    let p = page.clone();
+    ui.on_select(move |slug| p.select(&slug));
     let p = page.clone();
     ui.on_new(move || p.open_form(None));
     let p = page.clone();
@@ -352,31 +392,50 @@ impl<W: CollectionsWindow> Collections<W> {
         }
     }
 
-    /// Loads the collections. The shell calls it when the collections route opens.
+    /// Chooses the collection the list and the form act on, then reloads the list. An open form is closed (it was for
+    /// the old collection). An unknown slug is ignored.
+    fn select(&self, slug: &str) {
+        let Some(collection) = Collection::from_slug(slug) else {
+            return;
+        };
+        let Some(ui) = self.ui.upgrade() else { return };
+        {
+            let mut s = lock(&self.shared);
+            if s.collection == collection {
+                return;
+            }
+            s.collection = collection;
+            s.draft = None;
+        }
+        ui.show_form(None);
+        self.load();
+    }
+
+    /// Loads the page types of the selected collection. The shell calls it when the page types route opens.
     pub fn load(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let generation = {
+        let (generation, collection) = {
             let mut s = lock(&self.shared);
             s.generation += 1;
             s.loaded = false;
             s.error = None;
             ui.show_state(LoadState::Loading);
-            s.generation
+            (s.generation, s.collection)
         };
         let shared = self.shared.clone();
         self.run(
-            move |api, token| async move { api.content_collections(&token).await },
+            move |api, token| async move { api.content_page_types(&token, collection.slug()).await },
             move |ui, result| {
                 let mut s = lock(&shared);
                 if s.generation != generation {
                     return;
                 }
                 match result {
-                    Ok(collections) => {
-                        s.collections = collections;
+                    Ok(page_types) => {
+                        s.page_types = page_types;
                         s.loaded = true;
-                        ui.show_rows(rows(&s.collections));
-                        ui.show_state(if s.collections.is_empty() {
+                        ui.show_rows(rows(&s.page_types));
+                        ui.show_state(if s.page_types.is_empty() {
                             LoadState::Empty
                         } else {
                             LoadState::Loaded
@@ -393,20 +452,23 @@ impl<W: CollectionsWindow> Collections<W> {
         );
     }
 
-    /// Opens the form: blank for a new collection, else the list's labels for `slug`.
+    /// Opens the form: blank for a new page type of the selected collection, else the list's labels for `slug`.
     fn open_form(&self, slug: Option<String>) {
         let Some(ui) = self.ui.upgrade() else { return };
+        let selected = lock(&self.shared).collection;
         let draft = match slug {
             None => CollectionDraft {
+                collection: selected.slug().to_string(),
                 taxonomies: false,
                 ..CollectionDraft::default()
             },
             Some(slug) => {
                 let s = lock(&self.shared);
-                let Some(c) = s.collections.iter().find(|c| c.slug == slug) else {
+                let Some(c) = s.page_types.iter().find(|c| c.slug == slug) else {
                     return;
                 };
                 CollectionDraft {
+                    collection: c.collection.clone(),
                     editing: Some(c.slug.clone()),
                     slug: c.slug.clone(),
                     label: c.name.clone(),
@@ -438,7 +500,7 @@ impl<W: CollectionsWindow> Collections<W> {
         ui.show_form(None);
     }
 
-    /// One field of the form changed. `index` -1 is the collection's own field; `key` names it.
+    /// One field of the form changed. `index` -1 is the page type's own field; `key` names it.
     fn set_field(&self, index: i32, key: &str, value: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
         let mut s = lock(&self.shared);
@@ -502,7 +564,7 @@ impl<W: CollectionsWindow> Collections<W> {
         ui.show_form(Some(draft.clone()));
     }
 
-    /// Saves the form. A new collection is created; an existing one is updated with its whole form (fields included).
+    /// Saves the form. A new page type is created; an existing one is updated with its whole form (fields included).
     fn save(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let draft = lock(&self.shared).draft.clone();
@@ -511,33 +573,45 @@ impl<W: CollectionsWindow> Collections<W> {
             ui.show_form_error(&text);
             return;
         }
-        let editing = draft.editing.clone();
-        let input = draft.to_input();
-        let done = move |ui: &W, result: Result<Value, ClientError>| match result {
+        let done = move |ui: &W, result: Result<PageType, ClientError>| match result {
             Ok(_) => {
                 ui.show_form(None);
                 ui.ask_reload();
             }
             Err(e) => ui.show_form_error(&admin_error(&e)),
         };
-        match editing {
-            Some(slug) => self.run(
-                move |api, token| async move { api.update_content_collection(&token, &slug, &input).await },
-                done,
-            ),
-            None => self.run(
-                move |api, token| async move { api.create_content_collection(&token, &input).await },
-                done,
-            ),
+        match draft.editing.clone() {
+            Some(slug) => {
+                let collection = draft.collection.clone();
+                let patch = draft.to_patch();
+                self.run(
+                    move |api, token| async move {
+                        api.update_content_page_type(&token, &collection, &slug, &patch)
+                            .await
+                    },
+                    done,
+                )
+            }
+            None => {
+                let input = draft.to_input();
+                self.run(
+                    move |api, token| async move { api.create_content_page_type(&token, &input).await },
+                    done,
+                )
+            }
         }
     }
 
     fn delete(&self, slug: &str) {
+        let collection = lock(&self.shared).collection.slug();
         let slug = slug.to_string();
         self.run(
-            move |api, token| async move { api.delete_content_collection(&token, &slug).await },
+            move |api, token| async move {
+                api.delete_content_page_type(&token, collection, &slug)
+                    .await
+            },
             move |ui, result| match result {
-                Ok(()) => ui.ask_reload(),
+                Ok(_) => ui.ask_reload(),
                 Err(e) => ui.show_notice(&admin_error(&e)),
             },
         );
@@ -560,8 +634,9 @@ mod tests {
 
     fn draft() -> CollectionDraft {
         CollectionDraft {
-            slug: "wiki".into(),
-            label: "Wiki page".into(),
+            collection: "wiki".into(),
+            slug: "guide".into(),
+            label: "Guide".into(),
             ..CollectionDraft::default()
         }
     }
@@ -581,10 +656,27 @@ mod tests {
             .push(field("summary", FieldKind::Textarea, "Summary"));
         assert_eq!(d.validate(), Ok(()));
         let input = d.to_input();
-        assert_eq!(input.label_plural, "Wiki page");
-        assert_eq!(input.icon, "file-text");
+        assert_eq!(input.collection, "wiki");
+        assert_eq!(input.slug, "guide");
+        assert_eq!(input.label_plural.as_deref(), Some("Guide"));
+        assert_eq!(input.icon.as_deref(), Some("file-text"));
         assert_eq!(input.color, None);
-        assert_eq!(input.fields[0]["type"], "textarea");
+        let fields = input.fields.expect("fields are sent on create");
+        assert_eq!(fields[0]["type"], "textarea");
+    }
+
+    #[test]
+    fn an_update_sends_the_form_without_the_slug_or_collection() {
+        let mut d = draft();
+        d.editing = Some("guide".into());
+        d.color = "#0af".into();
+        let patch = d.to_patch();
+        assert_eq!(patch.label.as_deref(), Some("Guide"));
+        assert_eq!(patch.color.as_deref(), Some("#0af"));
+        let json = serde_json::to_value(&patch).expect("serializes");
+        assert!(json.get("slug").is_none());
+        assert!(json.get("collection").is_none());
+        assert_eq!(json["features"]["pathPattern"], "");
     }
 
     #[test]
@@ -614,15 +706,22 @@ mod tests {
     }
 
     #[test]
-    fn a_409_on_delete_reads_as_has_pages() {
+    fn a_409_on_delete_reads_as_pages_still_use_it() {
         let err = ClientError::Api {
             status: 409,
             error: "conflict".into(),
-            message: "has pages".into(),
+            message: "in use".into(),
         };
         assert_eq!(
             admin_error(&err),
-            "This collection has pages. Move or delete them first."
+            "Pages still use this page type. Move or delete them first."
         );
+    }
+
+    #[test]
+    fn selecting_an_unknown_collection_has_no_meaning() {
+        assert_eq!(Collection::from_slug("news"), None);
+        assert_eq!(Collection::from_slug("legal"), Some(Collection::Legal));
+        assert_eq!(DEFAULT_COLLECTION.slug(), "wiki");
     }
 }

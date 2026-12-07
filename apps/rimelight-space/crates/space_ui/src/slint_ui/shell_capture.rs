@@ -66,8 +66,8 @@ pub fn capture(
     }
     let start = match state {
         "desktop-projects-switcher" => format!("/p/{DEFAULT_PROJECT_KEY}/issues"),
-        "desktop-content-home" | "desktop-content-new-page" => "/company/knowledge".to_string(),
-        "desktop-content-page" => "/company/knowledge/getting-started".to_string(),
+        "desktop-content-home" | "desktop-content-new-page" => "/company/wiki".to_string(),
+        "desktop-content-page" => "/company/wiki/getting-started".to_string(),
         _ => HOME.to_string(),
     };
     if state == "desktop-projects-switcher" {
@@ -369,44 +369,45 @@ fn set_zoom(ui: &AppWindow, percent: f32) {
 /// The content scope home (Company > Knowledge Base) with rows shaped like the live API's, and optionally the New page
 /// dialog.
 fn content_home(ui: &AppWindow, new_dialog: bool) {
-    use space_area_content::home::HomeWindow as _;
-    use space_area_content::scope::Access;
-    use space_area_content::view::{PageRow, TabView};
+    use space_area_content::home::{HomeWindow as _, ListEntry, TypeChoice};
     use space_page_kit::load::LoadState;
     slint::platform::update_timers_and_animations();
-    let tab = |slug: &str, label: &str, chip: (u8, u8, u8), count: i32| TabView {
-        slug: slug.into(),
-        label: label.into(),
-        chip,
-        count,
-    };
     ui.show_scope("Company");
-    ui.show_tabs(
+    let choice = |value: &str, label: &str, badge: &str| TypeChoice {
+        value: value.into(),
+        label: label.into(),
+        badge: badge.into(),
+        checked: false,
+    };
+    ui.show_type_filter(
         vec![
-            tab("", "All", (120, 120, 120), 133),
-            tab("doc", "Docs", (59, 130, 246), 193),
-            tab("blog", "Posts", (234, 88, 12), 9),
-            tab("legal", "Legal documents", (100, 116, 139), 6),
-            tab("page", "Pages", (16, 185, 129), 4),
+            choice("doc", "Docs", "D"),
+            choice("blog", "Posts", "P"),
+            choice("legal", "Legal documents", "L"),
+            choice("page", "Pages", "P"),
         ],
-        0,
+        "",
     );
-    let row = |n: usize,
-               title: &str,
-               slug: &str,
-               collection: &str,
-               chip: (u8, u8, u8),
-               status: &'static str| PageRow {
+    let row = |n: usize, title: &str, slug: &str, collection: &str, status: &str| ListEntry {
         id: format!("page-{n}"),
-        title: title.into(),
-        slug: slug.into(),
-        collection: collection.into(),
-        chip,
-        status,
-        updated: "2 days ago".into(),
-        visibility: "Public",
+        cells: vec![
+            title.into(),
+            slug.into(),
+            collection.into(),
+            status.into(),
+            "Public".into(),
+            "2 days ago".into(),
+            String::new(),
+            String::new(),
+        ],
         public: true,
-        access: Access::Manage,
+        can_edit: true,
+        can_manage: true,
+        indent: 0,
+        expandable: false,
+        expanded: false,
+        can_move_up: false,
+        can_move_down: false,
     };
     ui.show_rows(vec![
         row(
@@ -414,48 +415,42 @@ fn content_home(ui: &AppWindow, new_dialog: bool) {
             "Introduction",
             "v1/api/overview/introduction",
             "Doc",
-            (59, 130, 246),
-            "published",
+            "Published",
         ),
         row(
             2,
             "Authentication",
             "v1/api/overview/authentication",
             "Doc",
-            (59, 130, 246),
-            "published",
+            "Published",
         ),
         row(
             3,
             "Rate limits",
             "v1/api/overview/rate-limits",
             "Doc",
-            (59, 130, 246),
-            "draft",
+            "Draft",
         ),
         row(
             4,
             "An agent-written sample post",
             "agent-written-sample-post",
             "Post",
-            (234, 88, 12),
-            "published",
+            "Published",
         ),
         row(
             5,
             "Code of conduct",
             "code-of-conduct",
             "Legal document",
-            (100, 116, 139),
-            "published",
+            "Published",
         ),
         row(
             6,
             "Privacy policy",
             "privacy-policy",
             "Legal document",
-            (100, 116, 139),
-            "published",
+            "Published",
         ),
     ]);
     ui.show_state(LoadState::Loaded);

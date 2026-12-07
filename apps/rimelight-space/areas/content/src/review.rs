@@ -7,21 +7,39 @@
 use std::collections::HashSet;
 
 use space_client::api::ApiClient;
-use space_client::content::{DraftRole, DraftStatusFilter, DraftSummary, NewComment};
+use space_client::content::{
+    DraftRole, DraftStatusFilter, DraftSummary, NewComment, ScopeKind, Visibility,
+};
 use space_client::error::ClientError;
+use space_page_kit::projects::Project;
 
+use crate::home::scope_name;
+use crate::routes::{Collection, page_route};
 use crate::scope::Scope;
-use crate::view::{FALLBACK_LOCALE, localized, short_time, status_label};
+use crate::view::{FALLBACK_LOCALE, localized, short_time, status_label, visibility_label};
 
-/// One row of the Drafts tab.
+/// An (id, name) pair of a team or department, for scope labels.
+type NamePair = (String, String);
+
+/// One draft row of the scope home's table (the Drafts and In review choices).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DraftRow {
     pub draft_id: String,
     pub page_id: String,
     pub page_title: String,
+    pub slug: String,
+    /// The page type's slug (the table names it through the collection's page types).
+    pub page_type: String,
+    /// The collection and scope the page is in. The home keeps the drafts of its own collection and scope.
+    pub collection: String,
+    pub scope: Scope,
     pub status: &'static str,
     pub in_review: bool,
     pub version_id: String,
+    pub visibility: &'static str,
+    pub public: bool,
+    /// The author's name, or "You" for the caller's own drafts when the server sends no name; empty otherwise.
+    pub author: String,
     pub mine: bool,
     pub updated: String,
 }
@@ -32,6 +50,8 @@ pub struct ReviewRow {
     pub version_id: String,
     pub draft_id: String,
     pub page_id: String,
+    /// The collection the page's route names (the page's collection; an unknown one is shown as the wiki).
+    pub collection: Collection,
     pub page_title: String,
     pub scope_label: String,
     pub author_id: String,
@@ -44,15 +64,32 @@ fn is_open(draft: &DraftSummary) -> bool {
 }
 
 /// Maps a draft from the list to a row. `page_title` is the page's title in `locale`.
-pub fn draft_row(draft: &DraftSummary, me: &str, locale: &str) -> DraftRow {
+pub fn draft_row(draft: &DraftSummary, me: &str, locale: &str, projects: &[Project]) -> DraftRow {
+    let mine = draft.author_id == me;
+    let author = match draft.author_name.as_deref().filter(|n| !n.is_empty()) {
+        Some(name) => name.to_string(),
+        None if mine => "You".to_string(),
+        None => String::new(),
+    };
     DraftRow {
         draft_id: draft.id.clone(),
         page_id: draft.page.id.clone(),
         page_title: localized(&draft.page.title, locale),
+        slug: draft.page.slug.clone(),
+        page_type: draft.page.page_type.clone(),
+        collection: draft.page.collection.clone(),
+        scope: Scope::from_page(
+            draft.page.scope_kind,
+            draft.page.scope_id.as_deref(),
+            projects,
+        ),
         status: status_label(&draft.status),
         in_review: draft.status == "InReview",
         version_id: draft.version_id.clone().unwrap_or_default(),
-        mine: draft.author_id == me,
+        visibility: visibility_label(draft.page.visibility),
+        public: draft.page.visibility == Visibility::Public,
+        author,
+        mine,
         updated: short_time(&draft.updated_at),
     }
 }
@@ -63,6 +100,7 @@ pub async fn gather_drafts(
     token: &str,
     me: &str,
     locale: &str,
+    projects: &[Project],
 ) -> Result<Vec<DraftRow>, ClientError> {
     let mut listed = api
         .list_content_drafts(token, Some(DraftStatusFilter::Open), Some(DraftRole::Mine))
@@ -80,18 +118,19 @@ pub async fn gather_drafts(
     let mut rows: Vec<DraftRow> = listed
         .iter()
         .filter(|d| is_open(d) && seen.insert(d.id.clone()))
-        .map(|d| draft_row(d, me, locale))
+        .map(|d| draft_row(d, me, locale, projects))
         .collect();
     rows.sort_by(|a, b| b.updated.cmp(&a.updated));
     Ok(rows)
 }
 
 /// The reviews page: every draft in review. `scopes` names the scopes the caller picked; a draft on a scope not in the list
-/// is labelled by its scope kind (see [`crate::home::scope_label`]).
+/// is labelled by its scope kind, or by its team's or department's name (see [`crate::home::scope_label`]).
 pub async fn gather_reviews(
     api: &ApiClient,
     token: &str,
     scopes: &[(Scope, String)],
+    projects: &[Project],
     locale: &str,
 ) -> Result<Vec<ReviewRow>, ClientError> {
     let listed = api
@@ -101,21 +140,58 @@ pub async fn gather_reviews(
             Some(DraftRole::Reviewer),
         )
         .await?;
+    // The teams and departments are fetched once, and only when a draft is on one of them.
+    let needs_names = listed.iter().any(|draft| {
+        matches!(
+            draft.page.scope_kind,
+            ScopeKind::Team | ScopeKind::Department
+        )
+    });
+    let (teams, departments): (Vec<NamePair>, Vec<NamePair>) = if needs_names {
+        // UNSURE: a failed teams or departments list leaves those labels on the scope id, as the scope home does.
+        let teams = api
+            .teams(token)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|t| (t.id, t.name))
+            .collect();
+        let departments = api
+            .departments(token)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|d| (d.id, d.name))
+            .collect();
+        (teams, departments)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let mut rows = Vec::new();
     for draft in listed {
         let Some(version) = draft.version_id.clone() else {
             continue;
         };
-        let scope = Scope::from_page(draft.page.scope_kind, draft.page.scope_id.as_deref());
+        let scope = Scope::from_page(
+            draft.page.scope_kind,
+            draft.page.scope_id.as_deref(),
+            projects,
+        );
         let label = scopes
             .iter()
             .find(|(s, _)| *s == scope)
             .map(|(_, label)| label.clone())
-            .unwrap_or_else(|| crate::home::scope_label(&scope));
+            .unwrap_or_else(|| {
+                let collection =
+                    Collection::from_slug(&draft.page.collection).unwrap_or(Collection::Wiki);
+                let name = scope_name(&scope, &teams, &departments);
+                crate::home::scope_label(&scope, collection, name.as_deref())
+            });
         rows.push(ReviewRow {
             version_id: version,
             draft_id: draft.id.clone(),
             page_id: draft.page.id.clone(),
+            collection: Collection::from_slug(&draft.page.collection).unwrap_or(Collection::Wiki),
             page_title: localized(&draft.page.title, locale),
             scope_label: label,
             author_id: draft.author_id.clone(),
@@ -246,6 +322,7 @@ impl<W: ReviewsWindow> Reviews<W> {
             s.generation
         };
         let scopes = space_page_kit::lock::lock(&self.scopes).clone();
+        let projects = space_page_kit::projects::list();
         let shared = self.shared.clone();
         let source: Option<std::sync::Arc<space_page_kit::page_data::DataSource>> =
             self.data.borrow().clone();
@@ -253,7 +330,7 @@ impl<W: ReviewsWindow> Reviews<W> {
         source.fetch(
             &self.ui,
             move |api, token| async move {
-                gather_reviews(&api, &token, &scopes, FALLBACK_LOCALE).await
+                gather_reviews(&api, &token, &scopes, &projects, FALLBACK_LOCALE).await
             },
             move |ui, result| {
                 let mut s = space_page_kit::lock::lock(&shared);
@@ -288,7 +365,7 @@ impl<W: ReviewsWindow> Reviews<W> {
             .cloned();
         let Some(row) = row else { return };
         let scope = self.scopes_for(&row);
-        ui.navigate(&crate::routes::page_route(&scope, &row.page_id, false));
+        ui.navigate(&page_route(&scope, row.collection, &row.page_id, false));
     }
 
     /// The scope a row belongs to: its label names it, so the first scope with that label wins.
@@ -366,7 +443,8 @@ mod tests {
                 id: "p1".into(),
                 title: serde_json::json!({"en": "Intro"}),
                 slug: "intro".into(),
-                page_type: "wiki".into(),
+                collection: "wiki".into(),
+                page_type: "article".into(),
                 scope_kind: ScopeKind::Company,
                 scope_id: None,
                 visibility: Visibility::Internal,
@@ -390,11 +468,28 @@ mod tests {
 
     #[test]
     fn draft_rows_carry_review_state() {
-        let row = draft_row(&draft("me", "InReview"), "me", FALLBACK_LOCALE);
+        let row = draft_row(&draft("me", "InReview"), "me", FALLBACK_LOCALE, &[]);
         assert!(row.in_review);
         assert!(row.mine);
         assert_eq!(row.status, "In review");
         assert_eq!(row.version_id, "v1");
         assert_eq!(row.updated, "2026-11-23 14:05");
+    }
+
+    #[test]
+    fn draft_rows_carry_the_page_their_table_shows() {
+        let row = draft_row(&draft("them", "Open"), "me", FALLBACK_LOCALE, &[]);
+        assert!(!row.mine);
+        assert_eq!(row.slug, "intro");
+        assert_eq!(row.page_type, "article");
+        assert_eq!(row.collection, "wiki");
+        assert_eq!(row.scope, Scope::Company);
+        assert_eq!(row.visibility, "Internal");
+        assert!(!row.public);
+        assert_eq!(row.author, "");
+        assert_eq!(
+            draft_row(&draft("me", "Open"), "me", FALLBACK_LOCALE, &[]).author,
+            "You"
+        );
     }
 }

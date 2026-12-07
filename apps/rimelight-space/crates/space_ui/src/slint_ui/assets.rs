@@ -24,7 +24,7 @@ fn icon_stems_in_markup() -> BTreeSet<String> {
 /// The sidebar row icons: every name in `space_nav/ICONS.txt` (the rows take `Page::icon()`). The shared `icons.slint` lists each
 /// one, and `shell::icon` maps its name to an image. Kept beside `IconName` because the rows are named, not mapped to a variant.
 #[cfg(test)]
-const SIDEBAR_ICONS: [&str; 125] = [
+const SIDEBAR_ICONS: [&str; 126] = [
     "tag",
     "activity",
     "app-window",
@@ -103,6 +103,7 @@ const SIDEBAR_ICONS: [&str; 125] = [
     "message-square",
     "message-square-reply",
     "network",
+    "newspaper",
     "notebook",
     "notebook-pen",
     "package",

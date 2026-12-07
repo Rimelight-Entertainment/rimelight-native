@@ -25,7 +25,7 @@ fn project_row_routes() -> Vec<String> {
         .collect()
 }
 
-/// The Projects sidebar lists the built project pages for the current key.
+/// The Projects sidebar lists every project page whose only parameter is the key, for the current key.
 pub fn project_tree_lists_each_project_page_for_the_current_key() {
     crate::support::init();
     projects::set_list(projects::fixture());
@@ -38,19 +38,16 @@ pub fn project_tree_lists_each_project_page_for_the_current_key() {
         .map(|entry| entry.item.label.to_string())
         .collect();
     assert_eq!(
-        headings.first().map(String::as_str),
-        Some("PROJECT"),
-        "the Project heading comes first"
-    );
-    assert!(
-        headings.iter().any(|heading| heading == "PROJECT"),
-        "the built project pages sit under the Project heading"
-    );
-    assert!(
-        !headings
-            .iter()
-            .any(|heading| heading == "TEAM AND EQUIPMENT"),
-        "a group with no built page has no heading"
+        headings,
+        [
+            "PROJECT",
+            "DOCUMENTS",
+            "METRICS",
+            "MANAGEMENT",
+            "CODE AND ASSETS",
+            "TEAM AND EQUIPMENT",
+        ],
+        "every Projects section has a heading, in manifest order"
     );
 
     assert!(
@@ -60,19 +57,47 @@ pub fn project_tree_lists_each_project_page_for_the_current_key() {
         "All projects is gone from the sidebar"
     );
 
-    // Under a current project only the built project pages (BUILT_PROJECT_PAGES in shell.rs) are rows, with the key filled in.
+    // Under a current project every page whose only parameter is the key is a row, with the key filled in.
     let expected = [
-        "overview", "issues", "content", "canvases", "assets", "settings", "members",
+        "/p/:key",
+        "/p/:key/issues",
+        "/p/:key/canvases",
+        "/p/:key/assets",
+        "/p/:key/timeline",
+        "/p/:key/calendar",
+        "/p/:key/roadmap",
+        "/p/:key/wiki",
+        "/p/:key/blog",
+        "/p/:key/docs",
+        "/p/:key/legal",
+        "/p/:key/goals",
+        "/p/:key/workload",
+        "/p/:key/reports",
+        "/p/:key/members",
+        "/p/:key/settings",
+        "/p/:key/code/repos",
+        "/p/:key/code/reviews",
+        "/p/:key/code/builds",
+        "/p/:key/code/releases",
+        "/p/:key/inventory",
     ];
-    let rows = project_row_routes();
+    let rows: Vec<String> = project_row_routes()
+        .iter()
+        .map(|route| route.replacen("/p/grand-tale", "/p/:key", 1))
+        .collect();
     assert_eq!(
         rows.len(),
         expected.len(),
-        "every built project page is a row"
+        "every key-only page is a row: {rows:?}"
     );
+    for route in expected {
+        assert!(rows.iter().any(|row| row == route), "{route} is a row");
+    }
     assert!(
-        rows.iter().all(|route| route.starts_with("/p/grand-tale")),
-        "every project row has the current key: {rows:?}"
+        project_row_routes()
+            .iter()
+            .all(|route| route.starts_with("/p/grand-tale")),
+        "every project row has the current key"
     );
     assert!(
         !rows
@@ -91,12 +116,6 @@ pub fn project_tree_lists_each_project_page_for_the_current_key() {
     assert!(
         entries.iter().all(|entry| !entry.live),
         "no live children under the project pages"
-    );
-    assert!(
-        entries
-            .iter()
-            .all(|entry| entry.route.as_deref() != Some("/p/grand-tale/code/builds")),
-        "Pipelines is not built, so it is not a row"
     );
 
     projects::set_current(START);

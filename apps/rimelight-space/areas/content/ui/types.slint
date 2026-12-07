@@ -1,38 +1,18 @@
 // Content area (CMS.6): the structs the pages' globals hold. Rust fills them (wire_content! converts the plain values).
-// The names here are the `$...Item` arguments of wire_content!: ContentTabItem, ListRowItem, DraftRowItem, ChoiceItem,
-// PageHeaderItem, CollectionRowItem, FieldRowItem, ReviewRowItem.
+// The names here are the `$...Item` arguments of wire_content!: ListRowItem, ChoiceItem, PageHeaderItem, CollectionRowItem,
+// FieldRowItem, ReviewRowItem, PropertyItem. The table's rows (TableRow) and the Type filter's choices (MultiOption) come from
+// rimelight_ui and are passed as $TableRow and $MultiOption.
 
-export struct ContentTabItem {
-    slug: string,
-    label: string,
-    chip: color,
-    count: int,
-}
-
-// One page in a scope's list or tree. `can-manage` shows the visibility, move and delete actions; `can-edit` shows Edit.
+// One row of the scope home's table, by its index (the cells are the TableRow at the same index). `id` is the page's id; the
+// flags say what the row's ⋯ menu may do.
 export struct ListRowItem {
     id: string,
-    title: string,
-    slug: string,
-    collection: string,
-    chip: color,
-    status: string,
-    updated: string,
-    visibility: string,
     public: bool,
     can-manage: bool,
     can-edit: bool,
-}
-
-export struct DraftRowItem {
-    draft-id: string,
-    page-id: string,
-    page-title: string,
-    status: string,
-    in-review: bool,
-    version-id: string,
-    mine: bool,
-    updated: string,
+    // The page has a sibling above it (Move up) or below it (Move down).
+    can-up: bool,
+    can-down: bool,
 }
 
 // A choice in a picker: the stored value and its label.

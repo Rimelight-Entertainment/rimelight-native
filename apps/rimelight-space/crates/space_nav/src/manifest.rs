@@ -41,14 +41,19 @@ const SECTIONS: &[Section] = &[
         title: "Project",
     },
     Section {
+        id: "projects.documents",
+        area: Area::Projects,
+        title: "Documents",
+    },
+    Section {
+        id: "projects.metrics",
+        area: Area::Projects,
+        title: "Metrics",
+    },
+    Section {
         id: "projects.management",
         area: Area::Projects,
         title: "Management",
-    },
-    Section {
-        id: "projects.docs",
-        area: Area::Projects,
-        title: "Docs and files",
     },
     Section {
         id: "projects.code",
@@ -361,20 +366,28 @@ const PROJECT_PAGES: &[Row] = &[
         5,
         "map",
     ),
-    ("/p/:key/goals", "Project goals", &[T::Tree], 5, "target"),
-    ("/p/:key/reports", "Reports", &[T::Dash], 5, "chart-column"),
-    ("/projects/goals", "Goals and OKRs", &[T::Tree], 5, "target"),
-    (
-        "/projects/workload",
-        "Workload and capacity",
-        &[T::Timeline],
-        5,
-        "gauge",
-    ),
 ];
 
-const PROJECT_DOCS: &[Row] = &[
-    ("/p/:key/docs", "Content", &[T::Doc], 6, "file-text"),
+/// Projects > Documents: one scope home per collection, then one page row per collection.
+const PROJECT_DOCUMENTS: &[Row] = &[
+    ("/p/:key/wiki", "Wiki", &[T::Doc], 6, "book-open"),
+    ("/p/:key/blog", "Blog", &[T::Doc], 6, "newspaper"),
+    ("/p/:key/docs", "Docs", &[T::Doc], 6, "file-text"),
+    ("/p/:key/legal", "Legal", &[T::Doc], 6, "scale"),
+    (
+        "/p/:key/wiki/:page",
+        "Wiki page",
+        &[T::Doc],
+        6,
+        "file-pen-line",
+    ),
+    (
+        "/p/:key/blog/:page",
+        "Blog post",
+        &[T::Doc],
+        6,
+        "file-pen-line",
+    ),
     (
         "/p/:key/docs/:page",
         "Doc page",
@@ -382,14 +395,26 @@ const PROJECT_DOCS: &[Row] = &[
         6,
         "file-pen-line",
     ),
-    ("/p/:key/databases", "Databases", &[T::List], 6, "database"),
     (
-        "/p/:key/databases/:id",
-        "Database",
-        &[T::List],
+        "/p/:key/legal/:page",
+        "Legal page",
+        &[T::Doc],
         6,
-        "table-properties",
+        "file-pen-line",
     ),
+];
+
+/// Projects > Metrics.
+const PROJECT_METRICS: &[Row] = &[
+    ("/p/:key/goals", "Goals and OKRs", &[T::Tree], 5, "target"),
+    (
+        "/p/:key/workload",
+        "Workload and capacity",
+        &[T::Timeline],
+        5,
+        "gauge",
+    ),
+    ("/p/:key/reports", "Reports", &[T::Dash], 5, "chart-column"),
 ];
 
 const PROJECT_CODE: &[Row] = &[
@@ -448,29 +473,29 @@ const COMPANY_ORG: &[Row] = &[
     ("/company/teams", "Teams", &[T::List, T::Tree], 8, "users"),
     ("/company/teams/:team", "Team", &[T::Detail], 8, "users"),
     (
-        "/company/teams/:team/docs",
-        "Team docs",
+        "/company/teams/:team/wiki",
+        "Team wiki",
         &[T::Doc],
         8,
         "file-text",
     ),
     (
-        "/company/teams/:team/docs/:page",
-        "Team doc page",
+        "/company/teams/:team/wiki/:page",
+        "Team wiki page",
         &[T::Doc],
         8,
         "file-pen-line",
     ),
     (
-        "/company/departments/:dept/docs",
-        "Department docs",
+        "/company/departments/:dept/wiki",
+        "Department wiki",
         &[T::Doc],
         8,
         "file-text",
     ),
     (
-        "/company/departments/:dept/docs/:page",
-        "Department doc page",
+        "/company/departments/:dept/wiki/:page",
+        "Department wiki page",
         &[T::Doc],
         8,
         "file-pen-line",
@@ -487,19 +512,37 @@ const COMPANY_ORG: &[Row] = &[
 
 /// Company > Information (owner list): Knowledge Base, Learning.
 const COMPANY_INFORMATION: &[Row] = &[
+    ("/company/wiki", "Wiki", &[T::Doc], 8, "book-open"),
     (
-        "/company/knowledge",
-        "Knowledge Base",
+        "/company/wiki/:page",
+        "Wiki page",
         &[T::Doc],
         8,
-        "book-open",
+        "file-pen-line",
     ),
+    ("/company/blog", "Blog", &[T::Doc], 8, "newspaper"),
     (
-        "/company/knowledge/:page",
-        "Knowledge page",
+        "/company/blog/:page",
+        "Blog post",
         &[T::Doc],
         8,
-        "book-marked",
+        "file-pen-line",
+    ),
+    ("/company/docs", "Docs", &[T::Doc], 8, "file-text"),
+    (
+        "/company/docs/:page",
+        "Doc page",
+        &[T::Doc],
+        8,
+        "file-pen-line",
+    ),
+    ("/company/legal", "Legal", &[T::Doc], 8, "scale"),
+    (
+        "/company/legal/:page",
+        "Legal page",
+        &[T::Doc],
+        8,
+        "file-pen-line",
     ),
     ("/company/assets", "Assets", &[T::List], 8, "folder-open"),
     (
@@ -1201,8 +1244,8 @@ const ADMIN_PROJECTS: &[Row] = &[("/admin/types-tags", "Types & Tags", &[T::Form
 /// Admin > Content (CMS.6): the content types (collections). The organisation's files are Company > Information > Assets.
 const ADMIN_CONTENT: &[Row] = &[
     (
-        "/admin/content/collections",
-        "Collections",
+        "/admin/content/page-types",
+        "Page types",
         &[T::List],
         9,
         "layers",
@@ -1248,8 +1291,9 @@ const GROUPS: &[(&str, &[Row])] = &[
     ("home.time", HOME_TIME),
     ("chat.main", CHAT),
     ("projects.project", PROJECT_PAGES),
+    ("projects.documents", PROJECT_DOCUMENTS),
+    ("projects.metrics", PROJECT_METRICS),
     ("projects.management", PROJECT_MANAGEMENT),
-    ("projects.docs", PROJECT_DOCS),
     ("projects.code", PROJECT_CODE),
     ("projects.admin", PROJECT_ADMIN),
     ("company.org", COMPANY_ORG),

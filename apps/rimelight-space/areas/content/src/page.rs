@@ -1,7 +1,7 @@
 //! One page (CMS.6): the published page read-only with the shared block editor and the comments panel, and edit mode on the
 //! caller's draft (the editor bound to an `EditorDoc` loaded from the draft room, presence, invite, publish, discard, catch up).
 //!
-//! Routes: `/p/:key/docs/:page`, `/company/knowledge/:page`, `/company/teams/:id/docs/:page`, `/company/departments/:id/docs/:page`,
+//! Routes: `/p/:key/{wiki,blog,docs,legal}/:page`, `/company/{wiki,blog,docs,legal}/:page`, `/company/teams/:id/wiki/:page`, `/company/departments/:id/wiki/:page`,
 //! with `?mode=edit` to start in edit mode.
 //!
 //! Threads. Everything that touches the editor (the Rc-based controller and the Slint page) runs on the UI thread. Worker results
@@ -37,8 +37,8 @@ use serde_json::{Map, Value, json};
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use space_client::api::ApiClient;
 use space_client::content::{
-    CommentChange, CommentView, ContentCollection, DraftView, DriveResolved, MentionResult,
-    MovePage, PageDetail, PatchPage, PublishResult, ScopeKind, Visibility,
+    CommentChange, CommentView, DraftView, DriveResolved, MentionResult, MovePage, PageDetail,
+    PageType, PatchPage, PublishResult, ScopeKind, Visibility,
 };
 use space_client::content_live::{
     ContentEventSink, ContentLiveEvent, ContentLiveSession, ContentRoom, RoomEvent,
@@ -50,7 +50,7 @@ use space_page_kit::lock::lock;
 use space_page_kit::page_data::{DataCell, DataSource, decode_picture, error_text};
 use space_page_kit::projects;
 
-use crate::routes::home_route;
+use crate::routes::{Collection, home_route};
 use crate::scope::{
     Scope, ScopeChoice, can_edit, can_manage, move_targets, parse_access, scope_choices,
 };
@@ -164,9 +164,11 @@ pub struct PropertyRow {
 enum Inbox {
     Loaded {
         detail: Box<PageDetail>,
-        collections: Vec<ContentCollection>,
+        page_types: Vec<PageType>,
         comments: Vec<CommentView>,
         drafts: Vec<DraftView>,
+        /// The name of the page's team or department (None for other scopes, or when it is not listed).
+        scope_name: Option<String>,
     },
     LoadFailed(String),
     Comments(Vec<CommentView>),
@@ -219,10 +221,13 @@ struct DriveHost {
 struct State {
     drive: DriveHost,
     detail: Option<PageDetail>,
-    collections: Vec<ContentCollection>,
+    /// The page types of the page's collection (the route's collection).
+    page_types: Vec<PageType>,
     comments: Vec<CommentView>,
     /// The caller's open draft, when in edit mode.
     draft: Option<DraftView>,
+    /// The name of the page's team or department, for the header (None for other scopes).
+    scope_name: Option<String>,
     edit: bool,
     catch_up: bool,
     controller: Option<Rc<RefCell<EditorController>>>,
@@ -242,6 +247,8 @@ struct Inner<W: PageWindow> {
     ui: Weak<W>,
     data: DataCell,
     scope: Scope,
+    /// The collection the page's route names.
+    route_collection: Collection,
     page_id: String,
     /// Opens the draft on the first load when the route says `?mode=edit`; cleared after that.
     autostart: Cell<bool>,
@@ -265,11 +272,13 @@ impl<W: PageWindow> Clone for Page<W> {
     }
 }
 
-/// Wires the page's callbacks on `ui` for the page `page_id` in `scope`. `edit` starts in edit mode (`?mode=edit`).
+/// Wires the page's callbacks on `ui` for the page `page_id` in `scope`'s `collection`. `edit` starts in edit mode
+/// (`?mode=edit`).
 pub fn wire<W: PageWindow>(
     ui: &W,
     data: DataCell,
     scope: Scope,
+    collection: Collection,
     page_id: &str,
     edit: bool,
     deps: PageDeps,
@@ -278,6 +287,7 @@ pub fn wire<W: PageWindow>(
         ui: ui.as_weak(),
         data,
         scope,
+        route_collection: collection,
         page_id: page_id.to_string(),
         autostart: Cell::new(edit),
         deps,
@@ -333,11 +343,16 @@ pub fn wire<W: PageWindow>(
 impl<W: PageWindow> Page<W> {
     /// The page's route (for copy link and navigation).
     fn route(&self) -> String {
-        crate::routes::page_route(&self.inner.scope, &self.inner.page_id, false)
+        crate::routes::page_route(
+            &self.inner.scope,
+            self.inner.route_collection,
+            &self.inner.page_id,
+            false,
+        )
     }
 
-    /// Loads the page (its published content), its collections, its comments and the caller's drafts; then opens the draft
-    /// when the page was opened in edit mode.
+    /// Loads the page (its published content), its collection's page types, its comments and the caller's drafts; then
+    /// opens the draft when the page was opened in edit mode.
     pub fn load(&self) {
         let Some(ui) = self.inner.ui.upgrade() else {
             return;
@@ -352,25 +367,45 @@ impl<W: PageWindow> Page<W> {
         let id = self.inner.page_id.clone();
         let inbox = self.inner.inbox.clone();
         let me = ui.user_id();
+        let collection = self.inner.route_collection.slug();
         self.run(
             move |api, token| async move {
                 let detail = api.content_page(&token, &id).await?;
-                let collections = api.content_collections(&token).await?;
+                let page_types = api.content_page_types(&token, collection).await?;
                 let comments = api.content_comments(&token, &id).await?;
                 let drafts = api.content_drafts(&token, &id).await?;
                 let drafts: Vec<DraftView> = drafts
                     .into_iter()
                     .filter(|d| d.author_id == me || d.members.contains(&me))
                     .collect();
-                Ok((detail, collections, comments, drafts))
+                // UNSURE: a failed teams or departments list leaves the header on the scope id, as the scope home does.
+                let scope_name = match detail.page.scope_kind {
+                    ScopeKind::Team => api.teams(&token).await.ok().and_then(|teams| {
+                        teams
+                            .into_iter()
+                            .find(|t| Some(&t.id) == detail.page.scope_id.as_ref())
+                            .map(|t| t.name)
+                    }),
+                    ScopeKind::Department => {
+                        api.departments(&token).await.ok().and_then(|departments| {
+                            departments
+                                .into_iter()
+                                .find(|d| Some(&d.id) == detail.page.scope_id.as_ref())
+                                .map(|d| d.name)
+                        })
+                    }
+                    _ => None,
+                };
+                Ok((detail, page_types, comments, drafts, scope_name))
             },
             move |_ui, result| {
                 let item = match result {
-                    Ok((detail, collections, comments, drafts)) => Inbox::Loaded {
+                    Ok((detail, page_types, comments, drafts, scope_name)) => Inbox::Loaded {
                         detail: Box::new(detail),
-                        collections,
+                        page_types,
                         comments,
                         drafts,
+                        scope_name,
                     },
                     Err(e) => Inbox::LoadFailed(error_text(&e)),
                 };
@@ -528,8 +563,8 @@ impl<W: PageWindow> Page<W> {
             return;
         }
         self.patch(PatchPage {
-            visibility: None,
             slug: Some(slug),
+            ..PatchPage::default()
         });
     }
 
@@ -541,7 +576,7 @@ impl<W: PageWindow> Page<W> {
             } else {
                 Visibility::Internal
             }),
-            slug: None,
+            ..PatchPage::default()
         });
     }
 
@@ -569,18 +604,20 @@ impl<W: PageWindow> Page<W> {
             let Some(detail) = s.detail.as_ref() else {
                 return;
             };
+            let projects = projects::list();
             (
-                Scope::from_page(detail.page.scope_kind, detail.page.scope_id.as_deref()),
+                Scope::from_page(
+                    detail.page.scope_kind,
+                    detail.page.scope_id.as_deref(),
+                    &projects,
+                ),
                 can_manage(parse_access(&detail.page.my_access)),
             )
         };
         if !manage {
             return;
         }
-        let projects: Vec<(String, String)> = projects::list()
-            .into_iter()
-            .map(|p| (p.key, p.name))
-            .collect();
+        let projects = projects::list();
         let inbox = self.inner.inbox.clone();
         self.run(
             move |api, token| async move {
@@ -650,10 +687,14 @@ impl<W: PageWindow> Page<W> {
             if !can_manage(parse_access(&detail.page.my_access)) {
                 return;
             }
-            home_route(&Scope::from_page(
-                detail.page.scope_kind,
-                detail.page.scope_id.as_deref(),
-            ))
+            home_route(
+                &Scope::from_page(
+                    detail.page.scope_kind,
+                    detail.page.scope_id.as_deref(),
+                    &projects::list(),
+                ),
+                self.inner.route_collection,
+            )
         };
         let id = self.inner.page_id.clone();
         self.run(
@@ -781,12 +822,14 @@ impl<W: PageWindow> Page<W> {
             match item {
                 Inbox::Loaded {
                     detail,
-                    collections,
+                    page_types,
                     comments,
                     drafts,
+                    scope_name,
                 } => {
-                    self.inner.state.borrow_mut().collections = collections;
+                    self.inner.state.borrow_mut().page_types = page_types;
                     self.inner.state.borrow_mut().comments = comments;
+                    self.inner.state.borrow_mut().scope_name = scope_name;
                     let mine = drafts.into_iter().next();
                     self.inner.state.borrow_mut().detail = Some(*detail);
                     if !self.inner.state.borrow().edit {
@@ -1677,16 +1720,24 @@ impl<W: PageWindow> Page<W> {
         let locale = self.inner.locale.borrow().clone();
         let access = parse_access(&detail.page.my_access);
         let collection = s
-            .collections
+            .page_types
             .iter()
             .find(|c| c.slug == detail.page.page_type)
             .map(|c| c.name.clone())
             .unwrap_or_else(|| detail.page.page_type.clone());
-        let scope = Scope::from_page(detail.page.scope_kind, detail.page.scope_id.as_deref());
+        let scope = Scope::from_page(
+            detail.page.scope_kind,
+            detail.page.scope_id.as_deref(),
+            &projects::list(),
+        );
         ui.show_header(PageHeader {
             title: localized(&detail.page.title, &locale),
             collection,
-            scope_label: crate::home::scope_label(&scope),
+            scope_label: crate::home::scope_label(
+                &scope,
+                self.inner.route_collection,
+                s.scope_name.as_deref(),
+            ),
             visibility: visibility_label(detail.page.visibility),
             status: status_label(&detail.page.status),
             can_edit: can_edit(access),
@@ -1740,12 +1791,12 @@ fn published_page(detail: &PageDetail) -> Result<Value, serde_json::Error> {
     Ok(json!({ "meta": Value::Object(meta), "content": content }))
 }
 
-/// The collection's field definitions for the loaded page (empty until the page loads).
+/// The page type's field definitions for the loaded page (empty until the page loads).
 fn field_defs(s: &State) -> Vec<Value> {
     let Some(detail) = s.detail.as_ref() else {
         return Vec::new();
     };
-    s.collections
+    s.page_types
         .iter()
         .find(|c| c.slug == detail.page.page_type)
         .map(|c| c.fields.clone())

@@ -119,7 +119,8 @@
 
 > **Current Milestone:** Open-source, self-hosted restructure (decided 2026-11-24), alongside the remaining feature porting.  
 > **Target Alignment:** Mirrors the modules defined in PROJECT.md. PROJECT.md, README.md and AGENTS.md still describe the idantity.me backend and get rewritten in step R1.6.  
-> **Status:** Plan drafted, nothing started. Build rule applies: every step below is written without building; one build and test pass runs at the end of each batch (AGENTS.md).
+> **Status:** Plan drafted, nothing started. Build rule applies: every step below is written without building; one build and test pass runs at the end of each batch (AGENTS.md).  
+> **Discrepancy (Projects):** Personal's Projects is only Kanban boards (`/projects`, `crates/features/projects`). Space projects have project pages with Overview, Issues, Canvases, Assets, Timeline, Metrics (Goals and OKRs, Workload and capacity, Reports) and Documents (Wiki, Blog, Docs, Legal collections with per-collection page types, nesting for Wiki/Docs, active/archived/trashed). Personal should later mirror Space's project structure; the Documents collections are deliberately not ported yet (owner decision 2026-12-06).
 
 ### 3.3 Open questions
 

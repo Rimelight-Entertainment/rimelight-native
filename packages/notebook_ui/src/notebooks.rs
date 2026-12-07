@@ -1325,6 +1325,9 @@ macro_rules! wire_notebooks {
                             status(card).to_owned(),
                         ]),
                         selected: false,
+                        indent: 0,
+                        expandable: false,
+                        expanded: false,
                     })
                     .collect();
                 ModelRc::new(VecModel::from(items))

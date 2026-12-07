@@ -6,7 +6,7 @@
 //! it, the first project becomes the current one. The Projects sidebar lists the project pages for the current key, and the
 //! project switcher changes it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use slint::SharedPixelBuffer;
@@ -36,6 +36,25 @@ thread_local! {
     static PICTURE_PATHS: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
     /// The decoded project pictures by their path, and the paths on their way.
     static PICTURES: RefCell<Pictures> = RefCell::new(Pictures::default());
+    /// Whether the list has loaded at least once (see [`is_loaded`]).
+    static LOADED: Cell<bool> = const { Cell::new(false) };
+    /// The message of the last failed list request (see [`set_failed`]).
+    static LOAD_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Whether the project list has loaded (`set_list` was called). Until it has, no project key can be resolved.
+pub fn is_loaded() -> bool {
+    LOADED.with(Cell::get)
+}
+
+/// Records that the list request failed, with the message to show. The next [`set_list`] clears it.
+pub fn set_failed(message: String) {
+    LOAD_ERROR.with(|error| *error.borrow_mut() = Some(message));
+}
+
+/// The message of the failed list request, or `None` when no request has failed since the list last loaded.
+pub fn load_error() -> Option<String> {
+    LOAD_ERROR.with(|error| error.borrow().clone())
 }
 
 /// Sets the picture path of each project that has one (`image_url` of the list), replacing the earlier paths.
@@ -93,6 +112,8 @@ pub fn set_list(projects: Vec<Project>) {
         projects.iter().any(|project| project.key == *current)
     });
     LIST.with(|list| *list.borrow_mut() = projects);
+    LOADED.with(|loaded| loaded.set(true));
+    LOAD_ERROR.with(|error| *error.borrow_mut() = None);
     if !keep && let Some(first) = first {
         CURRENT.with(|current| *current.borrow_mut() = first);
     }
@@ -239,5 +260,13 @@ mod tests {
         );
         assert_eq!(filter("OP").len(), 1);
         assert_eq!(filter("  ").len(), 1);
+    }
+
+    #[test]
+    fn a_failed_request_is_kept_until_the_list_loads() {
+        set_failed("Server unavailable".into());
+        assert_eq!(load_error().as_deref(), Some("Server unavailable"));
+        set_list(fixture());
+        assert_eq!(load_error(), None, "a loaded list clears the failure");
     }
 }

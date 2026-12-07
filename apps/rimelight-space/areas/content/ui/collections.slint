@@ -1,5 +1,6 @@
-// Content > Collections admin (CMS.6, /admin/content/collections): the list, and the form for a collection: label, plural, icon,
-// colour, path pattern, taxonomies, and the field list (name, type, label, required, options). State is ContentCollectionsState.
+// Content > Page types admin (CMS.6, /admin/content/page-types): a selector for the collection (wiki, blog, docs, legal), the
+// list of that collection's page types, and the form for one: label, plural, icon, colour, path pattern, taxonomies, and the
+// field list (name, type, label, required, options). State is ContentCollectionsState (the name is kept from the old route).
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
@@ -7,6 +8,8 @@ import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
+import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
+import { Icons } from "@rimelight_ui/icons.slint";
 import { CollectionRowItem, FieldRowItem } from "types.slint";
 
 export global ContentCollectionsState {
@@ -14,7 +17,10 @@ export global ContentCollectionsState {
     in-out property <string> error;
     in-out property <[CollectionRowItem]> rows;
     in-out property <string> notice;
-    // The form. `editing` is the slug of an existing collection (its slug cannot change).
+    // The collection the list and the form act on: wiki, blog, docs or legal. The selector sets it through `select-collection`.
+    in-out property <string> collection: "wiki";
+    callback select-collection(string);
+    // The form. `editing` is the slug of an existing page type (its slug cannot change).
     in-out property <bool> form-open: false;
     in-out property <string> editing;
     in-out property <string> slug;
@@ -53,8 +59,25 @@ export component ContentCollectionsPage inherits Rectangle {
 
         HorizontalLayout {
             spacing: Tokens.space-3;
-            Text { text: "Collections"; font-size: Type.heading.size; color: Tokens.text-primary; horizontal-stretch: 1; vertical-alignment: center; }
-            Button { text: "New collection"; variant: ButtonVariant.primary; clicked => { ContentCollectionsState.new-item(); } }
+            Text { text: "Page types"; font-size: Type.heading.size; color: Tokens.text-primary; horizontal-stretch: 1; vertical-alignment: center; }
+            Button { text: "New page type"; variant: ButtonVariant.primary; clicked => { ContentCollectionsState.new-item(); } }
+        }
+        HorizontalLayout {
+            SegmentedControl {
+                segments: [
+                    { label: "Wiki", icon: Icons.book-open, tooltip: "Wiki page types" },
+                    { label: "Blog", icon: Icons.newspaper, tooltip: "Blog page types" },
+                    { label: "Docs", icon: Icons.file-text, tooltip: "Docs page types" },
+                    { label: "Legal", icon: Icons.shield, tooltip: "Legal page types" },
+                ];
+                selected: ContentCollectionsState.collection == "wiki" ? 0
+                    : (ContentCollectionsState.collection == "blog" ? 1
+                    : (ContentCollectionsState.collection == "docs" ? 2 : 3));
+                accessible-name: "Collection";
+                picked(i) => {
+                    ContentCollectionsState.select-collection(i == 0 ? "wiki" : (i == 1 ? "blog" : (i == 2 ? "docs" : "legal")));
+                }
+            }
         }
         if ContentCollectionsState.notice != "": Text { text: ContentCollectionsState.notice; color: Tokens.text-muted; }
         if ContentCollectionsState.error != "": Text { text: ContentCollectionsState.error; color: Tokens.text-muted; }
@@ -70,7 +93,7 @@ export component ContentCollectionsPage inherits Rectangle {
                     Text { text: row.label; color: Tokens.text-primary; horizontal-stretch: 1; vertical-alignment: center; }
                     Text { text: row.mode; color: Tokens.text-muted; vertical-alignment: center; }
                     Button { text: "Edit"; variant: ButtonVariant.ghost; clicked => { ContentCollectionsState.edit(row.slug); } }
-                    // Delete shows the 409 "has pages" sentence when the collection is still in use.
+                    // Delete shows the 409 "pages still use it" sentence when the page type is still in use.
                     Button { text: "Delete"; variant: ButtonVariant.danger; clicked => { ContentCollectionsState.delete(row.slug); } }
                 }
             }
@@ -80,7 +103,7 @@ export component ContentCollectionsPage inherits Rectangle {
             vertical-stretch: 1;
             VerticalLayout {
                 spacing: Tokens.space-2;
-                Text { text: ContentCollectionsState.editing == "" ? "New collection" : "Edit collection"; font-size: Type.subheading.size; color: Tokens.text-primary; }
+                Text { text: ContentCollectionsState.editing == "" ? "New page type" : "Edit page type"; font-size: Type.subheading.size; color: Tokens.text-primary; }
                 if ContentCollectionsState.editing == "": Input { placeholder: "Slug"; text: ContentCollectionsState.slug; accessible-name: "Slug"; changed(t) => { ContentCollectionsState.form-field(-1, "slug", t); } }
                 Input { placeholder: "Label"; text: ContentCollectionsState.label; accessible-name: "Label"; changed(t) => { ContentCollectionsState.form-field(-1, "label", t); } }
                 Input { placeholder: "Plural label"; text: ContentCollectionsState.plural; accessible-name: "Plural label"; changed(t) => { ContentCollectionsState.form-field(-1, "plural", t); } }

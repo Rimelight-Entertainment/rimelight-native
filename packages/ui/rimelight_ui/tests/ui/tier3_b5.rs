@@ -45,6 +45,9 @@ fn table_row(cells: [String; 4]) -> TableRow {
                 .collect::<Vec<_>>(),
         )),
         selected: false,
+        indent: 0,
+        expandable: false,
+        expanded: false,
     }
 }
 

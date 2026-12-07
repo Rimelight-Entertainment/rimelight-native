@@ -1287,6 +1287,9 @@ fn table_rows(view: &DriveView) -> Vec<TableRow> {
         TableRow {
             cells: model(cells),
             selected: row.selected,
+            indent: 0,
+            expandable: false,
+            expanded: false,
         }
     });
     let files = view.files.iter().map(|row| {
@@ -1299,6 +1302,9 @@ fn table_rows(view: &DriveView) -> Vec<TableRow> {
         TableRow {
             cells: model(cells),
             selected: row.selected,
+            indent: 0,
+            expandable: false,
+            expanded: false,
         }
     });
     folders.chain(files).collect()

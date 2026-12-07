@@ -1807,6 +1807,9 @@ fn batch_preview(app: &Rc<App>, pattern: &str, find: &str, replace: &str, start:
                     SharedString::from(p.error.clone().unwrap_or_else(|| "OK".into()).as_str()),
                 ])),
                 selected: false,
+                indent: 0,
+                expandable: false,
+                expanded: false,
             }
         })
         .collect();

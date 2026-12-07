@@ -122,6 +122,9 @@ fn show_view(ui: &AppWindow, view: &WatchlistView) {
                     .collect::<Vec<_>>(),
             )),
             selected: row.selected,
+            indent: 0,
+            expandable: false,
+            expanded: false,
         })
         .collect();
     state.set_rows(ModelRc::new(VecModel::from(rows)));

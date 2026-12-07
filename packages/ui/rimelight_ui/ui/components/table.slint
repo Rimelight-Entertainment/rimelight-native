@@ -23,9 +23,17 @@
 //   pointer is over them. Nothing is dragged when the flag is off.
 // Viewport. `visible-range-changed(first, last)` reports the body rows on screen (with no overscan), and (0, -1) when there
 //   are none. It fires when the scroll position, the height or the row count changes.
+// Tree rows. A row's `indent` is its depth: the first column moves right by `tree-step` per level, so titles line up by
+//   depth whether or not a row has children. A row with `expandable` set draws a chevron (pointing down when `expanded`)
+//   at the right edge of the first column, and its title is cut short to leave room. Its click calls `expand-toggled(row)`
+//   and does not pick or activate the row. On the body, Right expands and Left collapses the focus row when it is
+//   expandable and not already in that state. The caller lists the rows depth-first and sets the flags.
 //
-// Limits: no horizontal scrolling (columns past the width are clipped), no column reordering, no sort on the body, no
-// row grouping, no auto-scroll while dragging. Up on the first row does not move to the header.
+// Horizontal scroll. When the columns are wider than the table, the body scrolls sideways (trackpad, shift-wheel or a
+//   drag) and the header moves by the same offset, so each header label stays over its column. The header stays pinned
+//   vertically. The table draws no horizontal bar.
+// Limits: no column reordering, no sort on the body, no row grouping, no auto-scroll while dragging. Up on the first row
+// does not move to the header.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { ListView } from "std-widgets.slint";
@@ -45,6 +53,12 @@ export struct TableRow {
     // One text per column, in column order.
     cells: [string],
     selected: bool,
+    // The row's depth in a tree (0 at the top). The first column moves right by the table's tree step per level.
+    indent: int,
+    // True when the row has children the caller can show or hide. Draws the chevron.
+    expandable: bool,
+    // The chevron's state: pointing down when true.
+    expanded: bool,
 }
 
 export component Table inherits Rectangle {
@@ -88,6 +102,11 @@ export component Table inherits Rectangle {
     callback row-dropped(int, int);
     // First and last body row on screen, or (0, -1). See the header comment.
     callback visible-range-changed(int, int);
+    // Row index. A click on a row's chevron, or Left or Right on the focus row. See the header comment.
+    callback expand-toggled(int);
+    property <length> tree-step: Tokens.space-4;
+    // The room a row's chevron takes at the right of the first column.
+    property <length> chevron-slot: Tokens.icon-small + Tokens.space-2;
 
     property <int> count: root.rows.length;
     property <int> column-count: root.columns.length;
@@ -106,6 +125,9 @@ export component Table inherits Rectangle {
     property <int> row-drag-from: -1;
     property <int> row-drag-over: -1;
     property <bool> row-dragging: false;
+    // The width of the scrolled content: the table's width, or the columns' total when that is wider. The rows and the
+    // ListView use it, and the header's x follows the ListView's content-x, so header and body scroll sideways together.
+    property <length> table-width: max(root.width, header-row.preferred-width);
 
     changed scroll-top => { root.report-visible(); }
     changed view-height => { root.report-visible(); }
@@ -217,9 +239,11 @@ export component Table inherits Rectangle {
                     return reject;
                 }
 
-                HorizontalLayout {
+                header-row := HorizontalLayout {
                     alignment: start;
                     height: parent.height;
+                    // The body's horizontal scroll offset (0 or negative), so the labels stay over their columns.
+                    x: lv.content-x;
 
                     for col[ci] in root.columns : Rectangle {
                         // Pinned, so the layout cannot shrink a column when the header is narrow.
@@ -344,19 +368,29 @@ export component Table inherits Rectangle {
                         root.picked(root.focus-row, false, false);
                         return accept;
                     }
+                    // Right expands and Left collapses the focus row, when it is expandable and not in that state already.
+                    if (event.text == Key.RightArrow || event.text == Key.LeftArrow) {
+                        if (root.focus-row >= 0 && root.focus-row < root.count && root.rows[root.focus-row].expandable
+                            && root.rows[root.focus-row].expanded == (event.text == Key.LeftArrow)) {
+                            root.expand-toggled(root.focus-row);
+                            return accept;
+                        }
+                        return reject;
+                    }
                     return reject;
                 }
 
                 lv := ListView {
                     width: parent.width;
                     height: parent.height;
+                    content-width: root.table-width;
                     // The shared thumb (below) draws the scrollbar; the platform bars are off.
                     vertical-scrollbar-policy: always-off;
                     horizontal-scrollbar-policy: always-off;
 
                     for entry[i] in root.rows : Rectangle {
                         height: root.row-height;
-                        width: root.width;
+                        width: root.table-width;
                         background: root.row-drag-over == i ? Tokens.accent-fill : entry.selected ? Tokens.selection : transparent;
                         border-radius: Tokens.radius-control;
                         border-width: root.body-ring-on && root.focus-row == i ? 2px : 0px;
@@ -364,7 +398,7 @@ export component Table inherits Rectangle {
 
                         // The leading icon, drawn over the first column when the row has one.
                         if i < root.row-icons.length && root.row-icons[i].width > 0 : Image {
-                            x: Tokens.space-3;
+                            x: Tokens.space-3 + entry.indent * root.tree-step;
                             y: (parent.height - self.height) / 2;
                             width: Tokens.icon-small;
                             height: Tokens.icon-small;
@@ -382,8 +416,8 @@ export component Table inherits Rectangle {
                                 height: parent.height;
 
                                 Text {
-                                    x: Tokens.space-3 + (ci == 0 ? root.icon-inset : 0px);
-                                    width: parent.width - Tokens.space-6 - (ci == 0 ? root.icon-inset : 0px);
+                                    x: Tokens.space-3 + (ci == 0 ? root.icon-inset + entry.indent * root.tree-step : 0px);
+                                    width: parent.width - Tokens.space-6 - (ci == 0 ? root.icon-inset + entry.indent * root.tree-step + (entry.expandable ? root.chevron-slot : 0px) : 0px);
                                     height: parent.height;
                                     text: entry.cells[ci];
                                     color: Tokens.text-primary;
@@ -447,13 +481,39 @@ export component Table inherits Rectangle {
                             }
                         }
 
+                        // The tree chevron, at the right edge of the first column. Declared after the row's TouchArea, so it gets
+                        // its own clicks and a click does not pick the row.
+                        if entry.expandable && root.column-count > 0 : Rectangle {
+                            x: root.columns[0].width - Tokens.space-2 - Tokens.icon-small;
+                            width: Tokens.icon-small;
+                            height: parent.height;
+
+                            Image {
+                                x: 0px;
+                                y: (parent.height - self.height) / 2;
+                                width: Tokens.icon-small;
+                                height: Tokens.icon-small;
+                                source: Icons.chevron-down;
+                                colorize: Tokens.text-muted;
+                                transform-rotation: entry.expanded ? 0deg : -90deg;
+                            }
+
+                            TouchArea {
+                                accessible-role: button;
+                                accessible-label: entry.expanded ? "Collapse \{entry.cells[0]}" : "Expand \{entry.cells[0]}";
+                                clicked => {
+                                    root.expand-toggled(i);
+                                }
+                            }
+                        }
+
                         // The trailing ellipsis button. Declared after the row's TouchArea, so it gets its own clicks.
                         if root.row-menu : IconButton {
                             x: parent.width - Tokens.size-control-md - Tokens.space-3;
                             y: (parent.height - self.height) / 2;
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
-                            icon: Icons.ellipsis;
+                            icon: Icons.ellipsis-vertical;
                             label: "More actions";
                             tooltip: "More actions";
                             variant: ButtonVariant.ghost;

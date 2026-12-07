@@ -24,7 +24,10 @@ export class MemoryStore implements AuditStore {
 
   async append(
     e: AuditEventInput & { at: Date },
-    chain: (prevHash: string, seq: number) => Promise<{ seq: number; prevHash: string; hash: string }>,
+    chain: (
+      prevHash: string,
+      seq: number,
+    ) => Promise<{ seq: number; prevHash: string; hash: string }>,
   ): Promise<AuditRecord> {
     if (this.failAppend) throw new Error("append failed");
     const last = this.rows[this.rows.length - 1];

@@ -1,4 +1,14 @@
-import { isExportFormat, contentTypeFor, exportFilename, jsonlText, MAX_EXPORT_ROWS, toCsv, toJsonl, toXlsx, toPdf } from "./export.ts";
+import {
+  isExportFormat,
+  contentTypeFor,
+  exportFilename,
+  jsonlText,
+  MAX_EXPORT_ROWS,
+  toCsv,
+  toJsonl,
+  toXlsx,
+  toPdf,
+} from "./export.ts";
 import { filterOf } from "./query.ts";
 import type { AuditQuery, AuditRecord, AuditStore, ExportSchedule, Recorder } from "./types.ts";
 
@@ -20,7 +30,13 @@ export type JobsOptions = {
 export type JobsSummary = {
   exports: { scheduleId: string; filename: string; count: number }[];
   skipped: { scheduleId: string; reason: string }[];
-  retention: { area: string; olderThanDays: number; archived: number; purged: number; key: string | null }[];
+  retention: {
+    area: string;
+    olderThanDays: number;
+    archived: number;
+    purged: number;
+    key: string | null;
+  }[];
 };
 
 /** Collects an async iterable into an array. */
@@ -109,12 +125,19 @@ export async function runAuditJobs(opts: JobsOptions): Promise<JobsSummary> {
     try {
       const after = schedule.lastRunAt ?? schedule.filter.after;
       const query: AuditQuery = {
-        ...filterOf({ ...schedule.filter, before: nowIso, ...(after !== undefined ? { after } : {}) } as AuditQuery),
+        ...filterOf({
+          ...schedule.filter,
+          before: nowIso,
+          ...(after !== undefined ? { after } : {}),
+        } as AuditQuery),
         limit: MAX_EXPORT_ROWS,
       };
       const count = await store.count(query);
       if (count > MAX_EXPORT_ROWS && (schedule.format === "xlsx" || schedule.format === "pdf")) {
-        summary.skipped.push({ scheduleId: schedule.id, reason: `${count} rows exceeds the ${MAX_EXPORT_ROWS} row limit` });
+        summary.skipped.push({
+          scheduleId: schedule.id,
+          reason: `${count} rows exceeds the ${MAX_EXPORT_ROWS} row limit`,
+        });
         continue;
       }
       const records = await collect(store.stream(query));
@@ -124,7 +147,9 @@ export async function runAuditJobs(opts: JobsOptions): Promise<JobsSummary> {
 
       // Re-read before writing so edits made meanwhile are not overwritten.
       const fresh = await store.getSettings();
-      fresh.schedules = fresh.schedules.map((s) => (s.id === schedule.id ? { ...s, lastRunAt: nowIso } : s));
+      fresh.schedules = fresh.schedules.map((s) =>
+        s.id === schedule.id ? { ...s, lastRunAt: nowIso } : s,
+      );
       await store.putSettings(fresh);
 
       summary.exports.push({ scheduleId: schedule.id, filename, count: records.length });
@@ -173,7 +198,13 @@ export async function runAuditJobs(opts: JobsOptions): Promise<JobsSummary> {
       action: "audit.retention",
       targetKind: "retention",
       targetId: area,
-      detail: { area, olderThanDays: days, archived: result.archived, purged: result.purged, key: result.key },
+      detail: {
+        area,
+        olderThanDays: days,
+        archived: result.archived,
+        purged: result.purged,
+        key: result.key,
+      },
     });
   }
   return summary;

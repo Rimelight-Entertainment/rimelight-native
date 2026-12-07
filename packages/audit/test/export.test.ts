@@ -27,7 +27,7 @@ function record(over: Partial<AuditRecord> = {}): AuditRecord {
     targetKind: "tag",
     targetId: "t1",
     scope: null,
-    detail: { name: "Hello, \"world\"" },
+    detail: { name: 'Hello, "world"' },
     ip: "203.0.113.5",
     userAgent: "agent/1.0",
     requestId: "ray-1",
@@ -89,7 +89,12 @@ describe("XLSX", () => {
     const bytes = toXlsx([record()]);
     const files = unzipSync(bytes);
     expect(Object.keys(files)).toEqual(
-      expect.arrayContaining(["[Content_Types].xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/styles.xml"]),
+      expect.arrayContaining([
+        "[Content_Types].xml",
+        "xl/workbook.xml",
+        "xl/worksheets/sheet1.xml",
+        "xl/styles.xml",
+      ]),
     );
     const sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!);
     expect(sheet).toContain('state="frozen"');
@@ -99,7 +104,7 @@ describe("XLSX", () => {
 
   it("escapes markup in text cells", () => {
     const sheet = strFromU8(
-      unzipSync(toXlsx([record({ action: "<b>&\"x\"" })]))["xl/worksheets/sheet1.xml"]!,
+      unzipSync(toXlsx([record({ action: '<b>&"x"' })]))["xl/worksheets/sheet1.xml"]!,
     );
     expect(sheet).toContain("&lt;b&gt;&amp;&quot;x&quot;");
   });
@@ -159,6 +164,8 @@ describe("filenames and content types", () => {
     expect(contentTypeFor("csv")).toBe("text/csv; charset=utf-8");
     expect(contentTypeFor("jsonl")).toBe("application/x-ndjson; charset=utf-8");
     expect(contentTypeFor("pdf")).toBe("application/pdf");
-    expect(contentTypeFor("xlsx")).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(contentTypeFor("xlsx")).toBe(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
   });
 });

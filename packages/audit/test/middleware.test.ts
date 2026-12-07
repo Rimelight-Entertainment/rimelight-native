@@ -84,7 +84,13 @@ describe("auditMiddleware", () => {
     );
     custom.patch("/files/:id", (c) => c.json({}));
     await custom.request("/files/x", { method: "PATCH" });
-    expect(events[0]).toMatchObject({ actorId: null, area: "drive", action: "file.rename", targetKind: "file", targetId: "f-7" });
+    expect(events[0]).toMatchObject({
+      actorId: null,
+      area: "drive",
+      action: "file.rename",
+      targetKind: "file",
+      targetId: "f-7",
+    });
   });
 
   it("generates a request id when cf-ray is absent", async () => {
@@ -97,7 +103,10 @@ describe("auditMiddleware", () => {
   it("hands the write to executionCtx.waitUntil when available", async () => {
     const { record, events } = recorderSpy();
     const waited: Promise<unknown>[] = [];
-    const executionCtx = { waitUntil: (p: Promise<unknown>) => waited.push(p), passThroughOnException() {} };
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waited.push(p),
+      passThroughOnException() {},
+    };
     const res = await app(record).request(
       "/items/1",
       { method: "PUT" },
@@ -115,11 +124,17 @@ describe("requestMeta", () => {
   it("reads cloudflare headers and falls back to nulls and a generated id", async () => {
     const probe = new Hono();
     probe.get("/m", (c) => c.json(requestMeta(c)));
-    const bare = await (await probe.request("/m")).json() as { ip: unknown; userAgent: unknown; requestId: string };
+    const bare = (await (await probe.request("/m")).json()) as {
+      ip: unknown;
+      userAgent: unknown;
+      requestId: string;
+    };
     expect(bare.ip).toBeNull();
     expect(bare.userAgent).toBeNull();
     expect(bare.requestId.length).toBeGreaterThan(10);
-    const full = await (await probe.request("/m", { headers: { "cf-connecting-ip": "1.2.3.4", "cf-ray": "abc" } })).json();
+    const full = await (
+      await probe.request("/m", { headers: { "cf-connecting-ip": "1.2.3.4", "cf-ray": "abc" } })
+    ).json();
     expect(full).toMatchObject({ ip: "1.2.3.4", requestId: "abc" });
   });
 });

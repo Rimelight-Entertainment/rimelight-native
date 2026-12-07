@@ -103,7 +103,10 @@ export type AuditStore = {
    */
   append(
     e: AuditEventInput & { at: Date },
-    chain: (prevHash: string, seq: number) => Promise<{ seq: number; prevHash: string; hash: string }>,
+    chain: (
+      prevHash: string,
+      seq: number,
+    ) => Promise<{ seq: number; prevHash: string; hash: string }>,
   ): Promise<AuditRecord>;
   /** Matching events ordered at DESC, id DESC; keyset on (at, id) < cursor. */
   list(q: AuditQuery): Promise<AuditRecord[]>;

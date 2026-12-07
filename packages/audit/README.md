@@ -6,10 +6,10 @@ scheduled exports, retention, and the HTTP API.
 
 ## Entry points
 
-| Import | File | Contents |
-| --- | --- | --- |
-| `@rimelight/audit` | `src/index.ts` | Everything below |
-| `@rimelight/audit/api` | `src/api.ts` | `auditApi`, `settingsSchema` |
+| Import                    | File            | Contents                                                                                     |
+| ------------------------- | --------------- | -------------------------------------------------------------------------------------------- |
+| `@rimelight/audit`        | `src/index.ts`  | Everything below                                                                             |
+| `@rimelight/audit/api`    | `src/api.ts`    | `auditApi`, `settingsSchema`                                                                 |
 | `@rimelight/audit/export` | `src/export.ts` | `toCsv`, `toJsonl`, `toXlsx`, `toPdf`, `exportFilename`, `contentTypeFor`, `MAX_EXPORT_ROWS` |
 
 ## Types (`src/types.ts`)
@@ -94,15 +94,15 @@ app.route("/v1/admin", auditApi({ store, record, gate, archive, driveSink }));
 
 `gate(c)` runs before every route. It returns `{ actorId, name? }` or a `Response` to send instead.
 
-| Route | Behaviour |
-| --- | --- |
-| `GET /audit` | `{ events, next }`. Records `audit.view` on the first page only. |
-| `GET /audit/export?format=&…filters` | File download with `Content-Disposition`. Records `audit.export` with filter and count. The export is bounded to `before = now`, so its own record is excluded. 413 for xlsx/pdf above 50,000 rows. |
-| `GET /audit/verify` | `verifyChain` result. Records `audit.verify`. |
-| `GET /audit/stats?…filters` | `AuditStats`. |
-| `GET /audit/alerts` | `alert.fired` events, same paging as `/audit`. |
-| `GET /audit/settings` / `PUT /audit/settings` | Zod-validated. The PUT records `audit.settings.update` with `detail {before, after}`. |
-| `POST /audit/purge` `{area, olderThanDays}` | Archives matching events to R2 as `audit/archive/<area>/<iso>.jsonl.gz` (`all` in place of `*`), then purges. Records `audit.purge`. 400 `no_archive` without a bucket. |
+| Route                                         | Behaviour                                                                                                                                                                                           |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /audit`                                  | `{ events, next }`. Records `audit.view` on the first page only.                                                                                                                                    |
+| `GET /audit/export?format=&…filters`          | File download with `Content-Disposition`. Records `audit.export` with filter and count. The export is bounded to `before = now`, so its own record is excluded. 413 for xlsx/pdf above 50,000 rows. |
+| `GET /audit/verify`                           | `verifyChain` result. Records `audit.verify`.                                                                                                                                                       |
+| `GET /audit/stats?…filters`                   | `AuditStats`.                                                                                                                                                                                       |
+| `GET /audit/alerts`                           | `alert.fired` events, same paging as `/audit`.                                                                                                                                                      |
+| `GET /audit/settings` / `PUT /audit/settings` | Zod-validated. The PUT records `audit.settings.update` with `detail {before, after}`.                                                                                                               |
+| `POST /audit/purge` `{area, olderThanDays}`   | Archives matching events to R2 as `audit/archive/<area>/<iso>.jsonl.gz` (`all` in place of `*`), then purges. Records `audit.purge`. 400 `no_archive` without a bucket.                             |
 
 Errors are `{ error, message }` with the matching status (400 `bad_request`, 413 `too_large`, 400 `no_archive`).
 `driveSink` is accepted for contract compatibility; scheduled uploads go through `runAuditJobs`.

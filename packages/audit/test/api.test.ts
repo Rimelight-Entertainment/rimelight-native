@@ -16,15 +16,27 @@ function setup(opts: { archive?: boolean } = {}) {
   const api = auditApi({
     store,
     record,
-    gate: async (c) => (c.req.header("x-deny") ? new Response("nope", { status: 403 }) : { actorId: ADA, name: "Ada" }),
+    gate: async (c) =>
+      c.req.header("x-deny")
+        ? new Response("nope", { status: 403 })
+        : { actorId: ADA, name: "Ada" },
     ...(opts.archive === false ? {} : { archive: archive as unknown as R2Bucket }),
   });
   return { store, api, archive, record };
 }
 
-async function seed(store: MemoryStore, n: number, area = "space", at = new Date("2026-12-06T09:00:00.000Z")) {
+async function seed(
+  store: MemoryStore,
+  n: number,
+  area = "space",
+  at = new Date("2026-12-06T09:00:00.000Z"),
+) {
   for (let i = 0; i < n; i += 1) {
-    await appendAuditEvent(store, { actorId: ADA, area, action: "tag.create", targetKind: "tag", targetId: `t${i}` }, new Date(at.getTime() + i));
+    await appendAuditEvent(
+      store,
+      { actorId: ADA, area, action: "tag.create", targetKind: "tag", targetId: `t${i}` },
+      new Date(at.getTime() + i),
+    );
   }
 }
 
@@ -66,7 +78,9 @@ describe("audit api", () => {
     const res = await api.request("/audit/export?format=csv&area=space");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
-    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="audit-.*\.csv"$/);
+    expect(res.headers.get("content-disposition")).toMatch(
+      /^attachment; filename="audit-.*\.csv"$/,
+    );
     const lines = (await res.text()).split("\r\n").filter(Boolean);
     expect(lines).toHaveLength(4);
     const exp = store.rows.find((r) => r.action === "audit.export");
@@ -80,7 +94,9 @@ describe("audit api", () => {
     expect((await jsonl.text()).trim().split("\n")).toHaveLength(2);
     const pdf = await api.request("/audit/export?format=pdf");
     expect(pdf.headers.get("content-type")).toBe("application/pdf");
-    expect(new Uint8Array(await pdf.arrayBuffer()).subarray(0, 4)).toEqual(new Uint8Array([0x25, 0x50, 0x44, 0x46]));
+    expect(new Uint8Array(await pdf.arrayBuffer()).subarray(0, 4)).toEqual(
+      new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+    );
     const bad = await api.request("/audit/export?format=exe");
     expect(bad.status).toBe(400);
   });
@@ -102,7 +118,12 @@ describe("audit api", () => {
     await seed(store, 1, "drive");
     const res = await api.request("/audit/stats");
     const body = (await res.json()) as { byArea: { key: string; count: number }[] };
-    expect(body.byArea).toEqual(expect.arrayContaining([{ key: "space", count: 2 }, { key: "drive", count: 1 }]));
+    expect(body.byArea).toEqual(
+      expect.arrayContaining([
+        { key: "space", count: 2 },
+        { key: "drive", count: 1 },
+      ]),
+    );
   });
 
   it("lists alert.fired events", async () => {
@@ -128,7 +149,12 @@ describe("audit api", () => {
     const invalid = await api.request("/audit/settings", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ retention: { "*": 0 }, logReads: "yes", alertRules: [], schedules: [] }),
+      body: JSON.stringify({
+        retention: { "*": 0 },
+        logReads: "yes",
+        alertRules: [],
+        schedules: [],
+      }),
     });
     expect(invalid.status).toBe(400);
 

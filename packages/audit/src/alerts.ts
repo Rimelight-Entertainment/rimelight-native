@@ -19,7 +19,9 @@ export async function evaluateAlerts(
     if (rule.action !== undefined && rule.action !== event.action) continue;
     if (rule.actor !== undefined && rule.actor.toLowerCase() !== event.actor?.id) continue;
 
-    const windowStart = new Date(now.getTime() - rule.threshold.windowMinutes * 60_000).toISOString();
+    const windowStart = new Date(
+      now.getTime() - rule.threshold.windowMinutes * 60_000,
+    ).toISOString();
     const count = await store.count({
       limit: 1,
       after: windowStart,

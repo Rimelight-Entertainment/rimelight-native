@@ -19,7 +19,11 @@ function at(minute: number): Date {
 }
 
 function fail(store: MemoryStore, when: Date, actorId: string | null = null) {
-  return appendAuditEvent(store, { actorId, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" }, when);
+  return appendAuditEvent(
+    store,
+    { actorId, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" },
+    when,
+  );
 }
 
 describe("alert threshold", () => {
@@ -28,11 +32,29 @@ describe("alert threshold", () => {
     store.settings.alertRules = [rule];
     const recorder = createRecorder(store, { now: () => at(0) });
 
-    await recorder({ actorId: null, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
-    await recorder({ actorId: null, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
+    await recorder({
+      actorId: null,
+      area: "auth",
+      action: "login.fail",
+      targetKind: "user",
+      targetId: "u",
+    });
+    await recorder({
+      actorId: null,
+      area: "auth",
+      action: "login.fail",
+      targetKind: "user",
+      targetId: "u",
+    });
     expect(store.rows.filter((r) => r.action === "alert.fired")).toHaveLength(0);
 
-    await recorder({ actorId: null, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
+    await recorder({
+      actorId: null,
+      area: "auth",
+      action: "login.fail",
+      targetKind: "user",
+      targetId: "u",
+    });
     const alerts = store.rows.filter((r) => r.action === "alert.fired");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.area).toBe("audit");
@@ -48,7 +70,13 @@ describe("alert threshold", () => {
     const minutes = [0, 1, 30];
     for (const m of minutes) {
       const recorder = createRecorder(store, { now: () => at(m) });
-      await recorder({ actorId: null, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
+      await recorder({
+        actorId: null,
+        area: "auth",
+        action: "login.fail",
+        targetKind: "user",
+        targetId: "u",
+      });
     }
     // At minute 30 the window starts at minute 20, so only one event is inside it.
     expect(store.rows.filter((r) => r.action === "alert.fired")).toHaveLength(0);
@@ -59,7 +87,13 @@ describe("alert threshold", () => {
     store.settings.alertRules = [rule];
     const recorder = createRecorder(store, { now: () => at(5) });
     for (let i = 0; i < 6; i += 1) {
-      await recorder({ actorId: null, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
+      await recorder({
+        actorId: null,
+        area: "auth",
+        action: "login.fail",
+        targetKind: "user",
+        targetId: "u",
+      });
     }
     expect(store.rows.filter((r) => r.action === "alert.fired")).toHaveLength(1);
   });
@@ -69,7 +103,13 @@ describe("alert threshold", () => {
     store.settings.alertRules = [{ ...rule, enabled: false }];
     const recorder = createRecorder(store, { now: () => at(0) });
     for (let i = 0; i < 4; i += 1) {
-      await recorder({ actorId: null, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
+      await recorder({
+        actorId: null,
+        area: "auth",
+        action: "login.fail",
+        targetKind: "user",
+        targetId: "u",
+      });
     }
     expect(store.rows.filter((r) => r.action === "alert.fired")).toHaveLength(0);
   });
@@ -81,21 +121,41 @@ describe("alert threshold", () => {
     store.settings.alertRules = [{ ...rule, actor }];
     const recorder = createRecorder(store, { now: () => at(0) });
     for (let i = 0; i < 3; i += 1) {
-      await recorder({ actorId: other, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
+      await recorder({
+        actorId: other,
+        area: "auth",
+        action: "login.fail",
+        targetKind: "user",
+        targetId: "u",
+      });
     }
     expect(store.rows.filter((r) => r.action === "alert.fired")).toHaveLength(0);
     for (let i = 0; i < 3; i += 1) {
-      await recorder({ actorId: actor, area: "auth", action: "login.fail", targetKind: "user", targetId: "u" });
+      await recorder({
+        actorId: actor,
+        area: "auth",
+        action: "login.fail",
+        targetKind: "user",
+        targetId: "u",
+      });
     }
     expect(store.rows.filter((r) => r.action === "alert.fired")).toHaveLength(1);
   });
 
   it("never evaluates alerts for area audit events", async () => {
     const store = new MemoryStore();
-    store.settings.alertRules = [{ id: rule.id, name: rule.name, enabled: true, threshold: rule.threshold }];
+    store.settings.alertRules = [
+      { id: rule.id, name: rule.name, enabled: true, threshold: rule.threshold },
+    ];
     const recorder = createRecorder(store, { now: () => at(0) });
     for (let i = 0; i < 4; i += 1) {
-      await recorder({ actorId: null, area: "audit", action: "audit.view", targetKind: "audit", targetId: "log" });
+      await recorder({
+        actorId: null,
+        area: "audit",
+        action: "audit.view",
+        targetKind: "audit",
+        targetId: "log",
+      });
     }
     // The rule matches every event, yet audit-area events never evaluate alerts.
     expect(store.rows.filter((r) => r.action === "alert.fired")).toHaveLength(0);

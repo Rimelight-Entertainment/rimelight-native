@@ -61,7 +61,12 @@ describe("parseAuditQuery", () => {
   });
 
   it("passes the free-text and target filters through", () => {
-    const parsed = parseAuditQuery({ q: "acme", targetKind: "file", targetId: "f-1", scope: "drive:1" });
+    const parsed = parseAuditQuery({
+      q: "acme",
+      targetKind: "file",
+      targetId: "f-1",
+      scope: "drive:1",
+    });
     expect(parsed).toEqual({
       ok: true,
       query: { limit: 50, q: "acme", targetKind: "file", targetId: "f-1", scope: "drive:1" },

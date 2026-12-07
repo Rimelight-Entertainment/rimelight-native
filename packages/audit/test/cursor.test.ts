@@ -35,7 +35,10 @@ describe("cursor encoding", () => {
     const cursor = encodeCursor({ at: T, id: "9" });
     const parsed = parseAuditQuery({ cursor });
     expect(parsed).toEqual({ ok: true, query: { limit: 50, cursor: { at: T, id: "9" } } });
-    expect(parseAuditQuery({ cursor: "%%%" })).toEqual({ ok: false, message: "cursor is not valid." });
+    expect(parseAuditQuery({ cursor: "%%%" })).toEqual({
+      ok: false,
+      message: "cursor is not valid.",
+    });
   });
 });
 
@@ -44,18 +47,33 @@ describe("keyset paging tie-break", () => {
     const store = new MemoryStore();
     const at = new Date(T);
     for (let i = 0; i < 7; i += 1) {
-      await appendAuditEvent(store, { actorId: null, area: "x", action: "tick", targetKind: "t", targetId: String(i) }, at);
+      await appendAuditEvent(
+        store,
+        { actorId: null, area: "x", action: "tick", targetKind: "t", targetId: String(i) },
+        at,
+      );
     }
     // Plus older and newer events around the tie.
-    await appendAuditEvent(store, { actorId: null, area: "x", action: "old", targetKind: "t", targetId: "o" }, new Date("2026-12-06T00:00:00Z"));
-    await appendAuditEvent(store, { actorId: null, area: "x", action: "new", targetKind: "t", targetId: "n" }, new Date("2026-12-08T00:00:00Z"));
+    await appendAuditEvent(
+      store,
+      { actorId: null, area: "x", action: "old", targetKind: "t", targetId: "o" },
+      new Date("2026-12-06T00:00:00Z"),
+    );
+    await appendAuditEvent(
+      store,
+      { actorId: null, area: "x", action: "new", targetKind: "t", targetId: "n" },
+      new Date("2026-12-08T00:00:00Z"),
+    );
 
     const seen: string[] = [];
     let cursor: { at: string; id: string } | undefined;
     for (let page = 0; page < 10; page += 1) {
       const events = await store.list({ limit: 3, ...(cursor ? { cursor } : {}) });
       for (const e of events) seen.push(e.id);
-      const next = nextCursor(events.map((e) => ({ at: e.at, id: e.id })), 3);
+      const next = nextCursor(
+        events.map((e) => ({ at: e.at, id: e.id })),
+        3,
+      );
       if (next === null) break;
       cursor = decodeCursor(next) ?? undefined;
     }

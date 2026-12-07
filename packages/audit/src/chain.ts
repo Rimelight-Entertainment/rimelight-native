@@ -73,7 +73,10 @@ export type VerifyResult = { ok: boolean; checked: number; firstBadSeq: number |
  * walk: when its seq is above 1 its stored prevHash is trusted, and the purge itself is audited (audit.purge) and
  * archived beforehand. Everything after the anchor is verified.
  */
-export async function verifyChain(store: AuditStore, opts: { batch?: number } = {}): Promise<VerifyResult> {
+export async function verifyChain(
+  store: AuditStore,
+  opts: { batch?: number } = {},
+): Promise<VerifyResult> {
   const batch = opts.batch ?? 500;
   let prevHash: string | null = null;
   let prevSeq = 0;
@@ -84,7 +87,8 @@ export async function verifyChain(store: AuditStore, opts: { batch?: number } = 
     for (const r of rows) {
       if (prevHash === null) {
         // Anchor: the log starts at genesis (seq 1, zero prevHash) or after a purge (any higher seq).
-        if (r.seq === 1 && r.prevHash !== GENESIS_HASH) return { ok: false, checked, firstBadSeq: 1 };
+        if (r.seq === 1 && r.prevHash !== GENESIS_HASH)
+          return { ok: false, checked, firstBadSeq: 1 };
         prevHash = r.prevHash;
         prevSeq = r.seq - 1;
       }

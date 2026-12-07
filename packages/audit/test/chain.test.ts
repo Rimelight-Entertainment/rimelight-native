@@ -22,7 +22,14 @@ async function fill(store: MemoryStore, n: number): Promise<void> {
   for (let i = 0; i < n; i += 1) {
     await appendAuditEvent(
       store,
-      { actorId: "u1", area: "space", action: `act.${i}`, targetKind: "item", targetId: String(i), detail: { i, nested: { b: 2, a: 1 } } },
+      {
+        actorId: "u1",
+        area: "space",
+        action: `act.${i}`,
+        targetKind: "item",
+        targetId: String(i),
+        detail: { i, nested: { b: 2, a: 1 } },
+      },
       new Date(Date.UTC(2026, 11, 7, 10, 0, i)),
     );
   }
@@ -72,11 +79,19 @@ describe("hash chain", () => {
   it("verifies an untouched log", async () => {
     const store = new MemoryStore();
     await fill(store, 5);
-    expect(await verifyChain(store, { batch: 2 })).toEqual({ ok: true, checked: 5, firstBadSeq: null });
+    expect(await verifyChain(store, { batch: 2 })).toEqual({
+      ok: true,
+      checked: 5,
+      firstBadSeq: null,
+    });
   });
 
   it("verifies an empty log", async () => {
-    expect(await verifyChain(new MemoryStore())).toEqual({ ok: true, checked: 0, firstBadSeq: null });
+    expect(await verifyChain(new MemoryStore())).toEqual({
+      ok: true,
+      checked: 0,
+      firstBadSeq: null,
+    });
   });
 
   it("detects an edited detail field at the edited event", async () => {

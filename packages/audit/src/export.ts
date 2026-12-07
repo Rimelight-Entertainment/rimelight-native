@@ -113,8 +113,12 @@ const EXCEL_CELL_LIMIT = 32_000;
 
 function xmlText(value: string): string {
   // XML 1.0 forbids most C0 control characters; drop them, escape the markup characters.
-  return value
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+  let kept = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) kept += ch;
+  }
+  return kept
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -130,7 +134,12 @@ function excelDate(iso: string): number {
   return Date.parse(iso) / 86_400_000 + 25_569;
 }
 
-function cellXml(ref: string, value: string | number | null, style: number, isDate: boolean): string {
+function cellXml(
+  ref: string,
+  value: string | number | null,
+  style: number,
+  isDate: boolean,
+): string {
   if (value === null || value === "") return `<c r="${ref}" s="${style}"/>`;
   if (typeof value === "number") return `<c r="${ref}" s="${style}"><v>${value}</v></c>`;
   if (isDate) return `<c r="${ref}" s="1"><v>${excelDate(value)}</v></c>`;
@@ -151,9 +160,7 @@ export function toXlsx(records: readonly AuditRecord[]): Uint8Array {
   records.forEach((r, idx) => {
     const rowNo = idx + 2;
     const values = rowOf(r);
-    const cells = values.map((v, i) =>
-      cellXml(`${columnLetter(i)}${rowNo}`, v, 0, i === 0),
-    );
+    const cells = values.map((v, i) => cellXml(`${columnLetter(i)}${rowNo}`, v, 0, i === 0));
     rows.push(`<row r="${rowNo}">${cells.join("")}</row>`);
   });
   const widths = [22, 8, 38, 20, 12, 28, 16, 38, 16, 16, 40, 24, 60, 68];
@@ -274,7 +281,11 @@ export async function toPdf(records: readonly AuditRecord[], meta: PdfMeta): Pro
   const columns = [
     { title: "At", width: 130, value: (r: AuditRecord) => r.at },
     { title: "Seq", width: 40, value: (r: AuditRecord) => String(r.seq) },
-    { title: "Actor", width: 120, value: (r: AuditRecord) => r.actor?.name ?? r.actor?.id ?? "system" },
+    {
+      title: "Actor",
+      width: 120,
+      value: (r: AuditRecord) => r.actor?.name ?? r.actor?.id ?? "system",
+    },
     { title: "Area", width: 80, value: (r: AuditRecord) => r.area },
     { title: "Action", width: 150, value: (r: AuditRecord) => r.action },
     { title: "Target", width: 200, value: (r: AuditRecord) => `${r.targetKind}:${r.targetId}` },
@@ -349,7 +360,12 @@ export async function toPdf(records: readonly AuditRecord[], meta: PdfMeta): Pro
   return pdf.save();
 }
 
-const EXTENSIONS: Record<ExportFormat, string> = { csv: "csv", jsonl: "jsonl", xlsx: "xlsx", pdf: "pdf" };
+const EXTENSIONS: Record<ExportFormat, string> = {
+  csv: "csv",
+  jsonl: "jsonl",
+  xlsx: "xlsx",
+  pdf: "pdf",
+};
 
 const CONTENT_TYPES: Record<ExportFormat, string> = {
   csv: "text/csv; charset=utf-8",

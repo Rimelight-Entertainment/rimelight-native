@@ -38,7 +38,10 @@ export function decodeCursor(raw: string): AuditCursor | null {
  * The `next` cursor for a page: the (at, id) of its last event when the page is full, so a further page may exist;
  * null when the page is short (end of the log).
  */
-export function nextCursor(events: ReadonlyArray<{ at: string; id: string }>, limit: number): string | null {
+export function nextCursor(
+  events: ReadonlyArray<{ at: string; id: string }>,
+  limit: number,
+): string | null {
   if (events.length === 0 || events.length < limit) return null;
   const last = events[events.length - 1]!;
   return encodeCursor({ at: last.at, id: last.id });

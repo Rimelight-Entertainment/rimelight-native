@@ -48,7 +48,11 @@ const alertRuleSchema = z.object({
   actor: z.string().min(1).optional(),
   threshold: z.object({
     count: z.number().int().min(1).max(1_000_000),
-    windowMinutes: z.number().int().min(1).max(60 * 24 * 31),
+    windowMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(60 * 24 * 31),
   }),
 });
 
@@ -125,7 +129,9 @@ export function auditApi(opts: AuditApiOptions): Hono<Env> {
     const query = parsed.query;
     const events = await store.list(query);
     if (query.cursor === undefined) {
-      await audit(c.get("actor").actorId, "audit.view", "audit", "log", { filter: filterOf(query) });
+      await audit(c.get("actor").actorId, "audit.view", "audit", "log", {
+        filter: filterOf(query),
+      });
     }
     const next = nextCursor(
       events.map((e) => ({ at: e.at, id: e.id })),
@@ -151,7 +157,11 @@ export function auditApi(opts: AuditApiOptions): Hono<Env> {
     const query = everything({ ...filter, before: bounded, limit: MAX_EXPORT_ROWS });
     const count = await store.count(query);
     if (count > MAX_EXPORT_ROWS && (format === "xlsx" || format === "pdf")) {
-      return fail(413, "too_large", `${format} exports are limited to ${MAX_EXPORT_ROWS} rows (matched ${count}). Use csv or jsonl, or narrow the filter.`);
+      return fail(
+        413,
+        "too_large",
+        `${format} exports are limited to ${MAX_EXPORT_ROWS} rows (matched ${count}). Use csv or jsonl, or narrow the filter.`,
+      );
     }
     const who = c.get("actor");
     await audit(who.actorId, "audit.export", "audit", format, { format, filter, count });
@@ -159,15 +169,17 @@ export function auditApi(opts: AuditApiOptions): Hono<Env> {
     let body: BodyInit;
     if (format === "csv") body = toCsv(store.stream(query));
     else if (format === "jsonl") body = toJsonl(store.stream(query));
-    else if (format === "xlsx") body = toXlsx(await collect(store.stream(query)));
+    else if (format === "xlsx") body = new Uint8Array(toXlsx(await collect(store.stream(query))));
     else {
-      body = await toPdf(await collect(store.stream(query)), {
-        title: "Rimelight audit log",
-        exportedBy: who.name ?? who.actorId ?? "unknown",
-        exportedAt: now.toISOString(),
-        filter,
-        count,
-      });
+      body = new Uint8Array(
+        await toPdf(await collect(store.stream(query)), {
+          title: "Rimelight audit log",
+          exportedBy: who.name ?? who.actorId ?? "unknown",
+          exportedAt: now.toISOString(),
+          filter,
+          count,
+        }),
+      );
     }
     return new Response(body, {
       headers: {
@@ -202,7 +214,13 @@ export function auditApi(opts: AuditApiOptions): Hono<Env> {
     if (!parsed.ok) return fail(400, "bad_request", parsed.message);
     const query: AuditQuery = { ...parsed.query, area: "audit", action: "alert.fired" };
     const events = await store.list(query);
-    return c.json({ events, next: nextCursor(events.map((e) => ({ at: e.at, id: e.id })), query.limit) });
+    return c.json({
+      events,
+      next: nextCursor(
+        events.map((e) => ({ at: e.at, id: e.id })),
+        query.limit,
+      ),
+    });
   });
 
   app.get("/audit/settings", async (c) => c.json(await store.getSettings()));
@@ -216,19 +234,30 @@ export function auditApi(opts: AuditApiOptions): Hono<Env> {
     }
     const parsed = settingsSchema.safeParse(body);
     if (!parsed.success) {
-      return fail(400, "bad_request", parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+      return fail(
+        400,
+        "bad_request",
+        parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+      );
     }
     const after = plain<AuditSettings>(parsed.data);
     const before = await store.getSettings();
     await store.putSettings(after);
-    await audit(c.get("actor").actorId, "audit.settings.update", "settings", "audit", { before, after });
+    await audit(c.get("actor").actorId, "audit.settings.update", "settings", "audit", {
+      before,
+      after,
+    });
     return c.json(after);
   });
 
   // POST /audit/purge {area, olderThanDays}: archive to R2, then purge.
   app.post("/audit/purge", async (c) => {
     if (!archive) {
-      return fail(400, "no_archive", "No archive bucket is configured, so events cannot be purged.");
+      return fail(
+        400,
+        "no_archive",
+        "No archive bucket is configured, so events cannot be purged.",
+      );
     }
     let body: unknown;
     try {
@@ -257,4 +286,3 @@ export function auditApi(opts: AuditApiOptions): Hono<Env> {
 
   return app;
 }
-

@@ -8,7 +8,9 @@ const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
 export type AuditQueryParams = Record<string, string | undefined>;
-export type ParseAuditQueryResult = { ok: true; query: AuditQuery } | { ok: false; message: string };
+export type ParseAuditQueryResult =
+  | { ok: true; query: AuditQuery }
+  | { ok: false; message: string };
 
 /** A trimmed non-empty string, or undefined when absent or blank. */
 function text(raw: string | undefined): string | undefined {

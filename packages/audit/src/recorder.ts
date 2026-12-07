@@ -1,7 +1,12 @@
 import { appendAuditEvent } from "./append.ts";
 import { evaluateAlerts } from "./alerts.ts";
 import { isReadAction } from "./reads.ts";
-import { DEFAULT_AUDIT_SETTINGS, type AuditSettings, type AuditStore, type Recorder } from "./types.ts";
+import {
+  DEFAULT_AUDIT_SETTINGS,
+  type AuditSettings,
+  type AuditStore,
+  type Recorder,
+} from "./types.ts";
 
 const SETTINGS_TTL_MS = 60_000;
 

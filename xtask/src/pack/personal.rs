@@ -83,11 +83,12 @@ fn personal_pack_run(version: &str) -> Result<(), String> {
     }
 
     // 2. The Worker bundle, built from the committed config (no account needed). `cmd /C` runs pnpm's Windows shim.
-    // `@rimelight/mail` and `@rimelight/drive` are `link:` dependencies of the worker: pnpm links the folders but does not
+    // `@rimelight/mail`, `@rimelight/drive` and `@rimelight/audit` are `link:` dependencies of the worker: pnpm links the folders but does not
     // install their packages, so a fresh checkout needs their own installs first (each package's pnpm-lock.yaml).
     for (what, name) in [
         ("install the mail package's packages", "mail"),
         ("install the drive package's packages", "drive"),
+        ("install the audit package's packages", "audit"),
     ] {
         personal_run(
             what,

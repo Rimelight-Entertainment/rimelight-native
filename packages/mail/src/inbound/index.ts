@@ -1,5 +1,5 @@
 import type { AttachmentMeta, InboxId, MailEnv, MailHost, StoredMessage } from "../types.ts";
-import { deleteBlobs } from "../outbound/index.ts";
+import { auditSafely, deleteBlobs } from "../outbound/index.ts";
 import { spamVerdict, parseAuthResults, trustedAuthResults } from "./auth.ts";
 import { makeSnippet, parseMime } from "./parse.ts";
 
@@ -12,6 +12,14 @@ interface InboxStub {
 export async function handleEmail(message: ForwardableEmailMessage, env: MailEnv, host: MailHost): Promise<void> {
   const inboxIds = await host.resolveRecipient(message.to);
   if (inboxIds.length === 0) {
+    await auditSafely(host, {
+      inboxId: "",
+      actorId: null,
+      action: "mail.receive.rejected",
+      targetKind: "inbox",
+      targetId: message.to.trim().toLowerCase(),
+      detail: { reason: "unknown_recipient", from: message.from, size: message.rawSize },
+    });
     message.setReject("Unknown recipient");
     return;
   }
@@ -61,8 +69,24 @@ export async function handleEmail(message: ForwardableEmailMessage, env: MailEnv
       deliveredTo: [message.to.trim().toLowerCase()],
     });
 
-    if (result.duplicate) await deleteBlobs(env, [rawR2Key, ...attachments.map((a) => a.r2Key)]);
-    else await notify(host, inboxId, result.message);
+    if (result.duplicate) {
+      await deleteBlobs(env, [rawR2Key, ...attachments.map((a) => a.r2Key)]);
+      continue;
+    }
+    await auditSafely(host, {
+      inboxId,
+      actorId: null,
+      action: "mail.receive.stored",
+      targetKind: "message",
+      targetId: result.message.id,
+      detail: {
+        from: mail.from.address,
+        subject: mail.subject,
+        size: raw.byteLength,
+        spam: result.message.folder === "spam",
+      },
+    });
+    await notify(host, inboxId, result.message);
   }
 }
 

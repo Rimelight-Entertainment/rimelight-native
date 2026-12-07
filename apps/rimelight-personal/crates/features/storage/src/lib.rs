@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use audit_ui::{AuditError, AuditTransport};
+use audit_ui::{AuditError, AuditTransport, BytesReply, JsonReply};
 #[cfg(not(target_arch = "wasm32"))]
 use drive_ui::PartFile;
 use drive_ui::upload::{UploadQueue, UploadView};
@@ -429,20 +429,66 @@ impl DriveTransport for PersonalOriginTransport {
     }
 }
 
-impl AuditTransport for PersonalOriginTransport {
-    fn get(&self, path: &str, reply: Box<dyn FnOnce(Result<Value, AuditError>) + Send>) {
+impl PersonalOriginTransport {
+    /// One audit request with an optional JSON body, answered with its JSON or the server's error.
+    fn audit_json(&self, method: &str, path: &str, body: Option<Value>, reply: JsonReply) {
         let Some(api_path) = Self::api_path(path) else {
-            reply(Err(AuditError::new(
-                None,
-                None,
-                "That request is not on the API.",
-            )));
+            reply(Err(not_on_api_audit()));
+            return;
+        };
+        let (content_type, bytes) = match body {
+            Some(value) => (
+                Some("application/json"),
+                serde_json::to_vec(&value).unwrap_or_default(),
+            ),
+            None => (None, Vec::new()),
+        };
+        self.api
+            .raw(method, api_path, content_type, bytes, move |result| {
+                reply(json_reply(result).map_err(audit_error));
+            });
+    }
+}
+
+/// The audit controller's answer for a path that is not under the API root.
+fn not_on_api_audit() -> AuditError {
+    AuditError::new(None, None, "That request is not on the API.")
+}
+
+impl AuditTransport for PersonalOriginTransport {
+    fn get(&self, path: &str, reply: JsonReply) {
+        self.audit_json("GET", path, None, reply);
+    }
+
+    fn get_bytes(&self, path: &str, reply: BytesReply) {
+        let Some(api_path) = Self::api_path(path) else {
+            reply(Err(not_on_api_audit()));
             return;
         };
         self.api
             .raw("GET", api_path, None, Vec::new(), move |result| {
-                reply(json_reply(result).map_err(audit_error));
+                let outcome = match split(result) {
+                    Ok((status, bytes)) if (200..300).contains(&status) => Ok(bytes),
+                    Ok((status, body)) => {
+                        let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                        Err(DriveError::from_body(
+                            Some(status),
+                            &value,
+                            "The export failed.",
+                        ))
+                    }
+                    Err(error) => Err(error),
+                };
+                reply(outcome.map_err(audit_error));
             });
+    }
+
+    fn put(&self, path: &str, body: Value, reply: JsonReply) {
+        self.audit_json("PUT", path, Some(body), reply);
+    }
+
+    fn post(&self, path: &str, body: Value, reply: JsonReply) {
+        self.audit_json("POST", path, Some(body), reply);
     }
 }
 

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   runTrashCleanup: vi.fn(),
   runNotificationProducers: vi.fn(),
   allInboxIds: vi.fn(),
+  runPersonalAuditJobs: vi.fn(),
 }));
 
 vi.mock("@rimelight/mail", () => ({
@@ -22,6 +23,7 @@ vi.mock("@rimelight/drive", async () => {
   return { publicDriveApi: () => new Hono(), DriveDO: class DriveDO {} };
 });
 vi.mock("#tasks/cleanup", () => ({ runTrashCleanup: mocks.runTrashCleanup }));
+vi.mock("./audit.ts", () => ({ runPersonalAuditJobs: mocks.runPersonalAuditJobs }));
 vi.mock("#tasks/notifications", () => ({ runNotificationProducers: mocks.runNotificationProducers }));
 vi.mock("#api/lib/owner", () => ({ ownerId: () => "owner@example.com" }));
 vi.mock("#api/lib/canvas-room", () => ({ CanvasRoom: class CanvasRoom {} }));
@@ -37,6 +39,7 @@ vi.mock("#api/server", async () => {
 const CRON_TRASH_CLEANUP = "0 3 * * *";
 const CRON_NOTIFICATIONS = "*/15 * * * *";
 const CRON_MAIL = "*/5 * * * *";
+const CRON_AUDIT = "30 3 * * *";
 
 const env = {
   DB: {} as D1Database,
@@ -63,6 +66,7 @@ describe("the Worker's default export", () => {
     mocks.runNotificationProducers.mockResolvedValue({ inserted: 0 });
     mocks.runScheduled.mockResolvedValue(undefined);
     mocks.allInboxIds.mockResolvedValue(["inbox-1"]);
+    mocks.runPersonalAuditJobs.mockResolvedValue(undefined);
     mocks.handleEmail.mockResolvedValue(undefined);
   });
 
@@ -103,6 +107,13 @@ describe("the Worker's default export", () => {
     expect(mocks.runScheduled.mock.calls[0][2]).toEqual(["inbox-1"]);
     expect(mocks.runTrashCleanup).not.toHaveBeenCalled();
     expect(mocks.runNotificationProducers).not.toHaveBeenCalled();
+  });
+
+  it("runs only the audit jobs on their schedule", async () => {
+    await fireCron(CRON_AUDIT);
+    expect(mocks.runPersonalAuditJobs).toHaveBeenCalledTimes(1);
+    expect(mocks.runTrashCleanup).not.toHaveBeenCalled();
+    expect(mocks.runScheduled).not.toHaveBeenCalled();
   });
 
   it("logs a failed job and does not reject, so the event finishes", async () => {

@@ -133,4 +133,8 @@ export const migrations: string[] = [
     DELETE FROM messages_fts WHERE rowid = old.seq;
   END;
   `,
+  // v2: the user who last saved a draft, so a scheduled send can record its real actor. Existing drafts stay NULL.
+  `
+  ALTER TABLE drafts ADD COLUMN author_id TEXT;
+  `,
 ];

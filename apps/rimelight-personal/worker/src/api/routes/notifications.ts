@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { notifications } from "#db/schema";
@@ -9,6 +10,7 @@ import { planOwnedId } from "#api/lib/owned.logic";
 const LIST_LIMIT = 200;
 
 const app = new Hono()
+  .use("*", auditArea("notifications"))
   // GET /api/notifications -> { notifications: [newest first], unreadCount }
   .get("/", async (c) => {
     const d1 = env?.DB;

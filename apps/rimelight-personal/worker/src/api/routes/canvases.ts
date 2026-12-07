@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 /**
  * Canvas routes (Space CV.1, decision 0045, ported to Personal): list, create, read, rename, archive, unarchive, delete
  * for good, the snapshot the live room starts from, and the storage quota. One owner per install: every canvas is the
@@ -34,6 +35,10 @@ async function viewOf(id: string, status = 200, includeArchived = false): Promis
 const noContent = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
 const canvasRoutes = new Hono();
+// Only the canvas paths: this router is mounted at "/", so a wildcard here would also catch other areas.
+for (const path of ["/canvases", "/canvases/:id", "/canvases/:id/archive", "/canvases/:id/unarchive", "/canvases/:id/snapshot", "/me/quota"]) {
+  canvasRoutes.use(path, auditArea("canvases"));
+}
 
 /**
  * GET /api/canvases?scope=personal|shared|project&archived=true: the owner's canvases, most recently updated first.

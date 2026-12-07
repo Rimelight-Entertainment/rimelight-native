@@ -296,11 +296,7 @@ fn run_setup(args: &[String]) -> ExitCode {
         eprintln!("{TOOL} setup: no settings folder on this computer");
         return ExitCode::FAILURE;
     };
-    let saved = Settings {
-        api_base: out.api_base,
-        access_aud: out.access_aud,
-        access_team_origin: out.team_domain,
-    };
+    let saved = Settings::new(out.api_base, out.access_aud, out.team_domain);
     if let Err(e) = settings::save(&path, &saved) {
         eprintln!("{TOOL} setup: {e}");
         return ExitCode::FAILURE;

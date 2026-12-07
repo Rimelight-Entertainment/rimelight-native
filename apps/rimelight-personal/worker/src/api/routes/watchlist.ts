@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { watchlist, type WatchlistData } from "#db/schema";
@@ -30,6 +31,7 @@ function normalizeWatchlistData(raw: unknown): WatchlistData {
 }
 
 const app = new Hono()
+  .use("*", auditArea("watchlist"))
   .get("/", async (c) => {
     const d1 = env?.DB;
     if (!d1) return c.json(EMPTY);

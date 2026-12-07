@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 /**
  * Live canvas routes (Space CV.3, decision 0045, ported to Personal): the ticket that opens a live socket, the socket
  * itself, and notifyRoom, which tells an open room about a change made through the REST routes.
@@ -33,7 +34,9 @@ function roomStub(canvasId: string) {
 }
 
 /** POST /api/canvases/{id}/live-ticket: a single-use ticket for the live socket, with the path to connect to. */
-export const liveTicketRoutes = new Hono<{ Variables: { accessEmail: string } }>().post(
+export const liveTicketRoutes = new Hono<{ Variables: { accessEmail: string } }>()
+  .use("/canvases/:id/live-ticket", auditArea("canvas-live"))
+  .post(
   "/canvases/:id/live-ticket",
   async (c) => {
     try {

@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { board, list, card } from "#db/schema";
@@ -37,6 +38,7 @@ const ownsBoard = async (boardId: string, owner: string): Promise<boolean> =>
   ).length > 0;
 
 const app = new Hono()
+  .use("*", auditArea("projects"))
   .get("/cards", async (c) => {
     const d1 = env?.DB;
     if (!d1) return c.json({ boards: [], lists: [], cards: [] });

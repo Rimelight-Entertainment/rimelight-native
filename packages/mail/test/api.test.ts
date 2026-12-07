@@ -15,6 +15,7 @@ const FROM: Address = { address: "a@example.test" };
 const host: MailHost = {
   resolveRecipient: async (address) => (address.endsWith(".test") ? ["inbox-a"] : []),
   sendAsAddresses: async () => [FROM],
+  audit: async () => {},
 };
 
 const app = createMailApi({

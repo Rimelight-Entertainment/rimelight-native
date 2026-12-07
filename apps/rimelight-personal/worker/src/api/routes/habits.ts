@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { habits } from "#db/schema";
@@ -6,6 +7,7 @@ import { env } from "cloudflare:workers";
 import { ownerId } from "#api/lib/owner";
 
 const app = new Hono()
+  .use("*", auditArea("habits"))
   .get("/", async (c) => {
     const d1 = env?.DB;
     if (!d1) return c.json({ years: [] });

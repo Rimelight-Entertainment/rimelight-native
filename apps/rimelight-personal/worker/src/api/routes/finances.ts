@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import {
@@ -14,6 +15,7 @@ import { ownerId } from "#api/lib/owner";
 import { BASE_CURRENCY, convertBetween, fetchRates } from "#lib/currency";
 
 const app = new Hono()
+  .use("*", auditArea("finances"))
   .get("/rates", async (c) => {
     const rates = await fetchRates();
     if (!rates)

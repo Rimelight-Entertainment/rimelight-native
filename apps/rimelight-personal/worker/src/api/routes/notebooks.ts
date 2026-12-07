@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { notebook, notebookEntry } from "#db/schema";
@@ -10,6 +11,7 @@ function getUserId() {
 }
 
 const app = new Hono()
+  .use("*", auditArea("notebooks"))
   .get("/", async (c) => {
     const d1 = env?.DB;
     if (!d1) return c.json({ notebooks: [] });

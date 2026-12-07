@@ -13,7 +13,7 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use audit_ui::{AuditError, AuditTransport};
+use audit_ui::{AuditError, AuditTransport, BytesReply, JsonReply};
 #[cfg(not(target_arch = "wasm32"))]
 use drive_ui::PartFile;
 use drive_ui::{DriveError, DriveTransport};
@@ -317,8 +317,38 @@ impl DriveTransport for SpaceAdminTransport {
     }
 }
 
+impl SpaceAdminTransport {
+    /// One audit request with an optional JSON body, answered with its JSON or the server's error.
+    fn audit_json(&self, method: Method, path: &str, body: Option<Value>, reply: JsonReply) {
+        let Some(token) = (self.token)() else {
+            reply(Err(audit_error(unauthorized())));
+            return;
+        };
+        let api = self.api.clone();
+        let url = self.absolute(path);
+        spawn(async move {
+            let request = HttpRequest {
+                method,
+                headers: Vec::new(),
+                url,
+                bearer: Some(token),
+                json_body: body.map(|value| value.to_string()),
+                raw_body: None,
+            };
+            let result =
+                check_reply(api.dispatch(request).await).map(|response| body_value(&response.body));
+            reply(result.map_err(audit_error));
+        });
+    }
+}
+
 impl AuditTransport for SpaceAdminTransport {
-    fn get(&self, path: &str, reply: Box<dyn FnOnce(Result<Value, AuditError>) + Send>) {
+    fn get(&self, path: &str, reply: JsonReply) {
+        self.audit_json(Method::Get, path, None, reply);
+    }
+
+    /// The export's bytes, as sent (an export is a binary file, not text).
+    fn get_bytes(&self, path: &str, reply: BytesReply) {
         let Some(token) = (self.token)() else {
             reply(Err(audit_error(unauthorized())));
             return;
@@ -334,10 +364,17 @@ impl AuditTransport for SpaceAdminTransport {
                 json_body: None,
                 raw_body: None,
             };
-            let result =
-                check_reply(api.dispatch(request).await).map(|response| body_value(&response.body));
+            let result = check_reply(api.dispatch(request).await).map(|response| response.bytes);
             reply(result.map_err(audit_error));
         });
+    }
+
+    fn put(&self, path: &str, body: Value, reply: JsonReply) {
+        self.audit_json(Method::Put, path, Some(body), reply);
+    }
+
+    fn post(&self, path: &str, body: Value, reply: JsonReply) {
+        self.audit_json(Method::Post, path, Some(body), reply);
     }
 }
 

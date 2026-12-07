@@ -78,6 +78,7 @@ describe("InboxDO", () => {
     await stub.saveDraft({
       id: "draft-1",
       inboxId: "scheduled",
+      authorId: "user-1",
       from: ME,
       to: [{ address: "bob@example.test" }],
       cc: [],
@@ -93,6 +94,7 @@ describe("InboxDO", () => {
     const due = await stub.dueScheduled(now);
     expect(due.map((d) => d.id)).toEqual(["draft-1"]);
     expect(due[0].from).toEqual(ME);
+    expect(due[0].authorId).toBe("user-1");
   });
 
   it("stores a sent message in the sent folder, read, without the blocklist", async () => {

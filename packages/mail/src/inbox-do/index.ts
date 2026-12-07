@@ -128,6 +128,7 @@ function toDraft(r: Row): Draft {
   return {
     id: r["id"] as string,
     inboxId: r["inbox_id"] as string,
+    authorId: (r["author_id"] as string | null) ?? null,
     from: JSON.parse(r["from_json"] as string) as Address,
     to: parseJson<Address[]>(r["to_json"], []),
     cc: parseJson<Address[]>(r["cc_json"], []),
@@ -448,18 +449,19 @@ export class InboxDO extends DurableObject<MailEnv> {
   saveDraft(d: Omit<Draft, "updatedAt">): Draft {
     const draft: Draft = { ...d, updatedAt: Date.now() };
     this.sql.exec(
-      `INSERT INTO drafts (id, inbox_id, from_json, to_json, cc_json, bcc_json, subject, html_body, text_body,
+      `INSERT INTO drafts (id, inbox_id, author_id, from_json, to_json, cc_json, bcc_json, subject, html_body, text_body,
                            in_reply_to, references_json, attachments_json, scheduled_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
-         inbox_id = excluded.inbox_id, from_json = excluded.from_json, to_json = excluded.to_json,
-         cc_json = excluded.cc_json,
+         inbox_id = excluded.inbox_id, author_id = excluded.author_id, from_json = excluded.from_json,
+         to_json = excluded.to_json, cc_json = excluded.cc_json,
          bcc_json = excluded.bcc_json, subject = excluded.subject, html_body = excluded.html_body,
          text_body = excluded.text_body, in_reply_to = excluded.in_reply_to,
          references_json = excluded.references_json, attachments_json = excluded.attachments_json,
          scheduled_at = excluded.scheduled_at, updated_at = excluded.updated_at`,
       draft.id,
       draft.inboxId,
+      draft.authorId,
       toJson(draft.from),
       toJson(draft.to),
       toJson(draft.cc),

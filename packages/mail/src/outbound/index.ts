@@ -5,6 +5,7 @@ import type {
   Draft,
   DraftClaim,
   InboxId,
+  MailAuditEvent,
   MailEnv,
   MailHost,
   StoredMessage,
@@ -22,6 +23,15 @@ import {
 import { buildMime, type BuildMimeInput, type MimeAttachment } from "./mime.ts";
 
 export type SendMailInput = Omit<BuildMimeInput, "domain">;
+
+/** Records an audit event. A failure is logged and never fails the mail action it describes. */
+export async function auditSafely(host: MailHost, e: MailAuditEvent): Promise<void> {
+  try {
+    await host.audit(e);
+  } catch (err) {
+    console.error("audit_failed", e.action, err);
+  }
+}
 
 /** Failure codes that the API maps to HTTP statuses. */
 export type OutboundCode =
@@ -320,8 +330,18 @@ export type DraftSendOutcome =
  * - partial: some recipients were not reached. The draft is kept with `sendError` and retried
  *   later. After MAX_SEND_ATTEMPTS failures it is never retried, and the Sent copy records what went out.
  * - failed: a non-delivery problem (bad attachment, sender not allowed). Counted as an attempt.
+ *
+ * Each outcome is audited: mail.send.sent, mail.send.failed, mail.send.rate_limited (not counted) and
+ * mail.send.given_up (retries used up). `actorId` is the user who asked for the send: the caller, or the draft's
+ * author for a scheduled send (null for a draft saved before authorId existed).
  */
-export async function sendDraft(env: MailEnv, host: MailHost, inboxId: InboxId, draftId: string): Promise<DraftSendOutcome> {
+export async function sendDraft(
+  env: MailEnv,
+  host: MailHost,
+  inboxId: InboxId,
+  draftId: string,
+  actorId: string | null = null,
+): Promise<DraftSendOutcome> {
   if (!sendingEnabled(env)) throw new OutboundError(SENDING_UNAVAILABLE);
   const stub = inboxStub(env, inboxId);
 
@@ -329,11 +349,22 @@ export async function sendDraft(env: MailEnv, host: MailHost, inboxId: InboxId, 
   if (!claim.ok) return { status: claim.reason };
   const { draft, token } = claim;
 
+  const audit = (action: string, detail: Record<string, unknown>) =>
+    auditSafely(host, { inboxId, actorId, action, targetKind: "draft", targetId: draft.id, detail });
+  // `attempts` is the count the store returned, or null when this call no longer holds the lease.
+  const recordFailure = async (error: string, attempts: number | null, rateLimited: boolean): Promise<void> => {
+    const detail = { error, attempt: attempts };
+    await audit(rateLimited ? "mail.send.rate_limited" : "mail.send.failed", detail);
+    if (attempts !== null && attempts >= MAX_SEND_ATTEMPTS) await audit("mail.send.given_up", detail);
+  };
+
   const fail = async (error: string): Promise<DraftSendOutcome> => {
+    const rateLimited = isRateLimitError(error);
     const attempts = await stub.failDraftSend(draft.id, token, error, {
       permanent: isPermanentFailure(error),
-      rateLimited: isRateLimitError(error),
+      rateLimited,
     });
+    await recordFailure(error, attempts, rateLimited);
     return { status: "failed", error, attempts };
   };
 
@@ -372,9 +403,11 @@ export async function sendDraft(env: MailEnv, host: MailHost, inboxId: InboxId, 
     const error = `delivery_failed: ${result.failed.map((f) => `${f.address} ${f.error}`).join(", ")}`.slice(0, 500);
     const permanent = result.failed.every((f) => isPermanentSendError(f.error));
     const rateLimited = result.failed.every((f) => isRateLimitError(f.error));
-    const attempts = (await stub.failDraftSend(draft.id, token, error, { permanent, rateLimited })) ?? 0;
+    const counted = await stub.failDraftSend(draft.id, token, error, { permanent, rateLimited });
+    const attempts = counted ?? 0;
     const exhausted = attempts >= MAX_SEND_ATTEMPTS;
     const delivered = [...claim.delivered, ...result.delivered];
+    await recordFailure(error, counted, rateLimited);
     if (exhausted && result.delivered.length + claim.delivered.length > 0) {
       // Retries are used up but some recipients have the mail: keep a Sent copy of it.
       await recordSentOrWarn(env, inboxId, input, result);
@@ -386,6 +419,13 @@ export async function sendDraft(env: MailEnv, host: MailHost, inboxId: InboxId, 
   if (orphans) await deleteBlobs(env, orphans);
   const saved = await recordSentOrWarn(env, inboxId, input, result);
   const warning = orphans === null ? "draft_lease_lost" : saved.warning;
+  await audit("mail.send.sent", {
+    messageId: result.messageId,
+    sentId: saved.sentId ?? null,
+    recipients: claim.delivered.length + result.delivered.length,
+    attachmentCount: attachments.length,
+    bytes: attachments.reduce((total, a) => total + a.content.byteLength, 0),
+  });
   return { status: "sent", messageId: result.messageId, sentId: saved.sentId, warning };
 }
 
@@ -410,7 +450,8 @@ export async function runScheduled(env: MailEnv, host: MailHost, inboxIds: Inbox
     }
     for (const draft of due) {
       try {
-        await sendDraft(env, host, inboxId, draft.id);
+        // The scheduler has no user of its own: the send is recorded as the user who scheduled the draft.
+        await sendDraft(env, host, inboxId, draft.id, draft.authorId);
       } catch (err) {
         console.error("scheduled_send_failed", draft.id, err);
       }

@@ -11,7 +11,9 @@ import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { TableRow } from "@rimelight_ui/components/table.slint";
 import { DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TreeRow } from "@drive_ui/drive.slint";
 import { DriveTagsEditor, DriveRolesEditor, DriveAssignmentsEditor, DriveTagItem, DriveRoleItem, DrivePermissionItem, DriveAssignmentItem } from "@drive_ui/admin.slint";
-import { AuditFilters, AuditLogList, AuditRowItem } from "@audit_ui/audit.slint";
+import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
+import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { AuditPanel, AuditFilterBar, AuditSavedFilters, AuditExportButtons, AuditVerifyPanel, AuditSwitch, AuditLogTable, AuditStatsPanel, AuditRetentionEditor, AuditRulesEditor, AuditSchedulesEditor, AuditPurgeRow } from "@audit_ui/audit.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { Combobox } from "@rimelight_ui/components/combobox.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
@@ -378,22 +380,11 @@ export global AdminPagesState {
     in-out property <bool> access-busy: false;
     in-out property <string> access-error;
     in-out property <string> access-load-error;
-    // Audit log: the filter fields, the rows and the paging state.
-    in-out property <string> audit-area;
-    in-out property <string> audit-action;
-    in-out property <string> audit-actor;
-    in-out property <string> audit-before;
-    in-out property <[AuditRowItem]> audit-rows;
-    in-out property <bool> audit-has-more: false;
-    in-out property <bool> audit-loading: false;
-    in-out property <string> audit-error;
-    in-out property <string> audit-expanded-id;
 
     // The page opened (its init).
     callback tags-opened();
     callback roles-opened();
     callback access-opened();
-    callback audit-opened();
     // Asset tags: name and colour (#rrggbb), id and name, id and colour, id and step (-1 up, 1 down), id.
     callback tag-created(string, string);
     callback tag-renamed(string, string);
@@ -412,10 +403,6 @@ export global AdminPagesState {
     callback assignment-add-clicked();
     callback assignment-role-changed(string, string);
     callback assignment-removed(string);
-    // Audit log.
-    callback audit-apply();
-    callback audit-clear();
-    callback audit-load-more();
 }
 
 // Admin > Content > Asset tags (`/admin/content/asset-tags`).
@@ -517,28 +504,174 @@ export component AdminAssetAccessPage inherits VerticalLayout {
     }
 }
 
-// Admin > Security > Audit log (`/admin/audit`): the filters, then the log with Load more.
+// Admin > Security > Audit log (`/admin/audit`): four tabs (Log, Alerts, Stats, Settings), each composed from the shared parts
+// of packages/audit_ui over the AuditPanel global. Its window glue is wire_admin in src/slint_ui/drive_page.rs.
 export component AdminAuditPage inherits VerticalLayout {
-    init => { AdminPagesState.audit-opened(); }
+    in-out property <int> tab: 0;
+    // The expanded row of the alerts table (the log's is in AuditPanel).
+    in-out property <string> alert-expanded;
+
+    init => { AuditPanel.panel-opened("log"); }
     padding: Tokens.space-3;
     spacing: Tokens.space-2;
 
-    AuditFilters {
-        area <=> AdminPagesState.audit-area;
-        action <=> AdminPagesState.audit-action;
-        actor <=> AdminPagesState.audit-actor;
-        before <=> AdminPagesState.audit-before;
-        apply => { AdminPagesState.audit-apply(); }
-        clear => { AdminPagesState.audit-clear(); }
+    function open-tab(index: int) {
+        root.tab = index;
+        if (index == 0) {
+            AuditPanel.panel-opened("log");
+        } else if (index == 1) {
+            AuditPanel.panel-opened("alerts");
+        } else if (index == 2) {
+            AuditPanel.panel-opened("stats");
+        } else {
+            AuditPanel.panel-opened("settings");
+        }
     }
 
-    AuditLogList {
+    Tabs {
+        tabs: [{ label: @tr("Log") }, { label: @tr("Alerts") }, { label: @tr("Stats") }, { label: @tr("Settings") }];
+        active <=> root.tab;
+        activated(index) => { root.open-tab(index); }
+    }
+
+    if root.tab == 0 : VerticalLayout {
         vertical-stretch: 1;
-        events: AdminPagesState.audit-rows;
-        has-more: AdminPagesState.audit-has-more;
-        loading: AdminPagesState.audit-loading;
-        error: AdminPagesState.audit-error;
-        expanded-id <=> AdminPagesState.audit-expanded-id;
-        load-more => { AdminPagesState.audit-load-more(); }
+        spacing: Tokens.space-2;
+
+        AuditFilterBar {
+            area <=> AuditPanel.area;
+            action <=> AuditPanel.action;
+            actor <=> AuditPanel.actor;
+            scope <=> AuditPanel.scope;
+            target-kind <=> AuditPanel.target-kind;
+            target-id <=> AuditPanel.target-id;
+            query <=> AuditPanel.query;
+            after <=> AuditPanel.after;
+            before <=> AuditPanel.before;
+            error: AuditPanel.error;
+            apply => { AuditPanel.apply(); }
+            clear => { AuditPanel.clear(); }
+        }
+        AuditSavedFilters {
+            options: AuditPanel.saved;
+            picked <=> AuditPanel.saved-picked;
+            name <=> AuditPanel.saved-name;
+            apply-picked(name) => { AuditPanel.saved-apply(name); }
+            save-requested(name) => { AuditPanel.saved-save(name); }
+            delete-requested(name) => { AuditPanel.saved-delete(name); }
+        }
+        HorizontalLayout {
+            spacing: Tokens.space-4;
+            AuditExportButtons {
+                picked(format) => { AuditPanel.export-picked(format); }
+            }
+            AuditSwitch {
+                label: @tr("Live");
+                checked <=> AuditPanel.live;
+                toggled(on) => { AuditPanel.live-changed(on); }
+            }
+        }
+        AuditVerifyPanel {
+            busy: AuditPanel.verifying;
+            known: AuditPanel.verify-known;
+            ok: AuditPanel.verify-ok;
+            checked: AuditPanel.verify-checked;
+            bad-seq: AuditPanel.verify-bad-seq;
+            verify => { AuditPanel.verify(); }
+        }
+        AuditLogTable {
+            vertical-stretch: 1;
+            events: AuditPanel.rows;
+            has-more: AuditPanel.has-more;
+            loading: AuditPanel.loading;
+            expanded-id <=> AuditPanel.expanded-id;
+            load-more => { AuditPanel.load-more(); }
+            target-history(kind, id) => { AuditPanel.target-history(kind, id); }
+        }
+    }
+
+    if root.tab == 1 : AuditLogTable {
+        vertical-stretch: 1;
+        events: AuditPanel.alerts;
+        has-more: AuditPanel.alerts-has-more;
+        loading: AuditPanel.alerts-loading;
+        error: AuditPanel.alerts-error;
+        expanded-id <=> root.alert-expanded;
+        load-more => { AuditPanel.alerts-load-more(); }
+        target-history(kind, id) => {
+            AuditPanel.target-history(kind, id);
+            root.tab = 0;
+        }
+    }
+
+    if root.tab == 2 : VerticalLayout {
+        vertical-stretch: 1;
+        spacing: Tokens.space-2;
+
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: @tr("Refresh");
+                clicked => { AuditPanel.panel-opened("stats"); }
+            }
+        }
+        ScrollArea {
+            vertical-stretch: 1;
+            accessible-name: @tr("Audit stats");
+            AuditStatsPanel {
+                areas: AuditPanel.stats-areas;
+                actors: AuditPanel.stats-actors;
+                days: AuditPanel.stats-days;
+                loading: AuditPanel.stats-loading;
+            }
+        }
+    }
+
+    if root.tab == 3 : ScrollArea {
+        vertical-stretch: 1;
+        accessible-name: @tr("Audit settings");
+
+        VerticalLayout {
+            spacing: Tokens.space-4;
+            padding: Tokens.space-2;
+
+            if !AuditPanel.settings-known && !AuditPanel.settings-loading : Button {
+                text: @tr("Load the settings");
+                clicked => { AuditPanel.panel-opened("settings"); }
+            }
+            if AuditPanel.notice != "" : Text {
+                text: AuditPanel.notice;
+                color: Tokens.text-muted;
+                wrap: word-wrap;
+            }
+            AuditRetentionEditor {
+                rows: AuditPanel.retention;
+                set-days(area, days) => { AuditPanel.retention-set(area, days); }
+            }
+            AuditSwitch {
+                label: @tr("Record reads of data");
+                checked: AuditPanel.log-reads;
+                toggled(on) => { AuditPanel.log-reads-set(on); }
+            }
+            AuditRulesEditor {
+                rules: AuditPanel.rules;
+                save(id, name, area, action, actor, count, minutes) => {
+                    AuditPanel.rule-save(id, name, area, action, actor, count, minutes);
+                }
+                toggled(id, on) => { AuditPanel.rule-toggled(id, on); }
+                removed(id) => { AuditPanel.rule-removed(id); }
+            }
+            AuditSchedulesEditor {
+                schedules: AuditPanel.schedules;
+                save(id, name, format, cadence, drive, folder) => {
+                    AuditPanel.schedule-save(id, name, format, cadence, drive, folder);
+                }
+                toggled(id, on) => { AuditPanel.schedule-toggled(id, on); }
+                removed(id) => { AuditPanel.schedule-removed(id); }
+            }
+            AuditPurgeRow {
+                purge(area, days) => { AuditPanel.purge(area, days); }
+            }
+        }
     }
 }

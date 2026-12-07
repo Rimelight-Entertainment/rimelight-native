@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { pets, wishlistItems } from "#db/schema";
@@ -7,6 +8,7 @@ import { ownerId } from "#api/lib/owner";
 import { wishlistResponse } from "./housing.logic";
 
 const app = new Hono()
+  .use("*", auditArea("housing"))
   // Pets
   .get("/pets", async (c) => {
     const d1 = env?.DB;

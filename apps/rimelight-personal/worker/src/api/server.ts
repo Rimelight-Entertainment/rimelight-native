@@ -15,6 +15,7 @@ import todosRoutes from "./routes/todos";
 import watchlistRoutes from "./routes/watchlist";
 import { personalMailApi } from "../mail";
 import { driveAdminApi, personalDriveApi } from "../drive";
+import { personalAuditApi } from "../audit";
 import canvasAssetRoutes from "./routes/canvas-assets";
 import canvasRoutes from "./routes/canvases";
 import { liveSocketRoutes, liveTicketRoutes } from "./routes/canvas-live";
@@ -49,7 +50,8 @@ const api = new Hono()
   .route("/", liveTicketRoutes)
   .route("/mail", personalMailApi())
   .route("/drive", personalDriveApi())
-  .route("/admin", driveAdminApi());
+  .route("/admin", driveAdminApi())
+  .route("/admin", personalAuditApi());
 
 export type ApiType = typeof api;
 export default api;

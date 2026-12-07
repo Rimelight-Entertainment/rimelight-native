@@ -60,3 +60,36 @@ export function originAllowed(origin: string | undefined, requestUrl: string): b
   if (origin === undefined) return true;
   return origin === new URL(requestUrl).origin;
 }
+
+/** One recorded failed sign-in per IP per window. Failures in between are counted, not written. */
+export const SIGN_IN_PROBE_WINDOW_MS = 60_000;
+/** Above this many tracked IPs, entries whose window has passed are dropped, so the map stays bounded. */
+const PROBE_MAP_LIMIT = 1000;
+
+export type ProbeEntry = { lastRecordedAt: number; suppressed: number };
+
+/**
+ * Coalesces failed sign-ins per IP so unauthenticated probes cannot flood the audit log. Returns null while the IP is
+ * inside its window (the failure is counted on its entry). Otherwise returns how many failures were suppressed since the
+ * last recorded one, for the event that is recorded now. The map lives in one isolate, so the limit is per isolate.
+ */
+export function takeSignInProbeSlot(
+  probes: Map<string, ProbeEntry>,
+  ip: string | null,
+  now: number,
+): number | null {
+  const key = ip ?? "unknown";
+  const entry = probes.get(key);
+  if (entry && now - entry.lastRecordedAt < SIGN_IN_PROBE_WINDOW_MS) {
+    entry.suppressed += 1;
+    return null;
+  }
+  const suppressed = entry?.suppressed ?? 0;
+  probes.set(key, { lastRecordedAt: now, suppressed: 0 });
+  if (probes.size > PROBE_MAP_LIMIT) {
+    for (const [k, v] of probes) {
+      if (now - v.lastRecordedAt >= SIGN_IN_PROBE_WINDOW_MS) probes.delete(k);
+    }
+  }
+  return suppressed;
+}

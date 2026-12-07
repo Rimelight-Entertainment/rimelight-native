@@ -1,36 +1,183 @@
 // Audit log markup, shared by Rimelight Space and Rimelight Personal. It draws only.
 //
-// Shared components have no on/off flags. The parts are data in and callbacks out. An app composes its page: it places
-// AuditFilters (Space) or its own row of AuditFilterField parts (Personal, which ignores the actor filter, so it leaves
-// the Actor field out), and it places AuditLogList with the rows the Rust AuditController gives it.
+// Shared components have no on/off flags. The parts take data in and report callbacks out, and each app composes its page
+// from them: its own tabs (Log, Alerts, Stats, Settings), its own placement of the filter bar, and the settings it shows.
+// The state the parts read is the `AuditPanel` global below. The Rust glue of each app fills it from the AuditController
+// (packages/audit_ui/src/lib.rs) and wires its callbacks back to the controller.
 //
 // Columns are sized by `horizontal-stretch`, the same numbers in the header and in every row, so they line up. A row
-// expands on click to show its detail JSON. The expanded row is kept in `expanded-id`.
+// expands on click to show its changes, its detail JSON, its metadata and, for a group, the events in it.
 //
 // No colour, size or font literal lives here: every value comes from Tokens or Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
+import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------------------------------------------------
 
-// One row. `at` is the ISO 8601 instant as the server sends it. `actor` is a name, an id, or "System". `target` is
-// "kind: id". `scope` is empty when the event has none. `detail` is the indented JSON, empty when there is none.
-export struct AuditRowItem {
+// One event. `at` is the ISO 8601 instant as the server sends it. `actor` is a name, an id, or "System". `target` is
+// "kind: id". The other text fields are empty when the event has none. `diff` is the changed fields, one per line.
+export struct AuditEventItem {
     id: string,
     at: string,
     actor: string,
     area: string,
     action: string,
+    target-kind: string,
+    target-id: string,
     target: string,
     scope: string,
     detail: string,
+    diff: string,
+    ip: string,
+    user-agent: string,
+    request-id: string,
+    hash: string,
+}
+
+// One table row: a single event (`count` is 1), or a group of consecutive events with the same actor and action (`count`
+// is more, and `children` are its events, newest first). `event` is the row's own event, the newest of a group.
+export struct AuditRowItem {
+    event: AuditEventItem,
+    count: int,
+    children: [AuditEventItem],
+}
+
+// One bar: its label, its count, and its share of the largest bar (0 to 1).
+export struct AuditBucketItem {
+    key: string,
+    label: string,
+    count: int,
+    share: float,
+}
+
+// One retention period. `days` is the text the person types: a number, or blank to keep forever.
+export struct AuditRetentionItem {
+    area: string,
+    days: string,
+}
+
+// One alert rule. A blank area, action or actor matches any.
+export struct AuditRuleItem {
+    id: string,
+    name: string,
+    enabled: bool,
+    area: string,
+    action: string,
+    actor: string,
+    count: int,
+    window-minutes: int,
+}
+
+// One scheduled export. `filter-text` is the filter it exports, as the server keeps it.
+export struct AuditScheduleItem {
+    id: string,
+    name: string,
+    enabled: bool,
+    format: string,
+    cadence: string,
+    drive-id: string,
+    folder-id: string,
+    filter-text: string,
+    last-run: string,
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The state the parts read, and the actions they report. The Rust glue fills it and answers the callbacks.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export global AuditPanel {
+    // The filter. The app reads these when Apply is pressed. Saved filters are kept apart, in `saved`.
+    in-out property <string> area;
+    in-out property <string> action;
+    in-out property <string> actor;
+    in-out property <string> scope;
+    in-out property <string> target-kind;
+    in-out property <string> target-id;
+    in-out property <string> query;
+    in-out property <string> after;
+    in-out property <string> before;
+
+    // Saved filters: the choices, the one picked, and the name typed for a new one.
+    in property <[SelectOption]> saved;
+    in-out property <string> saved-picked;
+    in-out property <string> saved-name;
+
+    // The log, newest first, and the paging state.
+    in property <[AuditRowItem]> rows;
+    in property <bool> has-more: false;
+    in property <bool> loading: false;
+    in property <string> error;
+    // The id of the expanded row, or empty.
+    in-out property <string> expanded-id;
+    // True while the log reloads itself every 15 seconds.
+    in-out property <bool> live: false;
+
+    // The chain check: whether it has run, and its result.
+    in property <bool> verifying: false;
+    in property <bool> verify-known: false;
+    in property <bool> verify-ok: false;
+    in property <int> verify-checked: 0;
+    // The first bad event's number, or -1.
+    in property <int> verify-bad-seq: -1;
+
+    // Stats for the filter.
+    in property <[AuditBucketItem]> stats-areas;
+    in property <[AuditBucketItem]> stats-actors;
+    in property <[AuditBucketItem]> stats-days;
+    in property <bool> stats-loading: false;
+
+    // Alerts (alert.fired events), newest first.
+    in property <[AuditRowItem]> alerts;
+    in property <bool> alerts-has-more: false;
+    in property <bool> alerts-loading: false;
+    in property <string> alerts-error;
+
+    // Settings. `settings-known` is true once they are loaded.
+    in property <bool> settings-known: false;
+    in property <bool> settings-loading: false;
+    in property <[AuditRetentionItem]> retention;
+    in property <bool> log-reads: false;
+    in property <[AuditRuleItem]> rules;
+    in property <[AuditScheduleItem]> schedules;
+
+    // The message of the last action that is not a load: an export, a purge, a saved filter, a setting.
+    in property <string> notice;
+
+    // Log actions.
+    callback apply();
+    callback clear();
+    callback load-more();
+    callback saved-apply(string);
+    callback saved-save(string);
+    callback saved-delete(string);
+    // A row's history link: the kind and id of its target.
+    callback target-history(string, string);
+    callback live-changed(bool);
+    callback export-picked(string);
+    callback verify();
+    // Opened when a tab is shown: "log", "alerts", "stats" or "settings".
+    callback panel-opened(string);
+    callback alerts-load-more();
+    // Settings actions.
+    callback retention-set(string, string);
+    callback log-reads-set(bool);
+    callback rule-save(string, string, string, string, string, string, string);
+    callback rule-toggled(string, bool);
+    callback rule-removed(string);
+    callback schedule-save(string, string, string, string, string, string);
+    callback schedule-toggled(string, bool);
+    callback schedule-removed(string);
+    callback purge(string, string);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -61,11 +208,17 @@ export component AuditFilterField inherits VerticalLayout {
     }
 }
 
-// The four filters of the Space audit log, with Apply and Clear. `error` is the message for a malformed filter.
-export component AuditFilters inherits VerticalLayout {
+// The filter fields of the log, with Apply and Clear. Every field is here: the servers honour all of them. `error` is the
+// message for a malformed filter.
+export component AuditFilterBar inherits VerticalLayout {
     in-out property <string> area;
     in-out property <string> action;
     in-out property <string> actor;
+    in-out property <string> scope;
+    in-out property <string> target-kind;
+    in-out property <string> target-id;
+    in-out property <string> query;
+    in-out property <string> after;
     in-out property <string> before;
     in property <string> error;
     callback apply();
@@ -95,8 +248,44 @@ export component AuditFilters inherits VerticalLayout {
             submitted => { root.apply(); }
         }
         AuditFilterField {
-            label: @tr("Before");
+            label: @tr("Scope");
+            placeholder: @tr("for example org:org");
+            value <=> root.scope;
+            submitted => { root.apply(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        AuditFilterField {
+            label: @tr("Target kind");
+            placeholder: @tr("for example file");
+            value <=> root.target-kind;
+            submitted => { root.apply(); }
+        }
+        AuditFilterField {
+            label: @tr("Target id");
+            placeholder: @tr("the target's id");
+            value <=> root.target-id;
+            submitted => { root.apply(); }
+        }
+        AuditFilterField {
+            label: @tr("Search");
+            placeholder: @tr("text in the detail");
+            value <=> root.query;
+            submitted => { root.apply(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        AuditFilterField {
+            label: @tr("After");
             placeholder: @tr("2026-12-01T00:00:00Z");
+            value <=> root.after;
+            submitted => { root.apply(); }
+        }
+        AuditFilterField {
+            label: @tr("Before");
+            placeholder: @tr("2026-12-08T00:00:00Z");
             value <=> root.before;
             submitted => { root.apply(); }
         }
@@ -127,15 +316,166 @@ export component AuditFilters inherits VerticalLayout {
     }
 }
 
+// The saved filters: a dropdown of the names, the name for a new one, and Save and Delete.
+export component AuditSavedFilters inherits HorizontalLayout {
+    in property <[SelectOption]> options;
+    in-out property <string> picked;
+    in-out property <string> name;
+    callback apply-picked(string);
+    callback save-requested(string);
+    callback delete-requested(string);
+
+    spacing: Tokens.space-2;
+    alignment: start;
+
+    Select {
+        value <=> root.picked;
+        options: root.options;
+        placeholder: @tr("Saved filters");
+        accessible-name: @tr("Saved filters");
+        changed(choice) => { root.apply-picked(choice); }
+    }
+    Input {
+        text <=> root.name;
+        placeholder: @tr("Name for this filter");
+        accessible-name: @tr("Name for this filter");
+    }
+    Button {
+        text: @tr("Save filter");
+        clicked => { root.save-requested(root.name); }
+    }
+    Button {
+        text: @tr("Delete");
+        variant: ButtonVariant.ghost;
+        enabled: root.picked != "";
+        clicked => { root.delete-requested(root.picked); }
+    }
+}
+
+// Export: one button per format. The app shows its save dialog and writes the bytes.
+export component AuditExportButtons inherits HorizontalLayout {
+    callback picked(string);
+
+    spacing: Tokens.space-2;
+    alignment: start;
+
+    Text {
+        text: @tr("Export");
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+        vertical-alignment: center;
+    }
+    Button {
+        text: @tr("CSV");
+        leading-icon: Icons.download;
+        clicked => { root.picked("csv"); }
+    }
+    Button {
+        text: @tr("JSON lines");
+        leading-icon: Icons.download;
+        clicked => { root.picked("jsonl"); }
+    }
+    Button {
+        text: @tr("Excel");
+        leading-icon: Icons.download;
+        clicked => { root.picked("xlsx"); }
+    }
+    Button {
+        text: @tr("PDF");
+        leading-icon: Icons.download;
+        clicked => { root.picked("pdf"); }
+    }
+}
+
+// The chain check: the button, then a banner with the result once it has run.
+export component AuditVerifyPanel inherits VerticalLayout {
+    in property <bool> busy: false;
+    in property <bool> known: false;
+    in property <bool> ok: false;
+    in property <int> checked: 0;
+    in property <int> bad-seq: -1;
+    callback verify();
+
+    spacing: Tokens.space-2;
+
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: @tr("Check the chain");
+            leading-icon: Icons.shield-check;
+            enabled: !root.busy;
+            clicked => { root.verify(); }
+        }
+    }
+    if root.known : Banner {
+        tone: root.ok ? BannerTone.success : BannerTone.danger;
+        title: root.ok ? @tr("The chain is intact") : @tr("The chain is broken");
+        description: root.ok
+            ? "\{root.checked} events checked."
+            : "\{root.checked} events checked. The first bad event is number \{root.bad-seq}.";
+    }
+}
+
+// A labelled on/off switch. `toggled` reports the new state.
+export component AuditSwitch inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    spacing: Tokens.space-2;
+
+    Switch {
+        text: root.label;
+        accessible-name: root.label;
+        checked <=> root.checked;
+        changed(on) => { root.toggled(on); }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The log
 // ---------------------------------------------------------------------------------------------------------------------
 
-// One row. The column stretches (2 for most, 3 for the target) are the same as the header's., with the detail under it when it is expanded. A click on the header line toggles it.
+// The changes, the metadata and the detail of one event, under its row.
+component AuditEventDetail inherits VerticalLayout {
+    in property <AuditEventItem> event;
+
+    spacing: Tokens.space-1;
+
+    if root.event.diff != "" : Text {
+        text: root.event.diff;
+        color: Tokens.text-primary;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+        wrap: word-wrap;
+    }
+    if root.event.detail != "" : Text {
+        text: root.event.detail;
+        color: Tokens.text-muted;
+        font-family: Tokens.font-mono;
+        font-size: Type.caption.size;
+        wrap: word-wrap;
+    }
+    Text {
+        text: (root.event.ip != "" ? "IP " + root.event.ip + "   " : "")
+            + (root.event.user-agent != "" ? root.event.user-agent + "   " : "")
+            + (root.event.request-id != "" ? "request " + root.event.request-id + "   " : "")
+            + (root.event.hash != "" ? "hash " + root.event.hash : "");
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+        wrap: word-wrap;
+    }
+}
+
+// One row. The header line toggles the expansion. The expanded row shows the event (or a group's events), and a link to
+// the history of the target.
 component AuditLogRow inherits Rectangle {
     in property <AuditRowItem> item;
     in property <bool> expanded;
     callback toggled();
+    callback target-history(string, string);
 
     background: root.expanded ? Tokens.surface-hover : transparent;
 
@@ -145,7 +485,7 @@ component AuditLogRow inherits Rectangle {
             spacing: Tokens.space-2;
             Text {
                 horizontal-stretch: 2;
-                text: root.item.at;
+                text: root.item.event.at;
                 color: Tokens.text-muted;
                 font-family: Type.caption.family;
                 font-size: Type.caption.size;
@@ -153,7 +493,7 @@ component AuditLogRow inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 2;
-                text: root.item.actor;
+                text: root.item.event.actor;
                 color: Tokens.text-primary;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
@@ -161,7 +501,7 @@ component AuditLogRow inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 2;
-                text: root.item.area;
+                text: root.item.event.area;
                 color: Tokens.text-primary;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
@@ -169,7 +509,9 @@ component AuditLogRow inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 2;
-                text: root.item.action;
+                text: root.item.count > 1
+                    ? "\{root.item.count} × \{root.item.event.action}"
+                    : root.item.event.action;
                 color: Tokens.text-primary;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
@@ -177,7 +519,7 @@ component AuditLogRow inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 3;
-                text: root.item.target;
+                text: root.item.event.target;
                 color: Tokens.text-primary;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
@@ -185,19 +527,40 @@ component AuditLogRow inherits Rectangle {
             }
             Text {
                 horizontal-stretch: 2;
-                text: root.item.scope;
+                text: root.item.event.scope;
                 color: Tokens.text-muted;
                 font-family: Type.caption.family;
                 font-size: Type.caption.size;
                 overflow: elide;
             }
         }
-        if root.expanded && root.item.detail != "" : Text {
-            text: root.item.detail;
-            color: Tokens.text-muted;
-            font-family: Tokens.font-mono;
-            font-size: Type.caption.size;
-            wrap: word-wrap;
+        if root.expanded : VerticalLayout {
+            padding-left: Tokens.space-4;
+            padding-right: Tokens.space-2;
+            padding-bottom: Tokens.space-2;
+            spacing: Tokens.space-1;
+
+            if root.item.count > 1 : VerticalLayout {
+                spacing: Tokens.space-1;
+                for child in root.item.children : Text {
+                    text: child.at + "   " + child.actor + "   " + child.action + "   " + child.target;
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    overflow: elide;
+                }
+            }
+            if root.item.count == 1 : AuditEventDetail {
+                event: root.item.event;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("History of this target");
+                    variant: ButtonVariant.ghost;
+                    clicked => { root.target-history(root.item.event.target-kind, root.item.event.target-id); }
+                }
+            }
         }
     }
 
@@ -212,9 +575,8 @@ component AuditLogRow inherits Rectangle {
     }
 }
 
-// The audit log as a table. `events` are newest first. Click a row to show its detail. `has-more` shows Load more,
-// which the app answers with the controller's load_more.
-export component AuditLogList inherits Rectangle {
+// The rows as a table, grouped and expandable. `has-more` shows Load more, which the app answers with load-more.
+export component AuditLogTable inherits Rectangle {
     in property <[AuditRowItem]> events;
     in property <bool> has-more: false;
     in property <bool> loading: false;
@@ -222,6 +584,7 @@ export component AuditLogList inherits Rectangle {
     // The id of the expanded row, or empty. Two-way, so the app can clear it on a new filter.
     in-out property <string> expanded-id: "";
     callback load-more();
+    callback target-history(string, string);
 
     VerticalLayout {
         padding: Tokens.space-2;
@@ -294,12 +657,13 @@ export component AuditLogList inherits Rectangle {
             vertical-stretch: 1;
             accessible-name: @tr("Audit events");
 
-            for ev in root.events : AuditLogRow {
-                item: ev;
-                expanded: root.expanded-id == ev.id;
+            for row in root.events : AuditLogRow {
+                item: row;
+                expanded: root.expanded-id == row.event.id;
                 toggled => {
-                    root.expanded-id = root.expanded-id == ev.id ? "" : ev.id;
+                    root.expanded-id = root.expanded-id == row.event.id ? "" : row.event.id;
                 }
+                target-history(kind, id) => { root.target-history(kind, id); }
             }
         }
 
@@ -315,5 +679,382 @@ export component AuditLogList inherits Rectangle {
             leading-icon: Icons.chevron-down;
             clicked => { root.load-more(); }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Stats
+// ---------------------------------------------------------------------------------------------------------------------
+
+// One list of bars: a title, then each bucket's label, its bar (scaled by `share`), and its count.
+export component AuditBarList inherits VerticalLayout {
+    in property <string> title;
+    in property <[AuditBucketItem]> buckets;
+
+    spacing: Tokens.space-1;
+
+    Text {
+        text: root.title;
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+    }
+    if root.buckets.length == 0 : Text {
+        text: @tr("Nothing in this range.");
+        color: Tokens.text-muted;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+    }
+    for bucket in root.buckets : HorizontalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            horizontal-stretch: 2;
+            text: bucket.label;
+            color: Tokens.text-primary;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            overflow: elide;
+        }
+        Rectangle {
+            horizontal-stretch: 3;
+            height: Tokens.space-3;
+            background: Tokens.surface-sunken;
+            border-radius: Tokens.radius-control;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width * bucket.share;
+                height: parent.height;
+                background: Tokens.accent-fill;
+                border-radius: Tokens.radius-control;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: "\{bucket.count}";
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+        }
+    }
+}
+
+// The counts by area, by person and by day, for the filter in effect.
+export component AuditStatsPanel inherits VerticalLayout {
+    in property <[AuditBucketItem]> areas;
+    in property <[AuditBucketItem]> actors;
+    in property <[AuditBucketItem]> days;
+    in property <bool> loading: false;
+
+    spacing: Tokens.space-3;
+    padding: Tokens.space-2;
+
+    if root.loading : Text {
+        text: @tr("Loading");
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+    }
+    AuditBarList {
+        title: @tr("By area");
+        buckets: root.areas;
+    }
+    AuditBarList {
+        title: @tr("By person");
+        buckets: root.actors;
+    }
+    AuditBarList {
+        title: @tr("By day");
+        buckets: root.days;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Retention by area: one row per area with its days, and a row to add an area. Blank days keep forever.
+export component AuditRetentionEditor inherits VerticalLayout {
+    in property <[AuditRetentionItem]> rows;
+    callback set-days(string, string);
+
+    spacing: Tokens.space-2;
+
+    for row in root.rows : HorizontalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            horizontal-stretch: 2;
+            text: row.area;
+            color: Tokens.text-primary;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        days-input := Input {
+            text: row.days;
+            placeholder: @tr("keep forever");
+            accessible-name: @tr("Days to keep");
+        }
+        Button {
+            text: @tr("Save");
+            clicked => { root.set-days(row.area, days-input.text); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        new-area := Input {
+            horizontal-stretch: 2;
+            placeholder: @tr("area, or * for every area");
+            accessible-name: @tr("Area");
+        }
+        new-days := Input {
+            placeholder: @tr("days");
+            accessible-name: @tr("Days to keep");
+        }
+        Button {
+            text: @tr("Set retention");
+            clicked => { root.set-days(new-area.text, new-days.text); }
+        }
+    }
+}
+
+// The alert rules: each with its switch, Edit and Remove, and a form to add one or, after Edit, to save the rule in place.
+// The threshold is a count within a window of minutes.
+export component AuditRulesEditor inherits VerticalLayout {
+    in property <[AuditRuleItem]> rules;
+    callback save(string, string, string, string, string, string, string);
+    callback toggled(string, bool);
+    callback removed(string);
+
+    // The id of the rule the form edits. Blank when the form adds a new rule.
+    property <string> editing-id;
+
+    spacing: Tokens.space-2;
+
+    for rule in root.rules : HorizontalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            horizontal-stretch: 3;
+            text: rule.name;
+            color: Tokens.text-primary;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            overflow: elide;
+        }
+        Text {
+            horizontal-stretch: 4;
+            text: rule.action + "  " + rule.area + "  " + rule.actor;
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+            overflow: elide;
+        }
+        Text {
+            horizontal-stretch: 2;
+            text: "\{rule.count} in \{rule.window-minutes} min";
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+            overflow: elide;
+        }
+        AuditSwitch {
+            label: @tr("On");
+            checked: rule.enabled;
+            toggled(on) => { root.toggled(rule.id, on); }
+        }
+        Button {
+            text: @tr("Edit");
+            variant: ButtonVariant.ghost;
+            clicked => {
+                root.editing-id = rule.id;
+                rule-name.text = rule.name;
+                rule-area.text = rule.area;
+                rule-action.text = rule.action;
+                rule-actor.text = rule.actor;
+                rule-count.text = "\{rule.count}";
+                rule-window.text = "\{rule.window-minutes}";
+            }
+        }
+        Button {
+            text: @tr("Remove");
+            variant: ButtonVariant.ghost;
+            clicked => { root.removed(rule.id); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        rule-name := Input {
+            horizontal-stretch: 2;
+            placeholder: @tr("name");
+            accessible-name: @tr("Rule name");
+        }
+        rule-area := Input {
+            placeholder: @tr("area");
+            accessible-name: @tr("Area");
+        }
+        rule-action := Input {
+            placeholder: @tr("action");
+            accessible-name: @tr("Action");
+        }
+        rule-actor := Input {
+            placeholder: @tr("actor id");
+            accessible-name: @tr("Actor");
+        }
+        rule-count := Input {
+            text: "5";
+            placeholder: @tr("count");
+            accessible-name: @tr("Count");
+        }
+        rule-window := Input {
+            text: "10";
+            placeholder: @tr("minutes");
+            accessible-name: @tr("Window in minutes");
+        }
+        Button {
+            text: root.editing-id == "" ? @tr("Add rule") : @tr("Save rule");
+            clicked => {
+                root.save(root.editing-id, rule-name.text, rule-area.text, rule-action.text, rule-actor.text, rule-count.text, rule-window.text);
+            }
+        }
+        Button {
+            text: @tr("Clear");
+            variant: ButtonVariant.ghost;
+            visible: root.editing-id != "";
+            clicked => {
+                root.editing-id = "";
+                rule-name.text = "";
+                rule-area.text = "";
+                rule-action.text = "";
+                rule-actor.text = "";
+                rule-count.text = "5";
+                rule-window.text = "10";
+            }
+        }
+    }
+}
+
+// The scheduled exports: each with its switch, Edit and Remove, and a form to add one or, after Edit, to save it in place.
+// A new schedule exports the filter in effect to the drive and folder given; a blank folder saves to the drive's root.
+export component AuditSchedulesEditor inherits VerticalLayout {
+    in property <[AuditScheduleItem]> schedules;
+    callback save(string, string, string, string, string, string);
+    callback toggled(string, bool);
+    callback removed(string);
+
+    // The id of the schedule the form edits. Blank when the form adds a new schedule.
+    property <string> editing-id;
+
+    spacing: Tokens.space-2;
+
+    for schedule in root.schedules : HorizontalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            horizontal-stretch: 3;
+            text: schedule.name;
+            color: Tokens.text-primary;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            overflow: elide;
+        }
+        Text {
+            horizontal-stretch: 4;
+            text: schedule.format + "  " + schedule.cadence + "  drive " + schedule.drive-id + "  " + schedule.filter-text;
+            color: Tokens.text-muted;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+            overflow: elide;
+        }
+        AuditSwitch {
+            label: @tr("On");
+            checked: schedule.enabled;
+            toggled(on) => { root.toggled(schedule.id, on); }
+        }
+        Button {
+            text: @tr("Edit");
+            variant: ButtonVariant.ghost;
+            clicked => {
+                root.editing-id = schedule.id;
+                schedule-name.text = schedule.name;
+                schedule-format.text = schedule.format;
+                schedule-cadence.text = schedule.cadence;
+                schedule-drive.text = schedule.drive-id;
+                schedule-folder.text = schedule.folder-id;
+            }
+        }
+        Button {
+            text: @tr("Remove");
+            variant: ButtonVariant.ghost;
+            clicked => { root.removed(schedule.id); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        schedule-name := Input {
+            horizontal-stretch: 2;
+            placeholder: @tr("name");
+            accessible-name: @tr("Schedule name");
+        }
+        schedule-format := Input {
+            text: "csv";
+            placeholder: @tr("csv, jsonl, xlsx or pdf");
+            accessible-name: @tr("Format");
+        }
+        schedule-cadence := Input {
+            text: "weekly";
+            placeholder: @tr("daily, weekly or monthly");
+            accessible-name: @tr("Cadence");
+        }
+        schedule-drive := Input {
+            horizontal-stretch: 2;
+            placeholder: @tr("drive id");
+            accessible-name: @tr("Drive id");
+        }
+        schedule-folder := Input {
+            horizontal-stretch: 2;
+            placeholder: @tr("folder id (blank for the root)");
+            accessible-name: @tr("Folder id");
+        }
+        Button {
+            text: root.editing-id == "" ? @tr("Add schedule") : @tr("Save schedule");
+            clicked => {
+                root.save(root.editing-id, schedule-name.text, schedule-format.text, schedule-cadence.text, schedule-drive.text, schedule-folder.text);
+            }
+        }
+        Button {
+            text: @tr("Clear");
+            variant: ButtonVariant.ghost;
+            visible: root.editing-id != "";
+            clicked => {
+                root.editing-id = "";
+                schedule-name.text = "";
+                schedule-format.text = "csv";
+                schedule-cadence.text = "weekly";
+                schedule-drive.text = "";
+                schedule-folder.text = "";
+            }
+        }
+    }
+}
+
+// Purge: deletes the events of an area older than a number of days. `*` is every area.
+export component AuditPurgeRow inherits HorizontalLayout {
+    callback purge(string, string);
+
+    spacing: Tokens.space-2;
+
+    purge-area := Input {
+        horizontal-stretch: 2;
+        placeholder: @tr("area, or * for every area");
+        accessible-name: @tr("Area to purge");
+    }
+    purge-days := Input {
+        placeholder: @tr("older than this many days");
+        accessible-name: @tr("Days");
+    }
+    Button {
+        text: @tr("Purge");
+        variant: ButtonVariant.danger;
+        clicked => { root.purge(purge-area.text, purge-days.text); }
     }
 }

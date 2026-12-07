@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { fasting, measurements, workout } from "#db/schema";
@@ -7,6 +8,7 @@ import { ownerId } from "#api/lib/owner";
 import { documentPayload, planFastPatch, planFastPost } from "./health.logic";
 
 const app = new Hono()
+  .use("*", auditArea("health"))
   // Fasting
   .get("/fasting", async (c) => {
     const d1 = env?.DB;

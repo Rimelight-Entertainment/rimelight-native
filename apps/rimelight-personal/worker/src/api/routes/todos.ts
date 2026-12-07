@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { todo } from "#db/schema";
@@ -8,6 +9,7 @@ import { planNewTodo, planTodoPost } from "./todos.logic";
 import { planOwnedId } from "#api/lib/owned.logic";
 
 const app = new Hono()
+  .use("*", auditArea("todos"))
   .get("/", async (c) => {
     const d1 = env?.DB;
     if (!d1) return c.json({ todos: [] });

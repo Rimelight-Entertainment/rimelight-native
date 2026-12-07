@@ -5,8 +5,10 @@ import type { MailEventsDO } from "../events/index.ts";
 import { parseMime } from "../inbound/parse.ts";
 import { buildReply, buildRequest, CalendarError, parseInvite, type InviteAttendee, type ParsedInvite } from "../calendar/index.ts";
 import {
+  auditSafely,
   checkAttachmentRefs,
   deleteBlobs,
+  type DeliveryResult,
   deliver,
   loadAttachments,
   OutboundError,
@@ -21,6 +23,7 @@ import type {
   AttachmentMeta,
   Draft,
   InboxId,
+  MailAuditEvent,
   MailEnv,
   MailEvent,
   MailHost,
@@ -158,6 +161,26 @@ async function calendarText(env: MailEnv, rawR2Key: string): Promise<string | un
   const parsed = await parseMime(await obj.arrayBuffer());
   const part = parsed.attachments.find((a) => a.mimeType.toLowerCase() === "text/calendar");
   return part ? new TextDecoder().decode(part.content) : undefined;
+}
+
+/**
+ * What an audit event says about a send: addresses only (no names), the subject, and the attachment count and bytes.
+ * Bodies and attachment contents never go in.
+ */
+function sendSummary(
+  s: { from: Address; to: Address[]; cc: Address[]; bcc: Address[]; subject: string },
+  attachmentCount: number,
+  bytes: number,
+): Record<string, unknown> {
+  return {
+    from: s.from.address,
+    to: s.to.map((a) => a.address),
+    cc: s.cc.map((a) => a.address),
+    bcc: s.bcc.map((a) => a.address),
+    subject: s.subject,
+    attachmentCount,
+    bytes,
+  };
 }
 
 /** The invite attendee that is one of the inbox's send-as addresses, if any. */
@@ -307,6 +330,22 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     );
   }
 
+  /** Records one audit event for a request, by the current user, with the request's ip, user agent and cf-ray. */
+  function audit(
+    c: MailContext,
+    inboxId: InboxId,
+    e: Pick<MailAuditEvent, "action" | "targetKind" | "targetId" | "detail">,
+  ): Promise<void> {
+    return auditSafely(opts.host, {
+      ...e,
+      inboxId,
+      actorId: opts.userKey(c),
+      ip: c.req.header("cf-connecting-ip") ?? null,
+      userAgent: c.req.header("user-agent") ?? null,
+      requestId: c.req.header("cf-ray") ?? null,
+    });
+  }
+
   // Every /inboxes/:id route passes through this access check first.
   const guard: MiddlewareHandler<{ Bindings: MailEnv }> = async (c, next) => {
     const inboxId = c.req.param("id") ?? "";
@@ -358,6 +397,14 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, patchBodySchema);
     await inboxStub(c.env, id).updateMessages(body.ids, body.patch);
+    for (const messageId of body.ids) {
+      await audit(c, id, {
+        action: "mail.message.update",
+        targetKind: "message",
+        targetId: messageId,
+        detail: { changes: body.patch, batchSize: body.ids.length },
+      });
+    }
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -367,6 +414,14 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const body = await readBody(c, idsBodySchema);
     const keys = await inboxStub(c.env, id).deleteForever(body.ids);
     await deleteBlobs(c.env, keys);
+    for (const messageId of body.ids) {
+      await audit(c, id, {
+        action: "mail.message.delete",
+        targetKind: "message",
+        targetId: messageId,
+        detail: { permanent: true, batchSize: body.ids.length },
+      });
+    }
     await publishChanged(c, id);
     return c.json({ deleted: body.ids.length });
   });
@@ -430,6 +485,12 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
       r2Key,
     };
     await inboxStub(c.env, id).registerUpload(meta);
+    await audit(c, id, {
+      action: "mail.attachment.upload",
+      targetKind: "attachment",
+      targetId: attId,
+      detail: { filename: meta.filename, mimeType: meta.mimeType, size: meta.size },
+    });
     return c.json(meta, 201);
   });
 
@@ -450,17 +511,39 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, draftBodySchema);
     const inbox = inboxStub(c.env, id);
+    const draftId = c.req.param("draftId");
+    // Autosave writes a draft many times, so only its creation and the moment it gets scheduled are audited.
+    const previous = await inbox.getDraft(draftId);
     await checkAttachmentRefs(inbox, id, body.attachments);
-    const draft: Omit<Draft, "updatedAt"> = { ...body, id: c.req.param("draftId"), inboxId: id };
+    const draft: Omit<Draft, "updatedAt"> = { ...body, id: draftId, inboxId: id, authorId: opts.userKey(c) };
     const saved = await inbox.saveDraft(draft);
+    const bytes = body.attachments.reduce((total, a) => total + a.size, 0);
+    if (previous === null) {
+      await audit(c, id, {
+        action: "mail.draft.create",
+        targetKind: "draft",
+        targetId: draft.id,
+        detail: { attachmentCount: body.attachments.length, bytes },
+      });
+    }
+    if (body.scheduledAt !== undefined && previous?.scheduledAt !== body.scheduledAt) {
+      await audit(c, id, {
+        action: "mail.send.scheduled",
+        targetKind: "draft",
+        targetId: draft.id,
+        detail: { ...sendSummary(body, body.attachments.length, bytes), scheduledFor: body.scheduledAt },
+      });
+    }
     await publishChanged(c, id);
     return c.json({ draft: saved });
   });
 
   app.delete("/inboxes/:id/drafts/:draftId", async (c) => {
     const id = c.req.param("id");
-    const keys = await inboxStub(c.env, id).deleteDraft(c.req.param("draftId"));
+    const draftId = c.req.param("draftId");
+    const keys = await inboxStub(c.env, id).deleteDraft(draftId);
     await deleteBlobs(c.env, keys);
+    await audit(c, id, { action: "mail.draft.delete", targetKind: "draft", targetId: draftId, detail: {} });
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -473,7 +556,19 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const body = await readBody(c, sendBodySchema);
 
     if ("draftId" in body) {
-      const outcome = await sendDraft(c.env, opts.host, id, body.draftId);
+      const draft = await inboxStub(c.env, id).getDraft(body.draftId);
+      await audit(c, id, {
+        action: "mail.send.queued",
+        targetKind: "draft",
+        targetId: body.draftId,
+        detail: draft
+          ? {
+              ...sendSummary(draft, draft.attachments.length, draft.attachments.reduce((t, a) => t + a.size, 0)),
+              scheduledFor: draft.scheduledAt ?? null,
+            }
+          : {},
+      });
+      const outcome = await sendDraft(c.env, opts.host, id, body.draftId, opts.userKey(c));
       await publishChanged(c, id);
       switch (outcome.status) {
         case "sent":
@@ -508,8 +603,37 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const { attachments: metas, ...fields } = body;
     const inbox = inboxStub(c.env, id);
     const input: SendMailInput = { ...fields, attachments: await loadAttachments(c.env, inbox, id, metas) };
+    const bytes = input.attachments.reduce((total, a) => total + a.content.byteLength, 0);
+    await audit(c, id, {
+      action: "mail.send.queued",
+      targetKind: "inbox",
+      targetId: id,
+      detail: { ...sendSummary(input, input.attachments.length, bytes), scheduledFor: null },
+    });
     // Throws OutboundError for sender, size and availability problems, mapped in onError.
-    const result = await deliver(c.env, opts.host, id, input);
+    let result: DeliveryResult;
+    try {
+      result = await deliver(c.env, opts.host, id, input);
+    } catch (err) {
+      const error = err instanceof OutboundError ? err.code : "send_failed";
+      await audit(c, id, { action: "mail.send.failed", targetKind: "inbox", targetId: id, detail: { error, attempt: 1 } });
+      throw err;
+    }
+    if (result.failed.length > 0) {
+      await audit(c, id, {
+        action: "mail.send.failed",
+        targetKind: "inbox",
+        targetId: id,
+        detail: { error: "delivery_failed", failed: result.failed.map((f) => f.address), delivered: result.delivered.length, attempt: 1 },
+      });
+    } else {
+      await audit(c, id, {
+        action: "mail.send.sent",
+        targetKind: "message",
+        targetId: result.messageId,
+        detail: { messageId: result.messageId, recipients: result.delivered.length, attachmentCount: input.attachments.length, bytes },
+      });
+    }
     const saved =
       result.delivered.length > 0 || result.failed.length === 0
         ? await recordSentOrWarn(c.env, id, input, result)
@@ -542,6 +666,12 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, signatureSchema);
     await inboxStub(c.env, id).setSignature(body);
+    await audit(c, id, {
+      action: "mail.signature.update",
+      targetKind: "inbox",
+      targetId: id,
+      detail: { htmlLength: body.html.length, textLength: body.text.length },
+    });
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -557,6 +687,7 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, labelSchema);
     await inboxStub(c.env, id).upsertLabel(body.name, body.color);
+    await audit(c, id, { action: "mail.label.upsert", targetKind: "label", targetId: body.name, detail: { color: body.color } });
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -565,6 +696,7 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, labelNameSchema);
     await inboxStub(c.env, id).deleteLabel(body.name);
+    await audit(c, id, { action: "mail.label.delete", targetKind: "label", targetId: body.name, detail: {} });
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -580,6 +712,7 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, blockSchema);
     await inboxStub(c.env, id).addBlock(body.pattern);
+    await audit(c, id, { action: "mail.blocklist.add", targetKind: "blocklist", targetId: body.pattern, detail: {} });
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -588,6 +721,7 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, blockSchema);
     await inboxStub(c.env, id).removeBlock(body.pattern);
+    await audit(c, id, { action: "mail.blocklist.remove", targetKind: "blocklist", targetId: body.pattern, detail: {} });
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -621,14 +755,22 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     const id = c.req.param("id");
     const body = await readBody(c, contactSaveSchema);
     await inboxStub(c.env, id).saveContact(body.address, body.name, Date.now());
+    const address = body.address.trim().toLowerCase();
+    await audit(c, id, { action: "mail.contact.save", targetKind: "contact", targetId: address, detail: {} });
     await publishChanged(c, id);
-    return c.json({ contact: { address: body.address.trim().toLowerCase(), name: body.name, saved: true } });
+    return c.json({ contact: { address, name: body.name, saved: true } });
   });
 
   app.delete("/inboxes/:id/contacts", async (c) => {
     const id = c.req.param("id");
     const body = await readBody(c, contactDeleteSchema);
     await inboxStub(c.env, id).deleteContact(body.address);
+    await audit(c, id, {
+      action: "mail.contact.delete",
+      targetKind: "contact",
+      targetId: body.address.trim().toLowerCase(),
+      detail: {},
+    });
     await publishChanged(c, id);
     return c.json({ ok: true });
   });
@@ -684,11 +826,23 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     // Throws OutboundError for sender, size and availability problems, mapped in onError.
     const result = await deliver(c.env, opts.host, id, input);
     if (result.failed.length > 0) {
+      await audit(c, id, {
+        action: "mail.send.failed",
+        targetKind: "invite",
+        targetId: invite.uid,
+        detail: { error: "delivery_failed", failed: result.failed.map((f) => f.address), delivered: result.delivered.length, attempt: 1 },
+      });
       return c.json({ error: "send_failed", delivered: result.delivered, failed: result.failed }, 502);
     }
     // The status is recorded only once the reply has been delivered.
     await inbox.recordRsvp(invite.uid, invite.recurrenceKey, body.status, me.address, Date.now());
     const saved = await recordSentOrWarn(c.env, id, input, result);
+    await audit(c, id, {
+      action: "mail.invite.rsvp",
+      targetKind: "invite",
+      targetId: invite.uid,
+      detail: { status: body.status, messageId: result.messageId },
+    });
     await publishChanged(c, id);
     return c.json({ status: body.status, messageId: result.messageId, id: saved.sentId, warning: saved.warning });
   });
@@ -729,10 +883,22 @@ export function createMailApi(opts: MailApiOptions): Hono<{ Bindings: MailEnv }>
     };
     const result = await deliver(c.env, opts.host, id, input);
     if (result.failed.length > 0) {
+      await audit(c, id, {
+        action: "mail.send.failed",
+        targetKind: "invite",
+        targetId: uid,
+        detail: { error: "delivery_failed", failed: result.failed.map((f) => f.address), delivered: result.delivered.length, attempt: 1 },
+      });
       await publishChanged(c, id);
       return c.json({ error: "send_failed", uid, delivered: result.delivered, failed: result.failed }, 502);
     }
     const saved = await recordSentOrWarn(c.env, id, input, result);
+    await audit(c, id, {
+      action: "mail.invite.sent",
+      targetKind: "invite",
+      targetId: uid,
+      detail: { ...sendSummary(input, 0, 0), messageId: result.messageId, method: "REQUEST" },
+    });
     await publishChanged(c, id);
     return c.json({ uid, messageId: result.messageId, id: saved.sentId, warning: saved.warning });
   });

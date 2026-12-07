@@ -19,9 +19,22 @@ pub struct Settings {
     pub api_base: String,
     pub access_aud: String,
     pub access_team_origin: String,
+    /// The audit log's saved filters, as `audit_ui::saved_to_json` writes them. Setup starts it empty.
+    #[serde(default = "empty_filters")]
+    pub audit_filters: serde_json::Value,
 }
 
 impl Settings {
+    /// The settings setup saves for a new instance, with no saved audit filters.
+    pub fn new(api_base: String, access_aud: String, access_team_origin: String) -> Self {
+        Self {
+            api_base,
+            access_aud,
+            access_team_origin,
+            audit_filters: serde_json::Value::Array(Vec::new()),
+        }
+    }
+
     pub fn to_instance(&self) -> Result<InstanceConfig, String> {
         InstanceConfig::from_values(
             self.api_base.clone(),
@@ -76,11 +89,11 @@ mod tests {
     use super::*;
 
     fn sample() -> Settings {
-        Settings {
-            api_base: "https://rimelight-personal.example.workers.dev/api".to_owned(),
-            access_aud: "aud-1".to_owned(),
-            access_team_origin: "https://team.cloudflareaccess.com".to_owned(),
-        }
+        Settings::new(
+            "https://rimelight-personal.example.workers.dev/api".to_owned(),
+            "aud-1".to_owned(),
+            "https://team.cloudflareaccess.com".to_owned(),
+        )
     }
 
     #[test]
@@ -117,4 +130,9 @@ mod tests {
         assert!(load(&path).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
+}
+
+/// Settings written before the audit log had saved filters load with none.
+fn empty_filters() -> serde_json::Value {
+    serde_json::Value::Array(Vec::new())
 }

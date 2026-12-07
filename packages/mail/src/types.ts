@@ -68,6 +68,11 @@ export interface ThreadSummary {
 export interface Draft {
   id: string;
   inboxId: InboxId;
+  /**
+   * The user key that last saved the draft through the API. Scheduled sends record it as the actor, since the
+   * scheduler has no user of its own. Null only for drafts saved before this field existed.
+   */
+  authorId: string | null;
   from: Address;
   to: Address[];
   cc: Address[];
@@ -115,6 +120,35 @@ export interface MailHost {
    * A throw is logged and does not affect acceptance.
    */
   onStored?(inboxId: InboxId, message: StoredMessage): Promise<void>;
+  /**
+   * Records one audit event for a mail action: a mutation through the API, a send outcome, or an inbound
+   * delivery. Never pass bodies or attachment contents in `detail`. A throw is logged and does not fail the action.
+   */
+  audit(e: MailAuditEvent): Promise<void>;
+}
+
+export type MailAuditTargetKind =
+  | "message"
+  | "draft"
+  | "inbox"
+  | "label"
+  | "contact"
+  | "blocklist"
+  | "attachment"
+  | "invite";
+
+/** One audit event for a mail action. `inboxId` is "" when no inbox applies (a rejected inbound message). */
+export interface MailAuditEvent {
+  inboxId: string;
+  /** The user who acted, or null for system actions (scheduled sends, inbound mail). */
+  actorId: string | null;
+  action: string;
+  targetKind: MailAuditTargetKind;
+  targetId: string;
+  detail?: Record<string, unknown>;
+  ip?: string | null;
+  userAgent?: string | null;
+  requestId?: string | null;
 }
 
 /** Rate-limited sends wait this long before the first retry; each further limit doubles it, up to the max. */

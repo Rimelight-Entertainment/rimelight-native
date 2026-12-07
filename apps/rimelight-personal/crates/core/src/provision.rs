@@ -24,7 +24,7 @@ pub const MODULE_NAME: &str = "fetch.js";
 /// match a `CRON_*` constant in `worker/src/fetch.ts`, which picks the job by its schedule. A Worker upload does not set
 /// them, and setting them replaces the whole list, so every schedule the Worker handles goes here (and the same list is in
 /// `worker/cloudflare.config.ts` and `worker/wrangler.bundle.jsonc`).
-pub const CRONS: &[&str] = &["0 3 * * *", "*/15 * * * *", "*/5 * * * *"];
+pub const CRONS: &[&str] = &["0 3 * * *", "30 3 * * *", "*/15 * * * *", "*/5 * * * *"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CfMethod {
@@ -134,6 +134,10 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0005_drop_storage_files",
         include_str!("../../../worker/drizzle/0005_drop_storage_files.sql"),
+    ),
+    (
+        "0006_audit",
+        include_str!("../../../worker/drizzle/0006_audit.sql"),
     ),
 ];
 
@@ -1872,6 +1876,7 @@ mod tests {
                 *fake.schedules.borrow(),
                 [json!([
                     { "cron": "0 3 * * *" },
+                    { "cron": "30 3 * * *" },
                     { "cron": "*/15 * * * *" },
                     { "cron": "*/5 * * * *" },
                 ])]
@@ -2664,8 +2669,13 @@ mod tests {
 
     #[test]
     fn a_pending_destructive_migration_is_listed_by_name() {
-        // 0001 and 0002 only create tables, so nothing is listed while 0000 is applied.
-        let fake = deployed(vec!["0000_personal_backend"]);
+        // Everything after 0005 only adds tables, columns and triggers, so nothing is listed while 0000-0005 are applied.
+        let fake = deployed(
+            all_names()
+                .into_iter()
+                .filter(|name| *name <= "0005~")
+                .collect(),
+        );
         let ready = check_update(&fake, update_plan()).expect("checked");
         assert!(ready.deletes().is_empty());
         // On a fresh database 0000 is pending, and it drops tables, so it is listed by name.

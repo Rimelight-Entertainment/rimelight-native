@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { groceries } from "#db/schema";
@@ -7,6 +8,7 @@ import { ownerId } from "#api/lib/owner";
 import { clearBought, resetAllToNeedBuy } from "./groceries.logic";
 
 const app = new Hono()
+  .use("*", auditArea("groceries"))
   .get("/", async (c) => {
     const d1 = env?.DB;
     if (!d1) return c.json({ stores: [], categories: [] });

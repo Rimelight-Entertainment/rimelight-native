@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -14,9 +14,10 @@ import {
 import { env as workerEnv } from "cloudflare:workers";
 import type { DriveDO } from "@rimelight/drive/do";
 import { db } from "#db";
-import { auditEvents, driveTags, roleAssignments, roles, type AuditEventRow } from "#db/schema";
+import { driveTags, roleAssignments, roles } from "#db/schema";
 import { ownerId } from "#api/lib/owner";
 import { DRIVE_LIMITS } from "./limits.ts";
+import { record } from "./audit.ts";
 import {
   MUSIC_SOURCE_KIND,
   driveRefsOf,
@@ -26,7 +27,7 @@ import {
 
 /**
  * The Personal drive: the DriveHost (identity, roles, tags, audit, limits) behind the shared drive API, the admin
- * routes for tags and the audit log, and the roles the owner holds. Like mail.ts, this file is the app's side of the
+ * routes for tags, and the roles the owner holds. Like mail.ts, this file is the app's side of the
  * shared module. Personal has one owner, who holds the built-in `owner` role on every drive.
  */
 
@@ -108,74 +109,6 @@ export async function syncDriveRefs(previous: unknown, next: unknown): Promise<v
   }
 }
 
-/* ---------- audit ---------- */
-
-export type AuditInput = {
-  actorId: string | null;
-  area: string;
-  action: string;
-  targetKind: string;
-  targetId: string;
-  scope?: string;
-  detail?: Record<string, unknown>;
-};
-
-/** Records one audit event. Never throws: a failed write is logged and the caller carries on. */
-export async function recordAudit(e: AuditInput): Promise<void> {
-  try {
-    await db.insert(auditEvents).values({
-      id: crypto.randomUUID(),
-      at: new Date(),
-      actorId: e.actorId,
-      area: e.area,
-      action: e.action,
-      targetKind: e.targetKind,
-      targetId: e.targetId,
-      scope: e.scope ?? null,
-      detail: e.detail ?? {},
-    });
-  } catch (err) {
-    console.error("audit write failed", err);
-  }
-}
-
-const DEFAULT_AUDIT_LIMIT = 50;
-const MAX_AUDIT_LIMIT = 200;
-
-/** The query of GET /api/admin/audit, checked. `before` is an ISO 8601 instant (a keyset cursor). */
-function parseAuditQuery(q: { area?: string; action?: string; before?: string; limit?: string }):
-  | { ok: true; area?: string; action?: string; before?: Date; limit: number }
-  | { ok: false; message: string } {
-  const text = (raw: string | undefined) => raw?.trim() || undefined;
-  const out: { area?: string; action?: string; before?: Date; limit: number } = { limit: DEFAULT_AUDIT_LIMIT };
-  const area = text(q.area);
-  const action = text(q.action);
-  if (area !== undefined) out.area = area;
-  if (action !== undefined) out.action = action;
-  const before = text(q.before);
-  if (before !== undefined) {
-    const time = Date.parse(before);
-    if (!/^\d{4}-\d{2}-\d{2}T/.test(before) || Number.isNaN(time)) {
-      return { ok: false, message: "before must be an ISO 8601 date-time." };
-    }
-    out.before = new Date(time);
-  }
-  const limit = text(q.limit);
-  if (limit !== undefined) {
-    const n = Number(limit);
-    if (!/^\d+$/.test(limit) || !Number.isInteger(n) || n < 1 || n > MAX_AUDIT_LIMIT) {
-      return { ok: false, message: `limit must be an integer from 1 to ${MAX_AUDIT_LIMIT}.` };
-    }
-    out.limit = n;
-  }
-  return { ok: true, ...out };
-}
-
-/** The detail column as an object: the JSON column comes back parsed. */
-function detailObject(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-}
-
 /* ---------- the DriveHost ---------- */
 
 /** The owner's drive id: the one drive Personal has. */
@@ -197,7 +130,7 @@ export function personalDriveHost(): DriveHost {
     },
     canTransfer: () => false,
     async audit(e: AuditEvent) {
-      await recordAudit({
+      await record({
         actorId: e.actorId,
         area: "drive",
         action: e.action,
@@ -216,7 +149,7 @@ export function personalDriveApi(): Hono<{ Bindings: DriveEnv }> {
   return driveApi({ host: personalDriveHost() });
 }
 
-/* ---------- admin: tags, audit ---------- */
+/* ---------- admin: tags ---------- */
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const tagCreate = z.object({
@@ -230,7 +163,7 @@ const tagPatch = z.object({
   sort: z.number().int().optional(),
 });
 
-/** The admin routes, mounted at /api/admin. Access already guards /api, and this instance has one owner. */
+/** The tag routes, mounted at /api/admin (the audit log is at /api/admin too, see audit.ts). Access already guards /api. */
 export function driveAdminApi(): Hono {
   const app = new Hono();
 
@@ -246,7 +179,7 @@ export function driveAdminApi(): Hono {
     const [clash] = await db.select({ id: driveTags.id }).from(driveTags).where(eq(driveTags.name, tag.name)).limit(1);
     if (clash) return c.json({ error: "name_taken" }, 409);
     await db.insert(driveTags).values(tag);
-    await recordAudit({ actorId: ownerId(), area: "drive", action: "tag.create", targetKind: "tag", targetId: tag.id, detail: { name: tag.name } });
+    await record({ actorId: ownerId(), area: "drive", action: "tag.create", targetKind: "tag", targetId: tag.id, detail: { name: tag.name } });
     return c.json({ tag }, 201);
   });
 
@@ -265,7 +198,7 @@ export function driveAdminApi(): Hono {
       .set({ name: parsed.data.name ?? current.name, color: parsed.data.color ?? current.color, sort: parsed.data.sort ?? current.sort })
       .where(eq(driveTags.id, id))
       .returning();
-    await recordAudit({ actorId: ownerId(), area: "drive", action: "tag.update", targetKind: "tag", targetId: id, detail: { ...parsed.data } });
+    await record({ actorId: ownerId(), area: "drive", action: "tag.update", targetKind: "tag", targetId: id, detail: { ...parsed.data } });
     return c.json({ tag });
   });
 
@@ -274,49 +207,8 @@ export function driveAdminApi(): Hono {
     const id = c.req.param("id");
     const deleted = await db.delete(driveTags).where(eq(driveTags.id, id)).returning({ id: driveTags.id });
     if (deleted.length === 0) return c.json({ error: "not_found" }, 404);
-    await recordAudit({ actorId: ownerId(), area: "drive", action: "tag.delete", targetKind: "tag", targetId: id });
+    await record({ actorId: ownerId(), area: "drive", action: "tag.delete", targetKind: "tag", targetId: id });
     return c.json({ ok: true });
-  });
-
-  // Newest first, keyset on `at`: `next` is the oldest `at` of a full page, passed back as `before`.
-  app.get("/audit", async (c) => {
-    const parsed = parseAuditQuery({
-      area: c.req.query("area"),
-      action: c.req.query("action"),
-      before: c.req.query("before"),
-      limit: c.req.query("limit"),
-    });
-    if (!parsed.ok) return c.json({ error: "invalid_query", message: parsed.message }, 400);
-    try {
-      const rows: AuditEventRow[] = await db
-        .select()
-        .from(auditEvents)
-        .where(
-          and(
-            parsed.area !== undefined ? eq(auditEvents.area, parsed.area) : undefined,
-            parsed.action !== undefined ? eq(auditEvents.action, parsed.action) : undefined,
-            parsed.before !== undefined ? lt(auditEvents.at, parsed.before) : undefined,
-          ),
-        )
-        .orderBy(desc(auditEvents.at), desc(auditEvents.id))
-        .limit(parsed.limit);
-      const events = rows.map((row) => ({
-        id: row.id,
-        at: row.at.toISOString(),
-        actor: row.actorId ? { id: row.actorId, name: null as string | null } : null,
-        area: row.area,
-        action: row.action,
-        targetKind: row.targetKind,
-        targetId: row.targetId,
-        scope: row.scope ?? null,
-        detail: detailObject(row.detail),
-      }));
-      const next = events.length < parsed.limit || events.length === 0 ? null : events[events.length - 1]!.at;
-      return c.json({ events, next });
-    } catch (err) {
-      console.error("drive audit read failed", err);
-      return c.json({ error: "internal_error" }, 500);
-    }
   });
 
   return app;

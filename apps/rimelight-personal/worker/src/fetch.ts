@@ -6,6 +6,7 @@ import { runTrashCleanup } from "#tasks/cleanup";
 import { runNotificationProducers } from "#tasks/notifications";
 import { ownerId } from "#api/lib/owner";
 import { allInboxIds, personalMailHost } from "./mail";
+import { runPersonalAuditJobs } from "./audit.ts";
 
 export { InboxDO, MailEventsDO } from "@rimelight/mail";
 export { CanvasRoom } from "#api/lib/canvas-room";
@@ -24,6 +25,8 @@ const mailEnv = (env: Env): MailEnv => ({
 const CRON_TRASH_CLEANUP = "0 3 * * *";
 const CRON_NOTIFICATIONS = "*/15 * * * *";
 const CRON_MAIL = "*/5 * * * *";
+/** 03:30 daily: the audit jobs (retention, archive, scheduled exports and alerts). After the trash clean-up. */
+const CRON_AUDIT = "30 3 * * *";
 
 /** Runs one job. A failure is logged here, so it does not stop the other jobs of the same event. */
 async function runJob(name: string, job: () => Promise<unknown>): Promise<void> {
@@ -61,6 +64,10 @@ const scheduled = (controller: ScheduledController, env: Env, ctx: ExecutionCont
         await runScheduled(mailEnv(env), personalMailHost(env), await allInboxIds(), Date.now());
       }),
     );
+    return;
+  }
+  if (controller.cron === CRON_AUDIT) {
+    ctx.waitUntil(runJob("Audit", () => runPersonalAuditJobs()));
   }
 };
 

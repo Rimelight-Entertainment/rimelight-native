@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 /**
  * Canvas asset routes (Space CV.1/CV.2 and CV-V, decisions 0045 and 0046, ported to Personal): upload, import from an
  * https URL, the original bytes (streamed, with Range for video seeking), the thumbnails, and videos in parts through an
@@ -257,6 +258,10 @@ async function ownedCanvas(c: Context, includeArchived = false): Promise<Canvas 
 }
 
 const canvasAssetRoutes = new Hono();
+// Only the asset and upload paths: this router is mounted at "/", so a wildcard here would also catch other areas.
+for (const path of ["/canvases/:id/assets", "/canvases/:id/assets/*", "/canvases/:id/uploads", "/canvases/:id/uploads/*"]) {
+  canvasAssetRoutes.use(path, auditArea("canvas-assets"));
+}
 
 /**
  * POST /api/canvases/{id}/assets: the body is the image, `X-File-Name` names it (percent-encoded). At most 50 MB.

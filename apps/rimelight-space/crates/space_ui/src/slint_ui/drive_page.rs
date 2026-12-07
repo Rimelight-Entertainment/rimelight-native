@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use audit_ui::{AuditController, AuditFilter, AuditRow};
+use audit_ui::AuditController;
 use drive_ui::admin::{AssignmentsAdmin, RolesAdmin, TagsAdmin};
 use drive_ui::upload::{UploadItem, UploadQueue, UploadState, UploadView};
 use drive_ui::{
@@ -46,10 +46,11 @@ use space_proto::people::OrgTreeEntry;
 use super::workspace::APP_FOLDER;
 use crate::slint_ui::clipboard;
 use crate::slint_ui::{
-    AdminPagesState, AppWindow, AssetsState, AuditRowItem, DriveAssignmentItem, DriveCrumb,
-    DriveFileItem, DriveFolderItem, DrivePendingKind, DrivePermissionItem, DriveRefItem,
-    DriveRoleItem, DriveTagItem, DriveTagOption, DriveTargetOption, DriveUploadItem, Icons,
-    SelectOption, TableRow, TransfersState, TreeRow,
+    AdminPagesState, AppWindow, AssetsState, AuditBucketItem, AuditEventItem, AuditPanel,
+    AuditRetentionItem, AuditRowItem, AuditRuleItem, AuditScheduleItem, DriveAssignmentItem,
+    DriveCrumb, DriveFileItem, DriveFolderItem, DrivePendingKind, DrivePermissionItem,
+    DriveRefItem, DriveRoleItem, DriveTagItem, DriveTagOption, DriveTargetOption, DriveUploadItem,
+    Icons, SelectOption, TableRow, TransfersState, TreeRow,
 };
 
 /// How many decoded thumbnails are kept. When there are more, the ones the window no longer shows are dropped.
@@ -399,10 +400,7 @@ pub fn wire_admin(ui: &AppWindow) {
         admin_act(move |admin| admin.assign.remove(employee.as_str()))
     });
 
-    state.on_audit_opened(|| admin_act(|admin| admin.audit.refresh()));
-    state.on_audit_apply(audit_apply);
-    state.on_audit_clear(audit_clear);
-    state.on_audit_load_more(|| admin_act(|admin| admin.audit.load_more()));
+    wire_audit(ui);
 }
 
 /// Drops the page and the services. Replies still in flight are ignored, since their generation is old.
@@ -2087,26 +2085,18 @@ fn push_admin(ui: &AppWindow) {
     state.set_access_busy(assign.busy);
     state.set_access_error(assign.error.clone().into());
 
-    let audit = admin.audit.view();
-    state.set_audit_rows(model(audit.rows.iter().map(audit_item).collect()));
-    state.set_audit_has_more(audit.has_more);
-    state.set_audit_loading(audit.loading);
-    state.set_audit_error(audit.error.clone().into());
+    push_audit(ui, &admin.audit.view());
 }
 
-/// One audit row for the list (UI thread).
-fn audit_item(row: &AuditRow) -> AuditRowItem {
-    AuditRowItem {
-        id: row.id.clone().into(),
-        at: row.at.clone().into(),
-        actor: row.actor.clone().into(),
-        area: row.area.clone().into(),
-        action: row.action.clone().into(),
-        target: row.target.clone().into(),
-        scope: row.scope.clone().into(),
-        detail: row.detail.clone().into(),
-    }
+// The audit page's window glue (Admin > Security > Audit log). The page's Slint glue is `audit_panel_glue!` (packages/audit_ui),
+// shared with Personal. This app reaches the controller through `admin_act`, which runs on the UI thread.
+
+/// Runs `f` with the audit controller, when the admin services are up (UI thread).
+fn with_audit(f: impl FnOnce(&AuditController)) {
+    admin_act(|admin| f(&admin.audit));
 }
+
+audit_ui::audit_panel_glue!(AppWindow, with_audit);
 
 /// Opens the asset access page: loads the role options (the roles list), the people to add and the drives to pick from.
 /// The people and drives are read here, not through a controller, so their replies are drawn by these callbacks.
@@ -2237,36 +2227,6 @@ fn assignment_add_clicked() {
     }
     state.set_add_employee("".into());
     admin_act(move |admin| admin.assign.set_role(&employee, &role));
-}
-
-/// Applies the audit filter fields and loads the first page (UI thread).
-fn audit_apply() {
-    let Some(ui) = window() else {
-        return;
-    };
-    let state = ui.global::<AdminPagesState>();
-    let filter = AuditFilter {
-        area: state.get_audit_area().to_string(),
-        action: state.get_audit_action().to_string(),
-        actor: state.get_audit_actor().to_string(),
-        before: state.get_audit_before().to_string(),
-    };
-    state.set_audit_expanded_id("".into());
-    admin_act(move |admin| admin.audit.set_filter(filter));
-}
-
-/// Clears the audit filter fields and loads the unfiltered first page (UI thread).
-fn audit_clear() {
-    let Some(ui) = window() else {
-        return;
-    };
-    let state = ui.global::<AdminPagesState>();
-    state.set_audit_area("".into());
-    state.set_audit_action("".into());
-    state.set_audit_actor("".into());
-    state.set_audit_before("".into());
-    state.set_audit_expanded_id("".into());
-    admin_act(|admin| admin.audit.set_filter(AuditFilter::default()));
 }
 
 #[cfg(test)]

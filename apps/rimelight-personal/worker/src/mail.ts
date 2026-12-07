@@ -14,6 +14,7 @@ import {
 import { db } from "#db";
 import { mailInboxes } from "#db/schema";
 import { ownerId } from "#api/lib/owner";
+import { record } from "./audit.ts";
 
 /** The catch-all row's address. It is a marker: the catch-all takes every address on DOMAINS. */
 const CATCHALL_ADDRESS = "*";
@@ -95,18 +96,48 @@ export function personalMailHost(e: Env): MailHost {
     async onStored(inboxId, message: StoredMessage) {
       await notifyStored(e as unknown as MailEnv, [ownerId()], inboxId, message);
     },
+    async audit(ev) {
+      // The actor is the owner for request-driven events, and null for inbound and scheduled ones.
+      await record({
+        actorId: ev.actorId,
+        area: "mail",
+        action: ev.action,
+        targetKind: ev.targetKind,
+        targetId: ev.targetId,
+        scope: ev.inboxId === "" ? undefined : ev.inboxId,
+        detail: ev.detail ?? {},
+        ip: ev.ip ?? null,
+        userAgent: ev.userAgent ?? null,
+        requestId: ev.requestId ?? null,
+      });
+    },
   };
 }
 
-/** Creates a named inbox from the request body. Both routes share it, so the validation and defaults are the same. */
-async function createNamedInbox(c: MailContext): Promise<Response> {
-  const parsed = namedInboxBody.safeParse(await c.req.json().catch(() => undefined));
-  if (!parsed.success) return c.json({ error: "invalid_body" }, 400);
-  return addNamedInbox(c, parsed.data.address, parsed.data.displayName);
+/** Records a registry change made by a request. Registry routes are not in the mail package, so they record here. */
+function auditRegistry(c: MailContext, action: string, inboxId: InboxId, detail: Record<string, unknown>): Promise<void> {
+  return record({
+    actorId: ownerId(),
+    area: "mail",
+    action,
+    targetKind: "inbox",
+    targetId: inboxId,
+    detail,
+    ip: c.req.header("cf-connecting-ip") ?? null,
+    userAgent: c.req.header("user-agent") ?? null,
+    requestId: c.req.header("cf-ray") ?? null,
+  });
 }
 
-/** Creates a named inbox for an address on a configured domain. */
-async function addNamedInbox(c: MailContext, address: string, displayName?: string): Promise<Response> {
+/** Creates a named inbox from the request body. Both routes share it, so the validation and defaults are the same. */
+async function createNamedInbox(c: MailContext, action: string): Promise<Response> {
+  const parsed = namedInboxBody.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success) return c.json({ error: "invalid_body" }, 400);
+  return addNamedInbox(c, parsed.data.address, action, parsed.data.displayName);
+}
+
+/** Creates a named inbox for an address on a configured domain, and audits it under `action`. */
+async function addNamedInbox(c: MailContext, address: string, action: string, displayName?: string): Promise<Response> {
   const lower = address.trim().toLowerCase();
   if (!configuredDomains(workerEnv).includes(domainOf(lower))) {
     return c.json({ error: "domain_not_configured" }, 400);
@@ -124,6 +155,7 @@ async function addNamedInbox(c: MailContext, address: string, displayName?: stri
     kind: "named" as const,
   };
   await db.insert(mailInboxes).values(row);
+  await auditRegistry(c, action, row.id, { address: lower, kind: "named" });
   return c.json({ inbox: row }, 201);
 }
 
@@ -154,13 +186,14 @@ export function personalMailApi(): Hono<{ Bindings: MailEnv }> {
   });
 
   app.post("/registry", async (c) => {
-    return createNamedInbox(c);
+    return createNamedInbox(c, "mail.inbox.create");
   });
 
   app.delete("/registry", async (c) => {
     const id = c.req.query("id");
     if (!id) return c.json({ error: "missing_id" }, 400);
     await db.delete(mailInboxes).where(eq(mailInboxes.id, id));
+    await auditRegistry(c, "mail.inbox.delete", id, {});
     return c.json({ ok: true });
   });
 
@@ -168,7 +201,7 @@ export function personalMailApi(): Hono<{ Bindings: MailEnv }> {
   // Mail already stored in the catch-all stays there.
 
   app.post("/registry/promote", async (c) => {
-    return createNamedInbox(c);
+    return createNamedInbox(c, "mail.inbox.promote");
   });
 
   return app;

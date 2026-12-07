@@ -1,27 +1,50 @@
 //! Glue for the Admin routes (`ui/pages/admin.slint`): Asset tags and the Audit log.
 //!
-//! The asset tags are `drive_ui::admin::TagsAdmin` over `/api/admin/tags`. The audit log is `audit_ui::AuditController`
-//! over `/api/admin/audit`; Personal's server ignores the actor and scope filters, so the page has no actor field. Both
-//! controllers answer on worker threads and call `notify` after each change. The notify posts a re-render to the event
-//! loop, where the views map onto `AdminState`. The page's actions go back to the controllers.
+//! The asset tags are `drive_ui::admin::TagsAdmin` over `/api/admin/tags`. The audit log is `audit_ui::AuditController` over
+//! `/api/admin/audit`. Its saved filters are kept in Personal's settings file, beside the instance. Both controllers answer
+//! on worker threads and call `notify` after each change. The notify posts a re-render to the event loop, where the views
+//! map onto the Slint globals. The page's actions go back to the controllers.
 //!
-//! A re-render sets the rows, the paging and the errors, never the filter text the person is typing. The filter is read
-//! from `AdminState` only when Apply or Clear is pressed.
+//! A re-render never sets the filter fields the person is typing. They are set only when a filter arrives from outside
+//! them: a saved filter, a row's history, Clear. The audit page's Slint glue is `audit_ui::audit_panel_glue!`, shared with
+//! Space.
 
+use std::cell::RefCell;
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use audit_ui::{AuditController, AuditFilter, AuditRow, AuditView};
+use audit_ui::{AuditController, AuditFilter, SavedFilters};
 use drive_ui::admin::{Tag, TagsAdmin, TagsView};
+use rimelight_personal_core::settings;
 use rimelight_personal_feature_storage::PersonalOriginTransport;
 use slint::{ComponentHandle as _, ModelRc, VecModel};
 
 use crate::AppWindow;
-use crate::generated::{AdminState, AuditRowItem, DriveTagItem};
+use crate::generated::{
+    AdminState, AuditBucketItem, AuditEventItem, AuditPanel, AuditRetentionItem, AuditRowItem,
+    AuditRuleItem, AuditScheduleItem, DriveTagItem, SelectOption,
+};
 
 /// The tags collection, as an origin-rooted path (`PersonalOriginTransport` drops the `/api` prefix when it sends it).
 const TAGS_PATH: &str = "/api/admin/tags";
 /// The audit route, as an origin-rooted path.
 const AUDIT_PATH: &str = "/api/admin/audit";
+
+thread_local! {
+    /// The audit controller the page's callbacks reach. Set by [`Admin::new`] on the UI thread.
+    static AUDIT: RefCell<Option<AuditController>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` with the audit controller, on the UI thread. Does nothing before [`Admin::new`].
+fn with_audit(f: impl FnOnce(&AuditController)) {
+    AUDIT.with(|cell| {
+        if let Some(audit) = cell.borrow().as_ref() {
+            f(audit);
+        }
+    });
+}
+
+audit_ui::audit_panel_glue!(AppWindow, with_audit);
 
 /// The Admin routes: the asset tags and the audit log.
 pub struct Admin {
@@ -44,7 +67,30 @@ impl Slots {
             show_tags(ui, &tags.view());
         }
         if let Some(audit) = self.audit.get() {
-            show_audit(ui, &audit.view());
+            push_audit(ui, &audit.view());
+        }
+    }
+}
+
+/// The saved audit filters, kept in Personal's settings file. A save reads the file, replaces the filters and writes it
+/// back, so the rest of the settings are kept.
+struct SettingsFile(PathBuf);
+
+impl SavedFilters for SettingsFile {
+    fn load(&self) -> Vec<(String, AuditFilter)> {
+        match settings::load(&self.0) {
+            Ok(Some(saved)) => audit_ui::saved_from_json(&saved.audit_filters),
+            _ => Vec::new(),
+        }
+    }
+
+    fn save(&self, filters: &[(String, AuditFilter)]) {
+        let Ok(Some(mut saved)) = settings::load(&self.0) else {
+            return;
+        };
+        saved.audit_filters = audit_ui::saved_to_json(filters);
+        if let Err(error) = settings::save(&self.0, &saved) {
+            eprintln!("could not save the audit filters: {error}");
         }
     }
 }
@@ -64,11 +110,16 @@ impl Admin {
         };
 
         let tags = TagsAdmin::new(transport.clone(), TAGS_PATH, notify.clone());
-        let audit = AuditController::new(transport, AUDIT_PATH, notify);
+        let mut audit = AuditController::new(transport, AUDIT_PATH, notify);
+        if let Some(path) = settings::settings_path() {
+            audit = audit.with_saved_filters(Arc::new(SettingsFile(path)));
+        }
         let _ = slots.tags.set(tags.clone());
         let _ = slots.audit.set(audit.clone());
+        AUDIT.with(|cell| *cell.borrow_mut() = Some(audit.clone()));
 
-        wire(ui, &tags, &audit);
+        wire(ui, &tags);
+        wire_audit(ui);
         Self { tags, audit }
     }
 
@@ -83,8 +134,8 @@ impl Admin {
     }
 }
 
-/// Connects the page's callbacks to the controllers. Tag writes take the row's id and the typed text.
-fn wire(ui: &AppWindow, tags: &TagsAdmin, audit: &AuditController) {
+/// Connects the tag callbacks to the tags controller. Tag writes take the row's id and the typed text.
+fn wire(ui: &AppWindow, tags: &TagsAdmin) {
     let state = ui.global::<AdminState>();
 
     let t = tags.clone();
@@ -111,40 +162,6 @@ fn wire(ui: &AppWindow, tags: &TagsAdmin, audit: &AuditController) {
     state.on_tag_delete(move |id| {
         t.delete(id.as_str());
     });
-
-    let a = audit.clone();
-    let weak = ui.as_weak();
-    state.on_audit_apply(move || {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
-        let fields = ui.global::<AdminState>();
-        a.set_filter(AuditFilter {
-            area: fields.get_audit_area().to_string(),
-            action: fields.get_audit_action().to_string(),
-            // Personal's audit route ignores the actor filter, so the page does not offer it.
-            actor: String::new(),
-            before: fields.get_audit_before().to_string(),
-        });
-    });
-
-    let a = audit.clone();
-    let weak = ui.as_weak();
-    state.on_audit_clear(move || {
-        let Some(ui) = weak.upgrade() else {
-            return;
-        };
-        let fields = ui.global::<AdminState>();
-        fields.set_audit_area("".into());
-        fields.set_audit_action("".into());
-        fields.set_audit_before("".into());
-        a.set_filter(AuditFilter::default());
-    });
-
-    let a = audit.clone();
-    state.on_audit_load_more(move || {
-        a.load_more();
-    });
 }
 
 fn model<T: Clone + 'static>(rows: Vec<T>) -> ModelRc<T> {
@@ -170,32 +187,5 @@ fn tag_item(tag: &Tag) -> DriveTagItem {
         name: tag.name.as_str().into(),
         color: tag.color.as_deref().unwrap_or_default().into(),
         sort: i32::try_from(tag.sort).unwrap_or(i32::MAX),
-    }
-}
-
-/// Shows the audit rows, the paging state and the error. The filter fields are left as the person typed them.
-fn show_audit(ui: &AppWindow, view: &AuditView) {
-    let state = ui.global::<AdminState>();
-    let rows = view
-        .rows
-        .iter()
-        .map(audit_item)
-        .collect::<Vec<AuditRowItem>>();
-    state.set_audit_rows(model(rows));
-    state.set_audit_has_more(view.has_more);
-    state.set_audit_loading(view.loading);
-    state.set_audit_error(view.error.as_str().into());
-}
-
-fn audit_item(row: &AuditRow) -> AuditRowItem {
-    AuditRowItem {
-        id: row.id.as_str().into(),
-        at: row.at.as_str().into(),
-        actor: row.actor.as_str().into(),
-        area: row.area.as_str().into(),
-        action: row.action.as_str().into(),
-        target: row.target.as_str().into(),
-        scope: row.scope.as_str().into(),
-        detail: row.detail.as_str().into(),
     }
 }

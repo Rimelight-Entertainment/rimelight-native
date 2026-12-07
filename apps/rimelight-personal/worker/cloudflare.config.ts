@@ -9,10 +9,12 @@ export default defineConfig({
     compatibilityDate: "2026-10-01",
     entrypoint: "./src/fetch.ts",
     observability: { enabled: true },
-    // 03:00 daily trims the trash. Every 15 minutes the notification producers run (bills, budgets, todos, habits,
-    // fasting); they dedupe, so a repeated tick adds nothing. Every 5 minutes the mail scheduler sends due drafts.
+    // 03:00 daily trims the trash. 03:30 daily runs the audit jobs (retention, archive, exports). Every 15 minutes the
+    // notification producers run (bills, budgets, todos, habits, fasting); they dedupe, so a repeated tick adds nothing.
+    // Every 5 minutes the mail scheduler sends due drafts.
     triggers: [
       triggers.scheduled({ schedule: "0 3 * * *" }),
+      triggers.scheduled({ schedule: "30 3 * * *" }),
       triggers.scheduled({ schedule: "*/15 * * * *" }),
       triggers.scheduled({ schedule: "*/5 * * * *" }),
     ],

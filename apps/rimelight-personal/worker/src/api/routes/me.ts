@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { userSettings } from "#db/schema";
@@ -7,6 +8,7 @@ import { ownerId } from "#api/lib/owner";
 import { toSettingsJson } from "#lib/user-settings.logic";
 
 const app = new Hono<{ Variables: { accessEmail: string } }>()
+  .use("*", auditArea("me"))
   // GET /api/me -> { email, displayName, avatarUrl, presence }. The email is the verified Access identity.
   .get("/", async (c) => {
     const email = c.get("accessEmail");

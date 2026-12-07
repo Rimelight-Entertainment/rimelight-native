@@ -1,3 +1,4 @@
+import { auditArea } from "../../audit.ts";
 import { Hono } from "hono";
 import { db } from "#db";
 import { music } from "#db/schema";
@@ -7,6 +8,7 @@ import { ownerId } from "#api/lib/owner";
 import { syncDriveRefs } from "../../drive.ts";
 
 const app = new Hono()
+  .use("*", auditArea("music"))
   .get("/", async (c) => {
     const d1 = env?.DB;
     if (!d1)

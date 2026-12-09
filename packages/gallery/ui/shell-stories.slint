@@ -217,11 +217,10 @@ export component StatusBarStory inherits VerticalLayout {
     }
 }
 
-// Shortcuts dialog (IA section 9): a trigger Button and the dialog, which covers the window when open. 0 open (the
-// default list), 1 mac (Cmd and Option in the key chips). The gallery opens it after the first layout.
+// Shortcuts dialog (IA section 9): a trigger Button and the dialog, which covers the window when open. The dialog draws the
+// rows an app feeds it; the gallery feeds a short sample list. The gallery opens it after the first layout.
 component ShortcutsDemo inherits Rectangle {
     in property <int> open-tick: 0;
-    in property <bool> mac-keys: false;
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
@@ -246,9 +245,26 @@ component ShortcutsDemo inherits Rectangle {
     }
 
     dlg := ShortcutsDialog {
-        mac-keys: root.mac-keys;
         host-width: root.host-width;
         host-height: root.host-height;
+        sections: [
+            {
+                title: "Navigation",
+                rows: [
+                    { label: "Open the command palette", alternatives: [["Ctrl", "K"]] },
+                    { label: "Show this list", alternatives: [["?"]] },
+                    { label: "Back in the current page tab", alternatives: [["Alt", "Left"], ["Cmd", "["]] },
+                    { label: "Cycle the theme: system, light, dark", alternatives: [] },
+                ],
+            },
+            {
+                title: "Window",
+                rows: [
+                    { label: "Fullscreen", alternatives: [["F11"]] },
+                    { label: "Pin on top", alternatives: [["F12"]] },
+                ],
+            },
+        ];
     }
 }
 
@@ -265,7 +281,6 @@ export component ShortcutsDialogStory inherits VerticalLayout {
     ShellHeading { text: "Shortcuts dialog"; }
 
     ShortcutsDemo {
-        mac-keys: root.variant == 1;
         open-tick: root.open-tick;
         host-width: root.host-width;
         host-height: root.host-height;

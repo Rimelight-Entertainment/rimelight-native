@@ -24,12 +24,8 @@ pub use controller::{
     drive_uri, insert_catalogue, parse_drive_uri, registry_field_specs,
 };
 pub use rimelight_content::sync::RemoteCursor;
-pub use rimelight_keymap::{Keymap, Platform};
-
-/// The keymap the running app uses, for [`EditorController::new`]: the app's keymap with the user's overrides.
-pub fn current_keymap() -> Keymap {
-    rimelight_keymap::current()
-}
+pub use controller::editor_actions;
+pub use rimelight_keymap::{ActionDef, Keymap, Platform, current as keymap_current};
 pub use view::{
     DriveBadge, DriveRowView, RadarSeriesView, RadarView, RowView, font_size, to_markdown,
 };
@@ -358,9 +354,14 @@ macro_rules! wire_block_editor {
         }
 
         impl BlockEditorBinding {
-            /// The controller the bridge currently drives.
+            /// The controller the bridge currently drives. It takes the running keymap first, so the keys and the block
+            /// menu's labels follow the user's bindings (see `EditorController::set_keymap`).
             fn current(&self) -> ::std::rc::Rc<::std::cell::RefCell<$crate::EditorController>> {
-                self.controller.borrow().clone()
+                let controller = self.controller.borrow().clone();
+                if let Ok(mut editor) = controller.try_borrow_mut() {
+                    editor.set_keymap($crate::keymap_current());
+                }
+                controller
             }
 
             /// Points the bridge at another controller, for an app whose active page changed. Redraws the window's

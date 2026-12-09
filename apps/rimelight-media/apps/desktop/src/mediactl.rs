@@ -12,6 +12,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 use crate::app::{App, go, post, remember, toast, update_title, with_app};
 use crate::files;
 use crate::ui;
+use rimelight_keymap::Chord;
 use rimelight_media::engine::player::{self, MediaInfo, Player, SUB_EXTERNAL, SUB_OFF};
 use rimelight_media::engine::{export, subs};
 use rimelight_ui_kit::toast::Tone;
@@ -1158,59 +1159,86 @@ fn trim_save(app: &Rc<App>) {
     });
 }
 
-pub fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool) -> bool {
-    use slint::platform::Key;
-    let k = |key: Key| text == SharedString::from(key).as_str();
-    if ctrl {
+/// The audio and video keys (the one player). Shell.key sends each key as a keymap chord, and each binding is an action of
+/// the `player` scope. Ctrl keys are not the player's. Returns true when the key was used.
+pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
+    if chord.mods.ctrl {
         return false;
     }
-    let step = if shift { 30_000 } else { 5_000 };
-    if text == " " || text == "k" {
-        toggle_play(app);
-    } else if k(Key::LeftArrow) {
-        skip(app, -step);
-    } else if k(Key::RightArrow) {
-        skip(app, step);
-    } else if k(Key::UpArrow) {
-        change_volume(app, 0.05);
-    } else if k(Key::DownArrow) {
-        change_volume(app, -0.05);
-    } else if text == "[" || text == "-" {
-        speed_step(app, -1);
-    } else if text == "]" || text == "+" {
-        speed_step(app, 1);
-    } else if text == "=" {
-        set_speed(app, 1.0);
-    } else if text == "g" {
-        sub_delay(app, -100);
-    } else if text == "h" {
-        sub_delay(app, 100);
-    } else if text == "G" {
-        sub_size(app, -1);
-    } else if text == "H" {
-        sub_size(app, 1);
-    } else if text == "v" {
-        toggle_subs(app);
-    } else if text == "m" {
-        toggle_mute(app);
-    } else if text == "f" {
-        crate::app::toggle_full_screen(app);
-    } else if text == "i" {
-        toggle_info(app);
-    } else if text == "l" {
-        player_ui(app).invoke_toggle_loop();
-    } else if text == "n" || text == "N" {
-        play_step(app, 1);
-    } else if text == "p" || text == "P" {
-        play_step(app, -1);
-    } else if text == "," {
-        step_frame(app, false);
-    } else if text == "." {
-        step_frame(app, true);
-    } else if k(Key::Home) {
-        seek_fraction(app, 0.0);
-    } else {
+    let keymap = rimelight_keymap::current();
+    let Some(id) = keymap.lookup(&[crate::keymap::PLAYER_SCOPE], chord) else {
         return false;
+    };
+    // Shift makes a seek 30 seconds rather than 5.
+    let step = if chord.mods.shift { 30_000 } else { 5_000 };
+    match id {
+        "media.player.toggle-play" => {
+            toggle_play(app);
+        }
+        "media.player.seek-back" => {
+            skip(app, -step);
+        }
+        "media.player.seek-forward" => {
+            skip(app, step);
+        }
+        "media.player.volume-up" => {
+            change_volume(app, 0.05);
+        }
+        "media.player.volume-down" => {
+            change_volume(app, -0.05);
+        }
+        "media.player.slower" => {
+            speed_step(app, -1);
+        }
+        "media.player.faster" => {
+            speed_step(app, 1);
+        }
+        "media.player.normal-speed" => {
+            set_speed(app, 1.0);
+        }
+        "media.player.subs-earlier" => {
+            sub_delay(app, -100);
+        }
+        "media.player.subs-later" => {
+            sub_delay(app, 100);
+        }
+        "media.player.subs-smaller" => {
+            sub_size(app, -1);
+        }
+        "media.player.subs-larger" => {
+            sub_size(app, 1);
+        }
+        "media.player.subs-toggle" => {
+            toggle_subs(app);
+        }
+        "media.player.mute" => {
+            toggle_mute(app);
+        }
+        "media.player.fullscreen" => {
+            crate::app::toggle_full_screen(app);
+        }
+        "media.player.info" => {
+            toggle_info(app);
+        }
+        "media.player.loop" => {
+            player_ui(app).invoke_toggle_loop();
+        }
+        "media.player.next" => {
+            play_step(app, 1);
+        }
+        "media.player.previous" => {
+            play_step(app, -1);
+        }
+        "media.player.frame-back" => {
+            step_frame(app, false);
+        }
+        "media.player.frame-forward" => {
+            step_frame(app, true);
+        }
+        "media.player.start" => {
+            seek_fraction(app, 0.0);
+        }
+        _ => return false,
     }
     true
 }

@@ -96,6 +96,7 @@ pub fn build(background: bool) -> Result<Rc<App>, slint::PlatformError> {
     });
     APP.with(|a| *a.borrow_mut() = Some(Rc::clone(&app)));
     wire_shell(&app);
+    crate::keymap::refresh_shortcuts();
     wire_toasts(&app);
     viewer::wire(&app);
     mediactl::wire(&app);
@@ -142,9 +143,9 @@ fn wire_shell(app: &Rc<App>) {
     app.ui
         .global::<ui::BarState>()
         .on_pin_toggled(|on| with_app(move |a| set_pinned(a, on)));
-    shell.on_key(|text, ctrl, shift, alt| {
+    shell.on_key(|text, ctrl, shift, alt, meta| {
         let mut handled = false;
-        with_app(|a| handled = on_key(a, &text, ctrl, shift, alt));
+        with_app(|a| handled = on_key(a, &text, ctrl, shift, alt, meta));
         handled
     });
 
@@ -229,6 +230,7 @@ pub fn go(app: &Rc<App>, page: &str) {
         filesctl::enter(app);
     }
     shell.set_page(page.into());
+    crate::keymap::refresh_shortcuts();
     update_title(app);
 }
 
@@ -669,80 +671,126 @@ pub fn recent_at(app: &Rc<App>, i: usize) -> Option<PathBuf> {
         .cloned()
 }
 
-fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool, alt: bool) -> bool {
-    use slint::platform::Key;
-    let k = |key: Key| text == SharedString::from(key).as_str();
+/// A key press on the Media window (Shell.key). The keymap chord is looked up in the window's own scope (`media.window`)
+/// first, then the current page answers its own keys. While the shortcut list is open it takes every key: only its own
+/// chord (Ctrl+?) closes it. Returns true when a key was used; the others go on to the focused control.
+fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool {
+    let platform = rimelight_keymap::Platform::current();
+    let chord = rimelight_keymap::press_chord(text, ctrl, alt, shift, meta, platform);
+    let keymap = rimelight_keymap::current();
+    let window_id = keymap.lookup(&[crate::keymap::WINDOW_SCOPE], &chord);
+    let shortcuts = app.ui.global::<ui::ShortcutsCtl>();
+    if shortcuts.get_open() {
+        if window_id == Some("media.show-shortcuts") {
+            shortcuts.set_open(false);
+        }
+        return true;
+    }
     let page = app.ui.global::<ui::Shell>().get_page();
-    if ctrl && (text == "o" || text == "O") {
-        open_dialog(app);
-        return true;
-    }
-    // Ctrl+N: a new 1920 x 1080 white canvas at once. Ctrl+V on the home page: the clipboard picture opens as a canvas
-    // (the other pages keep their own paste, in the text editor and the picture page).
-    // On the Text tab Ctrl+N is a new text file instead.
-    if ctrl && (text == "n" || text == "N") && page == "text" {
-        textctl::new_doc(app);
-        return true;
-    }
-    if ctrl && (text == "n" || text == "N") {
-        app.ui
-            .global::<ui::Shell>()
-            .invoke_new_canvas(1, "".into(), "".into(), false);
-        return true;
-    }
-    if ctrl && (text == "v" || text == "V") && page == "home" {
-        viewer::paste_new(app);
-        return true;
-    }
-    if k(Key::F11) {
-        toggle_full_screen(app);
-        return true;
-    }
-    if k(Key::F12) {
-        toggle_pinned(app);
-        return true;
-    }
-    if k(Key::Escape) {
-        if app.ui.global::<ui::Shell>().get_full_screen() {
-            toggle_full_screen(app);
+    if let Some(id) = window_id {
+        if media_key(app, id, page.as_str(), chord.mods.shift) {
             return true;
         }
-        if page == "image" && app.ui.global::<ui::Viewer>().get_comparing() {
-            viewer::close_compare(app);
-            return true;
-        }
-        if page == "image" && !app.ui.global::<ui::Viewer>().get_mode().is_empty() {
-            viewer::set_mode(app, "");
-            return true;
-        }
-        return false;
     }
-    // Tab and Shift+Tab step through the top-bar tabs, in order, wrapping at the ends. While a text field has the keyboard
-    // the keys belong to it: they do nothing here.
-    if k(Key::Tab) || k(Key::Backtab) {
-        if app.ui.global::<ui::Shell>().get_field_focus() {
-            return true;
-        }
-        const ORDER: [&str; 6] = ["home", "files", "image", "audio", "video", "text"];
-        let back = k(Key::Backtab) || shift;
-        let here = ORDER.iter().position(|p| *p == page.as_str());
-        let next = match (here, back) {
-            (Some(i), true) => (i + ORDER.len() - 1) % ORDER.len(),
-            (Some(i), false) => (i + 1) % ORDER.len(),
-            // Settings, camera and voice are not in the cycle: Tab goes to the first tab, Shift+Tab to the last.
-            (None, true) => ORDER.len() - 1,
-            (None, false) => 0,
-        };
-        go(app, ORDER[next]);
-        return true;
-    }
-    let _ = alt;
     match page.as_str() {
-        "image" => viewer::on_key(app, text, ctrl, shift),
-        "audio" | "video" => mediactl::on_key(app, text, ctrl, shift),
-        "files" => filesctl::on_key(app, text, ctrl, shift),
+        "image" => viewer::on_key(app, &chord),
+        "audio" | "video" => mediactl::on_key(app, &chord),
+        "text" => text_key(app, &chord),
+        "files" => filesctl::on_key(app, &chord),
         _ => false,
     }
+}
+
+/// A key of the window's own scope. Returns false when the key does not run on this page or in this state, so the
+/// page's own keys get it (as they always did).
+fn media_key(app: &Rc<App>, id: &str, page: &str, shift: bool) -> bool {
+    match id {
+        "media.open-file" => {
+            open_dialog(app);
+            true
+        }
+        "media.new-canvas" => {
+            // Ctrl+N on the Text tab is a new text file; on the other tabs it is a new canvas.
+            if page == "text" {
+                textctl::new_doc(app);
+            } else {
+                app.ui
+                    .global::<ui::Shell>()
+                    .invoke_new_canvas(1, "".into(), "".into(), false);
+            }
+            true
+        }
+        "media.paste-canvas" => {
+            // Ctrl+V on the Home tab opens the clipboard picture as a canvas; the other pages paste in their own keys.
+            if page != "home" {
+                return false;
+            }
+            viewer::paste_new(app);
+            true
+        }
+        "media.fullscreen" => {
+            toggle_full_screen(app);
+            true
+        }
+        "media.pin" => {
+            toggle_pinned(app);
+            true
+        }
+        "media.show-shortcuts" => {
+            app.ui.global::<ui::ShortcutsCtl>().set_open(true);
+            true
+        }
+        "media.escape" => {
+            // Leaves full screen first, then the picture's compare view or mode. Otherwise the key goes on.
+            if app.ui.global::<ui::Shell>().get_full_screen() {
+                toggle_full_screen(app);
+                return true;
+            }
+            if page == "image" && app.ui.global::<ui::Viewer>().get_comparing() {
+                viewer::close_compare(app);
+                return true;
+            }
+            if page == "image" && !app.ui.global::<ui::Viewer>().get_mode().is_empty() {
+                viewer::set_mode(app, "");
+                return true;
+            }
+            false
+        }
+        "media.tab" => {
+            // Tab and Shift+Tab step through the top-bar tabs, in order, wrapping at the ends. While a text field has the
+            // keyboard the keys belong to it: they do nothing here.
+            if app.ui.global::<ui::Shell>().get_field_focus() {
+                return true;
+            }
+            const ORDER: [&str; 6] = ["home", "files", "image", "audio", "video", "text"];
+            let here = ORDER.iter().position(|p| *p == page);
+            let next = match (here, shift) {
+                (Some(i), true) => (i + ORDER.len() - 1) % ORDER.len(),
+                (Some(i), false) => (i + 1) % ORDER.len(),
+                // Settings, camera and voice are not in the cycle: Tab goes to the first tab, Shift+Tab to the last.
+                (None, true) => ORDER.len() - 1,
+                (None, false) => 0,
+            };
+            go(app, ORDER[next]);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The Text tab's keys that the editor does not take itself (its text box takes the letters, and Tab).
+fn text_key(app: &Rc<App>, chord: &rimelight_keymap::Chord) -> bool {
+    let d = app.ui.global::<ui::TextDoc>();
+    let keymap = rimelight_keymap::current();
+    match keymap.lookup(&[crate::keymap::TEXT_SCOPE], chord) {
+        Some("media.text.save") => d.invoke_save(),
+        Some("media.text.save-as") => d.invoke_save_as(),
+        Some("media.text.find") => d.set_find_open(!d.get_find_open()),
+        Some("media.text.undo") => d.invoke_undo(),
+        Some("media.text.redo") => d.invoke_redo(),
+        _ => return false,
+    }
+    true
 }
 
 /// Checks for an update in the background; `manual` reports "up to date" and failures too.

@@ -11,6 +11,7 @@ import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/selec
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { ModalDialog } from "@rimelight_shell/about.slint";
+import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 export global SettingsState {
@@ -54,6 +55,15 @@ export global SettingsState {
     // Web only: true shows the "Turn on notifications" button. The browser asks for permission from that click.
     in property <bool> show-notification-permission: false;
     callback notification-permission-requested();
+
+    // Keyboard shortcuts (this device only, not on the server): the list from the keymap, and whether any action is changed.
+    in-out property <[KeyboardShortcutSection]> keyboard-sections;
+    in-out property <bool> keyboard-any-changed: false;
+    callback keyboard-opened();
+    callback keyboard-search(string);
+    callback keyboard-binding-set(string, string, bool, bool, bool, bool, string);
+    callback keyboard-reset(string, string);
+    callback keyboard-reset-all(string);
 }
 
 // A section of the modal: its heading, then its content.
@@ -62,29 +72,6 @@ component SettingsSection inherits VerticalLayout {
     spacing: Tokens.space-3;
     Text { text: root.title; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; wrap: word-wrap; }
     @children
-}
-
-// One keyboard shortcut of the Keyboard shortcuts group: its action, and the key on the right.
-component ShortcutInfoRow inherits HorizontalLayout {
-    in property <string> action;
-    in property <string> keys;
-    spacing: Tokens.space-3;
-
-    Text {
-        text: root.action;
-        color: Tokens.text-primary;
-        font-size: Type.body.size;
-        vertical-alignment: center;
-        wrap: word-wrap;
-        horizontal-stretch: 1;
-    }
-    Text {
-        text: root.keys;
-        color: Tokens.text-muted;
-        font-family: Tokens.type-caption-family;
-        font-size: Tokens.type-caption-size;
-        vertical-alignment: center;
-    }
 }
 
 // A small label over a group inside a section.
@@ -209,8 +196,15 @@ export component SettingsModal inherits ModalDialog {
             SettingsSection {
                 title: @tr("Keyboard shortcuts");
 
-                ShortcutInfoRow { action: @tr("Fullscreen"); keys: "F11"; }
-                ShortcutInfoRow { action: @tr("Pin on top"); keys: "F12"; }
+                KeyboardShortcutsSettings {
+                    sections: SettingsState.keyboard-sections;
+                    any-changed: SettingsState.keyboard-any-changed;
+                    opened => { SettingsState.keyboard-opened(); }
+                    search-changed(query) => { SettingsState.keyboard-search(query); }
+                    binding-set(id, key, control, alt, shift, meta, query) => { SettingsState.keyboard-binding-set(id, key, control, alt, shift, meta, query); }
+                    reset-requested(id, query) => { SettingsState.keyboard-reset(id, query); }
+                    reset-all-requested(query) => { SettingsState.keyboard-reset-all(query); }
+                }
             }
         }
     }

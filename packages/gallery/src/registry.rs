@@ -881,10 +881,6 @@ pub const STORIES: &[Story] = &[
                 name: "open",
                 after_render: AfterRender::OpenPopover,
             },
-            Variant {
-                name: "mac",
-                after_render: AfterRender::OpenPopover,
-            },
         ],
     },
     Story {

@@ -43,6 +43,7 @@ use crate::slint_ui::{
 use crate::theme::ThemeMode;
 use canvas_ui::list::{self as canvas_list, CanvasList};
 use canvas_ui::page::{self as canvas_page, CanvasPage};
+use rimelight_keymap::{Platform, press_chord};
 use rimelight_shell::tabs::{PageTab, StripMenu, TabMenuRow, action, reopen_shortcut, rule};
 use rimelight_shell::window_close::{CloseAction, CloseInputs, close_action};
 use rimelight_ui_kit::toast::{Record, Toast, ToastQueue, Tone, sync_model, take_announced};
@@ -1366,6 +1367,10 @@ pub fn build_with_store(
     wire_navigation(&ui, open.clone(), copier.clone());
     wire_workspaces(&ui, open.clone(), copier.clone());
     wire_palette(&ui, open.clone());
+    super::keymap::load();
+    super::keymap::wire_settings(&ui);
+    refresh_shortcuts(&ui);
+    wire_window_keys(&ui);
     wire_theme(&ui, mode);
     wire_language(&ui);
     wire_toasts(&ui, queue.clone(), toasts.clone());
@@ -2890,6 +2895,109 @@ fn wire_workspaces(ui: &AppWindow, tabs: Rc<Tabs>, copier: LinkCopier) {
             switch_workspace(&ui, &open, number - 1);
         }
     });
+}
+
+/// Rebuilds the shortcuts dialog from the running keymap (`rimelight_keymap::current`). Call it at startup and after the
+/// bindings change (the settings rebind screen calls it). The page editors read the same keymap at each redraw
+/// (rimelight_editor's bridge), so their block-menu labels follow the change too.
+pub fn refresh_shortcuts(ui: &AppWindow) {
+    ui.set_shortcut_sections(super::keymap::shortcut_sections());
+}
+
+/// Window keys. The key FocusScope in app.slint sends each press here (`window-key`). The chord is looked up in the keymap's
+/// `space.window` scope, and the action runs by calling the same callback the Slint key handler used to call. Returns true when a
+/// shortcut ran; any other key goes on to the focused control, so text fields keep their keys.
+fn wire_window_keys(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    ui.on_window_key(move |text, ctrl, alt, shift, meta| {
+        let Some(ui) = weak.upgrade() else {
+            return false;
+        };
+        window_key(&ui, text.as_str(), ctrl, alt, shift, meta)
+    });
+}
+
+fn window_key(ui: &AppWindow, text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> bool {
+    // Escape cancels a tab drag (Rust does nothing when no drag is running). The key goes on as before.
+    if text == "\u{1b}" {
+        ui.invoke_tile_drag_escaped();
+    }
+    let chord = press_chord(text, ctrl, alt, shift, meta, Platform::current());
+    let keymap = rimelight_keymap::current();
+    let Some(id) = keymap.lookup(&[super::keymap::WINDOW_SCOPE], &chord) else {
+        return false;
+    };
+    // While the palette is open, these keys are not shortcuts: they go on to the palette (as before).
+    let palette_blocks = matches!(
+        id,
+        "space.reopen-tab"
+            | "space.new-workspace"
+            | "space.close-workspace"
+            | "space.reopen-workspace"
+            | "space.back"
+            | "space.forward"
+    ) || id.starts_with("space.switch-workspace-");
+    if palette_blocks && ui.get_palette_open() {
+        return false;
+    }
+    match id {
+        "space.command-palette" => ui.invoke_palette_requested(),
+        "space.show-shortcuts" => {
+            // "?" types into a focused text field and into the palette, so it is a shortcut only with neither open.
+            if ui.get_input_focused() || ui.get_palette_open() || ui.get_phone() {
+                return false;
+            }
+            ui.invoke_open_shortcuts();
+        }
+        "space.quick-action" => {
+            // A phone with a focused field has no quick action button, so the key does nothing there (it is still taken).
+            if !(ui.get_phone() && ui.get_input_focused()) {
+                ui.invoke_request_quick_menu();
+            }
+        }
+        "space.zoom-in" => zoom_by(ui, 10.0),
+        "space.zoom-out" => zoom_by(ui, -10.0),
+        "space.fullscreen" => {
+            if !ui.get_pin_supported() {
+                return false;
+            }
+            ui.invoke_fullscreen_clicked();
+        }
+        "space.pin-on-top" => {
+            if !ui.get_pin_supported() {
+                return false;
+            }
+            ui.invoke_toggle_pin();
+        }
+        "space.reopen-tab" => ui.invoke_reopen_tab_requested(),
+        "space.new-workspace" => ui.invoke_new_workspace_requested(),
+        "space.close-workspace" => ui.invoke_close_workspace_requested(),
+        "space.reopen-workspace" => ui.invoke_reopen_workspace_requested(),
+        "space.back" => ui.invoke_back_requested(),
+        "space.forward" => ui.invoke_forward_requested(),
+        "space.system-back" => {
+            // Android Back: the topmost overlay closes first, then Rust steps back. With neither, the key goes on.
+            return ui.invoke_close_topmost_overlay() || ui.invoke_system_back();
+        }
+        other => match other.strip_prefix("space.switch-workspace-") {
+            Some(digit) => ui.invoke_switch_workspace_requested(digit.into()),
+            None => return false,
+        },
+    }
+    true
+}
+
+/// The interface zoom steps by 10 percent: up to at most 150, down to at least 50 (the slider's range).
+fn zoom_by(ui: &AppWindow, step: f32) {
+    let current = ui.get_zoom_percent();
+    let next = if step > 0.0 {
+        (current + step).min(150.0)
+    } else {
+        (current + step).max(50.0)
+    };
+    ui.set_zoom_percent(next);
+    ui.set_zoom_applied(next);
+    ui.invoke_zoom_changed(next);
 }
 
 /// What a palette row opens: a page, or a file or folder found by the drive search (its drive's Assets page, then the item).

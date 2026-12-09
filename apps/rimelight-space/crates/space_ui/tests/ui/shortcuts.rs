@@ -1,6 +1,6 @@
 //! Shortcuts dialog (IA section 9, owner direction 2026-11-12). It opens from the status bar Shortcuts button and from "?"
-//! (only with no text field focused and no palette open), lists the shortcuts in their groups, marks the planned ones
-//! with a Planned tag, and closes on Escape. It is not on a phone (OQ29), so the status bar button and "?" do nothing there.
+//! (only with no text field focused and no palette open), lists the shortcuts in their groups from the keymap, and closes
+//! on Escape. It is not on a phone (OQ29), so the status bar button and "?" do nothing there.
 //!
 //! Driven by real key and pointer events through `Window::dispatch_event`, and the list is read from its row model (the
 //! drawn rows are built from that model), so no element lookup is needed.
@@ -20,9 +20,9 @@ fn press(ui: &impl ComponentHandle, text: impl Into<SharedString>) {
         .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
-/// Every row of the list as (group title, label, planned, has a second chord), in group order. Read from the model
-/// `shortcut-sections`, which the drawn rows are built from.
-fn rows(ui: &AppWindow) -> Vec<(String, String, bool, bool)> {
+/// Every row of the list as (group title, label, number of ways to press it), in group order. Read from the model
+/// `shortcut-sections`, which the drawn rows are built from. No way means the action has no key.
+fn rows(ui: &AppWindow) -> Vec<(String, String, usize)> {
     let mut out = Vec::new();
     for section in ui.get_shortcut_sections().iter() {
         let title = section.title.to_string();
@@ -30,8 +30,7 @@ fn rows(ui: &AppWindow) -> Vec<(String, String, bool, bool)> {
             out.push((
                 title.clone(),
                 row.label.to_string(),
-                row.planned,
-                row.has_other,
+                row.alternatives.row_count(),
             ));
         }
     }
@@ -87,8 +86,7 @@ pub fn shortcuts_dialog_opens_lists_and_closes() {
     ] {
         assert!(has(ui, label), "the list has {label:?}");
     }
-    // The history shortcuts are built (planned feature A): listed without a Planned tag. Each action is one row, with
-    // its second key chord (Ctrl+] for Forward, Cmd+[ on macOS for Back) shown after "or" in that row.
+    // Each action is one row, with each of its key chords (Ctrl+] for Forward, Cmd+[ on macOS for Back) as a way to press it.
     for label in [
         "Back in the current page tab",
         "Forward in the current page tab",
@@ -99,24 +97,24 @@ pub fn shortcuts_dialog_opens_lists_and_closes() {
             "the list has one row for {label:?}"
         );
     }
-    let history_rows: Vec<(String, String, bool, bool)> = rows(ui)
+    let history_rows: Vec<(String, String, usize)> = rows(ui)
         .into_iter()
         .filter(|row| row.1 == "Forward in the current page tab")
         .collect();
     assert!(
-        history_rows.iter().all(|row| row.3),
-        "the history rows show their second chord after \"or\""
+        history_rows.iter().all(|row| row.2 >= 2),
+        "the history rows show their second chord as another way to press them"
     );
-    // The theme cycle is still planned, and its row carries a Planned tag (the tag is drawn for a planned row).
+    // The theme cycle has no key yet, so its row says so.
     assert!(
         has(ui, "Cycle the theme: system, light, dark"),
-        "the list has the planned theme cycle"
+        "the list has the theme cycle"
     );
     assert!(
         rows(ui)
             .iter()
-            .any(|row| row.1 == "Cycle the theme: system, light, dark" && row.2),
-        "the planned theme cycle has a Planned tag"
+            .any(|row| row.1 == "Cycle the theme: system, light, dark" && row.2 == 0),
+        "the theme cycle has no key and its row says so"
     );
 
     // Esc closes it.

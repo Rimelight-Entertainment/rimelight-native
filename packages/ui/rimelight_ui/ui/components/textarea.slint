@@ -44,6 +44,10 @@ export component Textarea inherits Rectangle {
     in property <bool> submit-on-enter: false;
     // The submit key's text. Fires only when `submit-on-enter` is set.
     callback submitted(string);
+    // Asked first on every key press, before the Enter and Escape handling above: (the text so far, the key's text, Ctrl,
+    // Alt, Shift, Meta). Return true to take the key (the field then does nothing more with it); false leaves it to the field.
+    // An app that maps its keys (through its keymap) answers here.
+    callback key-chord(string, string, bool, bool, bool, bool) -> bool;
     // Escape. Fires on every Escape; the key is passed on (not consumed) so an enclosing dialog still closes.
     callback cancelled();
 
@@ -147,6 +151,9 @@ export component Textarea inherits Rectangle {
             accessible-role: none;
 
             key-pressed(event) => {
+                if (root.key-chord(self.text, event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {
+                    return accept;
+                }
                 if (root.submit-on-enter && event.text == Key.Return && !event.modifiers.shift) {
                     root.submitted(self.text);
                     return accept;

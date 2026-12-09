@@ -161,50 +161,34 @@ pub fn wire(app: &Rc<App>) {
     f.on_extract_to(|| with_app(extract_to));
 }
 
-/// Keys on the Files tab: F2 rename, Delete to the Recycle Bin, Ctrl+C copy, Ctrl+X cut, Ctrl+V paste, Ctrl+Z undo.
-/// Nothing happens while a dialog is open (its text fields take the keys). Returns true when the key was used.
-pub fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool) -> bool {
-    use slint::platform::Key;
+/// Keys on the Files tab, as the keymap's `media.files` scope binds them: F2 rename, Delete to the Recycle Bin, Up and Down
+/// move, Enter opens, Backspace goes up, and Ctrl+C copy, Ctrl+X cut, Ctrl+V paste, Ctrl+Z undo (Cmd on macOS). A chord
+/// matches exactly, so Ctrl+Shift+C is not copy. Nothing happens while a dialog is open (its text fields take the keys).
+/// Returns true when the key was used.
+pub fn on_key(app: &Rc<App>, chord: &rimelight_keymap::Chord) -> bool {
     if files_global(app).get_dialog() != 0 {
         return false;
     }
-    let k = |key: Key| text == SharedString::from(key).as_str();
-    if !ctrl && !shift {
-        if k(Key::F2) {
-            rename_start(app);
-            return true;
-        }
-        if k(Key::Delete) {
-            delete_start(app);
-            return true;
-        }
-        if k(Key::UpArrow) || k(Key::DownArrow) {
-            move_selection(app, k(Key::DownArrow));
-            return true;
-        }
-        if k(Key::Return) {
+    let keymap = rimelight_keymap::current();
+    match keymap.lookup(&[crate::keymap::FILES_SCOPE], chord) {
+        Some("media.files.rename") => rename_start(app),
+        Some("media.files.delete") => delete_start(app),
+        Some("media.files.up") => move_selection(app, false),
+        Some("media.files.down") => move_selection(app, true),
+        Some("media.files.open") => {
             let first = explorer(app).selected.iter().position(|s| *s);
             if let Some(i) = first {
                 activate(app, i);
             }
-            return true;
         }
-        if k(Key::Backspace) {
-            up(app);
-            return true;
-        }
+        Some("media.files.parent") => up(app),
+        Some("media.files.copy") => clipboard_op(app, false),
+        Some("media.files.cut") => clipboard_op(app, true),
+        Some("media.files.paste") => paste(app),
+        Some("media.files.undo") => undo(app),
+        _ => return false,
     }
-    if ctrl && !shift {
-        match text {
-            "c" | "C" => clipboard_op(app, false),
-            "x" | "X" => clipboard_op(app, true),
-            "v" | "V" => paste(app),
-            "z" | "Z" => undo(app),
-            _ => return false,
-        }
-        return true;
-    }
-    false
+    true
 }
 
 /// Up and Down move the selection one row (the first Down picks the first row, the first Up the last).

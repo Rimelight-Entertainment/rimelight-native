@@ -1,28 +1,26 @@
-// Shortcuts dialog (IA section 9, owner direction 2026-11-12). The list of keyboard shortcuts, grouped as Navigation,
-import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-// Create and Panes. Each row is an action, its key chips (Kbd) and, for a shortcut that is not built yet, a Planned tag.
+// Shortcuts dialog (IA section 9, owner direction 2026-11-12). The list of keyboard shortcuts, grouped by the heading each
+// action gives it. Each row is an action, then its keys as chips (Kbd), and the other ways to press it joined by "or".
+// An action with no key shows "No key".
+//
+// The dialog draws only what the app feeds it (`sections`). It has no rows of its own: each app builds the model from its
+// keymap (rimelight_keymap `dialog_sections`), so the list always shows the keys the app answers.
+//
 // Opened by the status bar Shortcuts button and by "?" in AppShell; not on a phone (OQ29). Built on the Dialog, so it
 // closes on Escape and its close button, and focus returns to the opener.
 //
 // The rows are a model (`sections`), drawn by `for` loops. The model is outside the popup, so the tests read the rows from it.
-//
-// Platform keys. On macOS the Ctrl and Alt keys are shown as Cmd and Option (the shortcuts there use Cmd and Option).
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { Tag } from "@rimelight_ui/components/tag.slint";
-import { BadgeTone } from "@rimelight_ui/components/badge.slint";
 
-// One shortcut: what it does, its keys, and whether it is planned (not built yet). `has-other` and `other-keys` are a second
-// way to do the same action, joined by "or".
+// One shortcut: what it does, and each way to press it. Each way is one chord's key caps; the ways are joined by "or".
+// No way at all means the action has no key.
 export struct ShortcutItem {
     label: string,
-    keys: [string],
-    planned: bool,
-    has-other: bool,
-    other-keys: [string],
+    alternatives: [[string]],
 }
 
 // A group: its heading and its rows.
@@ -34,18 +32,14 @@ export struct ShortcutSection {
 // One shortcut row, drawn from a ShortcutItem.
 component ShortcutRow inherits HorizontalLayout {
     in property <string> label;
-    in property <[string]> keys;
-    in property <bool> planned: false;
-    // A second way to do the same action (the Back and Forward rows): its keys follow the first, joined by "or".
-    in property <bool> has-other: false;
-    in property <[string]> other-keys;
+    in property <[[string]]> alternatives;
 
     spacing: Tokens.space-3;
 
     Text {
         horizontal-stretch: 1;
         text: root.label;
-        color: root.planned ? Tokens.text-muted : Tokens.text-primary;
+        color: Tokens.text-primary;
         font-family: Type.body.family;
         font-size: Type.body.size;
         font-weight: Type.body.weight;
@@ -55,33 +49,40 @@ component ShortcutRow inherits HorizontalLayout {
         accessible-label: root.label;
     }
 
-    // The chips (and the Planned tag before them) sit in one group at the right edge, so the description keeps the left.
+    // The chips sit in one group at the right edge, so the description keeps the left.
     HorizontalLayout {
         horizontal-stretch: 0;
         alignment: end;
         spacing: Tokens.space-3;
 
-        if root.planned : Tag {
-            label: "Planned";
-        }
-
-        Kbd {
-            keys: root.keys;
-        }
-
-        if root.has-other : Text {
-            text: "or";
+        if root.alternatives.length == 0 : Text {
+            text: "No key";
             color: Tokens.text-muted;
             font-family: Type.caption.family;
             font-size: Type.caption.size;
             font-weight: Type.caption.weight;
             vertical-alignment: center;
             accessible-role: text;
-            accessible-label: "or";
+            accessible-label: "No key";
         }
 
-        if root.has-other : Kbd {
-            keys: root.other-keys;
+        for chord[index] in root.alternatives : HorizontalLayout {
+            spacing: Tokens.space-3;
+
+            if index > 0 : Text {
+                text: "or";
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-label: "or";
+            }
+
+            Kbd {
+                keys: chord;
+            }
         }
     }
 }
@@ -108,8 +109,6 @@ component ShortcutGroup inherits VerticalLayout {
 // The groups as one column of rows. Drawn in the dialog's scroll area, and once more hidden to measure its height.
 component ShortcutList inherits VerticalLayout {
     in property <[ShortcutSection]> sections;
-    // The app's own groups, listed after `sections`.
-    in property <[ShortcutSection]> more-sections;
 
     horizontal-stretch: 1;
     spacing: Tokens.space-5;
@@ -119,29 +118,12 @@ component ShortcutList inherits VerticalLayout {
 
         for row in section.rows : ShortcutRow {
             label: row.label;
-            keys: row.keys;
-            planned: row.planned;
-            has-other: row.has-other;
-            other-keys: row.other-keys;
-        }
-    }
-
-    for section in root.more-sections : ShortcutGroup {
-        title: section.title;
-
-        for row in section.rows : ShortcutRow {
-            label: row.label;
-            keys: row.keys;
-            planned: row.planned;
-            has-other: row.has-other;
-            other-keys: row.other-keys;
+            alternatives: row.alternatives;
         }
     }
 }
 
 export component ShortcutsDialog inherits Rectangle {
-    // True on macOS: Cmd and Option replace Ctrl and Alt in the key chips (set from the window).
-    in property <bool> mac-keys: false;
     // Size of the window the dialog covers (see Dialog).
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
@@ -149,9 +131,6 @@ export component ShortcutsDialog inherits Rectangle {
     // True while the dialog is shown.
     out property <bool> is-open: dlg.is-open;
 
-    // The key names for the platform.
-    property <string> ctrl: root.mac-keys ? "Cmd" : "Ctrl";
-    property <string> alt: root.mac-keys ? "Option" : "Alt";
     // The width of the list: the dialog's panel (as Dialog sizes it, lg) less its padding on both sides.
     property <length> list-width: min(Tokens.size-dialog-lg, root.host-width - 2 * Tokens.space-4) - 2 * Tokens.space-6;
 
@@ -159,49 +138,8 @@ export component ShortcutsDialog inherits Rectangle {
     in property <string> title: "Keyboard Shortcuts";
     in property <string> description: "";
 
-    // The rows, by group. An app passes its own; the default is Space's list. Read by the tests (a popup's children cannot be
-    // read from outside the popup, so the rows live here).
-    in property <[ShortcutSection]> sections: [
-        {
-            title: "Navigation",
-            rows: [
-                { label: "Open the command palette", keys: [root.ctrl, "K"], planned: false, has-other: false, other-keys: [] },
-                { label: "Show this list", keys: ["?"], planned: false, has-other: false, other-keys: [] },
-                { label: "Switch to workspace 1 to 9", keys: [root.ctrl, root.alt, "1 to 9"], planned: false, has-other: false, other-keys: [] },
-                // No key yet: Ctrl+Alt+T is the new workspace shortcut.
-                { label: "Cycle the theme: system, light, dark", keys: [], planned: true, has-other: false, other-keys: [] },
-            ],
-        },
-        {
-            title: "Create",
-            rows: [
-                { label: "Open the quick action menu", keys: [root.ctrl, root.alt, "N"], planned: false, has-other: false, other-keys: [] },
-                { label: "New workspace", keys: [root.ctrl, root.alt, "T"], planned: false, has-other: false, other-keys: [] },
-            ],
-        },
-        {
-            title: "Panes",
-            // One row per action. Ctrl+[ (Cmd+[ on macOS) is the second way back; it is listed on macOS only, because on
-            // Windows the key arrives as Escape and does not go back (IA section 9). Forward's second way is Ctrl+].
-            rows: [
-                { label: "Back in the current page tab", keys: [root.alt, "Left"], planned: false, has-other: root.mac-keys, other-keys: ["Cmd", "["] },
-                { label: "Forward in the current page tab", keys: [root.alt, "Right"], planned: false, has-other: true, other-keys: [root.ctrl, "]"] },
-                { label: "Reopen the last closed page tab", keys: [root.ctrl, root.alt, "Shift", "T"], planned: false, has-other: false, other-keys: [] },
-                { label: "Close the active workspace", keys: [root.ctrl, root.alt, "W"], planned: false, has-other: false, other-keys: [] },
-                { label: "Reopen the last closed workspace", keys: [root.ctrl, root.alt, "Shift", "W"], planned: false, has-other: false, other-keys: [] },
-            ],
-        },
-        {
-            title: "Window",
-            rows: [
-                { label: "Fullscreen", keys: ["F11"], planned: false, has-other: false, other-keys: [] },
-                { label: "Pin on top", keys: ["F12"], planned: false, has-other: false, other-keys: [] },
-            ],
-        },
-    ];
-
-    // The app's own groups (Space's Editor group, for one), listed after `sections`. Empty by default.
-    in property <[ShortcutSection]> more-sections: [];
+    // The rows, by group. The app fills them from its keymap; empty until it does.
+    in property <[ShortcutSection]> sections: [];
 
     // Told once the dialog closes, by any means (Escape, "?", its close button or a click outside).
     callback closed();
@@ -232,8 +170,8 @@ export component ShortcutsDialog inherits Rectangle {
         closed => { root.closed(); }
 
         // The list, as tall as it is up to the room the window leaves: a short list has no blank space under it, and a long one
-        // (about 25 rows) scrolls inside the dialog. The room is the window less the panel's margins, the padding, and the
-        // heading, the note and the spacing between them.
+        // scrolls inside the dialog. The room is the window less the panel's margins, the padding, and the heading, the note
+        // and the spacing between them.
         ScrollArea {
             accessible-name: "Keyboard shortcuts";
             horizontal-stretch: 1;
@@ -241,7 +179,6 @@ export component ShortcutsDialog inherits Rectangle {
 
             ShortcutList {
                 sections: root.sections;
-                more-sections: root.more-sections;
             }
         }
     }
@@ -253,6 +190,5 @@ export component ShortcutsDialog inherits Rectangle {
         visible: false;
         width: root.list-width;
         sections: root.sections;
-        more-sections: root.more-sections;
     }
 }

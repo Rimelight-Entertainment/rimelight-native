@@ -25,10 +25,11 @@ import { Popover } from "@rimelight_ui/components/popover.slint";
 
 import { Button } from "@rimelight_ui/components/button.slint";
 
-export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast }
+export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast, ShortcutsCtl }
 export { Files, FileRow, SideItem, TableRow, TableColumn, BarState }
 export { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
 export { SnipWindow, RecBar, Tray, WindowBox } from "capture.slint";
+export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 export { TrayAction } from "@rimelight_shell/components/tray.slint";
 export { SetupWindow } from "setup.slint";
 
@@ -208,15 +209,9 @@ export component AppWindow inherits Window {
     }
     keys := FocusScope {
         key-pressed(e) => {
-            // Ctrl+? (Ctrl+/ too) shows or hides the shortcut list. While it is open, Escape closes it and the other keys
-            // do nothing, so a tab switch or a file action cannot happen behind it.
-            if e.modifiers.control && (e.text == "?" || e.text == "/") {
-                if ShortcutsCtl.open { shortcuts.close(); } else { ShortcutsCtl.open = true; }
-                return accept;
-            }
-            // While the list is open, the dialog takes the keys (Escape and "?" close it).
-            if ShortcutsCtl.open { return accept; }
-            if Shell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt) { return accept; }
+            // Every key goes to Rust, which answers it from the keymap (app.rs `on_key`): the window's keys, the page's, and
+            // Ctrl+? for the shortcut list. While the list is open, Rust takes the keys.
+            if Shell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.modifiers.meta) { return accept; }
             reject
         }
 
@@ -364,10 +359,8 @@ export component AppWindow inherits Window {
             answer(choice) => { Shell.confirm-answer(choice); }
         }
 
-        // The Ctrl+? shortcut list for the current tab (ui/shortcuts.slint).
-        shortcuts := MediaShortcuts {
-            page: Shell.page;
-        }
+        // The Ctrl+? shortcut list for the current tab (ui/shortcuts.slint). Its rows come from the keymap (keymap.rs).
+        shortcuts := MediaShortcuts { }
 
         // The toasts: the bottom-right stack, above the status bar and over everything. Rust owns the queue (app.rs).
         ToastStack {

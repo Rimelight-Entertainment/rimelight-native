@@ -6,6 +6,7 @@
 //! itself (frame, sidebar, route switch, theme, sign-in) is in [`shell`], [`theme`] and [`session`].
 
 pub mod clipboard;
+pub mod keymap;
 pub mod pages;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod platform;
@@ -24,7 +25,8 @@ pub use generated::{AppWindow, SidebarItem, SidebarKind, ThemeChoice, Tokens};
 use generated::{
     CanvasAssetRow, CanvasGuide, CanvasHierarchyRow, CanvasItemView, CanvasListState,
     CanvasMenuPanel, CanvasMenuRow, CanvasPeer, CanvasPeerBox, CanvasPopout, CanvasState,
-    CanvasVideoControl, CanvasWindowItem, PageLoadState, SelectOption, TableColumn, TableRow,
+    CanvasVideoControl, CanvasWindowItem, PageLoadState, SelectOption, ShortcutItem,
+    ShortcutSection, TableColumn, TableRow,
 };
 
 // The canvas window glue (packages/canvas_ui): the canvas page, its pop-out window and the canvas list, for this window. Its

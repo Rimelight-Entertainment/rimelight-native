@@ -8,6 +8,7 @@ import { SwitchRow } from "@rimelight_ui/components/switch.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { ModalDialog } from "@rimelight_shell/about.slint";
+import { KeyboardShortcutsSettings } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ToolButton } from "widgets.slint";
 import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
@@ -18,28 +19,6 @@ component Section inherits VerticalLayout {
     spacing: Tokens.space-3;
     Text { text: root.title; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; wrap: word-wrap; }
     @children
-}
-
-// Description on the left, keys on the right.
-component KeyRow inherits HorizontalLayout {
-    in property <string> keys;
-    in property <string> action;
-    spacing: Tokens.space-3;
-    min-height: 28px;
-    Text { text: root.action; color: Tokens.text-muted; font-size: Type.body.size; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-    Rectangle {
-        width: 190px;
-        Rectangle {
-            x: parent.width - self.width;
-            width: k.preferred-width + 16px;
-            height: 24px;
-            border-radius: Tokens.radius-control;
-            background: Tokens.surface-sunken;
-            border-width: 1px;
-            border-color: Tokens.border-subtle;
-            k := Text { text: root.keys; color: Tokens.text-primary; font-size: Type.caption.size; }
-        }
-    }
 }
 
 component FolderRow inherits HorizontalLayout {
@@ -136,13 +115,16 @@ export component SettingsModal inherits ModalDialog {
             }
 
             Section {
-                title: "Keybindings";
-                KeyRow { keys: "Print Screen"; action: "Snip an area (or a window, or the whole screen)"; }
-                KeyRow { keys: "Alt + Print Screen"; action: "Snip a window"; }
-                KeyRow { keys: "Ctrl + Print Screen"; action: "Save the whole screen at once"; }
-                KeyRow { keys: "Shift + Print Screen"; action: "Start or stop a screen recording"; }
-                KeyRow { keys: "F11"; action: "Fullscreen"; }
-                KeyRow { keys: "F12"; action: "Pin on top"; }
+                title: "Keyboard shortcuts";
+                KeyboardShortcutsSettings {
+                    sections: Settings.keyboard-sections;
+                    any-changed: Settings.keyboard-any-changed;
+                    opened => { Settings.keyboard-opened(); }
+                    search-changed(query) => { Settings.keyboard-search(query); }
+                    binding-set(id, key, control, alt, shift, meta, query) => { Settings.keyboard-binding-set(id, key, control, alt, shift, meta, query); }
+                    reset-requested(id, query) => { Settings.keyboard-reset(id, query); }
+                    reset-all-requested(query) => { Settings.keyboard-reset-all(query); }
+                }
             }
         }
     }

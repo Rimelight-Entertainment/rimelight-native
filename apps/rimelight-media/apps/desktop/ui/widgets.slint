@@ -18,6 +18,7 @@ import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/butt
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Tooltip, TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
+import { ShortcutSection } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { RecentList, RecentItem, FileKindStyle, FileKindStyles } from "@rimelight_ui/components/recent-list.slint";
 import { StatusButton, StatusLanguage, StatusPin } from "@rimelight_shell/components/status-bar.slint";
 
@@ -128,9 +129,10 @@ export component ConfirmDialog inherits Rectangle {
 }
 
 // The Ctrl+? shortcut list: `open` is true while it is shown. Setting it shows the window's shortcut list
-// (shortcuts.slint), which clears it when it closes.
+// (shortcuts.slint), which clears it when it closes. `sections` are the list's rows for the current tab, from the keymap.
 export global ShortcutsCtl {
     in-out property <bool> open;
+    in-out property <[ShortcutSection]> sections: [];
 }
 
 // Media's bottom bar, from the shared status bar parts (rimelight_shell status-bar.slint): the page's own row (its tools,

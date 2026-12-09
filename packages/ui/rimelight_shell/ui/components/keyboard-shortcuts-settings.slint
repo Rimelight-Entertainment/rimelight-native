@@ -1,0 +1,260 @@
+// Keyboard shortcuts, as a settings section: every action of an app, its keys as key caps, and per action a Change button
+// (press the new keys) and a Reset button (only when the action is not at its default). The model is fed from Rust
+// (rimelight_keymap's settings_sections), which also searches, saves and applies each change. The component holds no
+// bindings itself: it draws the rows, the recording state and the search text, and reports each action to the app.
+//
+// Recording. Change turns the row's keys into "Press a shortcut…". The next key press (with its modifiers) is reported
+// through `binding-set`; Escape cancels. Leaving the chip (a click elsewhere) cancels too. A key with no text (a bare
+// modifier) is ignored, so Shift on its own does not bind anything.
+//
+// Conflicts are a warning under the row ("Also used by …"). The binding is still saved: the warning is advisory.
+//
+// Reset all asks first, in a ConfirmDialog.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Kbd } from "@rimelight_ui/components/kbd.slint";
+import { Section } from "@rimelight_ui/components/section.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+
+// One way to press the action: its key caps, one cap per key.
+export struct KeyboardShortcutChord {
+    keys: [string],
+}
+
+// One action: its label, its chords (joined by "or"), whether it is at its default keys, and its conflict warning ("" when none).
+export struct KeyboardShortcutRow {
+    id: string,
+    label: string,
+    chords: [KeyboardShortcutChord],
+    is-default: bool,
+    conflict: string,
+}
+
+// A group of rows under one heading.
+export struct KeyboardShortcutSection {
+    title: string,
+    rows: [KeyboardShortcutRow],
+}
+
+// One action of the list: its label, its keys (or "No key"), the Change and Reset buttons and the conflict warning.
+component ShortcutBindingRow inherits VerticalLayout {
+    in property <KeyboardShortcutRow> entry;
+    in property <bool> recording: false;
+
+    callback change-clicked();
+    callback reset-clicked();
+    callback recording-cancelled();
+    // The key's text, and the modifiers held: the app turns them into a chord.
+    callback recorded(string, bool, bool, bool, bool);
+
+    spacing: Tokens.space-1;
+
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        min-height: 28px;
+
+        Text {
+            text: root.entry.label;
+            color: Tokens.text-primary;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            font-weight: Type.body.weight;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            accessible-role: text;
+            accessible-label: root.entry.label;
+        }
+
+        HorizontalLayout {
+            spacing: Tokens.space-2;
+            alignment: end;
+            horizontal-stretch: 0;
+
+            if root.recording : Rectangle {
+                height: 26px;
+                width: prompt.preferred-width + 2 * Tokens.space-3;
+                border-radius: Tokens.radius-control;
+                background: Tokens.surface-raised;
+                border-width: 1px;
+                border-color: Tokens.focus-ring;
+
+                prompt := Text {
+                    x: Tokens.space-3;
+                    y: (parent.height - self.height) / 2;
+                    text: "Press a shortcut…";
+                    color: Tokens.text-primary;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                    accessible-role: text;
+                    accessible-label: "Press a shortcut";
+                }
+
+                // Only while recording: it takes the keys. It is the chip's size, so it never covers the rest of the row.
+                recorder := FocusScope {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+
+                    init => { recorder.focus(); }
+
+                    key-pressed(event) => {
+                        if (event.text == "") {
+                            return reject;
+                        }
+                        if (event.text == Key.Escape) {
+                            root.recording-cancelled();
+                            return accept;
+                        }
+                        root.recorded(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
+                        return accept;
+                    }
+
+                    changed has-focus => {
+                        if (!recorder.has-focus) {
+                            root.recording-cancelled();
+                        }
+                    }
+                }
+            }
+
+            if !root.recording && root.entry.chords.length == 0 : Text {
+                text: "No key";
+                color: Tokens.text-muted;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+                vertical-alignment: center;
+            }
+
+            if !root.recording : HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: end;
+
+                for chord[i] in root.entry.chords : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    if i > 0 : Text {
+                        text: "or";
+                        color: Tokens.text-muted;
+                        font-family: Type.caption.family;
+                        font-size: Type.caption.size;
+                        font-weight: Type.caption.weight;
+                        vertical-alignment: center;
+                    }
+
+                    Kbd {
+                        keys: chord.keys;
+                    }
+                }
+            }
+
+            Button {
+                text: "Change";
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.sm;
+                accessible-name: "Change the shortcut for " + root.entry.label;
+                clicked => { root.change-clicked(); }
+            }
+
+            if !root.entry.is-default : Button {
+                text: "Reset";
+                variant: ButtonVariant.ghost;
+                size: ButtonSize.sm;
+                accessible-name: "Reset the shortcut for " + root.entry.label;
+                clicked => { root.reset-clicked(); }
+            }
+        }
+    }
+
+    if root.entry.conflict != "" : Banner {
+        tone: BannerTone.warning;
+        compact: true;
+        title: root.entry.conflict;
+    }
+}
+
+export component KeyboardShortcutsSettings inherits VerticalLayout {
+    // The model, from the app's keymap (the groups and their rows, already filtered by the search).
+    in property <[KeyboardShortcutSection]> sections;
+    // True when any action is at a non-default key (enables Reset all).
+    in property <bool> any-changed: false;
+
+    // The search text, and the action being rebound ("" when none).
+    property <string> query: "";
+    property <string> recording-id: "";
+
+    // Told when the section is made (each time its page opens, where the page is built again). The search text is cleared
+    // then, so the app rebuilds the full list from the keymap.
+    callback opened();
+    // The search text changed. `query` is passed back with every change below, so the app rebuilds the list from it.
+    callback search-changed(string);
+    // An action was rebound to the key text and modifiers pressed. The app binds it (press_chord) and rebuilds the list.
+    callback binding-set(string, string, bool, bool, bool, bool, string);
+    // An action was put back to its default keys.
+    callback reset-requested(string, string);
+    // Every action was put back to its default keys (after the confirmation).
+    callback reset-all-requested(string);
+
+    spacing: Tokens.space-5;
+    horizontal-stretch: 1;
+
+    init => {
+        root.query = "";
+        root.opened();
+    }
+
+    SearchField {
+        placeholder: "Search shortcuts";
+        accessible-name: "Search keyboard shortcuts";
+        text <=> root.query;
+        changed(value) => { root.search-changed(value); }
+    }
+
+    for section in root.sections : Section {
+        title: section.title;
+
+        for row in section.rows : ShortcutBindingRow {
+            entry: row;
+            recording: root.recording-id == row.id;
+
+            change-clicked => { root.recording-id = row.id; }
+            reset-clicked => { root.reset-requested(row.id, root.query); }
+            recording-cancelled => {
+                if (root.recording-id == row.id) {
+                    root.recording-id = "";
+                }
+            }
+            recorded(key, control, alt, shift, meta) => {
+                root.recording-id = "";
+                root.binding-set(row.id, key, control, alt, shift, meta, root.query);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: Tokens.space-2;
+
+        Button {
+            text: "Reset all";
+            variant: ButtonVariant.secondary;
+            enabled: root.any-changed;
+            accessible-name: "Reset all keyboard shortcuts";
+            clicked => { confirm.open(); }
+        }
+
+        confirm := ConfirmDialog {
+            title: "Reset all keyboard shortcuts?";
+            message: "Every shortcut goes back to its default key.";
+            confirm-label: "Reset all";
+            danger: true;
+            confirmed => { root.reset-all-requested(root.query); }
+        }
+    }
+}

@@ -25,6 +25,7 @@ import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
 import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
 import { Breadcrumbs } from "@rimelight_ui/components/breadcrumbs.slint";
 import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
+import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
@@ -545,6 +546,14 @@ export component AppWindow inherits Window {
     callback feedback-submitted(string, string);
     callback report-submitted(string, string);
     in-out property <bool> settings-open: false;
+    // Keyboard shortcuts in the Settings sheet: the list from keymap.rs, and the callbacks that answer its changes.
+    in-out property <[KeyboardShortcutSection]> keyboard-sections;
+    in-out property <bool> keyboard-any-changed: false;
+    callback keyboard-opened();
+    callback keyboard-search(string);
+    callback keyboard-binding-set(string, string, bool, bool, bool, bool, string);
+    callback keyboard-reset(string, string);
+    callback keyboard-reset-all(string);
     out property <bool> overlay-open: root.about-open || root.feedback-open || root.report-open || root.settings-open;
     in property <string> app-version: "0.1.0";
 
@@ -796,7 +805,11 @@ export component AppWindow inherits Window {
         title: "Settings";
         close-label: "Close Settings";
         closed => { root.settings-open = false; }
+        ScrollView {
+            height: min(640px, TooltipBounds.height - 200px);
+            content-width: self.width;
         VerticalLayout {
+            padding-right: Tokens.space-4;
             spacing: Tokens.space-2;
             Text { text: "Appearance"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
             Text { text: "Theme"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; }
@@ -805,16 +818,16 @@ export component AppWindow inherits Window {
                 Button { text: root.theme-label; leading-icon: root.theme-icon; variant: ButtonVariant.ghost; clicked => { root.theme-clicked(); } }
             }
             Text { text: "Keyboard shortcuts"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
-            HorizontalLayout {
-                spacing: Tokens.space-3;
-                Text { text: "Fullscreen"; color: Tokens.text-muted; font-size: Type.body.size; vertical-alignment: center; horizontal-stretch: 1; }
-                Text { text: "F11"; color: Tokens.text-muted; font-family: Tokens.type-caption-family; font-size: Tokens.type-caption-size; vertical-alignment: center; }
+            KeyboardShortcutsSettings {
+                sections: root.keyboard-sections;
+                any-changed: root.keyboard-any-changed;
+                opened => { root.keyboard-opened(); }
+                search-changed(query) => { root.keyboard-search(query); }
+                binding-set(id, key, control, alt, shift, meta, query) => { root.keyboard-binding-set(id, key, control, alt, shift, meta, query); }
+                reset-requested(id, query) => { root.keyboard-reset(id, query); }
+                reset-all-requested(query) => { root.keyboard-reset-all(query); }
             }
-            HorizontalLayout {
-                spacing: Tokens.space-3;
-                Text { text: "Pin on top"; color: Tokens.text-muted; font-size: Type.body.size; vertical-alignment: center; horizontal-stretch: 1; }
-                Text { text: "F12"; color: Tokens.text-muted; font-family: Tokens.type-caption-family; font-size: Tokens.type-caption-size; vertical-alignment: center; }
-            }
+        }
         }
     }
     callback record-clicked();
@@ -867,6 +880,13 @@ export component AppWindow inherits Window {
     // The Android system Back key (planned feature A3). Returns true when Rust took it as a step back in the active tab; false
     // lets the key reach the system, which finishes the activity (the Slint Android backend does that for an unaccepted key).
     callback system-back() -> bool;
+    // A key press on the window (text, Ctrl or Cmd, Alt, Shift, Meta). Rust answers it from the keymap and returns whether it
+    // ran a shortcut (app_shell.rs `window_key`). The key FocusScope below sends every key here.
+    callback window-key(string, bool, bool, bool, bool) -> bool;
+    // Raised by the quick action shortcut (Rust calls it); the quick action opens its menu on each change.
+    public function request-quick-menu() {
+        root.quick-menu-request += 1;
+    }
     // A sidebar row was asked to open in a new tab (Ctrl+click, Cmd+click or a middle-button click). A plain click is
     // `sidebar-activated`, which replaces the active tab's route.
     callback sidebar-opened-in-new-tab(int);
@@ -1208,8 +1228,7 @@ export component AppWindow inherits Window {
     // focused control, so it opens the palette even when a control inside the shell has keyboard focus.
     keys := FocusScope {
         capture-key-pressed(event) => {
-            // While the sign-in screen covers the shell (SA.4, decision 0016), no shell shortcut runs: Ctrl+K, the quick action
-            // and the zoom keys stay off until the session is signed in. The key is not taken.
+            // While the sign-in screen covers the shell (SA.4, decision 0016), no shell shortcut runs: the key is not taken.
             if (root.session-phase != SessionPhase.signed-in) {
                 return reject;
             }
@@ -1220,11 +1239,7 @@ export component AppWindow inherits Window {
             // Every key press dismisses the tooltips (TooltipHub). The key that moves focus is seen first, so the control that
             // takes the focus shows its tooltip afterwards.
             TooltipHub.key-down();
-            // Escape cancels a tab drag (T2b). Rust does nothing when no drag is running, and the key goes on as before.
-            if (event.text == Key.Escape) {
-                root.tile-drag-escaped();
-            }
-            // Modifier keys arrive as key events too. Track which ones are held (see the properties above).
+            // Modifier keys arrive as key events too. Track which ones are held (they are not shortcuts on their own).
             if (event.text == Key.Control || event.text == Key.ControlR) {
                 root.ctrl-held = true;
                 return reject;
@@ -1237,128 +1252,9 @@ export component AppWindow inherits Window {
                 root.meta-held = true;
                 return reject;
             }
-            // Ctrl+plus and Ctrl+minus change the interface zoom by 10 percent, within the slider's 50 to 150 range.
-            if (event.modifiers.control && (event.text == "+" || event.text == "=")) {
-                root.zoom-percent = min(150, root.zoom-percent + 10);
-                root.zoom-applied = root.zoom-percent;
-                root.zoom-changed(root.zoom-percent);
-                return accept;
-            }
-            if (event.modifiers.control && event.text == "-") {
-                root.zoom-percent = max(50, root.zoom-percent - 10);
-                root.zoom-applied = root.zoom-percent;
-                root.zoom-changed(root.zoom-percent);
-                return accept;
-            }
-            // F11 toggles fullscreen and F12 pins the window on top: the same callbacks the status bar buttons run. Both are
-            // only taken where the app can pin (desktop, `pin-supported`), so on the web they stay with the browser.
-            if (root.pin-supported && event.text == Key.F11) {
-                root.fullscreen-clicked();
-                return accept;
-            }
-            if (root.pin-supported && event.text == Key.F12) {
-                root.toggle-pin();
-                return accept;
-            }
-            // Ctrl+K (any layout). The text is the letter, or the Ctrl+K control character when the layout sends that. On
-            // macOS Cmd+K is the same shortcut, the one the shortcuts list shows there.
-            if ((event.modifiers.control || (root.mac-keys && event.modifiers.meta))
-                && (event.text == "k" || event.text == "K" || event.text == "\u{000b}")) {
-                root.palette-requested();
-                return accept;
-            }
-            // Quick action menu (OQ17): Ctrl+Alt+N, or Cmd+Option+N on macOS. On Windows, Slint clears the Ctrl and Alt flags
-            // when Ctrl+Alt makes a non-letter character (the AltGr rule), so the flags of the event cannot be used there. The
-            // held keys are tracked above instead. Under US-International, AltGr+N types "ñ" (AltGr+Shift+N "Ñ") and Ctrl+N
-            // sends the control character. macOS Option+N is a dead key that types "˜". A phone with a focused field has no
-            // button, so the shortcut does nothing there either.
-            if (root.alt-held
-                && (root.mac-keys ? root.meta-held : root.ctrl-held)
-                && (event.text == "n" || event.text == "N" || event.text == "ñ" || event.text == "Ñ"
-                    || event.text == "\u{000e}" || event.text == "˜")) {
-                if (!(root.phone && root.input-focused)) {
-                    root.quick-menu-request += 1;
-                }
-                return accept;
-            }
-            // Reopen the last closed page tab: Ctrl+Alt+Shift+T (Cmd+Option+Shift+T on macOS). The held Ctrl and Alt keys are
-            // tracked above, as for Ctrl+Alt+N, and Shift comes from the event. The text matches the letter, its layout variants
-            // and the Ctrl+T control character. Plain Ctrl+Alt+T (no Shift) does not match.
-            if (!root.palette-open
-                && root.alt-held
-                && (root.mac-keys ? root.meta-held : root.ctrl-held)
-                && event.modifiers.shift
-                && (event.text == "t" || event.text == "T" || event.text == "ŧ" || event.text == "Ŧ" || event.text == "\u{0014}")) {
-                root.reopen-tab-requested();
-                return accept;
-            }
-            // Workspaces (planned feature B2), with the same held Ctrl and Alt keys and the same letter variants. Ctrl+Alt+T
-            // (no Shift) is a new workspace; Ctrl+Alt+Shift+T was matched above, so Shift separates the two. Ctrl+Alt+W closes
-            // the active workspace and Ctrl+Alt+Shift+W reopens the last closed one. Ctrl+Alt+1 to 9 switch to that workspace.
-            // Not while the palette is open.
-            if (!root.palette-open && root.alt-held && (root.mac-keys ? root.meta-held : root.ctrl-held)) {
-                if (!event.modifiers.shift
-                    && (event.text == "t" || event.text == "T" || event.text == "ŧ" || event.text == "Ŧ" || event.text == "\u{0014}")) {
-                    root.new-workspace-requested();
-                    return accept;
-                }
-                if (!event.modifiers.shift && (event.text == "w" || event.text == "W" || event.text == "\u{0017}")) {
-                    root.close-workspace-requested();
-                    return accept;
-                }
-                if (event.modifiers.shift && (event.text == "w" || event.text == "W" || event.text == "\u{0017}")) {
-                    root.reopen-workspace-requested();
-                    return accept;
-                }
-                if (event.text == "1" || event.text == "2" || event.text == "3" || event.text == "4" || event.text == "5"
-                    || event.text == "6" || event.text == "7" || event.text == "8" || event.text == "9") {
-                    root.switch-workspace-requested(event.text);
-                    return accept;
-                }
-            }
-            // Android system Back (planned feature A3; gaps D7): the topmost open overlay closes first (close-topmost-overlay), then
-            // Rust closes a shell screen or steps the active tab's history (system-back). With neither, reject, so the system finishes
-            // the activity. Key.Back is what the Slint Android backend sends for the Back key.
-            if (event.text == Key.Back) {
-                if (root.close-topmost-overlay()) {
-                    return accept;
-                }
-                if (root.system-back()) {
-                    return accept;
-                }
-                return reject;
-            }
-            // Back and forward in the active page tab's history (IA section 9; planned feature A), not while the palette is open.
-            // Alt+Left and Alt+Right on every platform (Option+Left and Option+Right on macOS, where Alt is Option). Ctrl+[ and
-            // Ctrl+] on Windows and Linux, Cmd+[ and Cmd+] on macOS. Ctrl+Escape is not a shortcut: on Windows Ctrl+[ arrives as
-            // the Escape control character, the same event as Ctrl+Escape, so it cannot be told apart and Ctrl+[ does not go
-            // back there (Alt+Left does). Plain Escape reaches the dialogs and menus. Ctrl+] arrives as the GS control character.
-            // Ctrl+Alt (AltGr) is left out, so an AltGr bracket on another layout does not navigate.
-            if (!root.palette-open) {
-                if (root.alt-held && event.text == Key.LeftArrow) {
-                    root.back-requested();
-                    return accept;
-                }
-                if (root.alt-held && event.text == Key.RightArrow) {
-                    root.forward-requested();
-                    return accept;
-                }
-                if (root.mac-keys ? (root.meta-held && !root.alt-held) : (root.ctrl-held && !root.alt-held)) {
-                    if (event.text == "[") {
-                        root.back-requested();
-                        return accept;
-                    }
-                    if (event.text == "]" || (!root.mac-keys && event.text == "\u{001d}")) {
-                        root.forward-requested();
-                        return accept;
-                    }
-                }
-            }
-            // "?" opens the shortcuts list (IA section 9). Only with no modifier, no text field focused (so typing "?" still
-            // types) and no palette open.
-            if (event.text == "?" && !root.ctrl-held && !root.alt-held && !root.meta-held
-                && !root.input-focused && !root.palette-open && !root.phone) {
-                root.open-shortcuts();
+            // Every other key is answered by the keymap in Rust (`window-key`, app_shell.rs): the window's shortcuts, Escape
+            // (a tab drag), and Android Back. Rust returns true when it ran one; the key is then taken, otherwise it goes on.
+            if (root.window-key(event.text, root.ctrl-held, root.alt-held, event.modifiers.shift, root.meta-held)) {
                 return accept;
             }
             return reject;
@@ -2331,29 +2227,12 @@ export component AppWindow inherits Window {
     // Whether the About and Settings dialogs are on screen (the tests read them; `about-open` is only the request flag).
     out property <bool> about-shown: about-modal.is-open;
     out property <bool> settings-shown: settings-modal.is-open;
-    // The shortcuts list's rows, by group (the drawn list is built from them).
-    out property <[ShortcutSection]> shortcut-sections: shortcuts.sections;
+    // The shortcuts list's rows, by group. Rust fills them from the keymap (app_shell.rs `refresh_shortcuts`).
+    in-out property <[ShortcutSection]> shortcut-sections: [];
     shortcuts := ShortcutsDialog {
-        mac-keys: root.mac-keys;
         host-width: root.width;
         host-height: root.height;
-        // The document editor's keys (rimelight_editor, EditorController::key and BlockAction::from_key). Only while the
-        // editor has focus. The block menu shows the same keys.
-        more-sections: [
-            {
-                title: "Editor",
-                rows: [
-                    { label: "Select the block", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "A"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Comment on the block or the selected blocks", keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "M"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Move the block or the selected blocks up or down", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Up"], planned: false, has-other: true, other-keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Down"] },
-                    { label: "Add a block above or below the block", keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "Up"], planned: false, has-other: true, other-keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "Down"] },
-                    { label: "Duplicate the block below", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "D"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Duplicate the block above", keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "Shift", "D"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Delete the block or the selected blocks", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Backspace"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Add a block at the end of the page", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Enter"], planned: false, has-other: false, other-keys: [] },
-                ],
-            },
-        ];
+        sections: root.shortcut-sections;
     }
 
     // New issue (S1.5c). Zero-sized in the layout; its popup covers the window. The form is answered by Rust.

@@ -18,7 +18,7 @@ import { TabItem, TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipPlacement, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
-import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
+import { ShortcutsDialog, ShortcutSection } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { QuickTodoModal } from "@tasks_ui/todos.slint";
 import { BackendUpdateOverlay } from "about.slint";
 import { AboutModal, CreditEntry } from "@rimelight_shell/about.slint";
@@ -114,6 +114,7 @@ export { MusicState, MusicExerciseRow, MusicAttachmentRow, MusicPieceRow, MusicB
 export { NotebooksState, NotebookEntryRow, NotebookRouteState } from "pages/notebooks.slint";
 export { ProfileState } from "pages/profile.slint";
 export { SettingsState } from "pages/settings.slint";
+export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 export { NotificationRow } from "@rimelight_shell/app-shell.slint";
 export { TrayAction } from "@rimelight_shell/components/tray.slint";
 
@@ -598,6 +599,15 @@ export component AppWindow inherits Window {
 
     // Android system Back, after the overlays: Rust steps the active tab's history (true when it did).
     callback system-back() -> bool;
+    // A key press on the window (text, Ctrl or Cmd, Alt, Shift, Meta), answered by the keymap in Rust (shell.rs `window_key`):
+    // it returns whether a shortcut ran. The capture-phase key handler sends every key here.
+    callback window-key(string, bool, bool, bool, bool) -> bool;
+    // The same, in the bubble phase, after the focused control has had the key (shell.rs `window_key_late`).
+    callback window-key-late(string, bool, bool, bool, bool) -> bool;
+    // Raised by the quick action shortcut (Rust calls it); the quick action opens its menu on each change.
+    public function request-quick-menu() {
+        root.quick-menu-request += 1;
+    }
 
     // Copy text to the clipboard through the hidden writer (rimelight_ui's ClipboardWriter). Rust calls it as `invoke_copy_text`.
     public function copy-text(value: string) {
@@ -621,36 +631,13 @@ export component AppWindow inherits Window {
         rename-dialog.open();
     }
 
-    // The shortcuts list (web: the "?" key), from the shared ShortcutsDialog. Its rows are the shortcuts the Personal shell and its
-    // pages answer.
+    // The shortcuts list (web: the "?" key), from the shared ShortcutsDialog. Rust fills its rows from the keymap
+    // (shell.rs `refresh_shortcuts`).
+    in-out property <[ShortcutSection]> shortcut-sections: [];
     shortcuts := ShortcutsDialog {
-        mac-keys: root.mac-keys;
         host-width: root.width;
         host-height: root.height;
-        sections: [
-            {
-                title: "Navigation",
-                rows: [
-                    { label: "Open the command palette", keys: root.mac-keys ? ["Cmd", "K"] : ["Ctrl", "K"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Show this list", keys: ["?"], planned: false, has-other: false, other-keys: [] },
-                ],
-            },
-            {
-                title: "Editing",
-                rows: [
-                    { label: "Close the open menu, dialog or quick-add form", keys: ["Escape"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Notebook threads: save the entry being typed", keys: ["Enter"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Notebook threads: new line in the entry", keys: ["Shift", "Enter"], planned: false, has-other: false, other-keys: [] },
-                ],
-            },
-            {
-                title: "Window",
-                rows: [
-                    { label: "Fullscreen", keys: ["F11"], planned: false, has-other: false, other-keys: [] },
-                    { label: "Pin on top", keys: ["F12"], planned: false, has-other: false, other-keys: [] },
-                ],
-            },
-        ];
+        sections: root.shortcut-sections;
     }
 
     // Window keyboard entry point (capture phase), as Rimelight Space: the modifier keys, Ctrl+K, the zoom keys, the quick action
@@ -673,22 +660,7 @@ export component AppWindow inherits Window {
             }
             // Every key press dismisses the tooltips (TooltipHub). The key that moves focus is seen first.
             TooltipHub.key-down();
-            // Android system Back: the topmost overlay closes first, then Rust steps the active tab's history. With neither, reject, so
-            // the system finishes the activity (Key.Back is what the Slint Android backend sends for the Back key).
-            if (event.text == Key.Back) {
-                if (root.close-topmost-overlay()) {
-                    return accept;
-                }
-                if (root.system-back()) {
-                    return accept;
-                }
-                return reject;
-            }
-            // Escape cancels a tab drag. Rust does nothing when no drag is running, and the key goes on as before.
-            if (event.text == Key.Escape) {
-                root.tile-drag-escaped();
-            }
-            // Modifier keys arrive as key events too. Track which ones are held.
+            // Modifier keys arrive as key events too. Track which ones are held (they are not shortcuts on their own).
             if (event.text == Key.Control || event.text == Key.ControlR) {
                 root.ctrl-held = true;
                 return reject;
@@ -701,116 +673,20 @@ export component AppWindow inherits Window {
                 root.meta-held = true;
                 return reject;
             }
-            // Ctrl+plus and Ctrl+minus change the interface zoom by 10 percent, within the slider's 50 to 150 range.
-            if (event.modifiers.control && (event.text == "+" || event.text == "=")) {
-                root.zoom-percent = min(150, root.zoom-percent + 10);
-                root.zoom-applied = root.zoom-percent;
-                root.zoom-changed(root.zoom-percent);
+            // Every other key is answered by the keymap in Rust (`window-key`, shell.rs): the window's shortcuts, Escape (a tab
+            // drag), and Android Back. Rust returns true when it ran one; the key is then taken, otherwise it goes on.
+            if (root.window-key(event.text, root.ctrl-held, root.alt-held, event.modifiers.shift, root.meta-held)) {
                 return accept;
-            }
-            if (event.modifiers.control && event.text == "-") {
-                root.zoom-percent = max(50, root.zoom-percent - 10);
-                root.zoom-applied = root.zoom-percent;
-                root.zoom-changed(root.zoom-percent);
-                return accept;
-            }
-            // F11 toggles fullscreen and F12 pins the window on top: the same callbacks the status bar buttons run. Both are
-            // only taken where the app can pin (desktop, `pin-supported`), so on the web they stay with the browser.
-            if (root.pin-supported && event.text == Key.F11) {
-                root.fullscreen-clicked();
-                return accept;
-            }
-            if (root.pin-supported && event.text == Key.F12) {
-                root.toggle-pin();
-                return accept;
-            }
-            // Ctrl+K (Cmd+K on macOS): the palette.
-            if ((event.modifiers.control || (root.mac-keys && event.modifiers.meta))
-                && (event.text == "k" || event.text == "K" || event.text == "\u{000b}")) {
-                if (!root.palette-open) {
-                    root.palette-requested();
-                }
-                return accept;
-            }
-            // Quick action menu (Ctrl+Alt+N, Cmd+Option+N on macOS). A phone with a focused field has no button, so nothing there.
-            if (root.alt-held
-                && (root.mac-keys ? root.meta-held : root.ctrl-held)
-                && (event.text == "n" || event.text == "N" || event.text == "ñ" || event.text == "Ñ"
-                    || event.text == "\u{000e}" || event.text == "˜")) {
-                if (!(root.phone && root.input-focused)) {
-                    root.quick-menu-request += 1;
-                }
-                return accept;
-            }
-            // Reopen the last closed tab: Ctrl+Alt+Shift+T (Cmd+Option+Shift+T on macOS).
-            if (!root.palette-open
-                && root.alt-held
-                && (root.mac-keys ? root.meta-held : root.ctrl-held)
-                && event.modifiers.shift
-                && (event.text == "t" || event.text == "T" || event.text == "ŧ" || event.text == "Ŧ" || event.text == "\u{0014}")) {
-                root.reopen-tab-requested();
-                return accept;
-            }
-            // Workspaces: Ctrl+Alt+T is a new workspace, Ctrl+Alt+W closes the active one, Ctrl+Alt+Shift+W reopens the last closed
-            // one, and Ctrl+Alt+1 to 9 switch to that workspace. Not while the palette is open.
-            if (!root.palette-open && root.alt-held && (root.mac-keys ? root.meta-held : root.ctrl-held)) {
-                if (!event.modifiers.shift
-                    && (event.text == "t" || event.text == "T" || event.text == "ŧ" || event.text == "Ŧ" || event.text == "\u{0014}")) {
-                    root.new-workspace-requested();
-                    return accept;
-                }
-                if (!event.modifiers.shift && (event.text == "w" || event.text == "W" || event.text == "\u{0017}")) {
-                    root.close-workspace-requested();
-                    return accept;
-                }
-                if (event.modifiers.shift && (event.text == "w" || event.text == "W" || event.text == "\u{0017}")) {
-                    root.reopen-workspace-requested();
-                    return accept;
-                }
-                if (event.text == "1" || event.text == "2" || event.text == "3" || event.text == "4" || event.text == "5"
-                    || event.text == "6" || event.text == "7" || event.text == "8" || event.text == "9") {
-                    root.switch-workspace-requested(event.text);
-                    return accept;
-                }
-            }
-            // Back and forward in the active page tab's history: Alt+Left and Alt+Right, or Ctrl+[ and Ctrl+] (Cmd+[ and Cmd+] on macOS).
-            if (!root.palette-open) {
-                if (root.alt-held && event.text == Key.LeftArrow) {
-                    root.back-requested();
-                    return accept;
-                }
-                if (root.alt-held && event.text == Key.RightArrow) {
-                    root.forward-requested();
-                    return accept;
-                }
-                if (root.mac-keys ? (root.meta-held && !root.alt-held) : (root.ctrl-held && !root.alt-held)) {
-                    if (event.text == "[") {
-                        root.back-requested();
-                        return accept;
-                    }
-                    if (event.text == "]" || (!root.mac-keys && event.text == "\u{001d}")) {
-                        root.forward-requested();
-                        return accept;
-                    }
-                }
             }
             return reject;
         }
-        // Bubble phase: a focused text field takes its own typing (so "?" typed in a field stays there).
+        // Bubble phase: the keys a focused control did not take. The quick-add form closes on Escape here, after its field has
+        // had the key (`window-key-late`, shell.rs).
         key-pressed(event) => {
             if (!Session.signed-in || root.palette-open) {
                 return reject;
             }
-            if (event.text == Key.Escape) {
-                if (root.quick-todo-open) {
-                    root.quick-todo-cancel();
-                    return accept;
-                }
-                return reject;
-            }
-            if (event.text == "?" && !root.ctrl-held && !root.alt-held && !root.meta-held
-                && !root.quick-todo-open && !root.input-focused && !root.phone) {
-                root.open-shortcuts();
+            if (root.window-key-late(event.text, root.ctrl-held, root.alt-held, event.modifiers.shift, root.meta-held)) {
                 return accept;
             }
             return reject;

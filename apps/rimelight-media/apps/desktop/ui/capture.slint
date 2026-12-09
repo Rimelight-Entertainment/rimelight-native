@@ -25,6 +25,9 @@ export component SnipWindow inherits Window {
     in property <[WindowBox]> windows;
     callback done(float, float, float, float);
     callback cancel();
+    // A key press on the overlay: text, then Ctrl (Cmd on macOS), Shift, Alt and Meta. Rust answers it from the keymap's
+    // capture scope (capturectl.rs `capture_key`) and returns whether it was used.
+    callback window-key(string, bool, bool, bool, bool) -> bool;
 
     // Freeform: the outline so far, in a 0..10000 square stretched over the screen (Rust keeps the points).
     in property <string> free-path;
@@ -80,8 +83,7 @@ export component SnipWindow inherits Window {
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(e) => {
-            if e.text == Key.Escape { root.cancel(); return accept; }
-            if e.text == Key.Return && root.mode == "screen" { root.done(0, 0, 1, 1); return accept; }
+            if root.window-key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.modifiers.meta) { return accept; }
             reject
         }
     }

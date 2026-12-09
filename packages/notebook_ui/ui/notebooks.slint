@@ -86,6 +86,8 @@ export component NotebooksPage inherits Rectangle {
     callback thread-closed();
     callback thread-rename-requested(string);
     callback thread-draft-add-requested(string);
+    // The add field's key press, answered by the app: (the draft, the key's text, Ctrl, Alt, Shift, Meta). True takes the key.
+    callback thread-draft-key(string, string, bool, bool, bool, bool) -> bool;
     callback start-edit-requested(string);
     callback edit-cancel-requested();
     callback edit-save-requested(string);
@@ -464,13 +466,15 @@ export component NotebooksPage inherits Rectangle {
                 }
             }
 
-            // The add field: the draft stays in the controller until the entry is saved. Enter adds it, Shift+Enter a line.
+            // The add field: the draft stays in the controller until the entry is saved. The app answers its keys (Enter adds
+            // the entry and Shift+Enter a line by default; the Personal app reads them from its keymap).
             Textarea {
                 text <=> root.thread-draft;
                 placeholder: @tr("Dump something into this topic. Enter to add, Shift+Enter for a new line.");
                 accessible-name: @tr("New entry");
-                submit-on-enter: true;
-                submitted(value) => { root.thread-draft-add-requested(value); }
+                key-chord(draft, key, ctrl, alt, shift, meta) => {
+                    return root.thread-draft-key(draft, key, ctrl, alt, shift, meta);
+                }
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
@@ -600,6 +604,8 @@ export global NotebooksState {
     callback thread-closed();
     callback thread-rename-requested(string);
     callback thread-draft-add-requested(string);
+    // The add field's key press, answered by the app: (the draft, the key's text, Ctrl, Alt, Shift, Meta). True takes the key.
+    callback thread-draft-key(string, string, bool, bool, bool, bool) -> bool;
     callback start-edit-requested(string);
     callback edit-cancel-requested();
     callback edit-save-requested(string);
@@ -655,6 +661,9 @@ export component NotebooksRoute inherits VerticalLayout {
         thread-closed => { NotebooksState.thread-closed(); }
         thread-rename-requested(text) => { NotebooksState.thread-rename-requested(text); }
         thread-draft-add-requested(text) => { NotebooksState.thread-draft-add-requested(text); }
+        thread-draft-key(draft, key, ctrl, alt, shift, meta) => {
+            return NotebooksState.thread-draft-key(draft, key, ctrl, alt, shift, meta);
+        }
         start-edit-requested(id) => { NotebooksState.start-edit-requested(id); }
         edit-cancel-requested => { NotebooksState.edit-cancel-requested(); }
         edit-save-requested(text) => { NotebooksState.edit-save-requested(text); }

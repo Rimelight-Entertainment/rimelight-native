@@ -1,6 +1,7 @@
 // The state Rust drives, as globals so every page reads it without passing properties down.
 import { Choice } from "widgets.slint";
 import { RecentItem } from "@rimelight_ui/components/recent-list.slint";
+import { KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 export { RecentItem }
 
 // One markup mark, in picture pixels. kind: 0 pen, 1 highlighter, 2 arrow, 3 box, 4 text, 5 picture, 6 ellipse, 7 line.
@@ -88,7 +89,7 @@ export global Shell {
     callback confirm-answer(int);
     // Opens the cast popup (and searches for devices).
     callback cast();
-    callback key(string, bool, bool, bool) -> bool; // text, ctrl, shift, alt
+    callback key(string, bool, bool, bool, bool) -> bool; // text, ctrl (or Cmd), shift, alt, meta; the keymap answers it in Rust
     // Canvas: a new blank picture at once (Ctrl+N or the top bar). preset: 0 window size, 1 1920 x 1080,
     // 2 A4 at 150 dpi; the width and height strings are used only for preset 3 (custom).
     callback new-canvas(int, string, string, bool);
@@ -561,6 +562,15 @@ export global TextDoc {
 }
 
 export global Settings {
+    // Keyboard shortcuts (settings_page.slint): the list from the keymap, and whether any action is changed from its default.
+    in-out property <[KeyboardShortcutSection]> keyboard-sections;
+    in-out property <bool> keyboard-any-changed: false;
+    callback keyboard-opened();
+    callback keyboard-search(string);
+    callback keyboard-binding-set(string, string, bool, bool, bool, bool, string);
+    callback keyboard-reset(string, string);
+    callback keyboard-reset-all(string);
+
     in-out property <int> theme: 2; // 0 light, 1 dark, 2 system
     // Close to tray: the window closes into the tray and the keys keep working.
     in-out property <bool> background: false;

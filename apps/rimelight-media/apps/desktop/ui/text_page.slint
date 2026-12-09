@@ -92,6 +92,8 @@ component Editor inherits ScrollView {
         changed cursor-position-byte-offset => { TextDoc.caret-moved(self.cursor-position-byte-offset); }
         edited => { TextDoc.edited(); }
         key-pressed(e) => {
+            // Tab and Backtab are the text box's own: they insert a tab. Every other key goes to the window's keymap (Shell.key),
+            // which answers the Text tab's shortcuts (save, find, undo and redo).
             if e.text == Key.Tab {
                 TextDoc.insert-tab(self.cursor-position-byte-offset, self.anchor-position-byte-offset);
                 return accept;
@@ -99,24 +101,7 @@ component Editor inherits ScrollView {
             if e.text == Key.Backtab {
                 return accept;
             }
-            if e.modifiers.control && e.text == "s" {
-                if e.modifiers.shift { TextDoc.save-as(); } else { TextDoc.save(); }
-                return accept;
-            }
-            if e.modifiers.control && e.text == "n" {
-                TextDoc.new-doc();
-                return accept;
-            }
-            if e.modifiers.control && e.text == "f" {
-                TextDoc.find-open = !TextDoc.find-open;
-                return accept;
-            }
-            if e.modifiers.control && e.text == "z" {
-                if e.modifiers.shift { TextDoc.redo(); } else { TextDoc.undo(); }
-                return accept;
-            }
-            if e.modifiers.control && e.text == "y" {
-                TextDoc.redo();
+            if Shell.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.modifiers.meta) {
                 return accept;
             }
             reject

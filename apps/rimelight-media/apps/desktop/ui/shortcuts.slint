@@ -1,114 +1,18 @@
-// Media's keyboard cheat sheet (AGENTS.md "Keyboard cheat sheet"): the shared ShortcutsDialog (rimelight_shell) with Media's
-// rows. Ctrl+? (or Ctrl+/) opens it, and Escape, "?" or the close button closes it. The sections are "Everywhere" and the
-// current tab's; Voice, Camera and Settings have only "Everywhere".
-import { ShortcutsDialog, ShortcutSection } from "@rimelight_shell/components/shortcuts-dialog.slint";
+// Media's keyboard cheat sheet: the shared ShortcutsDialog (rimelight_shell) with the rows Rust fills from the keymap for the
+// current tab (keymap.rs `shortcut_sections`, set by `refresh_shortcuts`). Ctrl+? (or Ctrl+/) opens it, and Escape, "?" or
+// the close button closes it.
+import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { ShortcutsCtl } from "widgets.slint";
 
 export component MediaShortcuts inherits ShortcutsDialog {
-    // The tab the user is on: "home", "image", "audio", "video", "text", "voice", "camera" or "settings".
-    in property <string> page;
-
-    property <ShortcutSection> everywhere: {
-        title: "Everywhere",
-        rows: [
-            { label: "Show or hide this list", keys: ["Ctrl", "?"], planned: false, has-other: true, other-keys: ["Ctrl", "/"] },
-            { label: "Open a file", keys: ["Ctrl", "O"], planned: false, has-other: false, other-keys: [] },
-            { label: "Next or previous tab", keys: ["Tab"], planned: false, has-other: true, other-keys: ["Shift", "Tab"] },
-            { label: "Full screen", keys: ["F11"], planned: false, has-other: false, other-keys: [] },
-            { label: "Pin the window on top, or unpin it", keys: ["F12"], planned: false, has-other: false, other-keys: [] },
-            { label: "Leave full screen, or leave the mode you are in", keys: ["Esc"], planned: false, has-other: false, other-keys: [] },
-        ],
-    };
-    property <ShortcutSection> home-rows: {
-        title: "Home",
-        rows: [
-            { label: "New 1920 x 1080 white canvas", keys: ["Ctrl", "N"], planned: false, has-other: false, other-keys: [] },
-            { label: "Paste the clipboard picture as a new canvas", keys: ["Ctrl", "V"], planned: false, has-other: false, other-keys: [] },
-        ],
-    };
-    property <ShortcutSection> image-rows: {
-        title: "Image",
-        rows: [
-            { label: "Previous or next picture in the folder", keys: ["Left"], planned: false, has-other: true, other-keys: ["Right"] },
-            { label: "Previous or next picture in the folder", keys: ["PgUp"], planned: false, has-other: true, other-keys: ["PgDn"] },
-            { label: "Next picture in the folder", keys: ["Space"], planned: false, has-other: false, other-keys: [] },
-            { label: "First or last picture in the folder", keys: ["Home"], planned: false, has-other: true, other-keys: ["End"] },
-            { label: "Zoom in or out", keys: ["+"], planned: false, has-other: true, other-keys: ["-"] },
-            { label: "Fit to the window", keys: ["0"], planned: false, has-other: false, other-keys: [] },
-            { label: "Actual size (100%)", keys: ["1"], planned: false, has-other: false, other-keys: [] },
-            { label: "Rotate", keys: ["R"], planned: false, has-other: false, other-keys: [] },
-            { label: "Delete the picture (markup: delete the selected mark)", keys: ["Delete"], planned: false, has-other: false, other-keys: [] },
-            { label: "Previous or next frame of an animated picture", keys: [","], planned: false, has-other: true, other-keys: ["."] },
-            { label: "Copy the picture, or paste a picture or text", keys: ["Ctrl", "C"], planned: false, has-other: true, other-keys: ["Ctrl", "V"] },
-            { label: "Save", keys: ["Ctrl", "S"], planned: false, has-other: false, other-keys: [] },
-            { label: "Save as", keys: ["Ctrl", "Shift", "S"], planned: false, has-other: false, other-keys: [] },
-            { label: "Undo", keys: ["Ctrl", "Z"], planned: false, has-other: false, other-keys: [] },
-            { label: "Redo", keys: ["Ctrl", "Y"], planned: false, has-other: false, other-keys: [] },
-            { label: "Print", keys: ["Ctrl", "P"], planned: false, has-other: false, other-keys: [] },
-            { label: "Apply the crop, markup or resize you are making", keys: ["Return"], planned: false, has-other: false, other-keys: [] },
-        ],
-    };
-    property <ShortcutSection> markup: {
-        title: "Markup and canvas tools",
-        rows: [
-            { label: "Select", keys: ["V"], planned: false, has-other: false, other-keys: [] },
-            { label: "Hand", keys: ["H"], planned: false, has-other: false, other-keys: [] },
-            { label: "Pen", keys: ["P"], planned: false, has-other: false, other-keys: [] },
-            { label: "Highlighter", keys: ["Y"], planned: false, has-other: false, other-keys: [] },
-            { label: "Arrow", keys: ["A"], planned: false, has-other: false, other-keys: [] },
-            { label: "Box", keys: ["R"], planned: false, has-other: false, other-keys: [] },
-            { label: "Ellipse", keys: ["O"], planned: false, has-other: false, other-keys: [] },
-            { label: "Line", keys: ["L"], planned: false, has-other: false, other-keys: [] },
-            { label: "Text", keys: ["T"], planned: false, has-other: false, other-keys: [] },
-            { label: "Eraser", keys: ["E"], planned: false, has-other: false, other-keys: [] },
-            { label: "Fill shapes on or off", keys: ["F"], planned: false, has-other: false, other-keys: [] },
-            { label: "Eyedropper", keys: ["I"], planned: false, has-other: false, other-keys: [] },
-            { label: "Paint bucket", keys: ["G"], planned: false, has-other: false, other-keys: [] },
-        ],
-    };
-    property <ShortcutSection> media-rows: {
-        title: "Audio and video",
-        rows: [
-            { label: "Play or pause", keys: ["Space"], planned: false, has-other: true, other-keys: ["K"] },
-            { label: "Back or forward 5 seconds (Shift: 30 seconds)", keys: ["Left"], planned: false, has-other: true, other-keys: ["Right"] },
-            { label: "Volume up or down", keys: ["Up"], planned: false, has-other: true, other-keys: ["Down"] },
-            { label: "Mute", keys: ["M"], planned: false, has-other: false, other-keys: [] },
-            { label: "Slower or faster (= for normal speed)", keys: ["["], planned: false, has-other: true, other-keys: ["]"] },
-            { label: "Go to the start", keys: ["Home"], planned: false, has-other: false, other-keys: [] },
-            { label: "Next or previous file in the folder", keys: ["N"], planned: false, has-other: true, other-keys: ["P"] },
-            { label: "Loop", keys: ["L"], planned: false, has-other: false, other-keys: [] },
-            { label: "Full screen", keys: ["F"], planned: false, has-other: false, other-keys: [] },
-            { label: "Show or hide the details", keys: ["I"], planned: false, has-other: false, other-keys: [] },
-            { label: "Show or hide subtitles", keys: ["V"], planned: false, has-other: false, other-keys: [] },
-            { label: "Subtitles earlier or later (Shift: smaller or larger text)", keys: ["G"], planned: false, has-other: true, other-keys: ["H"] },
-            { label: "Previous frame (video)", keys: [","], planned: false, has-other: false, other-keys: [] },
-            { label: "Next frame (video)", keys: ["."], planned: false, has-other: false, other-keys: [] },
-        ],
-    };
-    property <ShortcutSection> text-rows: {
-        title: "Text",
-        rows: [
-            { label: "New text file", keys: ["Ctrl", "N"], planned: false, has-other: false, other-keys: [] },
-            { label: "Save", keys: ["Ctrl", "S"], planned: false, has-other: false, other-keys: [] },
-            { label: "Save as", keys: ["Ctrl", "Shift", "S"], planned: false, has-other: false, other-keys: [] },
-            { label: "Find", keys: ["Ctrl", "F"], planned: false, has-other: false, other-keys: [] },
-            { label: "Undo", keys: ["Ctrl", "Z"], planned: false, has-other: false, other-keys: [] },
-            { label: "Redo", keys: ["Ctrl", "Shift", "Z"], planned: false, has-other: false, other-keys: [] },
-        ],
-    };
-
-    // The sections for the current tab, after "Everywhere".
-    sections: root.page == "image" ? [root.everywhere, root.image-rows, root.markup]
-        : (root.page == "audio" || root.page == "video") ? [root.everywhere, root.media-rows]
-        : root.page == "text" ? [root.everywhere, root.text-rows]
-        : root.page == "home" ? [root.everywhere, root.home-rows]
-        : [root.everywhere];
+    // The rows are the global's, which Rust sets for the tab on show and on every change.
+    sections: ShortcutsCtl.sections;
 
     // The list is closed (by any means): the window's flag clears.
     closed => { ShortcutsCtl.open = false; }
-    // The status bar's Shortcuts button and Ctrl+? show the list.
+    // The status bar's Shortcuts button and Ctrl+? (answered in Rust, app.rs) show and hide the list.
     property <bool> wanted: ShortcutsCtl.open;
     changed wanted => {
-        if self.wanted { root.open(); }
+        if self.wanted { root.open(); } else { root.close(); }
     }
 }

@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use drive_ui::SearchHit;
+use rimelight_keymap::{Platform, press_chord};
 use rimelight_personal_core::provision::version_is_newer;
 use rimelight_personal_core::{
     ApiClient, BackendMeta, InstanceConfig, Notification, UserSettingsPatch,
@@ -73,7 +74,7 @@ const TILE_HANDLE: f32 = 6.0;
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 
 /// The folder the workspaces are saved in, under the app data folder (`workspaces.txt` inside it). Personal's own folder.
-const APP_FOLDER: &str = "rimelight-personal";
+pub(crate) const APP_FOLDER: &str = "rimelight-personal";
 
 /// The scheme of a page's copied link: `rimelight-personal://` and the route without its leading slash (Personal is self-hosted,
 /// so it has no web address; the desktop app opens the link as its start page, see `route_from_link`).
@@ -2122,8 +2123,11 @@ pub fn run(
     backend: Option<BackendUpdate>,
 ) -> Result<(), slint::PlatformError> {
     // The canvas route names are Personal's (`/canvas`, `/canvas/{id}`). Set before any route is read (the tab titles too).
+    // The keymap (Personal's own catalogue and overrides) is set before any window or key handler can read it.
+    crate::keymap::load();
     canvas_ui::set_route_scheme(canvas_ui::RouteScheme::Personal);
     let ui = AppWindow::new()?;
+    crate::keymap::wire_settings(&ui);
     // One running copy (desktop only): a later start shows this window and exits.
     #[cfg(windows)]
     let _instance = match DESKTOP.with(Cell::get) {
@@ -2155,6 +2159,7 @@ pub fn run(
     ui.set_tab_items(ModelRc::new(VecModel::from(phone_tab_items(&ui))));
     ui.set_more_areas(ModelRc::new(VecModel::from(more_items(&ui))));
     ui.set_mac_keys(cfg!(target_os = "macos"));
+    refresh_shortcuts(&ui);
     menu_glue::wire_nav(&ui.global::<MenuNav>());
     wire_about(&ui, about);
 
@@ -2453,6 +2458,8 @@ pub fn run(
         #[cfg(not(target_arch = "wasm32"))]
         _drops: drops,
     });
+    // After the Notebooks page is built (it installs its shared add-field keys), the entry field reads its keys from the keymap.
+    crate::keymap::wire_notebook_composer(&ui);
     // The backend update (desktop, saved settings): its overlay and callbacks. None leaves the overlay unused.
     let backend = backend.map(|update| Arc::new(BackendFlow::new(ui.as_weak(), update)));
     if let Some(flow) = &backend {
@@ -2916,6 +2923,8 @@ pub fn run(
         }
     });
 
+    wire_window_keys(&ui);
+
     // The command palette (Ctrl+K): the web's commands, then the files and folders the drive search finds.
     let palette_ui = ui.as_weak();
     let palette_assets = shell.assets.clone();
@@ -3166,7 +3175,151 @@ pub fn run(
     result
 }
 
+/// Rebuilds the shortcuts dialog from the running keymap (`rimelight_keymap::current`). Call it at startup and after the
+/// bindings change (the settings rebind screen calls it).
+pub fn refresh_shortcuts(ui: &AppWindow) {
+    ui.set_shortcut_sections(crate::keymap::shortcut_sections());
+}
+
 /// The About overlay: the version, and the update check run on a worker thread (the check blocks on the network).
+/// Window keys. The capture-phase key handler in app.slint sends each press here (`window-key`). The chord is looked up in the
+/// keymap's `global` scope, and the action runs by calling the callback the Slint key handler used to call. Returns true when
+/// a shortcut ran; any other key goes on to the focused control.
+fn wire_window_keys(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    ui.on_window_key(move |text, ctrl, alt, shift, meta| {
+        let Some(ui) = weak.upgrade() else {
+            return false;
+        };
+        window_key(&ui, text.as_str(), ctrl, alt, shift, meta)
+    });
+    let weak = ui.as_weak();
+    ui.on_window_key_late(move |text, ctrl, alt, shift, meta| {
+        let Some(ui) = weak.upgrade() else {
+            return false;
+        };
+        window_key_late(&ui, text.as_str(), ctrl, alt, shift, meta)
+    });
+}
+
+fn window_key(ui: &AppWindow, text: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> bool {
+    // Escape cancels a tab drag (Rust does nothing when no drag is running). The key goes on as before.
+    if text == "\u{1b}" {
+        ui.invoke_tile_drag_escaped();
+    }
+    let chord = press_chord(text, ctrl, alt, shift, meta, Platform::current());
+    let keymap = rimelight_keymap::current();
+    let Some(id) = keymap.lookup(&[crate::keymap::WINDOW_SCOPE], &chord) else {
+        return false;
+    };
+    // While the palette is open, these keys are not shortcuts: they go on to the palette (as before).
+    let palette_blocks = matches!(
+        id,
+        "personal.reopen-tab"
+            | "personal.new-workspace"
+            | "personal.close-workspace"
+            | "personal.reopen-workspace"
+            | "personal.back"
+            | "personal.forward"
+    ) || id.starts_with("personal.switch-workspace-");
+    if palette_blocks && ui.get_palette_open() {
+        return false;
+    }
+    match id {
+        // Ctrl+K while the palette is open does nothing, and the key is taken.
+        "personal.command-palette" => {
+            if !ui.get_palette_open() {
+                ui.invoke_palette_requested();
+            }
+        }
+        "personal.show-shortcuts" => {
+            // "?" types into a focused field and into the quick-add form, so it is a shortcut only when neither is open.
+            if ui.get_input_focused()
+                || ui.get_palette_open()
+                || ui.get_quick_todo_open()
+                || ui.get_phone()
+            {
+                return false;
+            }
+            ui.invoke_open_shortcuts();
+        }
+        "personal.quick-action" => {
+            // A phone with a focused field has no quick action button, so the key does nothing there (it is still taken).
+            if !(ui.get_phone() && ui.get_input_focused()) {
+                ui.invoke_request_quick_menu();
+            }
+        }
+        "personal.zoom-in" => zoom_by(ui, 10.0),
+        "personal.zoom-out" => zoom_by(ui, -10.0),
+        "personal.fullscreen" => {
+            if !ui.get_pin_supported() {
+                return false;
+            }
+            ui.invoke_fullscreen_clicked();
+        }
+        "personal.pin-on-top" => {
+            if !ui.get_pin_supported() {
+                return false;
+            }
+            ui.invoke_toggle_pin();
+        }
+        "personal.reopen-tab" => ui.invoke_reopen_tab_requested(),
+        "personal.new-workspace" => ui.invoke_new_workspace_requested(),
+        "personal.close-workspace" => ui.invoke_close_workspace_requested(),
+        "personal.reopen-workspace" => ui.invoke_reopen_workspace_requested(),
+        "personal.back" => ui.invoke_back_requested(),
+        "personal.forward" => ui.invoke_forward_requested(),
+        "personal.system-back" => {
+            // Android Back: the topmost overlay closes first, then Rust steps back. With neither, the key goes on.
+            return ui.invoke_close_topmost_overlay() || ui.invoke_system_back();
+        }
+        other => match other.strip_prefix("personal.switch-workspace-") {
+            Some(digit) => ui.invoke_switch_workspace_requested(digit.into()),
+            None => return false,
+        },
+    }
+    true
+}
+
+/// The bubble-phase keys: the quick-add form closes on Escape (after its own field has had the key).
+fn window_key_late(
+    ui: &AppWindow,
+    text: &str,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    meta: bool,
+) -> bool {
+    let chord = press_chord(text, ctrl, alt, shift, meta, Platform::current());
+    let keymap = rimelight_keymap::current();
+    let Some(id) = keymap.lookup(&[crate::keymap::QUICK_ADD_SCOPE], &chord) else {
+        return false;
+    };
+    match id {
+        "personal.cancel-quick-add" => {
+            if !ui.get_quick_todo_open() {
+                return false;
+            }
+            ui.invoke_quick_todo_cancel();
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The interface zoom steps by 10 percent: up to at most 150, down to at least 50 (the slider's range).
+fn zoom_by(ui: &AppWindow, step: f32) {
+    let current = ui.get_zoom_percent();
+    let next = if step > 0.0 {
+        (current + step).min(150.0)
+    } else {
+        (current + step).max(50.0)
+    };
+    ui.set_zoom_percent(next);
+    ui.set_zoom_applied(next);
+    ui.invoke_zoom_changed(next);
+}
+
 fn wire_about(ui: &AppWindow, about: About) {
     // The About dialog's credit links open in the browser.
     ui.on_quit_clicked(|| std::process::exit(0));

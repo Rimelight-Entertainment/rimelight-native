@@ -20,6 +20,14 @@
 //
 // Submenu. The children expand inline under their submenu row (indented one step), not in a second popup. A second
 // PopupWindow nested in a popup is not supported by the fixed layout of this port; it is a documented gap (README S7).
+//
+// Header slot (Menu). The children of a Menu are drawn above its list, inside the popup, and are not clickable rows. A
+// caller puts its own header here (a user header with an avatar and two text lines, a divider), so every menu with a
+// header shares this one panel. The header takes the panel's width; its rows are not part of the keyboard model.
+//
+// Anchoring (Menu). `align-end` right-aligns the panel to the trigger's right edge (`anchor-width` is the trigger's width),
+// as Popover does, and `bounds-width` keeps the panel inside the window on that side. A caller that sets `menu-width` and
+// `menu-max-width` to the same value gets a fixed panel width.
 import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
@@ -37,6 +45,9 @@ export struct MenuItem {
     label: string,
     // Optional leading icon. A zero-width image means no icon.
     icon: image,
+    // Optional coloured dot in the leading slot (a status, a label colour). Transparent means none. A marked item shows
+    // its check mark at the trailing edge instead, so the dot and the check can both show.
+    mark: color,
     // Shortcut text shown at the trailing edge, for example "Ctrl+N". Empty means none.
     shortcut: string,
     disabled: bool,
@@ -134,16 +145,24 @@ component MenuRowView inherits Rectangle {
             // One leading slot for the whole menu, only when some row has an icon or a check mark, so the labels line up.
             if root.leading : Rectangle {
                 width: Tokens.icon-small;
-                if root.item.checked == MenuChecked.on : Image {
+                if root.item.mark.alpha > 0 : Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: root.item.mark;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                if root.item.mark.alpha == 0 && root.item.checked == MenuChecked.on : Image {
                     source: Icons.check;
                     colorize: root.label-color;
                     width: Tokens.icon-small;
                     height: Tokens.icon-small;
                     y: (parent.height - self.height) / 2;
                 }
-                if root.item.checked != MenuChecked.on && root.item.icon.width > 0 : Image {
+                if root.item.mark.alpha == 0 && root.item.checked != MenuChecked.on && root.item.icon.width > 0 : Image {
                     source: root.item.icon;
-                    colorize: root.muted;
+                    colorize: root.item.danger ? root.label-color : root.muted;
                     width: Tokens.icon-small;
                     height: Tokens.icon-small;
                     y: (parent.height - self.height) / 2;
@@ -170,6 +189,18 @@ component MenuRowView inherits Rectangle {
                 font-weight: Type.caption.weight;
                 vertical-alignment: center;
                 accessible-role: none;
+            }
+
+            // A marked item's check sits here, since its dot holds the leading slot.
+            if root.item.mark.alpha > 0 && root.item.checked == MenuChecked.on : Rectangle {
+                width: Tokens.icon-small;
+                Image {
+                    source: Icons.check;
+                    colorize: root.label-color;
+                    width: Tokens.icon-small;
+                    height: Tokens.icon-small;
+                    y: (parent.height - self.height) / 2;
+                }
             }
 
             if root.item.kind == MenuKind.submenu : Rectangle {
@@ -386,6 +417,11 @@ export component Menu inherits Rectangle {
         2 * Tokens.space-2 + 2 * Tokens.space-1 + 2px + Tokens.space-2, Tokens.space-4)));
     // Window y the panel must stay above: the menu opens upward when there is no room below. 0 disables the flip.
     in property <length> bottom-limit: 0px;
+    // Right-aligns the panel to the trigger's right edge (Popover.align-end). `anchor-width` is the trigger's width.
+    in property <bool> align-end: false;
+    in property <length> anchor-width: Tokens.size-control-md;
+    // The panel is kept inside [0, bounds-width] on the window's x axis when set (Popover.bounds-width). 0 disables it.
+    in property <length> bounds-width: 0px;
     // The submenu that is open, or empty. Two-way with the list.
     in-out property <string> expanded-id: "";
     out property <bool> menu-open: pop.is-open;
@@ -461,6 +497,9 @@ export component Menu inherits Rectangle {
     pop := Popover {
         accessible-name: root.accessible-name;
         anchor-height: root.anchor-height;
+        anchor-width: root.anchor-width;
+        align-end: root.align-end;
+        bounds-width: root.bounds-width;
         panel-width: root.panel-width;
         content-padding: Tokens.space-1;
         bottom-limit: root.bottom-limit;
@@ -471,17 +510,22 @@ export component Menu inherits Rectangle {
             root.closed();
         }
 
-        MenuList {
-            items: root.items;
-            rows: root.rows;
-            highlight <=> root.highlight;
-            focus-request: root.focus-request;
-            expanded-id <=> root.expanded-id;
-            activated(id) => {
-                pop.close();
-                root.selected(id);
+        VerticalLayout {
+            // The header slot (see the file header): the caller's children, above the list.
+            @children
+
+            MenuList {
+                items: root.items;
+                rows: root.rows;
+                highlight <=> root.highlight;
+                focus-request: root.focus-request;
+                expanded-id <=> root.expanded-id;
+                activated(id) => {
+                    pop.close();
+                    root.selected(id);
+                }
+                close-requested => { pop.close(); }
             }
-            close-requested => { pop.close(); }
         }
     }
 }

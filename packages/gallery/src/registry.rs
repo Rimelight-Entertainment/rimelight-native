@@ -996,6 +996,26 @@ pub const STORIES: &[Story] = &[
         ],
     },
     Story {
+        id: "components/radar-chart",
+        title: "Radar chart",
+        section: Section::Components,
+        variants: &[
+            DEFAULT,
+            Variant {
+                name: "pentagon",
+                after_render: AfterRender::None,
+            },
+            Variant {
+                name: "hexagon",
+                after_render: AfterRender::None,
+            },
+            Variant {
+                name: "empty",
+                after_render: AfterRender::None,
+            },
+        ],
+    },
+    Story {
         id: "components/segmented-control",
         title: "Segmented control",
         section: Section::Components,
@@ -1312,7 +1332,7 @@ mod tests {
             STORIES.len(),
             "ui/gallery.slint must show every built-in story"
         );
-        let builtin_count = markup.contains("in-out property <int> builtin-count: 90;");
+        let builtin_count = markup.contains("in-out property <int> builtin-count: 92;");
         assert!(
             builtin_count,
             "gallery.slint builtin-count must equal STORIES.len()"

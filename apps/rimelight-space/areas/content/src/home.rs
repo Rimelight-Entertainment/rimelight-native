@@ -1288,7 +1288,7 @@ mod tests {
             icon: "book".into(),
             color: None,
             mode: "page".into(),
-            fields: Vec::new(),
+            schema: Default::default(),
             features: serde_json::Value::Null,
             label_plural: None,
             routable: false,

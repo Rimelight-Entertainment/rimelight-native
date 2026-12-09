@@ -375,6 +375,21 @@ impl EditorDoc {
         self.write(|d| d.set_prop_op(id, key, &value))
     }
 
+    /// Sets several props of one block in one change: one commit, so one undo step. Every key is checked for a lock
+    /// before any is written.
+    pub fn set_props(&mut self, id: &str, props: &[(String, Value)]) -> Result<(), Error> {
+        self.write(|d| {
+            let node = d.find(id)?;
+            for (key, _) in props {
+                d.guard_prop(node, key)?;
+            }
+            for (key, value) in props {
+                d.set_prop_op(id, key, value)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Sets visibility, allowed roles and required permission of a block.
     pub fn set_access(&mut self, id: &str, access: BlockAccess) -> Result<(), Error> {
         self.write(|d| d.set_access_op(id, &access))

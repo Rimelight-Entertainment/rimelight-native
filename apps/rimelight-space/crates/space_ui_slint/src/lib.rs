@@ -171,11 +171,14 @@ space_area_content::wire_content!(
     ListRowItem,
     MultiOption,
     ChoiceItem,
+    SelectOption,
     PageHeaderItem,
     CollectionRowItem,
     FieldRowItem,
     ReviewRowItem,
     PropertyItem,
+    Icons,
+    IconOption,
     crate::clipboard::write_link
 );
 
@@ -184,8 +187,9 @@ space_area_content::wire_content!(
 /// `swap_controller`).
 pub mod block_editor {
     use crate::{
-        AppWindow, BlockMenuItem, CommentItem, EditorBridge, EditorRow, EmojiItem, InsertItem,
-        InspectorField, KeyOutcome, LocaleItem, MentionItem, PresenceItem, RemoteCaret,
+        AppWindow, ChartPalette, CommentItem, EditorBridge, EditorRow, EmojiItem, InsertItem,
+        InspectorField, KeyOutcome, ListCell, ListRow, LocaleItem, MentionItem, PresenceItem,
+        RadarSeries, RemoteCaret,
     };
     rimelight_editor::wire_block_editor!(
         AppWindow,
@@ -197,9 +201,12 @@ pub mod block_editor {
         InspectorField,
         KeyOutcome,
         EmojiItem,
-        BlockMenuItem,
         LocaleItem,
         CommentItem,
-        PresenceItem
+        PresenceItem,
+        ListRow,
+        ListCell,
+        RadarSeries,
+        ChartPalette
     );
 }

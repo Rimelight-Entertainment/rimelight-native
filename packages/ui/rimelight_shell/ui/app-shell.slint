@@ -12,7 +12,7 @@ import { Popover } from "@rimelight_ui/components/popover.slint";
 import { SearchField } from "@rimelight_ui/components/search-field.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
 import { SidebarSize } from "@rimelight_shell/components/sidebar.slint";
-import { AccountMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { Rail, RailItem, RailBadge } from "@rimelight_shell/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice } from "@rimelight_shell/components/sidebar.slint";
 import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
@@ -179,7 +179,7 @@ export component ShellTopBar inherits Rectangle {
     // The notifications the bell lists, and how many of them are unread (the bell's badge).
     in property <[NotificationRow]> notifications;
     in property <int> notification-count;
-    out property <bool> profile-open: profile.is-open;
+    out property <bool> profile-open: profile.menu-open;
     out property <bool> notifications-open: notif.is-open;
     out property <string> avatar-initials: top-avatar.initials;
     out property <bool> has-notifications: notify-btn.visible;
@@ -365,27 +365,27 @@ export component ShellTopBar inherits Rectangle {
         }
     }
 
-    // The profile menu, opened by the avatar. Right-aligned under it; the panel opens below the top bar.
-    profile := Popover {
-        x: root.width - Tokens.space-3 - Tokens.size-control-md - root.profile-width;
-        accessible-name: "Profile";
+    // The profile menu, opened by the avatar. Right-aligned under it (its panel opens below the bar).
+    profile := ProfileMenu {
+        // At the avatar (the bar's last control): the panel is right-aligned to it and opens below the bar.
+        x: root.width - Tokens.space-3 - Tokens.size-control-md;
+        y: 0px;
+        menu-width: root.profile-width;
         anchor-height: root.height;
-        panel-width: root.profile-width;
-        profile-menu := AccountMenu {
-            width: 100%;
-            user-name: root.user-name;
-            user-email: root.user-email;
-            user-initials: root.user-initials;
-            presence <=> root.presence;
-            profile-clicked => { root.profile-clicked(); }
-            about-clicked => { profile.close(); root.about-clicked(); }
-            submit-feedback-clicked => { profile.close(); root.submit-feedback-clicked(); }
-            report-issue-clicked => { profile.close(); root.report-issue-clicked(); }
-            settings-clicked => { profile.close(); root.settings-clicked(); }
-            sign-out-clicked => { root.sign-out-clicked(); }
-            quit-clicked => { profile.close(); root.quit-clicked(); }
-        }
+        bounds-width: root.width;
+        user-name: root.user-name;
+        user-email: root.user-email;
+        user-initials: root.user-initials;
+        presence <=> root.presence;
+        profile-clicked => { root.profile-clicked(); }
+        about-clicked => { root.about-clicked(); }
+        submit-feedback-clicked => { root.submit-feedback-clicked(); }
+        report-issue-clicked => { root.report-issue-clicked(); }
+        settings-clicked => { root.settings-clicked(); }
+        sign-out-clicked => { root.sign-out-clicked(); }
+        quit-clicked => { root.quit-clicked(); }
     }
+
 }
 
 // The desktop tab row: the sidebar collapse button, Back and Forward, the workspace strip and its "+" button. The host (app.slint)

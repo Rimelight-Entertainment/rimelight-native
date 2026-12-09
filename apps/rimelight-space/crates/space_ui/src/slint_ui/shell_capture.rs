@@ -486,7 +486,7 @@ fn content_page(ui: &AppWindow) {
     let doc = rimelight_content::import_page(&page).expect("sample page imports");
     let editor = rimelight_content::editor::EditorDoc::from_doc(doc);
     let controller = std::rc::Rc::new(std::cell::RefCell::new(
-        rimelight_editor::EditorController::new(editor, "en"),
+        rimelight_editor::EditorController::new(editor, "en", rimelight_editor::current_keymap()),
     ));
     let binding = crate::slint_ui::block_editor::bind_block_editor(ui, controller, |_| {});
     binding.refresh();

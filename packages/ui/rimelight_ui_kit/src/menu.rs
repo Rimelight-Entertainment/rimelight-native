@@ -227,9 +227,11 @@ macro_rules! wire_menu {
         pub fn has_leading(items: &::slint::ModelRc<$item>) -> bool {
             use ::slint::Model as _;
             use $checked as __Checked;
-            items
-                .iter()
-                .any(|item| item.icon.size().width > 0 || item.checked != __Checked::None)
+            items.iter().any(|item| {
+                item.icon.size().width > 0
+                    || item.mark.alpha() > 0
+                    || item.checked != __Checked::None
+            })
         }
 
         /// The width the widest row needs, from the Slint items (see `$crate::menu::fit_width`).

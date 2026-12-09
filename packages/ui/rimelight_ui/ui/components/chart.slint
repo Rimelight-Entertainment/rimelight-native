@@ -1,6 +1,6 @@
-// Charts (Slint port of the web charts used by the Rimelight Personal pages): a line chart, a bar chart, a progress ring and a
-// donut. Drawn with Rectangle and Path only, from models and Tokens (no literal colours). Used by the measurements and
-// fasting history, budget pacing and the overview numbers.
+// Charts (Slint port of the web charts used by the Rimelight Personal pages): a line chart, a bar chart, a progress ring, a
+// donut and a radar chart. Drawn with Rectangle and Path only, from models and Tokens (no literal colours). Used by the
+// measurements and fasting history, budget pacing and the overview numbers.
 //
 // Data: a list of ChartPoint { label, value } in the order to show (oldest first). The caller sets the value range
 // (`y-min`, `y-max`) and the series colour; the markup has no loop to find the range itself, so the caller passes it.
@@ -441,5 +441,274 @@ export component DonutChart inherits Rectangle {
         font-family: Type.label.family;
         font-size: Type.label.size;
         font-weight: Type.label.weight;
+    }
+}
+
+// A radar chart: a regular polygon web with one corner per axis, the first at the top and the rest clockwise. Each
+// series is a filled polygon (see RadarSeries). Takes 3 to 12 axes; with fewer, more, or no series it shows `empty-text`.
+// `steps` rings are drawn for values 0 to steps (values are clamped; rings past 12 are not drawn). With one series each
+// axis label shows its value ("Offense 5"). With more, a legend sits under the chart and hovering a corner shows
+// "series: value".
+export struct RadarSeries {
+    name: string,
+    values: [int],
+    colour: color,
+}
+
+export component RadarChart inherits Rectangle {
+    in property <[string]> axes;
+    // Ring count. Values run from 0 to steps.
+    in property <int> steps: 5;
+    in property <[RadarSeries]> series;
+    in property <string> empty-text: "No data yet";
+    in property <string> accessible-name;
+
+    property <[int]> ring-levels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    property <int> axis-count: root.axes.length;
+    property <float> axis-div: max(1, root.axis-count) * 1.0;
+    property <float> steps-f: max(1, root.steps) * 1.0;
+    property <bool> drawable: root.axis-count >= 3 && root.axis-count <= 12 && root.series.length > 0;
+    property <length> legend-h: root.series.length > 1 ? 22px * Tokens.zoom-factor : 0px;
+    property <length> cx: root.width / 2;
+    property <length> cy: (root.height - root.legend-h) / 2;
+    // Outer radius: room across for the side labels, and above and below for the top and bottom labels.
+    property <length> ring-r: max(0px, min(root.width / 2 - 72px * Tokens.zoom-factor, (root.height - root.legend-h) / 2 - 26px * Tokens.zoom-factor));
+
+    // Sine and cosine of axis k's angle from the top, clockwise.
+    function sn(k: int) -> float {
+        return Math.sin(360deg * (k * 1.0 / root.axis-div));
+    }
+    function cs(k: int) -> float {
+        return Math.cos(360deg * (k * 1.0 / root.axis-div));
+    }
+    // The point on axis k at distance r from the centre.
+    function vx(k: int, r: length) -> length {
+        return root.cx + r * root.sn(k);
+    }
+    function vy(k: int, r: length) -> length {
+        return root.cy - r * root.cs(k);
+    }
+    // The distance of value v (0 to steps) from the centre.
+    function vr(v: int) -> length {
+        return root.ring-r * (v * 1.0 / root.steps-f);
+    }
+    // The clamped value of series s on axis k (0 when it has none there).
+    function sval(s: RadarSeries, k: int) -> int {
+        return k >= 0 && k < s.values.length ? max(0, min(root.steps, s.values[k])) : 0;
+    }
+    // Corner k of a series polygon. A Path lists 12 corners; past the last axis it repeats the last one.
+    function px(s: RadarSeries, k: int) -> length {
+        return root.vx(min(k, root.axis-count - 1), root.vr(root.sval(s, min(k, root.axis-count - 1))));
+    }
+    function py(s: RadarSeries, k: int) -> length {
+        return root.vy(min(k, root.axis-count - 1), root.vr(root.sval(s, min(k, root.axis-count - 1))));
+    }
+    // Corner k of ring level `level`.
+    function ring-x(level: int, k: int) -> length {
+        return root.vx(min(k, root.axis-count - 1), root.vr(level));
+    }
+    function ring-y(level: int, k: int) -> length {
+        return root.vy(min(k, root.axis-count - 1), root.vr(level));
+    }
+    // The series colour; the ChartPalette colour when the caller leaves it transparent.
+    function series-ink(s: RadarSeries, i: int) -> color {
+        return s.colour.alpha == 0 ? ChartPalette.series[Math.mod(i, ChartPalette.series.length)] : s.colour;
+    }
+
+    accessible-role: image;
+    accessible-label: root.accessible-name;
+    min-width: 160px * Tokens.zoom-factor;
+    min-height: 160px * Tokens.zoom-factor;
+
+    // The web: the rings (level 1 up to steps), each a 12-corner Path.
+    for level in root.ring-levels : Path {
+        visible: root.drawable && level <= root.steps;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        stroke: Tokens.border-subtle;
+        stroke-width: 1px;
+        MoveTo {
+            x: root.ring-x(level, 0) / 1px;
+            y: root.ring-y(level, 0) / 1px;
+        }
+        LineTo { x: root.ring-x(level, 1) / 1px; y: root.ring-y(level, 1) / 1px; }
+        LineTo { x: root.ring-x(level, 2) / 1px; y: root.ring-y(level, 2) / 1px; }
+        LineTo { x: root.ring-x(level, 3) / 1px; y: root.ring-y(level, 3) / 1px; }
+        LineTo { x: root.ring-x(level, 4) / 1px; y: root.ring-y(level, 4) / 1px; }
+        LineTo { x: root.ring-x(level, 5) / 1px; y: root.ring-y(level, 5) / 1px; }
+        LineTo { x: root.ring-x(level, 6) / 1px; y: root.ring-y(level, 6) / 1px; }
+        LineTo { x: root.ring-x(level, 7) / 1px; y: root.ring-y(level, 7) / 1px; }
+        LineTo { x: root.ring-x(level, 8) / 1px; y: root.ring-y(level, 8) / 1px; }
+        LineTo { x: root.ring-x(level, 9) / 1px; y: root.ring-y(level, 9) / 1px; }
+        LineTo { x: root.ring-x(level, 10) / 1px; y: root.ring-y(level, 10) / 1px; }
+        LineTo { x: root.ring-x(level, 11) / 1px; y: root.ring-y(level, 11) / 1px; }
+        Close {}
+    }
+
+    // Spokes from the centre to each corner.
+    for axis[k] in root.axes : Path {
+        visible: root.drawable;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        stroke: Tokens.border-strong;
+        stroke-width: 1px;
+        MoveTo {
+            x: root.cx / 1px;
+            y: root.cy / 1px;
+        }
+        LineTo {
+            x: root.vx(k, root.ring-r) / 1px;
+            y: root.vy(k, root.ring-r) / 1px;
+        }
+    }
+
+    // Ring numbers along the first spoke.
+    for level in root.ring-levels : Text {
+        visible: root.drawable && level <= root.steps;
+        x: root.cx + 3px * Tokens.zoom-factor;
+        y: root.cy - root.vr(level) - 14px * Tokens.zoom-factor;
+        width: 16px * Tokens.zoom-factor;
+        height: 14px * Tokens.zoom-factor;
+        text: "\{level}";
+        color: Tokens.text-muted;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+        font-weight: Type.caption.weight;
+    }
+
+    // Each series: a low-alpha fill and a solid stroke.
+    for s[si] in root.series : Path {
+        visible: root.drawable;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        fill: root.series-ink(s, si).transparentize(0.75);
+        stroke: root.series-ink(s, si);
+        stroke-width: 2px * Tokens.zoom-factor;
+        MoveTo {
+            x: root.px(s, 0) / 1px;
+            y: root.py(s, 0) / 1px;
+        }
+            LineTo { x: root.px(s, 1) / 1px; y: root.py(s, 1) / 1px; }
+            LineTo { x: root.px(s, 2) / 1px; y: root.py(s, 2) / 1px; }
+            LineTo { x: root.px(s, 3) / 1px; y: root.py(s, 3) / 1px; }
+            LineTo { x: root.px(s, 4) / 1px; y: root.py(s, 4) / 1px; }
+            LineTo { x: root.px(s, 5) / 1px; y: root.py(s, 5) / 1px; }
+            LineTo { x: root.px(s, 6) / 1px; y: root.py(s, 6) / 1px; }
+            LineTo { x: root.px(s, 7) / 1px; y: root.py(s, 7) / 1px; }
+            LineTo { x: root.px(s, 8) / 1px; y: root.py(s, 8) / 1px; }
+            LineTo { x: root.px(s, 9) / 1px; y: root.py(s, 9) / 1px; }
+            LineTo { x: root.px(s, 10) / 1px; y: root.py(s, 10) / 1px; }
+            LineTo { x: root.px(s, 11) / 1px; y: root.py(s, 11) / 1px; }
+            Close {}
+    }
+
+    // Per series, one hover area and dot per corner, with the tooltip "series: value".
+    for s[si] in root.series : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        for axis[k] in root.axes : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+
+            hit := TouchArea {
+                x: root.px(s, k) - 8px * Tokens.zoom-factor;
+                y: root.py(s, k) - 8px * Tokens.zoom-factor;
+                width: 16px * Tokens.zoom-factor;
+                height: 16px * Tokens.zoom-factor;
+            }
+
+            Rectangle {
+                x: root.px(s, k) - 3px * Tokens.zoom-factor;
+                y: root.py(s, k) - 3px * Tokens.zoom-factor;
+                width: 6px * Tokens.zoom-factor;
+                height: 6px * Tokens.zoom-factor;
+                border-radius: Tokens.radius-pill;
+                background: root.series-ink(s, si);
+            }
+
+            if hit.has-hover : Rectangle {
+                x: root.px(s, k) - self.width / 2;
+                y: root.py(s, k) - self.height - 10px * Tokens.zoom-factor;
+                width: tip-text.preferred-width + 2 * Tokens.space-2;
+                height: tip-text.preferred-height + 2 * Tokens.space-1;
+                border-radius: Tokens.radius-control;
+                background: Tokens.surface-overlay;
+                tip-text := Text {
+                    x: Tokens.space-2;
+                    y: Tokens.space-1;
+                    text: "\{s.name}: \{root.sval(s, k)}";
+                    color: Tokens.text-primary;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+            }
+        }
+    }
+
+    // Axis labels outside each corner. With one series the value follows the name.
+    for axis[k] in root.axes : Text {
+        visible: root.drawable;
+        x: root.vx(k, root.ring-r + 8px * Tokens.zoom-factor) - (1 - root.sn(k)) / 2 * self.width;
+        y: root.vy(k, root.ring-r + 8px * Tokens.zoom-factor) - self.height / 2;
+        width: 140px * Tokens.zoom-factor;
+        height: 16px * Tokens.zoom-factor;
+        text: root.series.length == 1 ? "\{axis} \{root.sval(root.series[0], k)}" : axis;
+        color: Tokens.text-primary;
+        horizontal-alignment: root.sn(k) > 0.3 ? left : root.sn(k) < -0.3 ? right : center;
+        overflow: elide;
+        font-family: Type.label.family;
+        font-size: Type.label.size;
+        font-weight: Type.label.weight;
+    }
+
+    // Legend under the chart when there is more than one series.
+    if root.drawable && root.series.length > 1 : HorizontalLayout {
+        x: 0px;
+        y: root.height - root.legend-h;
+        width: root.width;
+        height: root.legend-h;
+        spacing: Tokens.space-2;
+        alignment: center;
+
+        for s[si] in root.series : HorizontalLayout {
+            spacing: Tokens.space-1;
+            alignment: center;
+
+            Rectangle {
+                width: 10px * Tokens.zoom-factor;
+                height: 10px * Tokens.zoom-factor;
+                border-radius: Tokens.radius-pill;
+                background: root.series-ink(s, si);
+            }
+            Text {
+                text: s.name;
+                color: Tokens.text-primary;
+                vertical-alignment: center;
+                font-family: Type.caption.family;
+                font-size: Type.caption.size;
+                font-weight: Type.caption.weight;
+            }
+        }
+    }
+
+    if !root.drawable : Text {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        text: root.empty-text;
+        color: Tokens.text-muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-family: Type.caption.family;
+        font-size: Type.caption.size;
+        font-weight: Type.caption.weight;
+        wrap: word-wrap;
     }
 }

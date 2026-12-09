@@ -58,10 +58,10 @@ export global ContentPageState {
     callback property-changed(string, string);
 }
 
-// A thin divider between toolbar groups.
+// A thin divider between toolbar groups: as tall as the toolbar's controls (the caller centres it on the bar).
 component ToolbarRule inherits Rectangle {
     width: 1px;
-    height: 20px;
+    height: Tokens.size-control-sm;
     background: Tokens.border-subtle;
 }
 
@@ -229,14 +229,16 @@ export component ContentPageView inherits Rectangle {
 
                     if root.editing : HorizontalLayout {
                         spacing: 2px;
-                        Button {
+                        IconButton {
                             y: (parent.height - self.height) / 2;
-                            text: "Add block";
+                            icon: Icons.plus;
+                            label: "Add block";
+                            tooltip: "Add block";
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => { EditorBridge.toolbar("insert"); }
                         }
-                        ToolbarRule { }
+                        ToolbarRule { y: (parent.height - self.height) / 2; }
                         // The format buttons give way first on narrow windows (their shortcuts and the selection toolbar remain).
                         if !root.compact : FormatButton { glyph: "B"; tip: "Bold (Ctrl+B)"; weight: 800; clicked => { EditorBridge.toolbar("bold"); } }
                         if !root.compact : FormatButton { glyph: "I"; tip: "Italic (Ctrl+I)"; italic: true; clicked => { EditorBridge.toolbar("italic"); } }
@@ -261,7 +263,7 @@ export component ContentPageView inherits Rectangle {
                             size: ButtonSize.sm;
                             clicked => { EditorBridge.toolbar("mention"); }
                         }
-                        if !root.compact : ToolbarRule { }
+                        if !root.compact : ToolbarRule { y: (parent.height - self.height) / 2; }
                         IconButton {
                             y: (parent.height - self.height) / 2;
                             icon: Icons.undo-2;
@@ -280,7 +282,7 @@ export component ContentPageView inherits Rectangle {
                             size: ButtonSize.sm;
                             clicked => { EditorBridge.toolbar("redo"); }
                         }
-                        ToolbarRule { }
+                        ToolbarRule { y: (parent.height - self.height) / 2; }
                     }
 
                     // Co-editors in this draft.
@@ -451,6 +453,27 @@ export component ContentPageView inherits Rectangle {
                                 PanelField {
                                     label: "Collection";
                                     Text { text: ContentPageState.header.collection; font-family: Type.body.family; font-size: Type.body.size; color: Tokens.text-primary; }
+                                }
+                                // The title and description are the page's own, shared with the editor's inline fields: both
+                                // bind to EditorBridge and write through title-edited / description-edited.
+                                PanelField {
+                                    label: "Title";
+                                    Input {
+                                        text <=> EditorBridge.title;
+                                        accessible-name: "Title";
+                                        read-only: !root.editing;
+                                        changed(text) => { EditorBridge.title-edited(text); }
+                                    }
+                                }
+                                PanelField {
+                                    label: "Description";
+                                    Textarea {
+                                        text <=> EditorBridge.description;
+                                        rows: 3;
+                                        accessible-name: "Description";
+                                        read-only: !root.editing;
+                                        changed(text) => { EditorBridge.description-edited(text); }
+                                    }
                                 }
                                 PanelField {
                                     label: "Address";
@@ -623,6 +646,11 @@ export component ContentPageView inherits Rectangle {
                                 fields: EditorBridge.inspector-fields;
                                 locked: EditorBridge.inspector-locked || !root.editing;
                                 field-changed(key, value) => { EditorBridge.inspector-changed(key, value); }
+                                list-add(key) => { EditorBridge.list-add(key); }
+                                list-remove(key, row) => { EditorBridge.list-remove(key, row); }
+                                list-move(key, row, delta) => { EditorBridge.list-move(key, row, delta); }
+                                list-set(key, row, item, raw) => { EditorBridge.list-set(key, row, item, raw); }
+                                list-step(key, row, item, slot, delta) => { EditorBridge.list-step(key, row, item, slot, delta); }
                             }
                         }
 

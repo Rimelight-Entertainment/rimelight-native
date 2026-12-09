@@ -108,11 +108,25 @@ component ShortcutGroup inherits VerticalLayout {
 // The groups as one column of rows. Drawn in the dialog's scroll area, and once more hidden to measure its height.
 component ShortcutList inherits VerticalLayout {
     in property <[ShortcutSection]> sections;
+    // The app's own groups, listed after `sections`.
+    in property <[ShortcutSection]> more-sections;
 
     horizontal-stretch: 1;
     spacing: Tokens.space-5;
 
     for section in root.sections : ShortcutGroup {
+        title: section.title;
+
+        for row in section.rows : ShortcutRow {
+            label: row.label;
+            keys: row.keys;
+            planned: row.planned;
+            has-other: row.has-other;
+            other-keys: row.other-keys;
+        }
+    }
+
+    for section in root.more-sections : ShortcutGroup {
         title: section.title;
 
         for row in section.rows : ShortcutRow {
@@ -186,6 +200,9 @@ export component ShortcutsDialog inherits Rectangle {
         },
     ];
 
+    // The app's own groups (Space's Editor group, for one), listed after `sections`. Empty by default.
+    in property <[ShortcutSection]> more-sections: [];
+
     // Told once the dialog closes, by any means (Escape, "?", its close button or a click outside).
     callback closed();
 
@@ -224,6 +241,7 @@ export component ShortcutsDialog inherits Rectangle {
 
             ShortcutList {
                 sections: root.sections;
+                more-sections: root.more-sections;
             }
         }
     }
@@ -235,5 +253,6 @@ export component ShortcutsDialog inherits Rectangle {
         visible: false;
         width: root.list-width;
         sections: root.sections;
+        more-sections: root.more-sections;
     }
 }

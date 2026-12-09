@@ -5,7 +5,7 @@ use rimelight_content::{
     Cursor, EditorDoc, Error, Frame, MarkKind, Received, SyncSession, TextKind, decode, doc,
     encode, normalize_page, registry, text_kind,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const DOCS_GUIDE: &str = include_str!("../fixtures/docs-guide.page.json");
 const WIKI_CHARACTER: &str = include_str!("../fixtures/wiki-character.page.json");
@@ -214,6 +214,45 @@ fn registry_parses_and_lists_site_blocks() {
         .map(|b| b.block_type.as_str())
         .collect();
     assert_eq!(web_only, vec!["LivePreviewBlock", "ApiDocumentationBlock"]);
+}
+
+#[test]
+fn radar_chart_parses_list_and_values_fields() {
+    let def = registry::block_def("RadarChart").expect("RadarChart is in the registry");
+    assert!(def.children.is_none());
+    assert!(!def.web_only);
+
+    let steps = &def.fields["steps"];
+    assert_eq!(steps.field_type, "number");
+    assert_eq!(steps.min, Some(json!(1)));
+    assert_eq!(steps.max, Some(json!(10)));
+
+    let axes = &def.fields["axes"];
+    assert_eq!(axes.field_type, "list");
+    assert_eq!(axes.min, Some(json!(3)));
+    assert_eq!(axes.max, Some(json!(12)));
+    assert_eq!(axes.item_fields["label"].field_type, "text");
+
+    let series = &def.fields["series"];
+    assert_eq!(series.field_type, "list");
+    assert_eq!(series.min, Some(json!(1)));
+    assert_eq!(series.max, Some(json!(6)));
+    assert_eq!(series.item_fields["name"].field_type, "text");
+    let values = &series.item_fields["values"];
+    assert_eq!(values.field_type, "values");
+    assert_eq!(values.of.as_deref(), Some("axes"));
+    assert_eq!(values.max, Some(json!("steps")));
+
+    // List props are plain JSON, never text.
+    assert_eq!(text_kind("RadarChart", "axes"), None);
+    assert_eq!(text_kind("RadarChart", "series"), None);
+
+    assert_eq!(def.default_props["steps"], json!(5));
+    assert_eq!(def.default_props["axes"].as_array().map(Vec::len), Some(5));
+    assert_eq!(
+        def.default_props["series"][0]["values"],
+        json!([4, 3, 5, 2, 3])
+    );
 }
 
 /// Cross-language check (MAPPING.md section 4): Loro bytes written by either side export to the same JSON.
@@ -538,4 +577,56 @@ fn editor_sync_presence_round_trip() {
     assert_eq!(remote[0].user_id, "user-a");
     assert_eq!(remote[0].cursor.as_ref().map(|c| c.anchor), Some(1));
     assert!(sb.remote_cursors_at(5_000 + 30_001).is_empty());
+}
+
+/// Every id in a block tree, the block's own first.
+fn ids_of(block: &Value, out: &mut Vec<String>) {
+    if let Some(id) = block["id"].as_str() {
+        out.push(id.to_string());
+    }
+    if let Some(children) = block.get("children").and_then(Value::as_array) {
+        for child in children {
+            ids_of(child, out);
+        }
+    }
+}
+
+#[test]
+fn duplicate_gives_the_copy_and_every_nested_block_new_ids() {
+    let page = parse(DOCS_GUIDE);
+    let source = page["content"]["blocks"]
+        .as_array()
+        .expect("blocks")
+        .iter()
+        .find(|b| {
+            b.get("children")
+                .and_then(Value::as_array)
+                .is_some_and(|c| !c.is_empty())
+        })
+        .expect("the fixture has a block with children")
+        .clone();
+    let source_id = source["id"].as_str().expect("id").to_string();
+
+    let mut editor = EditorDoc::from_doc(import(&page));
+    let copy_id = editor.duplicate(&source_id).expect("duplicate succeeds");
+
+    let after = editor.page().expect("page");
+    let copy = find_block(&after["content"]["blocks"], &copy_id).expect("the copy is on the page");
+    let mut original_ids = Vec::new();
+    ids_of(&source, &mut original_ids);
+    let mut copy_ids = Vec::new();
+    ids_of(copy, &mut copy_ids);
+
+    assert_eq!(
+        copy_ids.len(),
+        original_ids.len(),
+        "the copy keeps the whole tree"
+    );
+    for id in &copy_ids {
+        assert!(!original_ids.contains(id), "copy reuses id {id}");
+    }
+    let mut unique = copy_ids.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), copy_ids.len(), "the copy's ids are distinct");
 }

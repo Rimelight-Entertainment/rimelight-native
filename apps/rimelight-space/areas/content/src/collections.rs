@@ -2,16 +2,21 @@
 //! (wiki, blog, docs or legal; the selector is at the top). List, create, edit (label, plural label, icon, colour, routable
 //! path pattern, taxonomies feature, and the field list), delete (the 409 "pages still use it" error is shown as a sentence).
 //!
-//! Field types are the registry's vocabulary (`rimelight_content` registry `FieldDef.type`): text, textarea, richtext, number,
-//! boolean, select, url, media, json. UNSURE: the CMS's full field list is not in this repo; add a type here and in the
-//! server's validation together if a kind is missing.
+//! Field types are the CMS's `FieldType` (`rimelight/packages/cms/src/core/collections/types.ts`), the ones that suit page
+//! types. The form offers those; a stored field of another type (json, reference, ...) keeps its type string and shows as
+//! an extra choice in its Type picker, so saving never converts it (see `FieldDraft`).
+//!
+//! The fields go to the server as the CMS field schema: `{"fields": {"<name>": {type, label, required, options?}}, "groups":
+//! {...}}`, always sent (an empty `{"fields": {}}` for no fields). The groups come back untouched from the server.
+//!
+//! The path pattern is the CMS's `features.routable`: a string with `{slug}` and `{collection}`. Empty sends `true` (the
+//! default `/<collection>/{slug}`); a non-string loads as empty.
 //!
 //! The list returns each collection's fields and features, so an edit opens the whole form. Saving sends the whole collection
-//! (PATCH), fields included. UNSURE: a field whose stored type the form does not know is read as a text field, so saving
-//! such a collection changes that field's type.
+//! (PATCH), fields included, and the slug only when it changed.
 
 use serde_json::{Value, json};
-use space_client::content::{PageType, PageTypeInput, PageTypePatch};
+use space_client::content::{PageType, PageTypeInput, PageTypePatch, Taxonomy};
 use space_client::error::ClientError;
 use space_page_kit::load::LoadState;
 use space_page_kit::lock::lock;
@@ -24,7 +29,7 @@ use crate::view::{parse_hex, valid_slug};
 /// The collection the selector starts on (the first segment).
 const DEFAULT_COLLECTION: Collection = Collection::Wiki;
 
-/// The field types a collection's field can have (the registry vocabulary).
+/// The field types a page type's field can have (the CMS `FieldType` names that suit page types).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldKind {
     Text,
@@ -33,23 +38,33 @@ pub enum FieldKind {
     Number,
     Boolean,
     Select,
+    Multiselect,
+    Date,
+    Datetime,
     Url,
+    Email,
+    Tags,
+    Color,
     Media,
-    Json,
 }
 
 impl FieldKind {
     /// Every kind, in the order the picker shows them.
-    pub const ALL: [FieldKind; 9] = [
+    pub const ALL: [FieldKind; 14] = [
         FieldKind::Text,
         FieldKind::Textarea,
         FieldKind::Richtext,
         FieldKind::Number,
         FieldKind::Boolean,
         FieldKind::Select,
+        FieldKind::Multiselect,
+        FieldKind::Date,
+        FieldKind::Datetime,
         FieldKind::Url,
+        FieldKind::Email,
+        FieldKind::Tags,
+        FieldKind::Color,
         FieldKind::Media,
-        FieldKind::Json,
     ];
 
     /// The name the server stores (`type` in the field JSON).
@@ -61,15 +76,45 @@ impl FieldKind {
             FieldKind::Number => "number",
             FieldKind::Boolean => "boolean",
             FieldKind::Select => "select",
+            FieldKind::Multiselect => "multiselect",
+            FieldKind::Date => "date",
+            FieldKind::Datetime => "datetime",
             FieldKind::Url => "url",
+            FieldKind::Email => "email",
+            FieldKind::Tags => "tags",
+            FieldKind::Color => "color",
             FieldKind::Media => "media",
-            FieldKind::Json => "json",
         }
+    }
+
+    /// Whether the kind takes options (`select` and `multiselect`).
+    pub fn has_options(self) -> bool {
+        matches!(self, FieldKind::Select | FieldKind::Multiselect)
     }
 
     /// Parses a stored or picked name. Unknown names are `None`.
     pub fn from_name(name: &str) -> Option<FieldKind> {
         FieldKind::ALL.into_iter().find(|k| k.name() == name)
+    }
+
+    /// The label the Type picker shows for the kind.
+    pub fn label(self) -> &'static str {
+        match self {
+            FieldKind::Text => "Text",
+            FieldKind::Textarea => "Long text",
+            FieldKind::Richtext => "Rich text",
+            FieldKind::Number => "Number",
+            FieldKind::Boolean => "Yes or no",
+            FieldKind::Select => "Choice (one)",
+            FieldKind::Multiselect => "Choice (several)",
+            FieldKind::Date => "Date",
+            FieldKind::Datetime => "Date and time",
+            FieldKind::Url => "Link",
+            FieldKind::Email => "Email",
+            FieldKind::Tags => "Tags",
+            FieldKind::Color => "Colour",
+            FieldKind::Media => "Media",
+        }
     }
 }
 
@@ -77,11 +122,21 @@ impl FieldKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldDraft {
     pub name: String,
-    pub kind: FieldKind,
+    /// The CMS field type name (`text`, `select`, ...). A type the form does not offer (json, reference...) is kept as it
+    /// is: it shows as an extra choice and saves unchanged.
+    pub kind: String,
     pub label: String,
     pub required: bool,
-    /// Select options, one per line in the form ("value" each, shown as the label too).
+    /// Select options, one per line in the form (the option's value, which is also its label in the form).
     pub options: Vec<String>,
+    /// The definition as the server sent it, without its name (the map key). What the form does not edit (group,
+    /// description, default, an unknown type's other keys) and the locales of the label and options come back out of it.
+    pub raw: serde_json::Map<String, Value>,
+}
+
+/// Whether a field type takes options (`select` and `multiselect`).
+fn takes_options(kind: &str) -> bool {
+    FieldKind::from_name(kind).is_some_and(FieldKind::has_options)
 }
 
 impl FieldDraft {
@@ -101,7 +156,7 @@ impl FieldDraft {
         if self.label.trim().is_empty() {
             return Err(format!("Field \"{name}\" needs a label."));
         }
-        if self.kind == FieldKind::Select && self.options.iter().all(|o| o.trim().is_empty()) {
+        if takes_options(&self.kind) && self.options.iter().all(|o| o.trim().is_empty()) {
             return Err(format!(
                 "Select field \"{name}\" needs at least one option."
             ));
@@ -109,21 +164,19 @@ impl FieldDraft {
         Ok(())
     }
 
-    /// The field as the server stores it (the registry's `FieldDef` shape: type, label per locale, required, options).
-    /// Reads a field as the server returns it (the shape [`FieldDraft::to_json`] writes). `None` when it has no name.
+    /// Reads one field of the server's field map: `value` is its definition with the map key added as `name` (the shape
+    /// `space_client` gives). `None` when it has no name.
     pub fn from_json(value: &Value) -> Option<FieldDraft> {
         let name = value.get("name")?.as_str()?.to_string();
-        let kind = value
+        let mut raw = value.as_object()?.clone();
+        raw.remove("name");
+        let kind = raw
             .get("type")
             .and_then(Value::as_str)
-            .and_then(FieldKind::from_name)
-            .unwrap_or(FieldKind::Text);
-        let label = value
-            .get("label")
-            .and_then(|l| l.get("en").and_then(Value::as_str).or_else(|| l.as_str()))
-            .unwrap_or_default()
+            .unwrap_or("text")
             .to_string();
-        let options = value
+        let label = localized_label(raw.get("label")).unwrap_or_default();
+        let options = raw
             .get("options")
             .and_then(Value::as_array)
             .map(|items| {
@@ -137,33 +190,74 @@ impl FieldDraft {
             name,
             kind,
             label,
-            required: value
+            required: raw
                 .get("required")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             options,
+            raw,
         })
     }
 
+    /// The field's definition as the server stores it, in the map under its name (no `name` key: the key is the name).
+    /// Every key the form does not edit comes back as it was loaded. A select keeps the options' own labels when their
+    /// values are unchanged; a new option's label is its value.
     pub fn to_json(&self) -> Value {
-        let mut field = json!({
-            "name": self.name,
-            "type": self.kind.name(),
-            "label": { "en": self.label },
-            "required": self.required,
-        });
-        if self.kind == FieldKind::Select {
+        let mut def = self.raw.clone();
+        def.insert("type".into(), json!(self.kind));
+        def.insert("label".into(), self.label_value());
+        def.insert("required".into(), json!(self.required));
+        if takes_options(&self.kind) {
+            let loaded: &[Value] = self
+                .raw
+                .get("options")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             let options: Vec<Value> = self
                 .options
                 .iter()
                 .map(|o| o.trim())
                 .filter(|o| !o.is_empty())
-                .map(|o| json!({ "value": o, "label": { "en": o } }))
+                .map(|o| {
+                    loaded
+                        .iter()
+                        .find(|l| l.get("value").and_then(Value::as_str) == Some(o))
+                        .cloned()
+                        .unwrap_or_else(|| json!({ "value": o, "label": { "en": o } }))
+                })
                 .collect();
-            field["options"] = Value::Array(options);
+            def.insert("options".into(), Value::Array(options));
+        } else if FieldKind::from_name(&self.kind).is_some() {
+            // A known type that takes no options: a select's options do not follow it.
+            def.remove("options");
         }
-        field
+        // An unknown type keeps its options as they were loaded (the form does not edit them).
+        Value::Object(def)
     }
+
+    /// The label as the server stores it: the loaded value when the text is unchanged (so a per-locale label keeps its
+    /// other locales), else `{"en": label}`.
+    fn label_value(&self) -> Value {
+        match self.raw.get("label") {
+            Some(loaded)
+                if localized_label(Some(loaded)).as_deref() == Some(self.label.as_str()) =>
+            {
+                loaded.clone()
+            }
+            _ => json!({ "en": self.label }),
+        }
+    }
+}
+
+/// A label as text: the English text of a per-locale label, or a plain string.
+fn localized_label(label: Option<&Value>) -> Option<String> {
+    let label = label?;
+    label
+        .get("en")
+        .and_then(Value::as_str)
+        .or_else(|| label.as_str())
+        .map(str::to_string)
 }
 
 /// The page type as the admin form holds it.
@@ -178,19 +272,44 @@ pub struct CollectionDraft {
     pub label_plural: String,
     pub icon: String,
     pub color: String,
-    /// The routable path pattern, for example `/wiki/:slug` (empty: not routable).
+    /// The public path pattern (the CMS `routable` string), for example `/wiki/{slug}`. Empty means the default path.
     pub path_pattern: String,
-    pub taxonomies: bool,
+    /// The names of the taxonomies pages of this type can be tagged with.
+    pub taxonomies: Vec<String>,
     pub fields: Vec<FieldDraft>,
+    /// The field groups as the server sent them (an object). Sent back untouched.
+    pub groups: Value,
 }
 
 impl CollectionDraft {
+    /// Whether the slug differs from the one the page type was loaded with. A new page type always counts.
+    fn slug_changed(&self) -> bool {
+        self.editing.as_deref() != Some(self.slug.trim())
+    }
+
+    /// The choices of the field Type picker: every kind the form offers, then any other type the fields use (shown as
+    /// its own name, so it stays selectable and saves unchanged).
+    pub fn kind_choices(&self) -> Vec<(String, String)> {
+        let mut choices: Vec<(String, String)> = FieldKind::ALL
+            .into_iter()
+            .map(|k| (k.name().to_string(), k.label().to_string()))
+            .collect();
+        for field in &self.fields {
+            if FieldKind::from_name(&field.kind).is_none()
+                && !choices.iter().any(|(value, _)| value == &field.kind)
+            {
+                choices.push((field.kind.clone(), field.kind.clone()));
+            }
+        }
+        choices
+    }
+
     /// Checks the whole form before any request.
     pub fn validate(&self) -> Result<(), String> {
         if self.label.trim().is_empty() {
             return Err("Give the collection a label.".to_string());
         }
-        if self.editing.is_none() && !valid_slug(&self.slug) {
+        if self.slug_changed() && !valid_slug(self.slug.trim()) {
             return Err(
                 "The slug may use lowercase letters, digits and single hyphens.".to_string(),
             );
@@ -209,6 +328,16 @@ impl CollectionDraft {
         Ok(())
     }
 
+    /// The CMS `features.routable` value: the pattern as typed, or `true` (the default path) when it is empty.
+    pub fn routable_value(&self) -> Value {
+        let pattern = self.path_pattern.trim();
+        if pattern.is_empty() {
+            json!(true)
+        } else {
+            json!(pattern)
+        }
+    }
+
     /// The request body of a create: every field of the form, the optional ones as set.
     pub fn to_input(&self) -> PageTypeInput {
         let patch = self.to_patch();
@@ -224,9 +353,11 @@ impl CollectionDraft {
         }
     }
 
-    /// The request body of an update: the whole form (fields included). The slug and collection are in the path.
+    /// The request body of an update: the whole form (fields included). The collection and the old slug are in the path;
+    /// the new slug is sent only when it changed.
     pub fn to_patch(&self) -> PageTypePatch {
         PageTypePatch {
+            slug: self.slug_changed().then(|| self.slug.trim().to_string()),
             label: Some(self.label.trim().to_string()),
             label_plural: Some(if self.label_plural.trim().is_empty() {
                 self.label.trim().to_string()
@@ -240,13 +371,26 @@ impl CollectionDraft {
             }),
             color: (!self.color.trim().is_empty()).then(|| self.color.trim().to_string()),
             features: Some(json!({
+                "routable": self.routable_value(),
                 "taxonomies": self.taxonomies,
-                "pathPattern": self.path_pattern.trim(),
             })),
-            fields: Some(Value::Array(
-                self.fields.iter().map(FieldDraft::to_json).collect(),
-            )),
+            fields: Some(self.field_schema()),
         }
+    }
+
+    /// The CMS field schema the server takes: the fields as a map by name (in the form's order) and the groups as loaded.
+    /// Always present, so a page type with no fields sends `{"fields": {}, "groups": {}}`.
+    fn field_schema(&self) -> Value {
+        let mut fields = serde_json::Map::new();
+        for field in &self.fields {
+            fields.insert(field.name.clone(), field.to_json());
+        }
+        let groups = if self.groups.is_object() {
+            self.groups.clone()
+        } else {
+            json!({})
+        };
+        json!({ "fields": fields, "groups": groups })
     }
 }
 
@@ -260,17 +404,19 @@ pub fn admin_error(error: &ClientError) -> String {
     }
 }
 
-/// One row of the page types list.
+/// One row of the page types list: the page type's name, slug, field count and path pattern (the Table's cells), and its
+/// icon name (the Table draws the icon from it).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionRow {
     pub slug: String,
     pub label: String,
     pub icon: String,
-    pub chip: (u8, u8, u8),
-    pub mode: String,
+    pub fields: usize,
+    pub path: String,
 }
 
-/// Maps the list to its rows.
+/// Maps the list to its rows. The path is the routable pattern; the default `/<collection>/{slug}` when it is on but has
+/// no pattern; empty when pages of the type have no public route.
 pub fn rows(page_types: &[PageType]) -> Vec<CollectionRow> {
     page_types
         .iter()
@@ -278,9 +424,303 @@ pub fn rows(page_types: &[PageType]) -> Vec<CollectionRow> {
             slug: c.slug.clone(),
             label: c.name.clone(),
             icon: c.icon.clone(),
-            chip: crate::view::chip_colour(Some(c)),
-            mode: c.mode.clone(),
+            fields: c.schema.fields.len(),
+            path: match &c.routable_path {
+                Some(pattern) => pattern.clone(),
+                None if c.routable => format!("/{}/{{slug}}", c.collection),
+                None => String::new(),
+            },
         })
+        .collect()
+}
+
+/// Every icon name the Slint `Icons.icon-for` maps (packages/ui/rimelight_ui/ui/icons.slint). The picker offers these.
+pub const ICON_NAMES: &[&str] = &[
+    "activity",
+    "app-window",
+    "arrow-down",
+    "arrow-left",
+    "arrow-left-right",
+    "arrow-right",
+    "arrow-up",
+    "at-sign",
+    "ban",
+    "banknote",
+    "bell",
+    "book-marked",
+    "book-open",
+    "archive",
+    "book-user",
+    "bookmark",
+    "bot",
+    "newspaper",
+    "box",
+    "boxes",
+    "briefcase",
+    "briefcase-business",
+    "bring-to-front",
+    "bug",
+    "building",
+    "building-2",
+    "calendar",
+    "calendar-check",
+    "calendar-days",
+    "calendar-plus",
+    "calendar-range",
+    "chart-column",
+    "chart-pie",
+    "check",
+    "chevron-down",
+    "chevron-left",
+    "chevron-right",
+    "chevrons-up-down",
+    "circle",
+    "circle-check",
+    "circle-dot",
+    "circle-question-mark",
+    "circle-x",
+    "clipboard-check",
+    "clipboard-list",
+    "clock",
+    "columns-2",
+    "compass",
+    "concierge-bell",
+    "contact",
+    "copy",
+    "copy-plus",
+    "credit-card",
+    "database",
+    "diamond",
+    "door-open",
+    "ellipsis",
+    "ellipsis-vertical",
+    "eraser",
+    "external-link",
+    "eye",
+    "eye-off",
+    "file-chart-column",
+    "file-chart-line",
+    "file-check",
+    "file-pen",
+    "file-pen-line",
+    "file-signature",
+    "file-spreadsheet",
+    "file-text",
+    "flag",
+    "flip-horizontal-2",
+    "flip-vertical-2",
+    "folder",
+    "folder-kanban",
+    "folder-open",
+    "folders",
+    "frame",
+    "funnel",
+    "gamepad-2",
+    "gantt-chart",
+    "gauge",
+    "git-branch",
+    "git-merge",
+    "git-pull-request",
+    "graduation-cap",
+    "hand",
+    "hand-coins",
+    "handshake",
+    "hash",
+    "headset",
+    "heart-handshake",
+    "history",
+    "house",
+    "id-card",
+    "image",
+    "image-plus",
+    "info",
+    "kanban",
+    "key-round",
+    "keyboard",
+    "landmark",
+    "languages",
+    "laptop",
+    "layers",
+    "layout-dashboard",
+    "layout-panel-top",
+    "link",
+    "list",
+    "list-checks",
+    "list-todo",
+    "lock",
+    "lock-open",
+    "log-out",
+    "mail",
+    "map",
+    "map-pin",
+    "maximize",
+    "megaphone",
+    "message-circle",
+    "message-square",
+    "message-square-reply",
+    "messages-square",
+    "mic",
+    "mic-off",
+    "minus",
+    "monitor",
+    "moon",
+    "mouse-pointer-2",
+    "move-up-right",
+    "music",
+    "network",
+    "notebook",
+    "notebook-pen",
+    "package",
+    "package-check",
+    "palm-tree",
+    "panel-left",
+    "paperclip",
+    "pause",
+    "pen-tool",
+    "pencil",
+    "percent",
+    "phone-call",
+    "phone-off",
+    "pie-chart",
+    "pin",
+    "pipette",
+    "plane",
+    "play",
+    "plug",
+    "plug-zap",
+    "plus",
+    "presentation",
+    "receipt",
+    "receipt-text",
+    "redo-2",
+    "repeat",
+    "rocket",
+    "rotate-cw",
+    "scale",
+    "scan",
+    "school",
+    "scroll-text",
+    "search",
+    "send",
+    "send-to-back",
+    "settings",
+    "share-2",
+    "shield",
+    "shield-check",
+    "shopping-cart",
+    "slash",
+    "smartphone",
+    "square",
+    "square-check",
+    "stamp",
+    "star",
+    "sun",
+    "table-properties",
+    "tag",
+    "target",
+    "thumbs-up",
+    "ticket",
+    "timer",
+    "trash",
+    "triangle-alert",
+    "truck",
+    "type",
+    "type-mono",
+    "type-sans",
+    "type-serif",
+    "undo-2",
+    "upload",
+    "user-check",
+    "user-cog",
+    "user-minus",
+    "user-plus",
+    "user-round",
+    "user-search",
+    "users",
+    "users-round",
+    "video",
+    "volume-2",
+    "volume-x",
+    "wallet",
+    "warehouse",
+    "webhook",
+    "workflow",
+    "x",
+    "zap",
+    "zoom-in",
+    "zoom-out",
+    "align-left",
+    "arrow-down-a-z",
+    "arrow-down-left",
+    "audio-lines",
+    "brush",
+    "camera",
+    "cast",
+    "chevron-up",
+    "cloud",
+    "crop",
+    "disc",
+    "download",
+    "dumbbell",
+    "file-code",
+    "file-plus",
+    "film",
+    "fit",
+    "folder-plus",
+    "folder-search",
+    "fullscreen",
+    "gift",
+    "grid-3x3",
+    "heart",
+    "highlighter",
+    "inbox",
+    "indent-increase",
+    "lasso",
+    "list-indent",
+    "list-tree",
+    "md-editor",
+    "minimize-2",
+    "move",
+    "music-2",
+    "paint-bucket",
+    "printer",
+    "radio",
+    "record",
+    "resize",
+    "ruler",
+    "save",
+    "save-as",
+    "scissors",
+    "skip-forward",
+    "step-back",
+    "step-forward",
+    "sparkles",
+    "square-check-big",
+    "square-dashed",
+    "square-stop",
+    "sticky-note",
+    "subtitles",
+    "text-scan",
+    "text-wrap",
+    "tv",
+];
+
+/// One taxonomy the form offers, and whether the page type uses it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaxonomyChoice {
+    pub name: String,
+    pub label: String,
+    pub checked: bool,
+}
+
+/// The icon names the picker may offer that match `query` (a case-insensitive substring; empty matches all). Every name is
+/// in the Slint `Icons` set; the window drops any that has no image.
+pub fn icon_names(query: &str) -> Vec<String> {
+    let q = query.trim().to_lowercase();
+    ICON_NAMES
+        .iter()
+        .filter(|name| q.is_empty() || name.contains(q.as_str()))
+        .map(|name| name.to_string())
         .collect()
 }
 
@@ -291,6 +731,12 @@ pub trait CollectionsWindow: slint::ComponentHandle + 'static {
     fn show_rows(&self, rows: Vec<CollectionRow>);
     /// The form: `None` closes it.
     fn show_form(&self, draft: Option<CollectionDraft>);
+    /// The taxonomy choices of the open form, with the summary the field shows.
+    fn show_taxonomies(&self, choices: Vec<TaxonomyChoice>, summary: &str);
+    /// The icons the picker offers (names in the `Icons` set).
+    fn show_icons(&self, names: Vec<String>);
+    /// The icon picker's search text changed.
+    fn on_icon_search(&self, f: impl Fn(String) + 'static);
     fn show_form_error(&self, text: &str);
     fn show_notice(&self, text: &str);
     fn ask_reload(&self);
@@ -313,6 +759,8 @@ struct Shared {
     /// The selected collection; the list and the form act on it.
     collection: Collection,
     page_types: Vec<PageType>,
+    /// The taxonomies of the site, loaded with the page types.
+    taxonomies: Vec<Taxonomy>,
     loaded: bool,
     error: Option<String>,
     draft: Option<CollectionDraft>,
@@ -324,6 +772,7 @@ impl Default for Shared {
             generation: 0,
             collection: DEFAULT_COLLECTION,
             page_types: Vec::new(),
+            taxonomies: Vec::new(),
             loaded: false,
             error: None,
             draft: None,
@@ -375,7 +824,36 @@ pub fn wire<W: CollectionsWindow>(ui: &W, data: DataCell) -> Collections<W> {
     ui.on_field_add(move || p.add_field());
     let p = page.clone();
     ui.on_field_remove(move |index| p.remove_field(index));
+    let p = page.clone();
+    ui.on_icon_search(move |query| ui_show_icons(&p, &query));
     page
+}
+
+/// Sends the icons whose names match `query` to the picker.
+fn ui_show_icons<W: CollectionsWindow>(page: &Collections<W>, query: &str) {
+    if let Some(ui) = page.ui.upgrade() {
+        ui.show_icons(icon_names(query));
+    }
+}
+
+/// Shows the open form, with its taxonomy choices and the summary of the chosen ones.
+fn push_form<W: CollectionsWindow>(ui: &W, draft: &CollectionDraft, taxonomies: &[Taxonomy]) {
+    ui.show_form(Some(draft.clone()));
+    let choices: Vec<TaxonomyChoice> = taxonomies
+        .iter()
+        .map(|t| TaxonomyChoice {
+            name: t.name.clone(),
+            label: t.label.clone(),
+            checked: draft.taxonomies.contains(&t.name),
+        })
+        .collect();
+    let summary = choices
+        .iter()
+        .filter(|c| c.checked)
+        .map(|c| c.label.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    ui.show_taxonomies(choices, &summary);
 }
 
 impl<W: CollectionsWindow> Collections<W> {
@@ -424,15 +902,21 @@ impl<W: CollectionsWindow> Collections<W> {
         };
         let shared = self.shared.clone();
         self.run(
-            move |api, token| async move { api.content_page_types(&token, collection.slug()).await },
+            move |api, token| async move {
+                let page_types = api.content_page_types(&token, collection.slug()).await?;
+                // The taxonomy list only fills the Taxonomies picker; when it fails the page types still load.
+                let taxonomies = api.content_taxonomies(&token).await.unwrap_or_default();
+                Ok((page_types, taxonomies))
+            },
             move |ui, result| {
                 let mut s = lock(&shared);
                 if s.generation != generation {
                     return;
                 }
                 match result {
-                    Ok(page_types) => {
+                    Ok((page_types, taxonomies)) => {
                         s.page_types = page_types;
+                        s.taxonomies = taxonomies;
                         s.loaded = true;
                         ui.show_rows(rows(&s.page_types));
                         ui.show_state(if s.page_types.is_empty() {
@@ -455,11 +939,15 @@ impl<W: CollectionsWindow> Collections<W> {
     /// Opens the form: blank for a new page type of the selected collection, else the list's labels for `slug`.
     fn open_form(&self, slug: Option<String>) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let selected = lock(&self.shared).collection;
+        let (selected, taxonomies) = {
+            let s = lock(&self.shared);
+            (s.collection, s.taxonomies.clone())
+        };
+        ui.show_icons(icon_names(""));
         let draft = match slug {
             None => CollectionDraft {
                 collection: selected.slug().to_string(),
-                taxonomies: false,
+                path_pattern: format!("/{}/{{slug}}", selected.slug()),
                 ..CollectionDraft::default()
             },
             Some(slug) => {
@@ -475,23 +963,36 @@ impl<W: CollectionsWindow> Collections<W> {
                     label_plural: c.label_plural.clone().unwrap_or_else(|| c.name.clone()),
                     icon: c.icon.clone(),
                     color: c.color.clone().unwrap_or_default(),
+                    // A non-string `routable` (true, or the old boolean) is the default path: an empty field.
                     path_pattern: c
                         .features
-                        .get("pathPattern")
+                        .get("routable")
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_string(),
                     taxonomies: c
                         .features
                         .get("taxonomies")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                    fields: c.fields.iter().filter_map(FieldDraft::from_json).collect(),
+                        .and_then(Value::as_array)
+                        .map(|names| {
+                            names
+                                .iter()
+                                .filter_map(|n| n.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    fields: c
+                        .schema
+                        .fields
+                        .iter()
+                        .filter_map(FieldDraft::from_json)
+                        .collect(),
+                    groups: c.schema.groups.clone(),
                 }
             }
         };
         lock(&self.shared).draft = Some(draft.clone());
-        ui.show_form(Some(draft));
+        push_form(&ui, &draft, &taxonomies);
     }
 
     fn close_form(&self) {
@@ -504,6 +1005,7 @@ impl<W: CollectionsWindow> Collections<W> {
     fn set_field(&self, index: i32, key: &str, value: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
         let mut s = lock(&self.shared);
+        let taxonomies = s.taxonomies.clone();
         let Some(draft) = s.draft.as_mut() else {
             return;
         };
@@ -515,7 +1017,14 @@ impl<W: CollectionsWindow> Collections<W> {
                 "icon" => draft.icon = value.to_string(),
                 "color" => draft.color = value.to_string(),
                 "path" => draft.path_pattern = value.to_string(),
-                "taxonomies" => draft.taxonomies = value == "true",
+                // Toggles one taxonomy (its name) in the page type's list.
+                "taxonomy" => {
+                    if let Some(at) = draft.taxonomies.iter().position(|n| n == value) {
+                        draft.taxonomies.remove(at);
+                    } else {
+                        draft.taxonomies.push(value.to_string());
+                    }
+                }
                 _ => {}
             }
         } else if let Some(field) = usize::try_from(index)
@@ -524,35 +1033,38 @@ impl<W: CollectionsWindow> Collections<W> {
         {
             match key {
                 "name" => field.name = value.to_string(),
-                "kind" => field.kind = FieldKind::from_name(value).unwrap_or(field.kind),
+                "kind" => field.kind = value.to_string(),
                 "label" => field.label = value.to_string(),
                 "required" => field.required = value == "true",
                 "options" => field.options = value.lines().map(str::to_string).collect(),
                 _ => {}
             }
         }
-        ui.show_form(Some(draft.clone()));
+        push_form(&ui, draft, &taxonomies);
     }
 
     fn add_field(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let mut s = lock(&self.shared);
+        let taxonomies = s.taxonomies.clone();
         let Some(draft) = s.draft.as_mut() else {
             return;
         };
         draft.fields.push(FieldDraft {
             name: format!("field_{}", draft.fields.len() + 1),
-            kind: FieldKind::Text,
+            kind: FieldKind::Text.name().to_string(),
             label: String::new(),
             required: false,
             options: Vec::new(),
+            raw: serde_json::Map::new(),
         });
-        ui.show_form(Some(draft.clone()));
+        push_form(&ui, draft, &taxonomies);
     }
 
     fn remove_field(&self, index: i32) {
         let Some(ui) = self.ui.upgrade() else { return };
         let mut s = lock(&self.shared);
+        let taxonomies = s.taxonomies.clone();
         let Some(draft) = s.draft.as_mut() else {
             return;
         };
@@ -561,7 +1073,7 @@ impl<W: CollectionsWindow> Collections<W> {
         {
             draft.fields.remove(i);
         }
-        ui.show_form(Some(draft.clone()));
+        push_form(&ui, draft, &taxonomies);
     }
 
     /// Saves the form. A new page type is created; an existing one is updated with its whole form (fields included).
@@ -622,14 +1134,20 @@ impl<W: CollectionsWindow> Collections<W> {
 mod tests {
     use super::*;
 
-    fn field(name: &str, kind: FieldKind, label: &str) -> FieldDraft {
+    fn field(name: &str, kind: &str, label: &str) -> FieldDraft {
         FieldDraft {
             name: name.into(),
-            kind,
+            kind: kind.into(),
             label: label.into(),
             required: false,
             options: Vec::new(),
+            raw: serde_json::Map::new(),
         }
+    }
+
+    /// A field as `space_client` hands it over: the server's definition with its map key as `name`.
+    fn loaded(def: Value) -> FieldDraft {
+        FieldDraft::from_json(&def).expect("a field with a name")
     }
 
     fn draft() -> CollectionDraft {
@@ -646,14 +1164,40 @@ mod tests {
         for kind in FieldKind::ALL {
             assert_eq!(FieldKind::from_name(kind.name()), Some(kind));
         }
-        assert_eq!(FieldKind::from_name("date"), None);
+        assert_eq!(FieldKind::from_name("json"), None);
+        assert_eq!(FieldKind::from_name("date"), Some(FieldKind::Date));
+    }
+
+    #[test]
+    fn the_path_pattern_is_the_routable_string_or_true_when_empty() {
+        let mut d = draft();
+        assert_eq!(d.to_patch().features.unwrap()["routable"], true);
+        d.path_pattern = " /wiki/{slug} ".into();
+        assert_eq!(d.to_patch().features.unwrap()["routable"], "/wiki/{slug}");
+    }
+
+    #[test]
+    fn taxonomies_are_sent_as_names() {
+        let mut d = draft();
+        d.taxonomies = vec!["tags".into(), "categories".into()];
+        let features = d.to_patch().features.expect("features");
+        assert_eq!(features["taxonomies"], json!(["tags", "categories"]));
+        assert!(features.get("pathPattern").is_none());
+        assert!(features["taxonomies"].is_array());
+    }
+
+    #[test]
+    fn icon_search_is_a_substring_match_over_the_known_names() {
+        let names = icon_names("file");
+        assert!(names.iter().all(|n| n.contains("file")));
+        assert!(names.contains(&"file-text".to_string()));
+        assert_eq!(icon_names("").len(), ICON_NAMES.len());
     }
 
     #[test]
     fn a_good_form_validates_and_builds_the_input() {
         let mut d = draft();
-        d.fields
-            .push(field("summary", FieldKind::Textarea, "Summary"));
+        d.fields.push(field("summary", "textarea", "Summary"));
         assert_eq!(d.validate(), Ok(()));
         let input = d.to_input();
         assert_eq!(input.collection, "wiki");
@@ -662,7 +1206,130 @@ mod tests {
         assert_eq!(input.icon.as_deref(), Some("file-text"));
         assert_eq!(input.color, None);
         let fields = input.fields.expect("fields are sent on create");
-        assert_eq!(fields[0]["type"], "textarea");
+        assert_eq!(fields["fields"]["summary"]["type"], "textarea");
+        assert_eq!(
+            fields["fields"]["summary"]["label"],
+            json!({ "en": "Summary" })
+        );
+        assert!(fields["fields"]["summary"].get("name").is_none());
+        assert_eq!(fields["groups"], json!({}));
+    }
+
+    /// The server takes the field schema as a map by name and always wants it, even with no fields.
+    #[test]
+    fn fields_are_sent_as_a_map_by_name_and_always_present() {
+        let empty = draft().to_patch();
+        assert_eq!(empty.fields, Some(json!({ "fields": {}, "groups": {} })));
+
+        let mut d = draft();
+        d.fields.push(field("a", "text", "A"));
+        d.fields.push(field("b", "boolean", "B"));
+        let sent = d.to_patch().fields.expect("fields");
+        let names: Vec<&str> = sent["fields"]
+            .as_object()
+            .expect("a map")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(names, ["a", "b"], "the form's order is kept");
+    }
+
+    /// A select sends its options as `{value, label}`, and the options the form does not change keep their labels.
+    #[test]
+    fn a_select_sends_its_options_and_keeps_loaded_labels() {
+        let mut d = draft();
+        d.fields.push(loaded(json!({
+            "name": "tone",
+            "type": "select",
+            "label": "Tone",
+            "options": [
+                { "value": "warm", "label": { "en": "Warm", "pt": "Quente" } },
+                { "value": "cool", "label": { "en": "Cool" } },
+            ],
+        })));
+        d.fields[0].options.push("new".into());
+        let sent = d.to_patch().fields.expect("fields");
+        let options = &sent["fields"]["tone"]["options"];
+        assert_eq!(
+            options[0],
+            json!({ "value": "warm", "label": { "en": "Warm", "pt": "Quente" } })
+        );
+        assert_eq!(
+            options[1],
+            json!({ "value": "cool", "label": { "en": "Cool" } })
+        );
+        assert_eq!(
+            options[2],
+            json!({ "value": "new", "label": { "en": "new" } })
+        );
+    }
+
+    /// Loading and saving an unchanged schema gives back the same definitions, groups and field order: a field's group,
+    /// description and the locales of its label survive an edit to another field.
+    #[test]
+    fn a_loaded_schema_saves_back_unchanged() {
+        let groups = json!({ "meta": { "label": { "en": "Meta" } } });
+        let era = json!({
+            "type": "text",
+            "label": { "en": "Era", "pt": "Era (pt)" },
+            "required": true,
+            "group": "meta",
+            "description": { "en": "When it happened" },
+        });
+        let kind = json!({ "type": "boolean", "label": "Canon" });
+        let mut d = draft();
+        d.editing = Some("guide".into());
+        d.groups = groups.clone();
+        d.fields.push(loaded(json!({ "name": "era", "type": "text", "label": { "en": "Era", "pt": "Era (pt)" }, "required": true, "group": "meta", "description": { "en": "When it happened" } })));
+        d.fields.push(loaded(
+            json!({ "name": "canon", "type": "boolean", "label": "Canon" }),
+        ));
+        d.fields[1].label = "Canon (renamed)".into();
+
+        let sent = d.to_patch().fields.expect("fields");
+        assert_eq!(sent["groups"], groups);
+        assert_eq!(
+            sent["fields"]["era"], era,
+            "an untouched field keeps its keys and locales"
+        );
+        assert_eq!(
+            sent["fields"]["canon"]["label"],
+            json!({ "en": "Canon (renamed)" })
+        );
+        assert_eq!(sent["fields"]["canon"]["type"], kind["type"]);
+        let order: Vec<&str> = sent["fields"]
+            .as_object()
+            .expect("a map")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(order, ["era", "canon"]);
+    }
+
+    /// A type the form does not offer keeps its type string and its other keys, and saves untouched. It is an extra choice
+    /// in the Type picker, and no options are added to it.
+    #[test]
+    fn an_unknown_type_round_trips_untouched() {
+        let def = json!({
+            "type": "json",
+            "label": "Payload",
+            "required": false,
+            "defaultValue": { "a": 1 },
+            "group": "data",
+        });
+        let mut d = draft();
+        d.editing = Some("guide".into());
+        d.fields.push(loaded(json!({ "name": "payload", "type": "json", "label": "Payload", "required": false, "defaultValue": { "a": 1 }, "group": "data" })));
+        assert_eq!(d.fields[0].kind, "json");
+        assert_eq!(d.validate(), Ok(()));
+        let sent = d.to_patch().fields.expect("fields");
+        assert_eq!(sent["fields"]["payload"], def);
+        assert!(sent["fields"]["payload"].get("options").is_none());
+
+        let choices = d.kind_choices();
+        assert!(choices.contains(&("json".to_string(), "json".to_string())));
+        assert_eq!(choices.iter().filter(|(v, _)| v == "json").count(), 1);
+        assert_eq!(choices[0], ("text".to_string(), "Text".to_string()));
     }
 
     #[test]
@@ -674,9 +1341,35 @@ mod tests {
         assert_eq!(patch.label.as_deref(), Some("Guide"));
         assert_eq!(patch.color.as_deref(), Some("#0af"));
         let json = serde_json::to_value(&patch).expect("serializes");
-        assert!(json.get("slug").is_none());
+        assert!(json.get("slug").is_none(), "an unchanged slug is not sent");
         assert!(json.get("collection").is_none());
-        assert_eq!(json["features"]["pathPattern"], "");
+        assert_eq!(json["features"]["routable"], true);
+    }
+
+    /// The slug goes in the PATCH body only when it changed; the path still names the loaded slug.
+    #[test]
+    fn a_changed_slug_is_sent_and_an_unchanged_one_is_not() {
+        let mut d = draft();
+        d.editing = Some("guide".into());
+        d.slug = "handbook".into();
+        assert_eq!(d.to_patch().slug.as_deref(), Some("handbook"));
+        assert_eq!(d.validate(), Ok(()));
+        d.slug = "Hand Book".into();
+        assert!(d.validate().is_err());
+        d.slug = "guide".into();
+        assert_eq!(d.to_patch().slug, None);
+    }
+
+    #[test]
+    fn a_loaded_field_list_keeps_the_schema_map_order() {
+        let defs = [
+            json!({ "name": "zeta", "type": "text", "label": "Z" }),
+            json!({ "name": "alpha", "type": "number", "label": "A" }),
+        ];
+        let fields: Vec<FieldDraft> = defs.iter().filter_map(FieldDraft::from_json).collect();
+        let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["zeta", "alpha"]);
+        assert_eq!(fields[1].kind, "number");
     }
 
     #[test]
@@ -694,12 +1387,12 @@ mod tests {
         assert!(bad_colour.validate().is_err());
 
         let mut dup = draft();
-        dup.fields.push(field("a", FieldKind::Text, "A"));
-        dup.fields.push(field("a", FieldKind::Text, "A again"));
+        dup.fields.push(field("a", "text", "A"));
+        dup.fields.push(field("a", "text", "A again"));
         assert!(dup.validate().is_err());
 
         let mut select = draft();
-        let mut f = field("kind", FieldKind::Select, "Kind");
+        let mut f = field("kind", "select", "Kind");
         f.options = vec!["  ".into()];
         select.fields.push(f);
         assert!(select.validate().is_err());

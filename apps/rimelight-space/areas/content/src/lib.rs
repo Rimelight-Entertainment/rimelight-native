@@ -38,29 +38,27 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// - `$AppWindow`: the window. `$PageLoadState`: the load-state enum of the kit.
 /// - `$HomeState`, `$PageState`, `$CollectionsState`, `$ReviewsState`: the page globals (see `ui/*.slint`).
 /// - `$TableRow` (the shared table's row), `$MultiOption` (the Type filter's choice), `$ListRowItem`, `$ChoiceItem`,
-///   `$PageHeaderItem`, `$CollectionRowItem`, `$FieldRowItem`, `$ReviewRowItem`, `$PropertyItem`: the structs the globals hold.
+///   `$SelectOption` (a Select's option), `$PageHeaderItem`, `$CollectionRowItem`, `$FieldRowItem`, `$ReviewRowItem`,
+///   `$PropertyItem`: the structs the globals hold.
+/// - `$Icons` (the icon set global, for `invoke_icon_for`) and `$IconOption` (an icon picker's option).
 /// - `$copy`: the app's clipboard function, `fn(&AppWindow, &str, impl FnOnce(bool) + 'static)` (as the projects area takes).
 #[macro_export]
 macro_rules! wire_content {
     (
         $AppWindow:ident, $PageLoadState:ident, $HomeState:ident, $PageState:ident, $CollectionsState:ident,
         $ReviewsState:ident, $TableRow:ident, $ListRowItem:ident, $MultiOption:ident, $ChoiceItem:ident,
-        $PageHeaderItem:ident, $CollectionRowItem:ident, $FieldRowItem:ident,
-        $ReviewRowItem:ident, $PropertyItem:ident, $copy:path $(,)?
+        $SelectOption:ident, $PageHeaderItem:ident, $CollectionRowItem:ident, $FieldRowItem:ident,
+        $ReviewRowItem:ident, $PropertyItem:ident, $Icons:ident, $IconOption:ident, $copy:path $(,)?
     ) => {
         /// The conversions and the load-state helper of the content glue (expanded in the app crate).
         pub mod content_glue {
             #[allow(unused_imports)]
             use super::*;
             use $crate::space_page_kit::__slint::{
-                Color, ComponentHandle, ModelRc, SharedString, VecModel,
+                ComponentHandle, ModelRc, SharedString, VecModel,
             };
 
             $crate::space_page_kit::load_glue!($PageLoadState);
-
-            pub fn colour(c: (u8, u8, u8)) -> Color {
-                Color::from_rgb_u8(c.0, c.1, c.2)
-            }
 
             pub fn strings(values: Vec<String>) -> ModelRc<SharedString> {
                 ModelRc::new(VecModel::from(
@@ -82,6 +80,22 @@ macro_rules! wire_content {
                         .map(|(value, label)| $ChoiceItem {
                             value: value.into(),
                             label: label.into(),
+                        })
+                        .collect(),
+                )
+            }
+
+            pub fn select_options(pairs: Vec<(String, String)>) -> ModelRc<$SelectOption> {
+                model(
+                    pairs
+                        .into_iter()
+                        .map(|(value, label)| $SelectOption {
+                            value: value.into(),
+                            label: label.into(),
+                            icon: Default::default(),
+                            badge: SharedString::new(),
+                            disabled: false,
+                            group: SharedString::new(),
                         })
                         .collect(),
                 )
@@ -194,8 +208,16 @@ macro_rules! wire_content {
                 ) {
                     let g = ComponentHandle::global::<$HomeState>(self);
                     g.set_new_open(open);
-                    g.set_new_collections(content_glue::choices(collections));
-                    g.set_new_templates(content_glue::choices(templates));
+                    g.set_new_collections(content_glue::select_options(collections));
+                    // The Start from options: Blank page first, then the templates. No templates means no section.
+                    let options = if templates.is_empty() {
+                        Vec::new()
+                    } else {
+                        std::iter::once((String::new(), "Blank page".to_string()))
+                            .chain(templates)
+                            .collect()
+                    };
+                    g.set_new_templates(content_glue::select_options(options));
                     g.set_new_error(error.into());
                 }
                 fn show_move_dialog(&self, page_id: &str, labels: Vec<String>) {
@@ -287,26 +309,51 @@ macro_rules! wire_content {
                     ComponentHandle::global::<$CollectionsState>(self).set_error(text.into());
                 }
                 fn show_rows(&self, rows: Vec<$crate::collections::CollectionRow>) {
-                    ComponentHandle::global::<$CollectionsState>(self).set_rows(
-                        content_glue::model(
-                            rows.into_iter()
-                                .map(|r| $CollectionRowItem {
-                                    slug: r.slug.into(),
-                                    label: r.label.into(),
-                                    icon: r.icon.into(),
-                                    chip: content_glue::colour(r.chip),
-                                    mode: r.mode.into(),
-                                })
-                                .collect(),
-                        ),
-                    );
+                    let icons = ComponentHandle::global::<$Icons>(self);
+                    let g = ComponentHandle::global::<$CollectionsState>(self);
+                    // The Table's leading icon per row: the page type's icon from the Icons set.
+                    let row_icons: Vec<_> = rows
+                        .iter()
+                        .map(|r| icons.invoke_icon_for(r.icon.as_str().into()))
+                        .collect();
+                    g.set_rows(content_glue::model(
+                        rows.iter()
+                            .map(|r| $CollectionRowItem {
+                                slug: r.slug.clone().into(),
+                                label: r.label.clone().into(),
+                            })
+                            .collect(),
+                    ));
+                    g.set_row_icons(content_glue::model(row_icons));
+                    g.set_table_rows(content_glue::model(
+                        rows.into_iter()
+                            .map(|r| $TableRow {
+                                cells: content_glue::strings(vec![
+                                    r.label,
+                                    r.slug,
+                                    r.fields.to_string(),
+                                    r.path,
+                                    String::new(),
+                                ]),
+                                selected: false,
+                                indent: 0,
+                                expandable: false,
+                                expanded: false,
+                            })
+                            .collect(),
+                    ));
                 }
                 fn show_form(&self, draft: Option<$crate::collections::CollectionDraft>) {
                     let g = ComponentHandle::global::<$CollectionsState>(self);
                     match draft {
-                        None => g.set_form_open(false),
+                        None => {
+                            g.set_form_open(false);
+                            g.invoke_close_dialog();
+                        }
                         Some(d) => {
                             g.set_form_open(true);
+                            // The Type picker: the kinds the form offers, plus any other type a field uses.
+                            g.set_field_kinds(content_glue::select_options(d.kind_choices()));
                             g.set_editing(d.editing.clone().unwrap_or_default().into());
                             g.set_slug(d.slug.into());
                             g.set_label(d.label.into());
@@ -314,13 +361,12 @@ macro_rules! wire_content {
                             g.set_icon(d.icon.into());
                             g.set_color(d.color.into());
                             g.set_path(d.path_pattern.into());
-                            g.set_taxonomies(d.taxonomies);
                             g.set_fields(content_glue::model(
                                 d.fields
                                     .into_iter()
                                     .map(|f| $FieldRowItem {
                                         name: f.name.into(),
-                                        kind: f.kind.name().into(),
+                                        kind: f.kind.into(),
                                         label: f.label.into(),
                                         required: f.required,
                                         options: f.options.join("\n").into(),
@@ -329,6 +375,51 @@ macro_rules! wire_content {
                             ));
                         }
                     }
+                }
+                fn show_taxonomies(
+                    &self,
+                    choices: Vec<$crate::collections::TaxonomyChoice>,
+                    summary: &str,
+                ) {
+                    let g = ComponentHandle::global::<$CollectionsState>(self);
+                    g.set_taxonomy_options(content_glue::model(
+                        choices
+                            .into_iter()
+                            .map(|c| $MultiOption {
+                                value: c.name.into(),
+                                badge: c
+                                    .label
+                                    .chars()
+                                    .next()
+                                    .map(|ch| ch.to_uppercase().to_string())
+                                    .unwrap_or_default()
+                                    .into(),
+                                label: c.label.into(),
+                                checked: c.checked,
+                            })
+                            .collect(),
+                    ));
+                    g.set_taxonomy_summary(summary.into());
+                }
+                fn show_icons(&self, names: Vec<String>) {
+                    let icons = ComponentHandle::global::<$Icons>(self);
+                    // Only names the Icons set maps to an image are offered (an unknown name has an empty image).
+                    let options: Vec<$IconOption> = names
+                        .into_iter()
+                        .filter_map(|name| {
+                            let image = icons.invoke_icon_for(name.as_str().into());
+                            (image.size().width > 0).then(|| $IconOption {
+                                name: name.into(),
+                                image,
+                            })
+                        })
+                        .collect();
+                    ComponentHandle::global::<$CollectionsState>(self)
+                        .set_icon_options(content_glue::model(options));
+                }
+                fn on_icon_search(&self, f: impl Fn(String) + 'static) {
+                    ComponentHandle::global::<$CollectionsState>(self)
+                        .on_icon_search(move |s| f(s.to_string()));
                 }
                 fn show_form_error(&self, text: &str) {
                     ComponentHandle::global::<$CollectionsState>(self).set_form_error(text.into());

@@ -10,7 +10,7 @@ import { Icons } from "@rimelight_ui/icons.slint";
 import { SearchField } from "@rimelight_ui/components/search-field.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Select } from "@rimelight_ui/components/select.slint";
+import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
@@ -36,8 +36,10 @@ export global ContentHomeState {
     in-out property <[TableRow]> table-rows;
     in-out property <string> notice;
     in-out property <bool> new-open: false;
-    in-out property <[ChoiceItem]> new-collections;
-    in-out property <[ChoiceItem]> new-templates;
+    // The page types the New page dialog offers, as the Type select's options.
+    in-out property <[SelectOption]> new-collections;
+    // The templates the New page dialog offers, as the Start from select's options (Blank page first, from Rust).
+    in-out property <[SelectOption]> new-templates;
     in-out property <string> new-error;
     in-out property <string> move-page;
     in-out property <[string]> move-labels;
@@ -80,36 +82,6 @@ export global ContentHomeState {
     callback row-move-under(string, string);
     // The page id and the direction (-1 up, 1 down).
     callback row-move-step(string, int);
-}
-
-// One chip in a choice group (collection choice or template choice in the New page dialog).
-component Chip inherits Rectangle {
-    in property <string> label;
-    in property <bool> active;
-    callback clicked();
-    height: 30px;
-    width: chip-row.preferred-width;
-    border-radius: Tokens.radius-pill;
-    border-width: 1px;
-    border-color: root.active ? Tokens.accent-default : Tokens.border-subtle;
-    background: root.active ? Tokens.palette-primary-soft : touch.has-hover ? Tokens.surface-hover : Tokens.surface-raised;
-    accessible-role: button;
-    accessible-label: root.label;
-    chip-row := HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: root.label;
-            vertical-alignment: center;
-            font-family: Type.label.family;
-            font-size: Type.label.size;
-            font-weight: root.active ? 600 : 500;
-            color: Tokens.text-primary;
-        }
-    }
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-    }
 }
 
 // A modal card that sizes to its content, over a scrim.
@@ -521,17 +493,14 @@ export component ContentHomePage inherits Rectangle {
         VerticalLayout {
             spacing: 8px;
             Text { text: "Type"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                for c in ContentHomeState.new-collections : Chip {
-                    label: c.label;
-                    active: c.value == ContentHomeState.new-picked;
-                    clicked => {
-                        ContentHomeState.new-picked = c.value;
-                        root.new-template = "";
-                        ContentHomeState.new-collection(c.value);
-                    }
+            Select {
+                accessible-name: "Page type";
+                value: ContentHomeState.new-picked;
+                options: ContentHomeState.new-collections;
+                changed(value) => {
+                    ContentHomeState.new-picked = value;
+                    root.new-template = "";
+                    ContentHomeState.new-collection(value);
                 }
             }
         }
@@ -539,19 +508,11 @@ export component ContentHomePage inherits Rectangle {
         if ContentHomeState.new-templates.length > 0 : VerticalLayout {
             spacing: 8px;
             Text { text: "Start from"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                Chip {
-                    label: "Blank page";
-                    active: root.new-template == "";
-                    clicked => { root.new-template = ""; }
-                }
-                for t in ContentHomeState.new-templates : Chip {
-                    label: t.label;
-                    active: t.value == root.new-template;
-                    clicked => { root.new-template = t.value; }
-                }
+            Select {
+                accessible-name: "Start from";
+                value: root.new-template;
+                options: ContentHomeState.new-templates;
+                changed(value) => { root.new-template = value; }
             }
         }
 

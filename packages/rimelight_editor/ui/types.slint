@@ -1,3 +1,5 @@
+import { RadarSeries } from "@rimelight_ui/components/chart.slint";
+
 // Structs and enums the block editor passes between its markup and Rust (see `wire_block_editor!` in src/lib.rs). The
 // field names here are what the macro fills in; keep both in step.
 
@@ -18,7 +20,6 @@ export struct EditorRow {
     restricted: bool,
     web-only: bool,
     web-url: string,
-    placeholder: string,
     selected: bool,
     // True when a co-editor's caret is in this block. The colour and name are theirs.
     presence: bool,
@@ -39,7 +40,11 @@ export struct EditorRow {
     drive-name: string,
     drive-badge: int,
     has-thumb: bool,
-    thumb: image
+    thumb: image,
+    // A RadarChart block's axis labels, scale and series (empty for other blocks).
+    radar-axes: [string],
+    radar-steps: int,
+    radar-series: [RadarSeries]
 }
 
 // A co-editor's caret, in the coordinates of its row's text box.
@@ -52,8 +57,10 @@ export struct RemoteCaret {
     name: string
 }
 
-// One entry of the `/` insert menu. `icon-key` names an icon (see insert-menu.slint); `category` is the group.
+// One row of the add-block dialog (insert-menu.slint): a category heading (`heading` true, `label` is the category), or a
+// block type to pick. `icon-key` names an icon (see `Icons.icon-for`); `category` is the group.
 export struct InsertItem {
+    heading: bool,
     block-type: string,
     label: string,
     icon-key: string,
@@ -72,12 +79,6 @@ export struct MentionItem {
 export struct EmojiItem {
     emoji: string,
     shortcode: string
-}
-
-// One action of the block menu.
-export struct BlockMenuItem {
-    action: string,
-    label: string
 }
 
 // One locale of the switcher. `present` is false for an offered locale the document has no text in yet.
@@ -106,14 +107,38 @@ export struct PresenceItem {
     colour: color
 }
 
+// One cell of a list row: a text-like item field (`value`), or a values field (`kind` "values") with one integer per
+// axis (`steps`, labelled by `axis-labels`), each held to 0..=`max`.
+export struct ListCell {
+    key: string,
+    label: string,
+    kind: string,
+    value: string,
+    axis-labels: [string],
+    steps: [int],
+    max: int
+}
+
+// One row of a list field, with whether it can move up or down.
+export struct ListRow {
+    cells: [ListCell],
+    can-up: bool,
+    can-down: bool
+}
+
 // One inspector field. Every value is text (see InspectorFieldView in src/controller.rs). `options` is for select.
+// A list field has its rows in `list-rows`, and `can-add` / `can-remove` say whether its bounds allow a row to be added
+// or removed.
 export struct InspectorField {
     key: string,
     label: string,
     kind: string,
     value: string,
     options: [string],
-    read-only: bool
+    read-only: bool,
+    list-rows: [ListRow],
+    can-add: bool,
+    can-remove: bool
 }
 
 // Whether the editor took a key. `handled` stops the TextInput from acting on it.

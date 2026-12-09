@@ -16,14 +16,23 @@ pub mod view;
 pub mod webview;
 
 pub use controller::{
-    BlockMenuChoice, CommentPanelView, CommentRequest, CommentRow, CommentView, ControllerEffect,
-    DriveFileState, DrivePickerCommand, DrivePickerListing, DrivePickerView, DriveThumb,
-    EditorController, EmojiChoice, FieldKind, FieldSpec, InsertChoice, InspectorFieldView, Key,
-    KeyInput, KeyResult, LinkPromptView, LocaleChoice, MentionChoice, Mods, PresenceView,
-    RemoteCaretView, drive_uri, insert_catalogue, parse_drive_uri, registry_field_specs,
+    AddBlockRow, BlockAction, BlockMenuView, CommentPanelView, CommentRequest, CommentRow,
+    CommentView, ControllerEffect, DriveFileState, DrivePickerCommand, DrivePickerListing,
+    DrivePickerView, DriveThumb, EditorController, EmojiChoice, FieldKind, FieldSpec, InsertChoice,
+    InspectorFieldView, InspectorList, InspectorListCell, InspectorListRow, Key, KeyInput,
+    KeyResult, LinkPromptView, LocaleChoice, MentionChoice, Mods, PresenceView, RemoteCaretView,
+    drive_uri, insert_catalogue, parse_drive_uri, registry_field_specs,
 };
 pub use rimelight_content::sync::RemoteCursor;
-pub use view::{DriveBadge, DriveRowView, RowView, font_size, to_markdown};
+pub use rimelight_keymap::{Keymap, Platform};
+
+/// The keymap the running app uses, for [`EditorController::new`]: the app's keymap with the user's overrides.
+pub fn current_keymap() -> Keymap {
+    rimelight_keymap::current()
+}
+pub use view::{
+    DriveBadge, DriveRowView, RadarSeriesView, RadarView, RowView, font_size, to_markdown,
+};
 pub use webview::{WebViewHost, embed_url};
 
 /// Absolute path of the editor's `.slint` markup folder, for an app's `build.rs` to register as the library path
@@ -63,9 +72,14 @@ pub fn hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
 /// Arguments, in order:
 /// - `$window`: the app's top-level window type (`export component AppShell inherits Window { ... }`).
 /// - `$bridge`: the generated `EditorBridge` global, as the app's root markup re-exports it (`export { EditorBridge }`).
-/// - `$row`: `EditorRow`. `$caret`: `RemoteCaret`. `$insert`: `InsertItem`. `$mention`: `MentionItem`.
-/// - `$field`: `InspectorField`. `$outcome`: `KeyOutcome`. `$emoji`: `EmojiItem`. `$block_menu`: `BlockMenuItem`.
+/// - `$row`: `EditorRow`. `$caret`: `RemoteCaret`. `$insert`: `InsertItem` (a row of the add-block dialog).
+/// - `$mention`: `MentionItem`. `$field`: `InspectorField`. `$outcome`: `KeyOutcome`. `$emoji`: `EmojiItem`.
 /// - `$locale`: `LocaleItem`. `$comment`: `CommentItem`. `$presence`: `PresenceItem`.
+/// - `$list_row`: `InspectorListRow`. `$list_cell`: `InspectorListCell`. `$radar_series`: `RadarSeries` (the chart's
+///   series struct, from `chart.slint`). `$palette`: `ChartPalette` (the chart's colour global).
+///
+/// The app's root markup exports every type and global above (`export { ChartPalette, RadarSeries, ... }`), as it
+/// does for the rest.
 ///
 /// Expansion defines `BlockEditorBinding` (returned by `bind_block_editor`), `bind_block_editor(window, controller,
 /// on_host)`, and `BlockEditorBinding::{refresh, set_remote_cursors, swap_controller}`. The window keeps its own
@@ -83,7 +97,8 @@ pub fn hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
 #[macro_export]
 macro_rules! wire_block_editor {
     ($window:path, $bridge:path, $row:path, $caret:path, $insert:path, $mention:path, $field:path, $outcome:path,
-     $emoji:path, $block_menu:path, $locale:path, $comment:path, $presence:path $(,)?) => {
+     $emoji:path, $locale:path, $comment:path, $presence:path, $list_row:ident, $list_cell:ident,
+     $radar_series:ident, $palette:path $(,)?) => {
         #[allow(unused_imports)]
         use ::slint::ComponentHandle as _;
 
@@ -134,7 +149,38 @@ macro_rules! wire_block_editor {
             )
         }
 
-        fn editor_row(view: &$crate::RowView, thumb: Option<&$crate::DriveThumb>) -> $row {
+        /// A radar chart's series as the chart draws them. Series `i` takes `palette[i % len]`, the chart's own series
+        /// colours.
+        fn radar_series(
+            view: &$crate::RowView,
+            palette: &::slint::ModelRc<::slint::Color>,
+        ) -> ::slint::ModelRc<$radar_series> {
+            use ::slint::Model as _;
+            let count = palette.row_count();
+            let series = view.radar.as_ref().map_or_else(Vec::new, |radar| {
+                radar
+                    .series
+                    .iter()
+                    .enumerate()
+                    .map(|(at, s)| $radar_series {
+                        name: ::slint::SharedString::from(s.name.as_str()),
+                        values: model(s.values.clone()),
+                        colour: if count == 0 {
+                            ::slint::Color::default()
+                        } else {
+                            palette.row_data(at % count).unwrap_or_default()
+                        },
+                    })
+                    .collect()
+            });
+            model(series)
+        }
+
+        fn editor_row(
+            view: &$crate::RowView,
+            thumb: Option<&$crate::DriveThumb>,
+            palette: &::slint::ModelRc<::slint::Color>,
+        ) -> $row {
             let (presence, colour, name) = match &view.presence {
                 Some((hex, name)) => (
                     true,
@@ -163,7 +209,6 @@ macro_rules! wire_block_editor {
                 restricted: view.restricted,
                 web_only: view.web_only,
                 web_url: ::slint::SharedString::from(view.web_url.as_str()),
-                placeholder: ::slint::SharedString::from(view.placeholder.as_str()),
                 selected: view.selected,
                 presence,
                 presence_colour: colour,
@@ -179,6 +224,34 @@ macro_rules! wire_block_editor {
                 drive_badge: drive_badge_code(view),
                 has_thumb: thumb.is_some(),
                 thumb: thumb.map_or_else(::slint::Image::default, thumb_image),
+                radar_axes: strings(
+                    &view
+                        .radar
+                        .as_ref()
+                        .map_or_else(Vec::new, |r| r.axes.clone()),
+                ),
+                radar_steps: view.radar.as_ref().map_or(0, |r| r.steps),
+                radar_series: radar_series(view, palette),
+            }
+        }
+
+        fn list_cell(cell: &$crate::InspectorListCell) -> $list_cell {
+            $list_cell {
+                key: ::slint::SharedString::from(cell.key.as_str()),
+                label: ::slint::SharedString::from(cell.label.as_str()),
+                kind: ::slint::SharedString::from(cell.kind),
+                value: ::slint::SharedString::from(cell.value.as_str()),
+                axis_labels: strings(&cell.axis_labels),
+                steps: model(cell.steps.clone()),
+                max: cell.max,
+            }
+        }
+
+        fn list_row(row: &$crate::InspectorListRow) -> $list_row {
+            $list_row {
+                cells: model(row.cells.iter().map(list_cell).collect()),
+                can_up: row.can_up,
+                can_down: row.can_down,
             }
         }
 
@@ -193,8 +266,9 @@ macro_rules! wire_block_editor {
             }
         }
 
-        fn insert_row(choice: &$crate::InsertChoice) -> $insert {
+        fn insert_row(choice: &$crate::AddBlockRow) -> $insert {
             $insert {
+                heading: choice.heading,
                 block_type: ::slint::SharedString::from(choice.block_type.as_str()),
                 label: ::slint::SharedString::from(choice.label.as_str()),
                 icon_key: ::slint::SharedString::from(choice.icon_key.as_str()),
@@ -215,13 +289,6 @@ macro_rules! wire_block_editor {
             $emoji {
                 emoji: ::slint::SharedString::from(choice.emoji.as_str()),
                 shortcode: ::slint::SharedString::from(choice.shortcode.as_str()),
-            }
-        }
-
-        fn block_menu_row(choice: &$crate::BlockMenuChoice) -> $block_menu {
-            $block_menu {
-                action: ::slint::SharedString::from(choice.action.as_str()),
-                label: ::slint::SharedString::from(choice.label.as_str()),
             }
         }
 
@@ -268,6 +335,14 @@ macro_rules! wire_block_editor {
                         .collect::<::std::vec::Vec<_>>(),
                 )),
                 read_only: field.read_only,
+                list_rows: model(
+                    field
+                        .list
+                        .as_ref()
+                        .map_or_else(Vec::new, |list| list.rows.iter().map(list_row).collect()),
+                ),
+                can_add: field.list.as_ref().is_some_and(|list| list.can_add),
+                can_remove: field.list.as_ref().is_some_and(|list| list.can_remove),
             }
         }
 
@@ -309,6 +384,7 @@ macro_rules! wire_block_editor {
                 let current = self.current();
                 let controller = current.borrow();
                 let views = controller.row_views();
+                let palette = window.global::<$palette>().get_series();
                 {
                     let shown = self.shown.borrow();
                     for (at, view) in views.iter().enumerate() {
@@ -319,7 +395,7 @@ macro_rules! wire_block_editor {
                             .drive
                             .as_ref()
                             .and_then(|d| controller.drive_thumb(&d.uri));
-                        let row = editor_row(view, thumb);
+                        let row = editor_row(view, thumb, &palette);
                         if at < self.rows.row_count() {
                             self.rows.set_row_data(at, row);
                         } else {
@@ -355,15 +431,13 @@ macro_rules! wire_block_editor {
                         .collect(),
                 ));
 
-                bridge.set_insert_open(controller.insert_menu_open());
-                bridge.set_insert_items(model(
-                    controller
-                        .insert_menu_items()
-                        .iter()
-                        .map(insert_row)
-                        .collect(),
+                bridge.set_add_block_open(controller.add_block_open());
+                bridge.set_add_block_rows(model(
+                    controller.add_block_rows().iter().map(insert_row).collect(),
                 ));
-                bridge.set_insert_selected(controller.insert_menu_selected() as i32);
+                bridge.set_add_block_highlight(
+                    controller.add_block_highlight().map_or(-1, |at| at as i32),
+                );
 
                 bridge.set_mention_open(controller.mention_menu_open());
                 bridge.set_mention_items(model(
@@ -385,15 +459,61 @@ macro_rules! wire_block_editor {
                 ));
                 bridge.set_emoji_selected(controller.emoji_menu_selected() as i32);
 
-                bridge.set_block_menu_open(controller.block_menu_open());
-                bridge.set_block_menu_items(model(
+                // The block menu's key labels come from the keymap (the same keys the editor runs).
+                bridge.set_shortcut_select(
                     controller
-                        .block_menu_items()
-                        .iter()
-                        .map(block_menu_row)
-                        .collect(),
-                ));
-                bridge.set_block_menu_selected(controller.block_menu_selected() as i32);
+                        .block_action_shortcut($crate::BlockAction::Select)
+                        .into(),
+                );
+                bridge.set_shortcut_comment(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::Comment)
+                        .into(),
+                );
+                bridge.set_shortcut_move_up(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::MoveUp)
+                        .into(),
+                );
+                bridge.set_shortcut_move_down(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::MoveDown)
+                        .into(),
+                );
+                bridge.set_shortcut_add_above(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::AddAbove)
+                        .into(),
+                );
+                bridge.set_shortcut_add_below(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::AddBelow)
+                        .into(),
+                );
+                bridge.set_shortcut_duplicate_above(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::DuplicateAbove)
+                        .into(),
+                );
+                bridge.set_shortcut_duplicate_below(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::DuplicateBelow)
+                        .into(),
+                );
+                bridge.set_shortcut_delete(
+                    controller
+                        .block_action_shortcut($crate::BlockAction::Delete)
+                        .into(),
+                );
+
+                match controller.block_menu() {
+                    Some(menu) => {
+                        bridge.set_block_menu_open(true);
+                        bridge.set_block_menu_can_up(menu.can_up);
+                        bridge.set_block_menu_can_down(menu.can_down);
+                    }
+                    None => bridge.set_block_menu_open(false),
+                }
 
                 match controller.link_prompt() {
                     Some(link) => {
@@ -524,8 +644,8 @@ macro_rules! wire_block_editor {
             });
 
             let b = binding.clone();
-            bridge.on_handle_clicked(move |row| {
-                let effects = b.current().borrow_mut().handle_clicked(row_index(row));
+            bridge.on_clear_selection(move || {
+                let effects = b.current().borrow_mut().clear_selection();
                 b.apply(effects);
             });
 
@@ -545,14 +665,8 @@ macro_rules! wire_block_editor {
             });
 
             let b = binding.clone();
-            bridge.on_add_below(move |row| {
-                let effects = b.current().borrow_mut().add_below(row_index(row));
-                b.apply(effects);
-            });
-
-            let b = binding.clone();
-            bridge.on_long_pressed(move |row| {
-                let effects = b.current().borrow_mut().long_pressed(row_index(row));
+            bridge.on_grip_clicked(move |row| {
+                let effects = b.current().borrow_mut().grip_clicked(row_index(row));
                 b.apply(effects);
             });
 
@@ -567,17 +681,36 @@ macro_rules! wire_block_editor {
             });
 
             let b = binding.clone();
-            bridge.on_insert_menu_chosen(move |block_type| {
-                let effects = b
-                    .current()
-                    .borrow_mut()
-                    .insert_menu_chosen(block_type.as_str());
+            bridge.on_drag_allowed(move |from, to, depth| {
+                let allowed = b.current().borrow().drag_allowed(
+                    row_index(from),
+                    row_index(to),
+                    row_index(depth),
+                );
+                allowed
+            });
+
+            let b = binding.clone();
+            bridge.on_add_block_query(move |text| {
+                let effects = b.current().borrow_mut().add_block_query(text.as_str());
                 b.apply(effects);
             });
 
             let b = binding.clone();
-            bridge.on_insert_menu_dismissed(move || {
-                let effects = b.current().borrow_mut().insert_menu_dismissed();
+            bridge.on_add_block_move(move |delta| {
+                let effects = b.current().borrow_mut().add_block_move(delta as isize);
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_add_block_picked(move |row| {
+                let effects = b.current().borrow_mut().add_block_picked(row_index(row));
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_add_block_dismissed(move || {
+                let effects = b.current().borrow_mut().add_block_dismissed();
                 b.apply(effects);
             });
 
@@ -702,6 +835,54 @@ macro_rules! wire_block_editor {
                     .current()
                     .borrow_mut()
                     .inspector_changed(key.as_str(), value.as_str());
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_list_add(move |key| {
+                let effects = b.current().borrow_mut().list_add(key.as_str());
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_list_remove(move |key, row| {
+                let effects = b
+                    .current()
+                    .borrow_mut()
+                    .list_remove(key.as_str(), row_index(row));
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_list_move(move |key, row, delta| {
+                let effects = b.current().borrow_mut().list_move(
+                    key.as_str(),
+                    row_index(row),
+                    delta as isize,
+                );
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_list_set(move |key, row, item, raw| {
+                let effects = b.current().borrow_mut().list_set(
+                    key.as_str(),
+                    row_index(row),
+                    item.as_str(),
+                    raw.as_str(),
+                );
+                b.apply(effects);
+            });
+
+            let b = binding.clone();
+            bridge.on_list_step(move |key, row, item, slot, delta| {
+                let effects = b.current().borrow_mut().list_step(
+                    key.as_str(),
+                    row_index(row),
+                    item.as_str(),
+                    row_index(slot),
+                    delta as i64,
+                );
                 b.apply(effects);
             });
 

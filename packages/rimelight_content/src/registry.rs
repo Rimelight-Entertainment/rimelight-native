@@ -59,8 +59,9 @@ pub enum ChildRule {
     List(Vec<String>),
 }
 
-/// One prop field. `type` is the field vocabulary (`text`, `textarea`, `richtext`, `select`, ...).
+/// One prop field. `type` is the field vocabulary (`text`, `textarea`, `richtext`, `select`, `list`, `values`, ...).
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FieldDef {
     #[serde(rename = "type")]
     pub field_type: String,
@@ -69,6 +70,19 @@ pub struct FieldDef {
     pub required: bool,
     #[serde(default)]
     pub options: Option<Vec<SelectOption>>,
+    /// `list`: the fields of one row, by key. A `list` prop is a JSON array of objects with these keys.
+    #[serde(default)]
+    pub item_fields: BTreeMap<String, FieldDef>,
+    /// `list`: the row count bounds. `number`: the value bounds.
+    #[serde(default)]
+    pub min: Option<Value>,
+    /// `list`: the row count bounds. `number`: the value bounds. `values`: a number, or the name of the prop that
+    /// holds the upper bound of each entry.
+    #[serde(default)]
+    pub max: Option<Value>,
+    /// `values`: the sibling `list` prop (same block) whose rows the entries line up with.
+    #[serde(default)]
+    pub of: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -106,8 +120,8 @@ pub fn block_def(block_type: &str) -> Option<&'static BlockDef> {
 
 /// Storage kind of one prop of one block type (MAPPING section 2, "Which props are text").
 ///
-/// Returns `None` for every prop that is not text: non-text props, props of unknown block types, and props missing
-/// from the registry. Callers store those as plain JSON.
+/// Returns `None` for every prop that is not text: non-text props (including `list` props, which are JSON arrays of
+/// objects), props of unknown block types, and props missing from the registry. Callers store those as plain JSON.
 pub fn text_kind(block_type: &str, prop: &str) -> Option<TextKind> {
     let def = block_def(block_type)?;
     if block_type == "CodeBlock" && prop == "code" {

@@ -5,7 +5,7 @@ import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { AboutModal, FeedbackDialog } from "@rimelight_shell/about.slint";
-import { AppMenuList } from "@rimelight_shell/components/account-menu.slint";
+import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
 
 export component DialogForm inherits Window {
     width: 800px;
@@ -194,7 +194,7 @@ export component ConfirmForm inherits Window {
 }
 
 // The Media window's help-menu shape: a window that sets TooltipBounds, a FocusScope that takes the window's focus, a
-// conditional top bar with the trigger and the Popover holding the shared AppMenuList, and the shared menu dialogs at the
+// conditional top bar with the trigger and the shared AppMenu, and the shared menu dialogs at the
 // window root with their default (TooltipBounds) host size.
 export component AppMenuDialogForm inherits Window {
     width: 1200px;
@@ -229,18 +229,14 @@ export component AppMenuDialogForm inherits Window {
                         clicked => { help-btn.focus-me(); help-menu.trigger-clicked(); }
                     }
                 }
-                help-menu := Popover {
+                help-menu := AppMenu {
                     x: parent.width - 8px - 36px - 220px;
                     y: 0px;
-                    accessible-name: "Menu";
                     anchor-height: parent.height;
-                    panel-width: 220px;
                     opened => { root.menu-open = true; }
                     closed => { root.menu-open = false; }
-                    AppMenuList {
-                        about-clicked => { help-menu.close(); about-modal.open(); }
-                        submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
-                    }
+                    about-clicked => { help-menu.close(); about-modal.open(); }
+                    submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
                 }
             }
             Rectangle { vertical-stretch: 1; }

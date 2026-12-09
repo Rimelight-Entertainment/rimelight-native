@@ -564,30 +564,45 @@ export component ColorField inherits FocusScope {
     callback changed(color);
 
     height: Tokens.size-control-md;
+    // Hugs its content: the swatch, the gap and the hex button. A layout gives it this width (it was 0 with absolute children).
+    min-width: row.preferred-width;
+    preferred-width: row.preferred-width;
 
-    Rectangle {
+    row := HorizontalLayout {
         x: 0px;
-        y: (parent.height - self.height) / 2;
-        width: 16px;
-        height: 16px;
-        border-radius: Tokens.radius-r4;
-        background: root.color;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-    }
-
-    trig := Button {
-        x: 16px + Tokens.space-2;
         y: 0px;
-        width: root.width - self.x;
-        text: ColorMath.color-to-hex(root.color);
-        accessible-name: root.accessible-name;
-        pointer-pressed => {
-            pop.trigger-pressed();
+        width: parent.width;
+        height: parent.height;
+        spacing: Tokens.space-2;
+        alignment: start;
+
+        Rectangle {
+            width: 16px;
+            height: parent.height;
+
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
+                border-radius: Tokens.radius-r4;
+                background: root.color;
+                border-width: 1px;
+                border-color: Tokens.border-subtle;
+            }
         }
-        clicked => {
-            trig.focus-me();
-            pop.trigger-clicked();
+
+        trig := Button {
+            // Fills the row: the row is the field's own width, so a fixed width (admin tables) keeps the button full.
+            full-width: true;
+            text: ColorMath.color-to-hex(root.color);
+            accessible-name: root.accessible-name;
+            pointer-pressed => {
+                pop.trigger-pressed();
+            }
+            clicked => {
+                trig.focus-me();
+                pop.trigger-clicked();
+            }
         }
     }
 

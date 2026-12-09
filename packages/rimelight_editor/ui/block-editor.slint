@@ -1,6 +1,7 @@
 // The block editor's document canvas, laid out like the web editor: a centred column with the page title and
-// description, then the blocks. Each block has a gutter with + and the ⋮⋮ grip (editor-row.slint). The insert, mention,
-// emoji and block menus open under the row they belong to; the link prompt opens centred.
+// description, then the blocks. Each block has a gutter with the ⋮⋮ grip (editor-row.slint). The block menu (the library
+// ContextMenu) and the mention and emoji pickers open under the row they belong to. The add-block dialog (the library
+// Dialog with AddBlockPicker) opens from the toolbar, the grip's menu and Ctrl+Shift+Enter; the link prompt opens centred.
 //
 // The page chrome is the app's: it places the toolbar pieces, the locale switcher, the presence strip, the block
 // inspector and the comment panel where its layout wants them. They are exported here and read the same global.
@@ -20,18 +21,19 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Dialog } from "@rimelight_ui/components/dialog.slint";
+import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
 import { EditorRowView } from "editor-row.slint";
-import { InsertMenu } from "insert-menu.slint";
+import { AddBlockPicker } from "insert-menu.slint";
 import { MentionPicker } from "mention-picker.slint";
 import { EmojiPicker } from "emoji-picker.slint";
-import { BlockMenu } from "block-menu.slint";
 import { LinkPrompt } from "link-prompt.slint";
 import { LocaleSwitcher } from "locale-switcher.slint";
 import { CommentPanel } from "comment-panel.slint";
 import { Inspector } from "inspector.slint";
 import { FormatToolbar } from "format-toolbar.slint";
 import {
-    EditorRow, RemoteCaret, InsertItem, MentionItem, InspectorField, KeyOutcome, EmojiItem, BlockMenuItem, LocaleItem,
+    EditorRow, RemoteCaret, InsertItem, MentionItem, InspectorField, KeyOutcome, EmojiItem, LocaleItem,
     CommentItem, PresenceItem
 } from "types.slint";
 
@@ -49,18 +51,30 @@ export global EditorBridge {
     // The page's title and description in the current locale.
     in-out property <string> title;
     in-out property <string> description;
-    in-out property <bool> insert-open: false;
-    in-out property <[InsertItem]> insert-items;
-    in-out property <int> insert-selected: 0;
+    // The add-block dialog: its rows (headings and block types, see insert-menu.slint) and the highlighted row (-1 none).
+    in-out property <bool> add-block-open: false;
+    in-out property <[InsertItem]> add-block-rows;
+    in-out property <int> add-block-highlight: -1;
     in-out property <bool> mention-open: false;
     in-out property <[MentionItem]> mention-items;
     in-out property <int> mention-selected: 0;
     in-out property <bool> emoji-open: false;
     in-out property <[EmojiItem]> emoji-items;
     in-out property <int> emoji-selected: 0;
+    // The block menu of the grip that opened it: whether its block can move up or down (the ends disable the entries).
+    // The keys of each block action, as the keymap writes them for this platform (Cmd and Option on macOS). Set by Rust.
+    in-out property <string> shortcut-select;
+    in-out property <string> shortcut-comment;
+    in-out property <string> shortcut-move-up;
+    in-out property <string> shortcut-move-down;
+    in-out property <string> shortcut-add-above;
+    in-out property <string> shortcut-add-below;
+    in-out property <string> shortcut-duplicate-above;
+    in-out property <string> shortcut-duplicate-below;
+    in-out property <string> shortcut-delete;
     in-out property <bool> block-menu-open: false;
-    in-out property <[BlockMenuItem]> block-menu-items;
-    in-out property <int> block-menu-selected: 0;
+    in-out property <bool> block-menu-can-up: false;
+    in-out property <bool> block-menu-can-down: false;
     in-out property <bool> link-open: false;
     in-out property <string> link-url;
     in-out property <bool> link-new-tab: false;
@@ -96,27 +110,32 @@ export global EditorBridge {
     in-out property <bool> inspector-locked: false;
     // The on-screen keyboard's height in logical pixels while it is shown (0 when hidden). Compact layout only.
     in-out property <length> keyboard-height: 0px;
-    // Distance, in logical pixels, that one row of drag moves a block by (the drop target is estimated from it).
-    in-out property <length> drag-pitch: 32px;
 
     // ----- Callbacks to Rust -----
     callback text-edited(int, string);
     callback key(int, KeyEvent) -> KeyOutcome;
     callback caret-moved(int, int, int);
-    callback handle-clicked(int);
-    callback long-pressed(int);
-    // The row's + button: add a block below it and open the insert menu.
-    callback add-below(int);
+    // A grip was clicked: the block is selected and its block menu opens.
+    callback grip-clicked(int);
+    // Escape, or the caret moved in a block's text: the block selection ends.
+    callback clear-selection();
     callback title-edited(string);
     callback description-edited(string);
+    // A drag from a grip: may a block at row `from` be dropped before row `to`, at `depth`? Rust answers (the drop line
+    // is drawn only where it is true). `drag-dropped` makes the move, as one undoable change.
+    callback drag-allowed(int, int, int) -> bool;
     callback drag-dropped(int, int, int);
-    callback insert-menu-chosen(string);
-    callback insert-menu-dismissed();
+    // The add-block dialog: its search text changed, Up or Down (-1 or 1), a row was picked, or it was closed.
+    callback add-block-query(string);
+    callback add-block-move(int);
+    callback add-block-picked(int);
+    callback add-block-dismissed();
     callback mention-query(string);
     callback mention-chosen(int);
     callback mention-dismissed();
     callback emoji-chosen(int);
     callback emoji-dismissed();
+    // A block menu entry was chosen (its id), or the menu closed without a choice.
     callback block-menu-chosen(string);
     callback block-menu-dismissed();
     callback toolbar(string);
@@ -131,6 +150,13 @@ export global EditorBridge {
     callback comment-scope-changed(string);
     callback comment-closed();
     callback inspector-changed(string, string);
+    // List fields, by row: add a row; remove a row; move a row (delta -1 up, 1 down); set an item's text; step an
+    // entry of a values item (the axis index is the slot). Each is one change in Rust.
+    callback list-add(string);
+    callback list-remove(string, int);
+    callback list-move(string, int, int);
+    callback list-set(string, int, string, string);
+    callback list-step(string, int, string, int, int);
     callback web-block-geometry(string, length, length, length, length, string);
     // An image row's "Choose from drive" and "Make public" (the row's index), and the picker's clicks.
     callback pick-drive-file(int);
@@ -150,23 +176,117 @@ export component BlockEditor inherits Rectangle {
     property <length> menu-y: 120px;
     property <length> column-width: min(root.width - 48px, 860px);
     property <length> column-x: (root.width - root.column-width) / 2;
-    property <bool> any-menu: EditorBridge.insert-open || EditorBridge.mention-open || EditorBridge.emoji-open
+    property <bool> any-menu: EditorBridge.add-block-open || EditorBridge.mention-open || EditorBridge.emoji-open
         || EditorBridge.block-menu-open;
 
-    // A block was released after a drag from its grip. The drop goes `steps` rows away (from the pitch): dropping below
-    // a row puts the block after it, dropping above puts it before.
-    function drop(from: int, distance: length) {
-        let steps = Math.round(distance / EditorBridge.drag-pitch);
-        if (steps == 0) {
-            return;
-        }
-        let last = EditorBridge.rows.length - 1;
-        let target = max(0, min(last, from + steps));
-        let to = steps > 0 ? target + 1 : target;
-        EditorBridge.drag-dropped(from, to, EditorBridge.rows[from].depth);
+    // The block menu's entries, in groups (a divider between them). Move up and down are disabled at the ends. Add block
+    // opens the add-block dialog above or below the block; duplicate copies it above or below. Delete is the danger entry.
+    property <image> no-icon;
+    // The shortcut column shows the keys of the keymap's editor scope (rimelight_keymap; set by Rust, see EditorBridge).
+    property <[MenuItem]> block-menu-items: [
+        { id: "select", kind: MenuKind.item, label: "Select", icon: Icons.mouse-pointer-2, shortcut: EditorBridge.shortcut-select, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "comment", kind: MenuKind.item, label: "Comment", icon: Icons.message-square, shortcut: EditorBridge.shortcut-comment, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "move-up", kind: MenuKind.item, label: "Move up", icon: Icons.arrow-up, shortcut: EditorBridge.shortcut-move-up, disabled: !EditorBridge.block-menu-can-up, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "move-down", kind: MenuKind.item, label: "Move down", icon: Icons.arrow-down, shortcut: EditorBridge.shortcut-move-down, disabled: !EditorBridge.block-menu-can-down, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "add-above", kind: MenuKind.item, label: "Add block above", icon: Icons.block-add-above, shortcut: EditorBridge.shortcut-add-above, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "add-below", kind: MenuKind.item, label: "Add block below", icon: Icons.block-add-below, shortcut: EditorBridge.shortcut-add-below, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "sep-3", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "duplicate-above", kind: MenuKind.item, label: "Duplicate block above", icon: Icons.block-duplicate-above, shortcut: EditorBridge.shortcut-duplicate-above, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "duplicate-below", kind: MenuKind.item, label: "Duplicate block below", icon: Icons.block-duplicate-below, shortcut: EditorBridge.shortcut-duplicate-below, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "sep-4", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "delete", kind: MenuKind.item, label: "Delete", icon: Icons.trash, shortcut: EditorBridge.shortcut-delete, disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+    ];
+
+    // ----- Drag of a block by its grip -----
+    // `drag-from` is the dragged row (-1 when no drag runs). Pointer positions are window coordinates. The drop goes before
+    // row `drop-to` (`rows.length` is the end), and only where `drop-allowed` (Rust's answer) says so. Each row reports
+    // the drop point under the pointer (`drop-hit`); the one under the pointer sets it.
+    property <int> drag-from: -1;
+    property <length> drag-pointer-x;
+    property <length> drag-pointer-y;
+    property <int> drop-to: -1;
+    property <bool> drop-allowed: false;
+    // Auto-scroll: within this band of the top or bottom edge, the list scrolls (faster nearer the edge).
+    property <length> edge-band: 48px;
+    property <length> edge-speed: 14px;
+    property <length> ghost-width: min(root.column-width - 52px, 360px);
+
+    function begin-drag(from: int) {
+        root.drag-from = from;
+        root.drop-to = -1;
+        root.drop-allowed = false;
+        // Escape goes to this scope for the length of the drag (it cancels; see drag-keys).
+        drag-keys.focus();
     }
 
-    ScrollArea {
+    function end-drag() {
+        root.drag-from = -1;
+        root.drop-to = -1;
+        root.drop-allowed = false;
+    }
+
+    // The drop point moves to `to` (-1 clears it). Rust decides whether a drop there is allowed.
+    function set-target(to: int) {
+        if (root.drag-from < 0 || to < 0) {
+            root.drop-to = -1;
+            root.drop-allowed = false;
+            return;
+        }
+        if (to == root.drop-to) {
+            return;
+        }
+        root.drop-to = to;
+        root.drop-allowed = EditorBridge.drag-allowed(root.drag-from, to, EditorBridge.rows[root.drag-from].depth);
+    }
+
+    // The pointer moved during a drag. Outside the editor there is no drop point (a drop there does nothing).
+    function track-drag(from: int, x: length, y: length) {
+        if (root.drag-from != from) {
+            return;
+        }
+        root.drag-pointer-x = x;
+        root.drag-pointer-y = y;
+        if (y < root.absolute-position.y || y > root.absolute-position.y + root.height) {
+            root.set-target(-1);
+        }
+    }
+
+    // The grip was released: the block moves if the drop point is allowed. A release after Escape does nothing.
+    function finish-drag(from: int) {
+        if (root.drag-from != from) {
+            return;
+        }
+        if (root.drop-allowed && root.drop-to >= 0) {
+            EditorBridge.drag-dropped(from, root.drop-to, EditorBridge.rows[from].depth);
+        }
+        root.end-drag();
+    }
+
+    function cancel-drag() {
+        root.end-drag();
+    }
+
+    // The text of the drag ghost: the dragged block's first line, or what the block is when it has no text.
+    function ghost-text() -> string {
+        if (root.drag-from < 0 || root.drag-from >= EditorBridge.rows.length) {
+            return "";
+        }
+        let block = EditorBridge.rows[root.drag-from];
+        if (block.text != "") {
+            return block.text;
+        }
+        if (block.block-type == "DividerBlock") {
+            return "Divider";
+        }
+        if (block.block-type == "ImageBlock") {
+            return "Image";
+        }
+        return "Empty block";
+    }
+
+    scroll := ScrollArea {
         width: root.width;
         height: root.height;
         accessible-name: "Page";
@@ -189,7 +309,7 @@ export component BlockEditor inherits Rectangle {
                         height: title.preferred-height;
                         title := TextInput {
                             width: parent.width;
-                            text: EditorBridge.title;
+                            text <=> EditorBridge.title;
                             font-family: Type.title.family;
                             font-size: 34px;
                             font-weight: 700;
@@ -215,7 +335,7 @@ export component BlockEditor inherits Rectangle {
                         height: max(description.preferred-height, 24px);
                         description := TextInput {
                             width: parent.width;
-                            text: EditorBridge.description;
+                            text <=> EditorBridge.description;
                             font-family: Type.body.family;
                             font-size: 16px;
                             color: Tokens.text-muted;
@@ -257,6 +377,12 @@ export component BlockEditor inherits Rectangle {
                     focus-head: EditorBridge.focus-head;
                     focus-serial: EditorBridge.focus-serial;
                     menus-open: root.any-menu;
+                    dragged: root.drag-from == index;
+                    drag-from: root.drag-from;
+                    drag-pointer-y: root.drag-pointer-y;
+                    drop-to: root.drop-to;
+                    drop-allowed: root.drop-allowed;
+                    row-count: EditorBridge.rows.length;
 
                     text-edited(i, text) => {
                         EditorBridge.text-edited(i, text);
@@ -267,20 +393,26 @@ export component BlockEditor inherits Rectangle {
                     caret-moved(i, anchor, head) => {
                         EditorBridge.caret-moved(i, anchor, head);
                     }
-                    handle-clicked(i) => {
-                        EditorBridge.handle-clicked(i);
+                    grip-clicked(i) => {
+                        EditorBridge.grip-clicked(i);
                     }
-                    long-pressed(i) => {
-                        EditorBridge.long-pressed(i);
-                    }
-                    add-below(i) => {
-                        EditorBridge.add-below(i);
+                    clear-selection() => {
+                        EditorBridge.clear-selection();
                     }
                     anchor(y) => {
                         root.menu-y = y - root.absolute-position.y + 4px;
                     }
-                    drag-released(i, distance) => {
-                        root.drop(i, distance);
+                    drop-hit(i, to) => {
+                        root.set-target(to);
+                    }
+                    drag-started(i) => {
+                        root.begin-drag(i);
+                    }
+                    drag-moved(i, x, y) => {
+                        root.track-drag(i, x, y);
+                    }
+                    drag-released(i) => {
+                        root.finish-drag(i);
                     }
                     web-block-geometry(key, x, y, w, h, url) => {
                         EditorBridge.web-block-geometry(key, x, y, w, h, url);
@@ -333,6 +465,88 @@ export component BlockEditor inherits Rectangle {
         }
     }
 
+        // The block menu: the library context menu, the one the app's own menus use. It opens at the grip's row (see the
+        // mirror of block-menu-open below) and reports the entry it was given.
+        // Zero size: ContextMenu covers its area with a right-press TouchArea, so a sized one would swallow the rows'
+        // hover and clicks. Only its popup is used here, placed by `open-at` relative to the editor's top left.
+        block-menu := ContextMenu {
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            height: 0px;
+            items: root.block-menu-items;
+            accessible-name: "Block menu";
+            selected(id) => {
+                EditorBridge.block-menu-chosen(id);
+            }
+            closed => {
+                EditorBridge.block-menu-dismissed();
+            }
+        }
+
+    // The drag ghost: a compact card with the dragged block's first line, under the pointer (its left edge a little right
+    // of the pointer, its middle on the pointer's height). Above the rows, and it takes no pointer events.
+    if (root.drag-from >= 0) : Rectangle {
+        width: root.ghost-width;
+        height: 32px;
+        x: max(0px, min(root.width - self.width, root.drag-pointer-x - root.absolute-position.x + 12px));
+        y: max(0px, min(root.height - self.height, root.drag-pointer-y - root.absolute-position.y - self.height / 2));
+        opacity: 0.85;
+        clip: true;
+        border-radius: Tokens.radius-control;
+        border-width: 1px;
+        border-color: Tokens.border-subtle;
+        background: Tokens.surface-raised;
+        drop-shadow-color: Tokens.shadow-overlay;
+        drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
+        drop-shadow-blur: Tokens.shadow-overlay-blur;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.ghost-text();
+                vertical-alignment: center;
+                overflow: elide;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                color: Tokens.text-primary;
+            }
+        }
+    }
+
+    // Escape cancels a drag. Focus moves here when a drag starts (begin-drag), so the key reaches it; it has no size.
+    drag-keys := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (root.drag-from >= 0 && event.text == Key.Escape) {
+                root.cancel-drag();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // While a block is dragged near the top or bottom edge, the list scrolls (the scroll area keeps to its limits).
+    Timer {
+        interval: 16ms;
+        running: root.drag-from >= 0;
+        triggered => {
+            let y = root.drag-pointer-y - root.absolute-position.y;
+            if (y < root.edge-band) {
+                scroll.scroll-by(root.edge-speed * max(0.0, min(1.0, (root.edge-band - y) / root.edge-band)));
+            } else if (y > root.height - root.edge-band) {
+                let depth = max(0.0, min(1.0, (y - root.height + root.edge-band) / root.edge-band));
+                scroll.scroll-by(-root.edge-speed * depth);
+            }
+        }
+    }
+
     // Phone: the toolbar sits on top of the keyboard.
     if (EditorBridge.compact && !EditorBridge.read-only) : FormatToolbar {
         x: 0px;
@@ -343,12 +557,12 @@ export component BlockEditor inherits Rectangle {
         }
     }
 
-    // A pointer press outside an open menu closes it. Above the rows, below the menus.
+    // A pointer press outside an open menu closes it. Above the rows, below the menus. The add-block dialog has its own
+    // scrim and is not closed here.
     if (root.any-menu) : TouchArea {
         x: 0px;
         y: 0px;
         clicked => {
-            EditorBridge.insert-menu-dismissed();
             EditorBridge.mention-dismissed();
             EditorBridge.emoji-dismissed();
             EditorBridge.block-menu-dismissed();
@@ -356,16 +570,6 @@ export component BlockEditor inherits Rectangle {
     }
 
     // The menus open under the row that opened them, at the text's left edge, kept inside the editor.
-    if (EditorBridge.insert-open) : InsertMenu {
-        x: root.column-x + 52px;
-        y: min(root.menu-y, root.height - self.height - 8px);
-        items: EditorBridge.insert-items;
-        selected: EditorBridge.insert-selected;
-        chosen(block-type) => {
-            EditorBridge.insert-menu-chosen(block-type);
-        }
-    }
-
     if (EditorBridge.mention-open) : MentionPicker {
         x: root.column-x + 52px;
         y: min(root.menu-y, root.height - self.height - 8px);
@@ -389,13 +593,47 @@ export component BlockEditor inherits Rectangle {
         }
     }
 
-    if (EditorBridge.block-menu-open) : BlockMenu {
-        x: root.column-x + 8px;
-        y: min(root.menu-y, root.height - self.height - 8px);
-        items: EditorBridge.block-menu-items;
-        selected: EditorBridge.block-menu-selected;
-        chosen(action) => {
-            EditorBridge.block-menu-chosen(action);
+    // The block menu opens when Rust opens it (a grip click), under the grip's row. Its own popup closes it on a choice,
+    // Escape or a press outside, and reports the close.
+    property <bool> block-menu-shown: EditorBridge.block-menu-open;
+    changed block-menu-shown => {
+        if (root.block-menu-shown) {
+            block-menu.open-at(root.column-x + 8px, root.menu-y);
+        } else {
+            block-menu.close();
+        }
+    }
+
+    // The add-block dialog. Rust opens and closes it (`add-block-open`); the dialog's own close (Escape, its close control,
+    // a click outside) reports `add-block-dismissed`. Opening clears the search, and the search field takes the focus once
+    // the dialog's keys have it.
+    property <bool> add-block-shown: EditorBridge.add-block-open;
+    changed add-block-shown => {
+        if (root.add-block-shown) {
+            add-dialog.open();
+        } else {
+            add-dialog.close();
+        }
+    }
+
+    add-dialog := Dialog {
+        title: "Add a block";
+        closed => {
+            EditorBridge.add-block-dismissed();
+        }
+
+        add-picker := AddBlockPicker {
+            rows: EditorBridge.add-block-rows;
+            highlight: EditorBridge.add-block-highlight;
+            query-changed(text) => {
+                EditorBridge.add-block-query(text);
+            }
+            move(delta) => {
+                EditorBridge.add-block-move(delta);
+            }
+            picked(row) => {
+                EditorBridge.add-block-picked(row);
+            }
         }
     }
 

@@ -776,7 +776,11 @@ impl<W: PageWindow> Page<W> {
         let doc = EditorDoc::from_doc(loro);
         let locale = pick_locale(&doc);
         *self.inner.locale.borrow_mut() = locale.clone();
-        let controller = Rc::new(RefCell::new(EditorController::new(doc, &locale)));
+        let controller = Rc::new(RefCell::new(EditorController::new(
+            doc,
+            &locale,
+            rimelight_editor::current_keymap(),
+        )));
         let _ = controller.borrow_mut().set_web_base(self.web_base());
         let drive_effects = self.prepare_editor(&controller);
         let page = self.clone();
@@ -1509,7 +1513,11 @@ impl<W: PageWindow> Page<W> {
         };
         let locale = pick_locale(&doc);
         *self.inner.locale.borrow_mut() = locale.clone();
-        let controller = Rc::new(RefCell::new(EditorController::new(doc, &locale)));
+        let controller = Rc::new(RefCell::new(EditorController::new(
+            doc,
+            &locale,
+            rimelight_editor::current_keymap(),
+        )));
         // Web-only blocks (live preview, API docs) load their embed route from this base. UNSURE: the API base is used as the
         // website base; the embed route is `{base}/embed/block` (rimelight_editor `embed_url`).
         let _ = controller.borrow_mut().set_web_base(self.web_base());
@@ -1799,7 +1807,7 @@ fn field_defs(s: &State) -> Vec<Value> {
     s.page_types
         .iter()
         .find(|c| c.slug == detail.page.page_type)
-        .map(|c| c.fields.clone())
+        .map(|c| c.schema.fields.clone())
         .unwrap_or_default()
 }
 

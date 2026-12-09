@@ -54,10 +54,10 @@ pub struct PageType {
     pub color: Option<String>,
     #[serde(default)]
     pub mode: String,
-    /// The field definitions, one object per field with its `name`. The server sends the CMS field schema
-    /// (`{"groups": {...}, "fields": {"<name>": {...}}}`); a plain list is read as is.
-    #[serde(default, deserialize_with = "field_list")]
-    pub fields: Vec<Value>,
+    /// The CMS field schema: the groups (kept as the server sends them, so an edit can send them back) and the fields,
+    /// in the server's order. The wire key is `fields` (`{"groups": {...}, "fields": {"<name>": {...}}}`).
+    #[serde(default, rename = "fields", deserialize_with = "field_schema")]
+    pub schema: FieldSchema,
     /// The collection's feature settings, as JSON. `labelPlural` and `routable` are kept here by the server.
     #[serde(default)]
     pub features: Value,
@@ -96,25 +96,49 @@ fn optional_localized_text<'de, D: serde::Deserializer<'de>>(
     Ok(localized_value(&Value::deserialize(d)?))
 }
 
-/// The CMS field schema (`{"fields": {"<name>": {...}}}`) or a plain list, as one object per field carrying its `name`.
-fn field_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Value>, D::Error> {
+/// The field schema of a page type. The server sends `{"groups": {...}, "fields": {"<name>": {...}}}`, where the order of
+/// the fields is the order of the map (the `serde_json` `preserve_order` feature keeps it). Each field comes out as its
+/// definition plus its `name`. A plain list of fields is read as is, with no groups.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct FieldSchema {
+    /// The field groups, as the server sent them (an object; `{}` when there are none).
+    pub groups: Value,
+    /// The fields, one object per field carrying its `name`, in the server's order.
+    pub fields: Vec<Value>,
+}
+
+fn field_schema<'de, D: serde::Deserializer<'de>>(d: D) -> Result<FieldSchema, D::Error> {
+    let empty_groups = || Value::Object(Map::new());
     Ok(match Value::deserialize(d)? {
-        Value::Array(items) => items,
-        Value::Object(schema) => match schema.get("fields") {
-            Some(Value::Object(fields)) => fields
-                .iter()
-                .map(|(name, def)| {
-                    let mut field = def.as_object().cloned().unwrap_or_default();
-                    field
-                        .entry("name")
-                        .or_insert_with(|| Value::String(name.clone()));
-                    Value::Object(field)
-                })
-                .collect(),
-            Some(Value::Array(items)) => items.clone(),
-            _ => Vec::new(),
+        Value::Array(items) => FieldSchema {
+            groups: empty_groups(),
+            fields: items,
         },
-        _ => Vec::new(),
+        Value::Object(schema) => {
+            let groups = match schema.get("groups") {
+                Some(groups @ Value::Object(_)) => groups.clone(),
+                _ => empty_groups(),
+            };
+            let fields = match schema.get("fields") {
+                Some(Value::Object(fields)) => fields
+                    .iter()
+                    .map(|(name, def)| {
+                        let mut field = def.as_object().cloned().unwrap_or_default();
+                        field
+                            .entry("name")
+                            .or_insert_with(|| Value::String(name.clone()));
+                        Value::Object(field)
+                    })
+                    .collect(),
+                Some(Value::Array(items)) => items.clone(),
+                _ => Vec::new(),
+            };
+            FieldSchema { groups, fields }
+        }
+        _ => FieldSchema {
+            groups: empty_groups(),
+            fields: Vec::new(),
+        },
     })
 }
 
@@ -156,9 +180,12 @@ pub struct PageTypeInput {
     pub fields: Option<Value>,
 }
 
-/// The body of `PATCH /v1/content/page-types/:collection/:slug`. Only the set fields are sent.
+/// The body of `PATCH /v1/content/page-types/:collection/:slug`. Only the set fields are sent. `slug` is the new slug, set
+/// only when it changes (the path still names the old one).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct PageTypePatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slug: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(rename = "labelPlural", skip_serializing_if = "Option::is_none")]
@@ -179,6 +206,20 @@ pub struct PageTypeDeleted {
     pub deleted: bool,
     pub collection: String,
     pub slug: String,
+}
+
+/// A taxonomy (tags, categories...) from `GET /v1/content/taxonomies`: its `name` is the key page types list in
+/// `features.taxonomies`, and `label` is what the admin shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Taxonomy {
+    pub name: String,
+    #[serde(deserialize_with = "localized_text")]
+    pub label: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct TaxonomyList {
+    taxonomies: Vec<Taxonomy>,
 }
 
 /// A page template, from `GET /v1/content/templates?collection=`. Templates belong to a collection and a page type.
@@ -646,6 +687,15 @@ fn to_json<T: Serialize>(body: &T) -> Result<String, ClientError> {
 }
 
 impl ApiClient {
+    /// `GET /v1/content/taxonomies`: the taxonomies pages can be tagged with (the page type's taxonomies pick from them).
+    pub async fn content_taxonomies(&self, token: &str) -> Result<Vec<Taxonomy>, ClientError> {
+        let reply = self
+            .send(Method::Get, "/content/taxonomies", Some(token), None)
+            .await?;
+        let list: TaxonomyList = parse(&reply.body)?;
+        Ok(list.taxonomies)
+    }
+
     /// `GET /v1/content/page-types?collection=`: the page types of one collection that pages can be created with.
     pub async fn content_page_types(
         &self,
@@ -1431,9 +1481,30 @@ mod tests {
         assert_eq!(c.description.as_deref(), Some("Lore"));
         assert!(c.routable);
         assert_eq!(c.routable_path.as_deref(), Some("/wiki/{slug}"));
-        assert_eq!(c.fields.len(), 1);
-        assert_eq!(c.fields[0]["name"], "era");
-        assert_eq!(c.fields[0]["type"], "text");
+        assert_eq!(c.schema.fields.len(), 1);
+        assert_eq!(c.schema.fields[0]["name"], "era");
+        assert_eq!(c.schema.fields[0]["type"], "text");
+        assert_eq!(c.schema.groups, serde_json::json!({}));
+    }
+
+    /// The groups are kept as sent, and the fields come out in the map's order (the file's order, not sorted by name).
+    #[test]
+    fn page_type_keeps_the_schema_groups_and_the_field_order() {
+        let body = r##"{"collection":"wiki","slug":"wiki","name":"Wiki","fields":{"groups":{"meta":{"label":"Meta"}},"fields":{"zeta":{"type":"text","label":"Z","group":"meta"},"alpha":{"type":"json","label":"A"}}}}"##;
+        let c: PageType = serde_json::from_str(body).expect("parses");
+        assert_eq!(
+            c.schema.groups,
+            serde_json::json!({"meta": {"label": "Meta"}})
+        );
+        let names: Vec<&str> = c
+            .schema
+            .fields
+            .iter()
+            .map(|f| f["name"].as_str().expect("name"))
+            .collect();
+        assert_eq!(names, ["zeta", "alpha"]);
+        assert_eq!(c.schema.fields[0]["group"], "meta");
+        assert_eq!(c.schema.fields[1]["type"], "json");
     }
 
     #[test]
@@ -1446,7 +1517,7 @@ mod tests {
             "https://api.test/v1/content/page-types?collection=blog"
         );
         assert_eq!(list[0].collection, "blog");
-        assert_eq!(list[0].fields.len(), 1);
+        assert_eq!(list[0].schema.fields.len(), 1);
         assert_eq!(list[0].features["labelPlural"], "News items");
         assert_eq!(list[0].label_plural.as_deref(), Some("News items"));
         assert!(list[0].routable);
@@ -1454,9 +1525,19 @@ mod tests {
         let old = r#"{"pageTypes":[{"collection":"blog","slug":"news","name":"News","icon":"Newspaper","mode":"Collection"}]}"#;
         let (api, _transport) = client(vec![json_response(200, old)]);
         let list = pollster::block_on(api.content_page_types("tok", "blog")).expect("page types");
-        assert!(list[0].fields.is_empty());
+        assert!(list[0].schema.fields.is_empty());
         assert!(list[0].features.is_null());
         assert!(!list[0].routable);
+    }
+
+    #[test]
+    fn taxonomies_list_reads_names_and_labels() {
+        let body = r#"{"taxonomies":[{"name":"tags","label":"Tags"},{"name":"categories","label":{"en":"Categories"}}]}"#;
+        let (api, _transport) = client(vec![json_response(200, body)]);
+        let list = pollster::block_on(api.content_taxonomies("tok")).expect("taxonomies");
+        assert_eq!(list[0].name, "tags");
+        assert_eq!(list[0].label, "Tags");
+        assert_eq!(list[1].label, "Categories");
     }
 
     #[test]

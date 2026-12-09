@@ -1,5 +1,6 @@
 //! The editor's behaviour in plain Rust. [`EditorController`] owns the [`EditorDoc`] and the editor state (locale, focus,
-//! block selection, the `/`, `@` and `:` menus, the block menu, the link prompt, the comment panel, the inspector), and
+//! block selection, the `@` and `:` menus, the add-block dialog, the block menu, the link prompt, the comment panel, the
+//! inspector), and
 //! turns every user action into document edits plus a list of [`ControllerEffect`]s for the app to act on. It has no
 //! Slint types, so the keyboard map, the markdown shortcuts and the menus are unit-tested in `tests/controller.rs`.
 //!
@@ -18,7 +19,8 @@ use rimelight_content::editor::{
 };
 use rimelight_content::registry;
 use rimelight_content::sync::RemoteCursor;
-use serde_json::{Value, json};
+use rimelight_keymap::{Chord, Keymap};
+use serde_json::{Map, Value, json};
 
 use crate::emoji;
 use crate::layout::{caret_rect, line_edges, offset_at};
@@ -42,18 +44,7 @@ const OFFERED_LOCALES: [(&str, &str); 4] = [
     ("pt-BR", "Português (Brasil)"),
 ];
 
-/// The block actions, in menu order: action name and label.
-pub const BLOCK_ACTIONS: [(&str, &str); 7] = [
-    ("duplicate", "Duplicate"),
-    ("comment", "Comment"),
-    ("indent", "Indent"),
-    ("outdent", "Outdent"),
-    ("move-up", "Move up"),
-    ("move-down", "Move down"),
-    ("delete", "Delete"),
-];
-
-/// Search words for the insert menu, by block type (beyond the registry label and category).
+/// Search words for the add-block dialog, by block type (beyond the registry label and category).
 const KEYWORDS: &[(&str, &[&str])] = &[
     ("ParagraphBlock", &["text", "paragraph"]),
     (
@@ -70,6 +61,10 @@ const KEYWORDS: &[(&str, &[&str])] = &[
     ("StepsBlock", &["steps", "procedure", "instructions"]),
     ("CardsBlock", &["cards", "tiles", "grid"]),
     ("FileTreeBlock", &["files", "tree", "folder", "directory"]),
+    (
+        "RadarChart",
+        &["radar", "spider", "polar", "chart", "graph"],
+    ),
     ("LivePreviewBlock", &["preview", "demo", "component", "web"]),
     ("DividerBlock", &["rule", "hr", "line", "separator"]),
     ("QuoteBlock", &["quote", "blockquote", "citation"]),
@@ -83,7 +78,7 @@ const KEYWORDS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The order the insert menu groups by category. Unknown categories sort last.
+/// The order the add-block dialog groups by category. Unknown categories sort last.
 const CATEGORY_ORDER: [&str; 6] = ["text", "structure", "media", "data", "embed", "screenplay"];
 
 /// A key, as the editor reads it. Slint reports special keys as private-use control codes in the event text; see
@@ -296,8 +291,9 @@ impl KeyResult {
     }
 }
 
-/// One entry of the insert menu (the `/` menu), built from the registry. `icon_key` is the registry icon's name
-/// without its `i-lucide-` prefix. `category` is the group the entry sits in.
+/// One block type of the add-block dialog, built from the registry. `icon_key` is the icon's name in the library's
+/// `Icons.icon-for` (see [`library_icon`]). `category` is the group the entry sits in. `web_only` blocks are drawn by a
+/// web view, so the dialog offers them only when the site is set (see `set_web_base`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InsertChoice {
     pub block_type: String,
@@ -305,9 +301,56 @@ pub struct InsertChoice {
     pub icon_key: String,
     pub category: String,
     pub keywords: Vec<String>,
+    pub web_only: bool,
 }
 
-/// Every block type the insert menu knows, in menu order (grouped by category, then registry order), with labels in
+/// One row of the add-block dialog: a category heading, or a block type to pick (`heading` false).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AddBlockRow {
+    pub heading: bool,
+    pub block_type: String,
+    pub label: String,
+    pub icon_key: String,
+    pub category: String,
+}
+
+/// The block menu of the block whose grip was used: whether it can move up or down among its siblings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockMenuView {
+    pub can_up: bool,
+    pub can_down: bool,
+}
+
+/// The icon the library draws for a registry icon name. Some registry icons have no library image; they get the nearest
+/// one the library has.
+fn library_icon(name: &str) -> &str {
+    match name {
+        "pilcrow" | "heading" => "type",
+        "list-ordered" | "dot" => "list",
+        "panels-top-left" => "layout-dashboard",
+        "panel-top" => "layout-panel-top",
+        "layout-grid" => "grid-3x3",
+        "folder-tree" => "folder",
+        "clapperboard" => "film",
+        "message-square-quote" => "message-square",
+        "radar" => "chart-pie",
+        "quote" => "message-circle",
+        "code" => "file-code",
+        "table" => "table-properties",
+        other => other,
+    }
+}
+
+/// A category's heading in the add-block dialog.
+fn category_title(category: &str) -> String {
+    let mut chars = category.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => "Other".to_string(),
+    }
+}
+
+/// Every block type the add-block dialog knows, in its order (grouped by category, then registry order), with labels in
 /// `locale` (falling back to English).
 pub fn insert_catalogue(locale: &str) -> Vec<InsertChoice> {
     let mut items: Vec<(usize, usize, InsertChoice)> = registry::all_blocks()
@@ -319,12 +362,13 @@ pub fn insert_catalogue(locale: &str) -> Vec<InsertChoice> {
                 .iter()
                 .position(|c| *c == category)
                 .unwrap_or(CATEGORY_ORDER.len());
-            let icon_key = def
-                .icon
-                .as_deref()
-                .unwrap_or_default()
-                .trim_start_matches("i-lucide-")
-                .to_string();
+            let icon_key = library_icon(
+                def.icon
+                    .as_deref()
+                    .unwrap_or_default()
+                    .trim_start_matches("i-lucide-"),
+            )
+            .to_string();
             let keywords: Vec<String> = KEYWORDS
                 .iter()
                 .find(|(t, _)| *t == def.block_type)
@@ -336,6 +380,7 @@ pub fn insert_catalogue(locale: &str) -> Vec<InsertChoice> {
                 icon_key,
                 category,
                 keywords,
+                web_only: def.web_only,
             };
             (rank, at, choice)
         })
@@ -359,13 +404,6 @@ fn label_in(labels: &BTreeMap<String, String>, locale: &str) -> String {
 pub struct EmojiChoice {
     pub emoji: String,
     pub shortcode: String,
-}
-
-/// One block action of the block menu.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BlockMenuChoice {
-    pub action: String,
-    pub label: String,
 }
 
 /// One mention target from the app's entry search.
@@ -447,6 +485,11 @@ pub enum FieldKind {
     Json,
     Media,
     Tags,
+    /// A list of rows, each an object with the item fields (`FieldSpec::item_fields`).
+    List,
+    /// One integer per axis of the list named by `FieldSpec::of`, inside a list row. Each is clamped to 0..=the prop
+    /// named by `FieldSpec::max_prop`.
+    Values,
 }
 
 impl FieldKind {
@@ -462,6 +505,8 @@ impl FieldKind {
             FieldKind::Json => "json",
             FieldKind::Media => "media",
             FieldKind::Tags => "tags",
+            FieldKind::List => "list",
+            FieldKind::Values => "values",
         }
     }
 }
@@ -474,10 +519,19 @@ pub struct FieldSpec {
     pub kind: FieldKind,
     /// The choices of a select field.
     pub options: Vec<String>,
+    /// `List`: the fields of one row, in registry order.
+    pub item_fields: Vec<FieldSpec>,
+    /// `List`: the row count bounds. `Number`: the value bounds.
+    pub min: Option<i64>,
+    pub max: Option<i64>,
+    /// `Values`: the sibling list prop the entries line up with.
+    pub of: Option<String>,
+    /// `Values`: the prop that holds the upper bound of each entry.
+    pub max_prop: Option<String>,
 }
 
 /// One inspector field as the markup shows it. Every value is text: booleans are "true" or "false", tags are
-/// comma-separated, JSON is pretty-printed.
+/// comma-separated, JSON is pretty-printed. A `List` field has no text value: its rows are in `list`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InspectorFieldView {
     pub key: String,
@@ -486,6 +540,38 @@ pub struct InspectorFieldView {
     pub value: String,
     pub options: Vec<String>,
     pub read_only: bool,
+    /// The rows of a `List` field, `None` for every other kind.
+    pub list: Option<InspectorList>,
+}
+
+/// A list field as the inspector shows it: its rows, and whether rows can be added and removed (the bounds).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InspectorList {
+    pub rows: Vec<InspectorListRow>,
+    pub can_add: bool,
+    pub can_remove: bool,
+}
+
+/// One row of a list field: one cell per item field, and whether the row can move up or down.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InspectorListRow {
+    pub cells: Vec<InspectorListCell>,
+    pub can_up: bool,
+    pub can_down: bool,
+}
+
+/// One item field of a list row. A text-like field carries `value`. A `Values` field carries one entry per axis:
+/// `axis_labels` (the sibling list's labels, in order), `steps` (the entry for each axis) and `max`, the bound of
+/// every entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InspectorListCell {
+    pub key: String,
+    pub label: String,
+    pub kind: &'static str,
+    pub value: String,
+    pub axis_labels: Vec<String>,
+    pub steps: Vec<i32>,
+    pub max: i32,
 }
 
 /// A co-editor's caret, positioned in the row (see `layout::caret_rect`).
@@ -507,7 +593,7 @@ struct Focus {
     head: usize,
 }
 
-/// An open `/`, `@` or `:` menu: the block and inline field it was typed in, the byte offset of the trigger character,
+/// An open `@` or `:` menu: the block and inline field it was typed in, the byte offset of the trigger character,
 /// the text typed after it, and the highlighted entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Trigger {
@@ -530,11 +616,104 @@ struct LinkState {
     url: String,
 }
 
-/// The block menu of one block, and its highlighted entry.
+/// Where a block picked in the add-block dialog goes: at the end of the page, or above or below the block with this id.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct BlockMenuState {
-    id: String,
+enum AddTarget {
+    End,
+    Above(String),
+    Below(String),
+}
+
+/// The add-block dialog while it is open: where the block goes, the search text, and the highlighted entry (an index
+/// into the block types the query leaves, not into the rows, which also hold the headings).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct AddBlockState {
+    target: AddTarget,
+    query: String,
     selected: usize,
+}
+
+/// The actions of a block's menu. The menu runs them on the block it was opened from; the keys in [`BlockAction::from_key`]
+/// run them on the focused block, or on the block selection when there is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockAction {
+    Select,
+    Comment,
+    MoveUp,
+    MoveDown,
+    AddAbove,
+    AddBelow,
+    DuplicateAbove,
+    DuplicateBelow,
+    Delete,
+}
+
+/// The keymap scope of the editor's keys (`editor.*` in `rimelight_keymap`).
+const EDITOR_SCOPE: &str = "editor";
+/// The editor action that opens the add-block dialog at the end of the page (Ctrl+Shift+Enter by default).
+const ADD_BLOCK_END: &str = "editor.add-block-end";
+
+impl BlockAction {
+    /// The block menu's id for an action (the ids of `block-menu-items` in `block-editor.slint`).
+    fn from_menu(id: &str) -> Option<Self> {
+        Some(match id {
+            "select" => Self::Select,
+            "comment" => Self::Comment,
+            "move-up" => Self::MoveUp,
+            "move-down" => Self::MoveDown,
+            "add-above" => Self::AddAbove,
+            "add-below" => Self::AddBelow,
+            "duplicate-above" => Self::DuplicateAbove,
+            "duplicate-below" => Self::DuplicateBelow,
+            "delete" => Self::Delete,
+            _ => return None,
+        })
+    }
+
+    /// The keymap id of an action (`editor.*`).
+    pub fn action_id(self) -> &'static str {
+        match self {
+            Self::Select => "editor.select",
+            Self::Comment => "editor.comment",
+            Self::MoveUp => "editor.move-up",
+            Self::MoveDown => "editor.move-down",
+            Self::AddAbove => "editor.add-above",
+            Self::AddBelow => "editor.add-below",
+            Self::DuplicateAbove => "editor.duplicate-above",
+            Self::DuplicateBelow => "editor.duplicate-below",
+            Self::Delete => "editor.delete",
+        }
+    }
+
+    /// The action a key press runs, as the keymap binds it in the editor scope. Ctrl is `control || meta` (Cmd on macOS).
+    /// By default Ctrl+Shift+A selects, Ctrl+Alt+M comments, Ctrl+Shift+Up and Down move, Ctrl+Alt+Up and Down add a block
+    /// above or below, Ctrl+Shift+D duplicates below, Ctrl+Alt+Shift+D duplicates above, and Ctrl+Shift+Backspace deletes.
+    fn from_key(input: &KeyInput, keymap: &Keymap) -> Option<Self> {
+        let id = keymap.lookup(&[EDITOR_SCOPE], &chord_of(input))?;
+        Self::from_menu(id.strip_prefix("editor.")?)
+    }
+}
+
+/// The keymap chord of a key press: the key's name and its modifiers, with Ctrl and Cmd as the one primary modifier.
+fn chord_of(input: &KeyInput) -> Chord {
+    let name = match &input.key {
+        Key::Enter => "Enter".to_string(),
+        Key::Backspace => "Backspace".to_string(),
+        Key::Delete => "Delete".to_string(),
+        Key::Tab => "Tab".to_string(),
+        Key::Escape => "Escape".to_string(),
+        Key::Up => "Up".to_string(),
+        Key::Down => "Down".to_string(),
+        Key::Left => "Left".to_string(),
+        Key::Right => "Right".to_string(),
+        Key::Home => "Home".to_string(),
+        Key::End => "End".to_string(),
+        Key::Char(c) => c.to_string(),
+        // Function keys and IME text are not editor keys; an empty name matches nothing.
+        Key::Other => String::new(),
+    };
+    let mods = input.mods;
+    Chord::from_press(&name, mods.control || mods.meta, mods.alt, mods.shift)
 }
 
 /// The markdown shortcuts that turn a paragraph into another block once its text is exactly the marker.
@@ -617,35 +796,56 @@ pub fn registry_field_specs() -> HashMap<String, Vec<FieldSpec>> {
             let specs: Vec<FieldSpec> = block
                 .fields
                 .iter()
-                .filter_map(|(key, def)| {
-                    let kind = match def.field_type.as_str() {
-                        "text" => FieldKind::Text,
-                        "textarea" => FieldKind::TextArea,
-                        "select" => FieldKind::Select,
-                        "boolean" => FieldKind::Boolean,
-                        "number" => FieldKind::Number,
-                        "url" => FieldKind::Url,
-                        "json" => FieldKind::Json,
-                        "media" => FieldKind::Media,
-                        "tags" => FieldKind::Tags,
-                        _ => return None,
-                    };
-                    let options: Vec<String> = def
-                        .options
-                        .as_ref()
-                        .map(|options| options.iter().map(|o| o.value.clone()).collect())
-                        .unwrap_or_default();
-                    Some(FieldSpec {
-                        key: key.clone(),
-                        label: def.label.get("en").cloned().unwrap_or_else(|| key.clone()),
-                        kind,
-                        options,
-                    })
-                })
+                // A `values` field only exists inside a list row.
+                .filter(|(_, def)| def.field_type != "values")
+                .filter_map(|(key, def)| field_spec(key, def))
                 .collect();
             (block.block_type.clone(), specs)
         })
         .collect()
+}
+
+/// One registry field as an inspector field, `None` for rich text (edited inline) and for types the inspector does not
+/// show. Item fields of a list are converted the same way.
+fn field_spec(key: &str, def: &registry::FieldDef) -> Option<FieldSpec> {
+    let kind = match def.field_type.as_str() {
+        "text" => FieldKind::Text,
+        "textarea" => FieldKind::TextArea,
+        "select" => FieldKind::Select,
+        "boolean" => FieldKind::Boolean,
+        "number" => FieldKind::Number,
+        "url" => FieldKind::Url,
+        "json" => FieldKind::Json,
+        "media" => FieldKind::Media,
+        "tags" => FieldKind::Tags,
+        "list" => FieldKind::List,
+        "values" => FieldKind::Values,
+        _ => return None,
+    };
+    let options: Vec<String> = def
+        .options
+        .as_ref()
+        .map(|options| options.iter().map(|o| o.value.clone()).collect())
+        .unwrap_or_default();
+    Some(FieldSpec {
+        key: key.to_string(),
+        label: def
+            .label
+            .get("en")
+            .cloned()
+            .unwrap_or_else(|| key.to_string()),
+        kind,
+        options,
+        item_fields: def
+            .item_fields
+            .iter()
+            .filter_map(|(key, def)| field_spec(key, def))
+            .collect(),
+        min: def.min.as_ref().and_then(Value::as_i64),
+        max: def.max.as_ref().and_then(Value::as_i64),
+        of: def.of.clone(),
+        max_prop: def.max.as_ref().and_then(Value::as_str).map(str::to_string),
+    })
 }
 
 /// A `drive://<drive id>/<file id>` reference as (drive id, file id). The drive id is `kind:subject` and holds no slash.
@@ -670,7 +870,7 @@ fn drive_src(block: &BlockRow) -> Option<String> {
     src.starts_with("drive://").then(|| src.to_string())
 }
 
-/// The lists the shortcuts and the outdent rule know by name.
+/// The lists the markdown shortcuts and the list rules know by name.
 const LIST_TYPES: [&str; 2] = [UNORDERED_LIST, ORDERED_LIST];
 
 /// What Up, Down, Escape and Enter do in an open menu.
@@ -695,15 +895,21 @@ fn menu_step(key: &Key, selected: usize, count: usize) -> MenuStep {
 pub struct EditorController {
     doc: EditorDoc,
     locale: String,
+    /// The editor's keys (the `editor` scope) and their labels.
+    keymap: Keymap,
     rows: Vec<BlockRow>,
     focus: Option<Focus>,
     /// Block mode: the selected block ids. Empty in text mode.
     selection: Vec<String>,
-    slash: Option<Trigger>,
+    /// The add-block dialog, while it is open.
+    add_block: Option<AddBlockState>,
     mention: Option<Trigger>,
     mention_results: Vec<MentionChoice>,
     emoji: Option<Trigger>,
-    block_menu: Option<BlockMenuState>,
+    /// The block whose grip opened the block menu, and whether the menu is shown. The target outlives a dismissal:
+    /// the menu's own popup reports its close before it reports the entry chosen, so a choice still finds its block.
+    block_menu: Option<String>,
+    block_menu_shown: bool,
     link: Option<LinkState>,
     comments: Vec<CommentView>,
     /// The comment panel's scope: `None` when the panel is closed, `Some("")` for the page, else a block id.
@@ -722,22 +928,25 @@ pub struct EditorController {
 }
 
 impl EditorController {
-    /// A controller over `doc`, showing `locale`. The insert menu is built from the registry (see
+    /// A controller over `doc`, showing `locale`, with the editor's keys from `keymap` (the app's keymap, with the user's
+    /// overrides; see `rimelight_keymap::current`). The add-block dialog is built from the registry (see
     /// [`insert_catalogue`]); `insert_block` refuses a block the registry does not allow, and the refusal shows as an
     /// [`ControllerEffect::Error`].
-    pub fn new(doc: EditorDoc, locale: &str) -> Self {
+    pub fn new(doc: EditorDoc, locale: &str, keymap: Keymap) -> Self {
         let rows = doc.rows(locale);
         Self {
             doc,
             locale: locale.to_string(),
+            keymap,
             rows,
             focus: None,
             selection: Vec::new(),
-            slash: None,
+            add_block: None,
             mention: None,
             mention_results: Vec::new(),
             emoji: None,
             block_menu: None,
+            block_menu_shown: false,
             link: None,
             comments: Vec::new(),
             comment_scope: None,
@@ -761,6 +970,11 @@ impl EditorController {
     /// The document, for edits the controller does not offer (page meta, properties). Call [`Self::refresh`] after.
     pub fn doc_mut(&mut self) -> &mut EditorDoc {
         &mut self.doc
+    }
+
+    /// The keys of a block action as the block menu shows them, from the keymap (`Ctrl+Shift+D`, or `Cmd+Shift+D` on macOS).
+    pub fn block_action_shortcut(&self, action: BlockAction) -> String {
+        self.keymap.text(action.action_id())
     }
 
     pub fn locale(&self) -> &str {
@@ -1245,27 +1459,75 @@ impl EditorController {
         self.selection_in_order()
     }
 
-    pub fn insert_menu_open(&self) -> bool {
-        self.slash.is_some()
+    /// Whether the add-block dialog is open.
+    pub fn add_block_open(&self) -> bool {
+        self.add_block.is_some()
     }
 
-    /// The insert menu's entries for its query. Only the block types the registry allows under the trigger block's
-    /// parent (`registry::allowed_child`), so a list item offers list blocks and nothing else.
-    pub fn insert_menu_items(&self) -> Vec<InsertChoice> {
-        let Some(trigger) = &self.slash else {
+    /// The add-block dialog's rows: a heading per category, then its block types, for the query. The registry decides
+    /// what the target's parent may hold (`registry::allowed_child`), so a list item's dialog offers list blocks and
+    /// nothing else. Web-only blocks are left out while there is no web base to draw them.
+    pub fn add_block_rows(&self) -> Vec<AddBlockRow> {
+        let mut rows = Vec::new();
+        let mut category: Option<String> = None;
+        for choice in self.add_block_choices() {
+            if category.as_deref() != Some(choice.category.as_str()) {
+                rows.push(AddBlockRow {
+                    heading: true,
+                    block_type: String::new(),
+                    label: category_title(&choice.category),
+                    icon_key: String::new(),
+                    category: choice.category.clone(),
+                });
+                category = Some(choice.category.clone());
+            }
+            rows.push(AddBlockRow {
+                heading: false,
+                block_type: choice.block_type,
+                label: choice.label,
+                icon_key: choice.icon_key,
+                category: choice.category,
+            });
+        }
+        rows
+    }
+
+    /// The row the dialog highlights (a block type, never a heading), when there is one.
+    pub fn add_block_highlight(&self) -> Option<usize> {
+        let state = self.add_block.as_ref()?;
+        self.add_block_rows()
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| !row.heading)
+            .nth(state.selected)
+            .map(|(at, _)| at)
+    }
+
+    /// The block types the dialog offers for its query and target, in order (no headings).
+    fn add_block_choices(&self) -> Vec<InsertChoice> {
+        let Some(state) = &self.add_block else {
             return Vec::new();
         };
-        // The nesting rule is about the parent's type, not its id.
-        let parent = self.parent_of(&trigger.id).and_then(|id| {
+        // The nesting rule is about the parent's type: the page root for the end of the page, else the target's parent.
+        let parent_id = match &state.target {
+            AddTarget::End => None,
+            AddTarget::Above(id) | AddTarget::Below(id) => match self.block_by_id(id) {
+                Some(block) => block.parent,
+                None => return Vec::new(),
+            },
+        };
+        let parent_type = parent_id.and_then(|id| {
             self.rows
                 .iter()
                 .find(|r| r.id == id)
                 .map(|r| r.block_type.clone())
         });
-        let query = trigger.query.to_lowercase();
+        let web = self.web_base.is_some();
+        let query = state.query.to_lowercase();
         insert_catalogue(&self.locale)
             .into_iter()
-            .filter(|c| registry::allowed_child(parent.as_deref(), &c.block_type))
+            .filter(|c| registry::allowed_child(parent_type.as_deref(), &c.block_type))
+            .filter(|c| web || !c.web_only)
             .filter(|c| {
                 query.is_empty()
                     || c.label.to_lowercase().contains(&query)
@@ -1273,11 +1535,6 @@ impl EditorController {
                     || c.keywords.iter().any(|k| k.contains(&query))
             })
             .collect()
-    }
-
-    /// The highlighted entry of the insert menu.
-    pub fn insert_menu_selected(&self) -> usize {
-        self.slash.as_ref().map_or(0, |t| t.selected)
     }
 
     pub fn mention_menu_open(&self) -> bool {
@@ -1314,22 +1571,19 @@ impl EditorController {
         self.emoji.as_ref().map_or(0, |t| t.selected)
     }
 
-    pub fn block_menu_open(&self) -> bool {
-        self.block_menu.is_some()
-    }
-
-    pub fn block_menu_items(&self) -> Vec<BlockMenuChoice> {
-        BLOCK_ACTIONS
-            .iter()
-            .map(|(action, label)| BlockMenuChoice {
-                action: action.to_string(),
-                label: label.to_string(),
-            })
-            .collect()
-    }
-
-    pub fn block_menu_selected(&self) -> usize {
-        self.block_menu.as_ref().map_or(0, |m| m.selected)
+    /// The block menu, while it is open: whether its block can move up or down among its siblings.
+    pub fn block_menu(&self) -> Option<BlockMenuView> {
+        if !self.block_menu_shown {
+            return None;
+        }
+        let id = self.block_menu.as_ref()?;
+        let parent = self.parent_of(id);
+        let siblings: Vec<&BlockRow> = self.rows.iter().filter(|r| r.parent == parent).collect();
+        let at = siblings.iter().position(|r| r.id == *id)?;
+        Some(BlockMenuView {
+            can_up: at > 0,
+            can_down: at + 1 < siblings.len(),
+        })
     }
 
     /// The link prompt, when it is open.
@@ -1416,6 +1670,7 @@ impl EditorController {
                 // UNSURE: the visibility policy names. Confirm them against the content service.
                 options: vec!["everyone".into(), "roles".into(), "permission".into()],
                 read_only: block.templated,
+                list: None,
             },
             InspectorFieldView {
                 key: "allowedRoles".into(),
@@ -1424,6 +1679,7 @@ impl EditorController {
                 value: block.access.allowed_roles.join(", "),
                 options: Vec::new(),
                 read_only: block.templated,
+                list: None,
             },
         ];
         for spec in self
@@ -1437,6 +1693,7 @@ impl EditorController {
                 LockedProps::All => true,
                 LockedProps::Keys(keys) => keys.contains(&spec.key),
             };
+            let list = (spec.kind == FieldKind::List).then(|| self.list_view(&block, &spec));
             out.push(InspectorFieldView {
                 value: display_value(block.props.get(&spec.key), spec.kind),
                 kind: spec.kind.name(),
@@ -1444,9 +1701,89 @@ impl EditorController {
                 label: spec.label,
                 options: spec.options,
                 read_only,
+                list,
             });
         }
         out
+    }
+
+    /// A list field's rows as the inspector shows them. Each `Values` cell takes its axis labels from the sibling list
+    /// it names.
+    fn list_view(&self, block: &BlockRow, spec: &FieldSpec) -> InspectorList {
+        let items = list_items(block, &spec.key);
+        let count = items.len() as i64;
+        let rows = items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| InspectorListRow {
+                cells: spec
+                    .item_fields
+                    .iter()
+                    .map(|field| match field.kind {
+                        FieldKind::Values => {
+                            let labels = field
+                                .of
+                                .as_deref()
+                                .map(|of| self.axis_labels(block, of))
+                                .unwrap_or_default();
+                            let entries = item.get(&field.key).and_then(Value::as_array);
+                            let steps = (0..labels.len())
+                                .map(|axis| {
+                                    entries
+                                        .and_then(|e| e.get(axis))
+                                        .and_then(Value::as_f64)
+                                        .map_or(0, |v| v as i32)
+                                })
+                                .collect();
+                            InspectorListCell {
+                                key: field.key.clone(),
+                                label: field.label.clone(),
+                                kind: field.kind.name(),
+                                value: String::new(),
+                                axis_labels: labels,
+                                steps,
+                                max: values_max(block, field).clamp(0, i32::MAX as i64) as i32,
+                            }
+                        }
+                        _ => InspectorListCell {
+                            key: field.key.clone(),
+                            label: field.label.clone(),
+                            kind: field.kind.name(),
+                            value: display_value(item.get(&field.key), field.kind),
+                            axis_labels: Vec::new(),
+                            steps: Vec::new(),
+                            max: 0,
+                        },
+                    })
+                    .collect(),
+                can_up: index > 0,
+                can_down: (index as i64) + 1 < count,
+            })
+            .collect();
+        InspectorList {
+            rows,
+            can_add: spec.max.is_none_or(|max| count < max),
+            can_remove: spec.min.is_none_or(|min| count > min),
+        }
+    }
+
+    /// The labels of the rows of the list prop `of`: its first text item field (`label` in the registry), per row.
+    fn axis_labels(&self, block: &BlockRow, of: &str) -> Vec<String> {
+        let label_key = self
+            .fields
+            .get(&block.block_type)
+            .and_then(|specs| specs.iter().find(|s| s.key == of))
+            .and_then(|list| list.item_fields.iter().find(|f| f.kind == FieldKind::Text))
+            .map_or_else(|| "label".to_string(), |f| f.key.clone());
+        list_items(block, of)
+            .iter()
+            .map(|row| {
+                row.get(&label_key)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect()
     }
 
     // ----- Configuration -----
@@ -1474,11 +1811,12 @@ impl EditorController {
         self.rows = self.doc.rows(locale);
         self.focus = None;
         self.selection.clear();
-        self.slash = None;
+        self.add_block = None;
         self.mention = None;
         self.mention_results.clear();
         self.emoji = None;
         self.block_menu = None;
+        self.block_menu_shown = false;
         self.link = None;
         vec![
             ControllerEffect::RowsChanged,
@@ -1537,10 +1875,6 @@ impl EditorController {
         });
         let mut out = Vec::new();
         let closes = |t: &Option<Trigger>| t.as_ref().is_some_and(|t| t.id != id);
-        if closes(&self.slash) {
-            self.slash = None;
-            out.push(ControllerEffect::MenusChanged);
-        }
         if closes(&self.emoji) {
             self.emoji = None;
             out.push(ControllerEffect::MenusChanged);
@@ -1557,9 +1891,8 @@ impl EditorController {
         out
     }
 
-    /// The row's text changed (the `TextInput` already shows it). Saves it, and opens or updates the `/`, `@` and `:`
-    /// menus, or runs a markdown shortcut when the paragraph's text became exactly a marker. Call
-    /// [`Self::caret_moved`] first.
+    /// The row's text changed (the `TextInput` already shows it). Saves it, and opens or updates the `@` and `:` menus,
+    /// or runs a markdown shortcut when the paragraph's text became exactly a marker. Call [`Self::caret_moved`] first.
     pub fn text_edited(&mut self, row: usize, new_text: &str) -> Vec<ControllerEffect> {
         let Some(block) = self.rows.get(row).cloned() else {
             return Vec::new();
@@ -1595,7 +1928,7 @@ impl EditorController {
 
         let before = new_text[..start].chars().next_back();
         let at_word_start = before.is_none_or(char::is_whitespace);
-        if at_word_start && matches!(inserted, "/" | "@" | ":") {
+        if at_word_start && matches!(inserted, "@" | ":") {
             self.open_trigger(inserted, &block.id, &field, start);
             if inserted == "@" {
                 out.push(ControllerEffect::MentionSearch {
@@ -1604,19 +1937,6 @@ impl EditorController {
             }
         }
 
-        if let Some(trigger) = self.slash.clone().filter(|t| t.id == block.id) {
-            match Self::query_of(new_text, &trigger, head) {
-                Some(query) => {
-                    self.slash = Some(Trigger {
-                        query,
-                        selected: 0,
-                        ..trigger
-                    })
-                }
-                None => self.slash = None,
-            }
-            out.push(ControllerEffect::MenusChanged);
-        }
         if let Some(trigger) = self.emoji.clone().filter(|t| t.id == block.id) {
             match Self::query_of(new_text, &trigger, head) {
                 Some(query) => {
@@ -1652,7 +1972,7 @@ impl EditorController {
         out
     }
 
-    /// Opens the menu for a trigger character (`/`, `@` or `:`) typed at byte `at`, closing the others.
+    /// Opens the menu for a trigger character (`@` or `:`) typed at byte `at`, closing the other.
     fn open_trigger(&mut self, ch: &str, id: &str, field: &str, at: usize) {
         let trigger = Trigger {
             id: id.to_string(),
@@ -1661,12 +1981,10 @@ impl EditorController {
             query: String::new(),
             selected: 0,
         };
-        self.slash = None;
         self.mention = None;
         self.emoji = None;
         self.mention_results.clear();
         match ch {
-            "/" => self.slash = Some(trigger),
             "@" => self.mention = Some(trigger),
             _ => self.emoji = Some(trigger),
         }
@@ -1675,7 +1993,7 @@ impl EditorController {
     /// The text typed after a menu trigger, or None when the menu must close (the trigger was deleted, the caret left
     /// it, or the query has a space).
     fn query_of(text: &str, trigger: &Trigger, head: usize) -> Option<String> {
-        if head <= trigger.at || !text.get(trigger.at..)?.starts_with(['/', '@', ':']) {
+        if head <= trigger.at || !text.get(trigger.at..)?.starts_with(['@', ':']) {
             return None;
         }
         let query = text.get(trigger.at + 1..head)?;
@@ -1698,10 +2016,17 @@ impl EditorController {
         if let Some(result) = self.menu_key(&block.id, &input) {
             return result;
         }
+        if let Some(action) = BlockAction::from_key(&input, &self.keymap) {
+            return KeyResult::done(self.block_shortcut(action, &block.id));
+        }
         if !self.selection.is_empty()
             && let Some(result) = self.block_mode_key(row, &input)
         {
             return result;
+        }
+        // Ctrl+Shift+Enter by default: the add-block dialog, at the end of the page.
+        if self.keymap.lookup(&[EDITOR_SCOPE], &chord_of(&input)) == Some(ADD_BLOCK_END) {
+            return KeyResult::done(self.open_add_block(AddTarget::End));
         }
         if let Some(result) = self.fallback_key(&block, &input) {
             return result;
@@ -1715,27 +2040,8 @@ impl EditorController {
             Key::Enter if !mods.shift && !ctrl && !mods.alt => {
                 self.key_enter(&block, &text, anchor, head)
             }
-            Key::Backspace if !ctrl && !mods.alt => self.key_backspace(&block, &text, anchor, head),
+            Key::Backspace if !ctrl && !mods.alt => self.key_backspace(&block, anchor, head),
             Key::Delete if !ctrl && !mods.alt => self.key_delete(row, &text, anchor, head),
-            Key::Tab if !ctrl && !mods.alt => {
-                let result = if mods.shift {
-                    self.doc.outdent(&block.id)
-                } else {
-                    self.doc.indent(&block.id)
-                };
-                match result {
-                    Ok(()) => {
-                        let eff = self.after_change();
-                        KeyResult::done(self.land(&block.id, anchor, head, eff))
-                    }
-                    // Not allowed here (the first block cannot be indented): nothing happens, the focus stays.
-                    Err(_) => KeyResult::done(Vec::new()),
-                }
-            }
-            Key::Escape if !ctrl && !mods.alt && !mods.shift => {
-                self.selection = vec![block.id.clone()];
-                KeyResult::done(vec![ControllerEffect::RowsChanged])
-            }
             Key::Up | Key::Down if mods.alt && mods.shift && !ctrl => {
                 let up = input.key == Key::Up;
                 self.move_block(&block.id, up, anchor, head)
@@ -1775,13 +2081,7 @@ impl EditorController {
         }
     }
 
-    fn key_backspace(
-        &mut self,
-        block: &BlockRow,
-        text: &str,
-        anchor: usize,
-        head: usize,
-    ) -> KeyResult {
+    fn key_backspace(&mut self, block: &BlockRow, anchor: usize, head: usize) -> KeyResult {
         // A selection, or a caret that is not at the start: the TextInput deletes, and text_edited saves it.
         if anchor != head || head != 0 {
             return KeyResult::pass();
@@ -1789,15 +2089,6 @@ impl EditorController {
         let Some(field) = block.inline_field.clone() else {
             return KeyResult::pass();
         };
-        if block.block_type == LIST_ITEM && text.is_empty() {
-            return match self.doc.outdent(&block.id) {
-                Ok(()) => {
-                    let eff = self.after_change();
-                    KeyResult::done(self.land(&block.id, 0, 0, eff))
-                }
-                Err(err) => KeyResult::done(error(err)),
-            };
-        }
         match self
             .doc
             .merge_into_previous(&block.id, &field, &self.locale)
@@ -1889,7 +2180,8 @@ impl EditorController {
         KeyResult::done(self.land(&neighbour.id, column, column, Vec::new()))
     }
 
-    /// Ctrl or Meta with a letter. Ctrl+Alt+M comments; other Alt chords are left alone.
+    /// Ctrl or Meta with a letter. The block shortcuts (Ctrl+Alt+M among them) are handled through the keymap before this
+    /// (see [`BlockAction::from_key`]); Alt chords left here are not the editor's.
     fn key_control(
         &mut self,
         block: &BlockRow,
@@ -1900,11 +2192,7 @@ impl EditorController {
     ) -> KeyResult {
         let lower = letter.to_ascii_lowercase();
         if mods.alt {
-            return if lower == 'm' {
-                KeyResult::done(self.comment_for_selection())
-            } else {
-                KeyResult::pass()
-            };
+            return KeyResult::pass();
         }
         let range = anchor.min(head)..anchor.max(head);
         let mark = match lower {
@@ -1991,26 +2279,6 @@ impl EditorController {
 
     /// Keys while a menu is open. None when the key is not the menu's.
     fn menu_key(&mut self, id: &str, input: &KeyInput) -> Option<KeyResult> {
-        if let Some(trigger) = self.slash.clone().filter(|t| t.id == id) {
-            let count = self.insert_menu_items().len();
-            match menu_step(&input.key, trigger.selected, count) {
-                MenuStep::Pass => {}
-                MenuStep::Move(to) => {
-                    if let Some(t) = self.slash.as_mut() {
-                        t.selected = to;
-                    }
-                    return Some(KeyResult::done(vec![ControllerEffect::MenusChanged]));
-                }
-                MenuStep::Close => {
-                    self.slash = None;
-                    return Some(KeyResult::done(vec![ControllerEffect::MenusChanged]));
-                }
-                MenuStep::Choose(index) => {
-                    let block_type = self.insert_menu_items()[index].block_type.clone();
-                    return Some(KeyResult::done(self.insert_menu_chosen(&block_type)));
-                }
-            }
-        }
         if let Some(trigger) = self.mention.clone().filter(|t| t.id == id) {
             let count = self.mention_results.len();
             match menu_step(&input.key, trigger.selected, count) {
@@ -2048,27 +2316,6 @@ impl EditorController {
                 MenuStep::Choose(index) => return Some(KeyResult::done(self.emoji_chosen(index))),
             }
         }
-        if let Some(menu) = self.block_menu.clone().filter(|m| m.id == id) {
-            let count = BLOCK_ACTIONS.len();
-            match menu_step(&input.key, menu.selected, count) {
-                MenuStep::Pass => {}
-                MenuStep::Move(to) => {
-                    if let Some(m) = self.block_menu.as_mut() {
-                        m.selected = to;
-                    }
-                    return Some(KeyResult::done(vec![ControllerEffect::MenusChanged]));
-                }
-                MenuStep::Close => {
-                    self.block_menu = None;
-                    return Some(KeyResult::done(vec![ControllerEffect::MenusChanged]));
-                }
-                MenuStep::Choose(index) => {
-                    return Some(KeyResult::done(
-                        self.block_menu_chosen(BLOCK_ACTIONS[index].0),
-                    ));
-                }
-            }
-        }
         None
     }
 
@@ -2077,10 +2324,7 @@ impl EditorController {
         let mods = input.mods;
         let ctrl = mods.control || mods.meta;
         match &input.key {
-            Key::Escape => {
-                self.selection.clear();
-                Some(KeyResult::done(vec![ControllerEffect::RowsChanged]))
-            }
+            Key::Escape => Some(KeyResult::done(self.clear_selection())),
             Key::Backspace | Key::Delete => Some(KeyResult::done(self.delete_selection())),
             Key::Up | Key::Down if mods.alt && mods.shift => {
                 let up = input.key == Key::Up;
@@ -2128,45 +2372,105 @@ impl EditorController {
 
     // ----- Menus, toolbar, inspector and pointer actions -----
 
-    /// The insert menu's entry was chosen. Replaces the `/query` text with the new block: a block that is left empty
-    /// turns into the type, otherwise the new block follows this one.
-    pub fn insert_menu_chosen(&mut self, block_type: &str) -> Vec<ControllerEffect> {
-        let Some(trigger) = self.slash.take() else {
-            return self.insert_after_focus(block_type);
-        };
-        let Some(block) = self.block_by_id(&trigger.id) else {
-            return Vec::new();
-        };
-        let head = self.caret_in(&trigger.id).1;
-        let text = self.plain(&trigger.id, &trigger.field);
-        let end = clamp(&text, head.max(trigger.at));
-        let remaining = without(&text, trigger.at..end);
-        if let Err(err) =
-            self.doc
-                .replace_text(&trigger.id, &trigger.field, &self.locale, &remaining)
-        {
-            return error(err);
-        }
-        let turned = remaining.is_empty() && self.doc.turn_into(&block.id, block_type).is_ok();
-        let focus_id = if turned {
-            block.id.clone()
-        } else {
-            match self
-                .doc
-                .insert_block(block.parent.as_deref(), Some(&block.id), block_type)
-            {
-                Ok(new_id) => new_id,
-                Err(err) => return error(err),
-            }
-        };
-        let eff = self.after_change();
-        self.land(&focus_id, 0, 0, eff)
+    /// Opens the add-block dialog for `target`, with no query and the first block type highlighted. Closes the block
+    /// menu.
+    fn open_add_block(&mut self, target: AddTarget) -> Vec<ControllerEffect> {
+        self.block_menu = None;
+        self.block_menu_shown = false;
+        self.add_block = Some(AddBlockState {
+            target,
+            query: String::new(),
+            selected: 0,
+        });
+        vec![ControllerEffect::MenusChanged]
     }
 
-    /// The insert menu was closed by a pointer press outside it.
-    pub fn insert_menu_dismissed(&mut self) -> Vec<ControllerEffect> {
-        self.slash = None;
+    /// The add-block dialog's search text changed. The first match is highlighted again.
+    pub fn add_block_query(&mut self, text: &str) -> Vec<ControllerEffect> {
+        if let Some(state) = self.add_block.as_mut() {
+            state.query = text.to_string();
+            state.selected = 0;
+        }
         vec![ControllerEffect::MenusChanged]
+    }
+
+    /// Up (-1) or Down (+1) in the add-block dialog. The highlight stays on block types and stops at the ends.
+    pub fn add_block_move(&mut self, delta: isize) -> Vec<ControllerEffect> {
+        let count = self.add_block_choices().len();
+        if let Some(state) = self.add_block.as_mut()
+            && count > 0
+        {
+            state.selected =
+                (state.selected as isize + delta).clamp(0, count as isize - 1) as usize;
+        }
+        vec![ControllerEffect::MenusChanged]
+    }
+
+    /// A row of the add-block dialog was picked (a click, or Enter on the highlight). A heading does nothing. The block
+    /// goes where the dialog was opened: at the end of the page, or above or below its block. The new block takes the
+    /// focus, and its text is where the caret goes.
+    pub fn add_block_picked(&mut self, row: usize) -> Vec<ControllerEffect> {
+        let Some(state) = self.add_block.clone() else {
+            return Vec::new();
+        };
+        let Some(entry) = self
+            .add_block_rows()
+            .into_iter()
+            .nth(row)
+            .filter(|r| !r.heading)
+        else {
+            return Vec::new();
+        };
+        self.add_block = None;
+        self.insert_at(&state.target, &entry.block_type)
+    }
+
+    /// The add-block dialog was closed (Escape, its close control, or a click outside it).
+    pub fn add_block_dismissed(&mut self) -> Vec<ControllerEffect> {
+        self.add_block = None;
+        vec![ControllerEffect::MenusChanged]
+    }
+
+    /// Inserts a block of `block_type` for `target`, and focuses it. A block the registry does not allow there is
+    /// refused (the refusal is an error effect).
+    fn insert_at(&mut self, target: &AddTarget, block_type: &str) -> Vec<ControllerEffect> {
+        let result = match target {
+            AddTarget::End => match self.rows.iter().rev().find(|r| r.depth == 0).cloned() {
+                Some(last) => {
+                    self.doc
+                        .insert_block(last.parent.as_deref(), Some(&last.id), block_type)
+                }
+                None => self.doc.insert_block(None, None, block_type),
+            },
+            AddTarget::Below(id) => match self.block_by_id(id) {
+                Some(block) => {
+                    self.doc
+                        .insert_block(block.parent.as_deref(), Some(&block.id), block_type)
+                }
+                None => return error("The block is gone"),
+            },
+            AddTarget::Above(id) => match self.block_by_id(id) {
+                Some(block) => {
+                    // After the previous sibling, or first among the siblings when there is none.
+                    let index = self.index_of(id).unwrap_or(0);
+                    let before = self.rows[..index]
+                        .iter()
+                        .rev()
+                        .find(|r| r.parent == block.parent)
+                        .map(|r| r.id.clone());
+                    self.doc
+                        .insert_block(block.parent.as_deref(), before.as_deref(), block_type)
+                }
+                None => return error("The block is gone"),
+            },
+        };
+        match result {
+            Ok(new_id) => {
+                let eff = self.after_change();
+                self.land(&new_id, 0, 0, eff)
+            }
+            Err(err) => error(err),
+        }
     }
 
     /// The mention picker's own filter changed.
@@ -2272,12 +2576,13 @@ impl EditorController {
         vec![ControllerEffect::MenusChanged]
     }
 
-    /// A row's handle was clicked: the block becomes the selection (block mode).
-    pub fn handle_clicked(&mut self, row: usize) -> Vec<ControllerEffect> {
-        let Some(block) = self.rows.get(row) else {
+    /// Ends block selection: Escape, or the caret moved inside a block's text. Returns the rows change when there was a
+    /// selection to end.
+    pub fn clear_selection(&mut self) -> Vec<ControllerEffect> {
+        if self.selection.is_empty() {
             return Vec::new();
-        };
-        self.selection = vec![block.id.clone()];
+        }
+        self.selection.clear();
         vec![ControllerEffect::RowsChanged]
     }
 
@@ -2320,100 +2625,152 @@ impl EditorController {
         }
     }
 
-    /// The row's + button (the web editor's "add block below"): inserts an empty block after the row and opens the
-    /// insert menu on it. Inside a list the new block is a list item, elsewhere a paragraph.
-    pub fn add_below(&mut self, row: usize) -> Vec<ControllerEffect> {
-        let Some(block) = self.rows.get(row).cloned() else {
-            return Vec::new();
-        };
-        let kind = if block.block_type == LIST_ITEM {
-            LIST_ITEM
-        } else {
-            PARAGRAPH
-        };
-        match self
-            .doc
-            .insert_block(block.parent.as_deref(), Some(&block.id), kind)
-        {
-            Ok(new_id) => {
-                let eff = self.after_change();
-                let mut out = self.land(&new_id, 0, 0, eff);
-                out.extend(self.type_at_caret("/"));
-                out
-            }
-            Err(err) => error(err),
-        }
-    }
-
-    /// A row was long-pressed (phone grip) or right-clicked (desktop handle): opens the block menu for it.
-    pub fn long_pressed(&mut self, row: usize) -> Vec<ControllerEffect> {
+    /// A block's grip was clicked: the block becomes the selection, and its block menu opens. This is the one way a
+    /// block is selected with the pointer.
+    pub fn grip_clicked(&mut self, row: usize) -> Vec<ControllerEffect> {
         let Some(block) = self.rows.get(row) else {
             return Vec::new();
         };
         self.selection = vec![block.id.clone()];
-        self.block_menu = Some(BlockMenuState {
-            id: block.id.clone(),
-            selected: 0,
-        });
+        self.block_menu = Some(block.id.clone());
+        self.block_menu_shown = true;
         vec![
             ControllerEffect::RowsChanged,
             ControllerEffect::MenusChanged,
         ]
     }
 
-    /// The block menu's entry was chosen (an action name from [`BLOCK_ACTIONS`]).
+    /// A block menu entry was chosen. The actions are the ids of the menu the markup builds: select, comment, move up
+    /// or down, add a block above or below (opens the add-block dialog), duplicate above or below, and delete.
     pub fn block_menu_chosen(&mut self, action: &str) -> Vec<ControllerEffect> {
-        let Some(menu) = self.block_menu.take() else {
+        let Some(id) = self.block_menu.take() else {
             return Vec::new();
         };
-        let id = menu.id;
-        let mut out = match action {
-            "comment" => self.open_comments(Some(id.clone()), vec![id.clone()]),
-            "duplicate" => match self.doc.duplicate(&id) {
-                Ok(new_id) => {
-                    let eff = self.after_change();
-                    self.land(&new_id, 0, 0, eff)
-                }
-                Err(err) => error(err),
-            },
-            "delete" => {
-                self.selection = vec![id.clone()];
-                self.delete_selection()
-            }
-            "indent" | "outdent" | "move-up" | "move-down" => {
-                let result = match action {
-                    "indent" => self.doc.indent(&id),
-                    "outdent" => self.doc.outdent(&id),
-                    "move-up" => self.doc.move_up(&id),
-                    _ => self.doc.move_down(&id),
-                };
-                match result {
-                    Ok(()) => {
-                        let eff = self.after_change();
-                        self.land(&id, 0, 0, eff)
-                    }
-                    Err(err) => error(err),
-                }
-            }
-            _ => Vec::new(),
+        self.block_menu_shown = false;
+        let mut out = match BlockAction::from_menu(action) {
+            Some(action) => self.block_action(action, vec![id], false),
+            None => Vec::new(),
         };
         out.push(ControllerEffect::MenusChanged);
         out
     }
 
-    /// The block menu was closed by a pointer press outside it.
+    /// A block shortcut. It acts on the block selection when there is one, else on the focused block.
+    fn block_shortcut(&mut self, action: BlockAction, focused: &str) -> Vec<ControllerEffect> {
+        let selected = self.selection_in_order();
+        if selected.is_empty() {
+            self.block_action(action, vec![focused.to_string()], false)
+        } else {
+            self.block_action(action, selected, true)
+        }
+    }
+
+    /// Runs a block action on `ids`, which are in display order and not empty. With `keep_selection` (a block selection)
+    /// the blocks stay selected and the focus stays where it was; otherwise the focus lands on the block the action made.
+    /// Each action is one undo step per block it changes.
+    fn block_action(
+        &mut self,
+        action: BlockAction,
+        ids: Vec<String>,
+        keep_selection: bool,
+    ) -> Vec<ControllerEffect> {
+        let Some(first) = ids.first().cloned() else {
+            return Vec::new();
+        };
+        let last = ids.last().cloned().unwrap_or_else(|| first.clone());
+        match action {
+            BlockAction::Select => {
+                self.selection = ids;
+                vec![ControllerEffect::RowsChanged]
+            }
+            BlockAction::Comment => self.open_comments(Some(first.clone()), ids),
+            BlockAction::MoveUp | BlockAction::MoveDown => {
+                let up = action == BlockAction::MoveUp;
+                let mut order = ids;
+                if !up {
+                    order.reverse();
+                }
+                for id in &order {
+                    let moved = if up {
+                        self.doc.move_up(id)
+                    } else {
+                        self.doc.move_down(id)
+                    };
+                    if let Err(err) = moved {
+                        let mut eff = self.after_change();
+                        eff.extend(error(err));
+                        return eff;
+                    }
+                }
+                let eff = self.after_change();
+                if keep_selection {
+                    eff
+                } else {
+                    self.land(&first, 0, 0, eff)
+                }
+            }
+            BlockAction::AddAbove => self.open_add_block(AddTarget::Above(first)),
+            BlockAction::AddBelow => self.open_add_block(AddTarget::Below(last)),
+            BlockAction::DuplicateAbove | BlockAction::DuplicateBelow => {
+                let above = action == BlockAction::DuplicateAbove;
+                let mut copies = Vec::new();
+                for id in &ids {
+                    let copy = match self.doc.duplicate(id) {
+                        Ok(copy) => copy,
+                        Err(err) => {
+                            let mut eff = self.after_change();
+                            eff.extend(error(err));
+                            return eff;
+                        }
+                    };
+                    // The copy lands after its block; "above" moves it back over the block.
+                    let placed = if above {
+                        self.doc.move_up(&copy)
+                    } else {
+                        Ok(())
+                    };
+                    if let Err(err) = placed {
+                        let mut eff = self.after_change();
+                        eff.extend(error(err));
+                        return eff;
+                    }
+                    copies.push(copy);
+                }
+                let eff = self.after_change();
+                if keep_selection {
+                    self.selection = copies;
+                    eff
+                } else {
+                    self.land(&copies[0], 0, 0, eff)
+                }
+            }
+            BlockAction::Delete => {
+                self.selection = ids;
+                self.delete_selection()
+            }
+        }
+    }
+
+    /// The block menu was closed without a choice (Escape, or a click outside it).
     pub fn block_menu_dismissed(&mut self) -> Vec<ControllerEffect> {
-        self.block_menu = None;
+        self.block_menu_shown = false;
         vec![ControllerEffect::MenusChanged]
     }
 
-    /// A block was dropped before row `to`, at `depth`. Its parent is the nearest row above the drop point one level
-    /// shallower; its index is the number of siblings above the drop point.
-    pub fn drag_dropped(&mut self, from: usize, to: usize, depth: usize) -> Vec<ControllerEffect> {
-        let Some(block) = self.rows.get(from).cloned() else {
-            return Vec::new();
-        };
-        let above = &self.rows[..to.min(self.rows.len())];
+    /// Where a block from row `from` lands when dropped before row `to`, at `depth`: its id, its new parent (the
+    /// nearest row above the drop point one level shallower, or the page root) and its index among that parent's
+    /// children. `None` when the drop changes nothing (onto its own row, or just after it) or the rows are out of range.
+    fn drop_landing(
+        &self,
+        from: usize,
+        to: usize,
+        depth: usize,
+    ) -> Option<(String, Option<String>, usize)> {
+        let block = self.rows.get(from)?;
+        if to == from || to == from + 1 || to > self.rows.len() {
+            return None;
+        }
+        let above = &self.rows[..to];
         let parent = if depth == 0 {
             None
         } else {
@@ -2427,18 +2784,50 @@ impl EditorController {
             .iter()
             .filter(|r| r.parent == parent && r.id != block.id)
             .count();
+        Some((block.id.clone(), parent, index))
+    }
+
+    /// Whether a drop of row `from` before row `to`, at `depth`, may happen: it moves the block, the block is not
+    /// locked by its template, and its new parent allows its block type (`registry::allowed_child`). The markup draws
+    /// the drop line only where this holds, and a drop where it does not holds does nothing.
+    pub fn drag_allowed(&self, from: usize, to: usize, depth: usize) -> bool {
+        let Some((id, parent, _)) = self.drop_landing(from, to, depth) else {
+            return false;
+        };
+        let block = &self.rows[from];
+        if block.templated || parent.as_deref() == Some(id.as_str()) {
+            return false;
+        }
+        let parent_type = parent
+            .as_deref()
+            .and_then(|p| self.rows.iter().find(|r| r.id == p))
+            .map(|r| r.block_type.as_str());
+        registry::allowed_child(parent_type, &block.block_type)
+    }
+
+    /// A block was dropped before row `to`, at `depth`, as one change (one undo step). A drop that
+    /// [`Self::drag_allowed`] refuses does nothing.
+    pub fn drag_dropped(&mut self, from: usize, to: usize, depth: usize) -> Vec<ControllerEffect> {
+        if !self.drag_allowed(from, to, depth) {
+            return Vec::new();
+        }
+        let Some((id, parent, index)) = self.drop_landing(from, to, depth) else {
+            return Vec::new();
+        };
         self.block_menu = None;
-        match self.doc.move_block(&block.id, parent.as_deref(), index) {
+        self.block_menu_shown = false;
+        match self.doc.move_block(&id, parent.as_deref(), index) {
             Ok(()) => {
-                self.selection = vec![block.id.clone()];
+                self.selection = vec![id];
                 self.after_change()
             }
             Err(err) => error(err),
         }
     }
 
-    /// A toolbar action: `bold`, `italic`, `underline`, `strike`, `code`, `link`, `mention`, `emoji`, `insert`,
-    /// `block-menu`, `indent`, `outdent`, `move-up`, `move-down`, `comment` or `done`. Unknown names do nothing.
+    /// A toolbar action: `undo`, `redo`, `bold`, `italic`, `underline`, `strike`, `code`, `link`, `mention`, `emoji`,
+    /// `insert` (the add-block dialog), `block-menu`, `move-up`, `move-down`, `comment` or `done`. Unknown names do
+    /// nothing.
     pub fn toolbar(&mut self, action: &str) -> Vec<ControllerEffect> {
         // Undo and redo of this user's own changes (the web toolbar's arrows).
         if action == "undo" || action == "redo" {
@@ -2472,35 +2861,17 @@ impl EditorController {
             "link" => self.open_link(),
             "mention" => self.type_at_caret("@"),
             "emoji" => self.type_at_caret(":"),
-            "insert" => self.type_at_caret("/"),
+            "insert" => self.open_add_block(AddTarget::End),
             "block-menu" => match self.focus_block().and_then(|b| self.index_of(&b.id)) {
-                Some(row) => self.long_pressed(row),
+                Some(row) => self.grip_clicked(row),
                 None => Vec::new(),
             },
-            "indent" | "outdent" | "move-up" | "move-down" => {
+            "move-up" | "move-down" => {
                 let Some((block, anchor, head)) = self.focus_with_caret() else {
                     return Vec::new();
                 };
-                match action {
-                    "indent" => match self.doc.indent(&block.id) {
-                        Ok(()) => {
-                            let eff = self.after_change();
-                            self.land(&block.id, anchor, head, eff)
-                        }
-                        Err(_) => Vec::new(),
-                    },
-                    "outdent" => match self.doc.outdent(&block.id) {
-                        Ok(()) => {
-                            let eff = self.after_change();
-                            self.land(&block.id, anchor, head, eff)
-                        }
-                        Err(_) => Vec::new(),
-                    },
-                    _ => {
-                        let up = action == "move-up";
-                        self.move_block(&block.id, up, anchor, head).effects
-                    }
-                }
+                self.move_block(&block.id, action == "move-up", anchor, head)
+                    .effects
             }
             "comment" => self.comment_for_selection(),
             "done" => {
@@ -2686,16 +3057,24 @@ impl EditorController {
                 },
             ),
             _ => {
-                let kind = self
+                let specs = self
                     .fields
                     .get(&block.block_type)
-                    .and_then(|specs| specs.iter().find(|s| s.key == key))
-                    .map(|s| s.kind);
-                let Some(kind) = kind else {
+                    .cloned()
+                    .unwrap_or_default();
+                let Some(spec) = specs.iter().find(|s| s.key == key) else {
                     return error(format!("No inspector field '{key}' on this block"));
                 };
-                match value_for(kind, raw) {
-                    Ok(value) => self.doc.set_prop(&block.id, key, value),
+                match value_for(spec.kind, raw) {
+                    Ok(value) => {
+                        let value = bounded(spec, value);
+                        // A number that bounds some `values` entries holds them to its new value, in the same change.
+                        let mut writes = vec![(key.to_string(), value.clone())];
+                        if let Some(bound) = value.as_f64() {
+                            writes.extend(clamp_to_prop(&block, &specs, key, bound as i64));
+                        }
+                        self.doc.set_props(&block.id, &writes)
+                    }
                     Err(message) => return error(message),
                 }
             }
@@ -2706,6 +3085,82 @@ impl EditorController {
                 self.refocus(eff)
             }
             Err(err) => error(err),
+        }
+    }
+
+    /// The Add button of a list field of the focused block: appends a row.
+    pub fn list_add(&mut self, key: &str) -> Vec<ControllerEffect> {
+        self.list_edit(key, ListEdit::Add)
+    }
+
+    /// The remove button of row `row` of a list field of the focused block.
+    pub fn list_remove(&mut self, key: &str, row: usize) -> Vec<ControllerEffect> {
+        self.list_edit(key, ListEdit::Remove(row))
+    }
+
+    /// The up (`delta` -1) or down (1) button of row `row` of a list field of the focused block.
+    pub fn list_move(&mut self, key: &str, row: usize, delta: isize) -> Vec<ControllerEffect> {
+        self.list_edit(key, ListEdit::Move { row, delta })
+    }
+
+    /// A text item field of row `row` of a list field of the focused block changed. `raw` is the new text.
+    pub fn list_set(
+        &mut self,
+        key: &str,
+        row: usize,
+        field: &str,
+        raw: &str,
+    ) -> Vec<ControllerEffect> {
+        self.list_edit(key, ListEdit::Set { row, field, raw })
+    }
+
+    /// One stepper of a `values` item field of row `row`: the entry at axis `slot` moves by `delta`, held to its bounds.
+    pub fn list_step(
+        &mut self,
+        key: &str,
+        row: usize,
+        field: &str,
+        slot: usize,
+        delta: i64,
+    ) -> Vec<ControllerEffect> {
+        self.list_edit(
+            key,
+            ListEdit::Step {
+                row,
+                field,
+                slot,
+                delta,
+            },
+        )
+    }
+
+    /// Applies one edit of a list field of the focused block as one change: the list, and any `values` fields of other
+    /// lists that line up with it.
+    fn list_edit(&mut self, key: &str, edit: ListEdit) -> Vec<ControllerEffect> {
+        let Some(block) = self.focus_block() else {
+            return Vec::new();
+        };
+        let specs = self
+            .fields
+            .get(&block.block_type)
+            .cloned()
+            .unwrap_or_default();
+        let Some(spec) = specs
+            .iter()
+            .find(|s| s.key == key && s.kind == FieldKind::List)
+        else {
+            return error(format!("No list field '{key}' on this block"));
+        };
+        match list_writes(&block, &specs, spec, edit) {
+            Ok(writes) if writes.is_empty() => Vec::new(),
+            Ok(writes) => match self.doc.set_props(&block.id, &writes) {
+                Ok(()) => {
+                    let eff = self.after_change();
+                    self.refocus(eff)
+                }
+                Err(err) => error(err),
+            },
+            Err(message) => error(message),
         }
     }
 
@@ -2800,24 +3255,6 @@ impl EditorController {
                 self.land(&new_id, 0, 0, eff)
             }
             Err(err) => error(err),
-        }
-    }
-
-    /// Inserts after the focused block, or at the end of the page when nothing is focused.
-    fn insert_after_focus(&mut self, block_type: &str) -> Vec<ControllerEffect> {
-        if let Some(block) = self.focus_block() {
-            return self.insert_after(&block, block_type);
-        }
-        let last_root = self.rows.iter().rev().find(|r| r.depth == 0).cloned();
-        match last_root {
-            Some(block) => self.insert_after(&block, block_type),
-            None => match self.doc.insert_block(None, None, block_type) {
-                Ok(new_id) => {
-                    let eff = self.after_change();
-                    self.land(&new_id, 0, 0, eff)
-                }
-                Err(err) => error(err),
-            },
         }
     }
 
@@ -3102,6 +3539,10 @@ fn locale_label(code: &str) -> String {
 
 /// The inspector's display text of one prop value.
 fn display_value(value: Option<&Value>, kind: FieldKind) -> String {
+    if matches!(kind, FieldKind::List | FieldKind::Values) {
+        // Rows are shown from their own cells, not as text.
+        return String::new();
+    }
     match value {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(s)) => s.clone(),
@@ -3143,10 +3584,302 @@ fn value_for(kind: FieldKind, raw: &str) -> Result<Value, String> {
             parse_tags(raw).into_iter().map(Value::String).collect(),
         )),
         FieldKind::Json => serde_json::from_str(raw).map_err(|e| format!("Not valid JSON: {e}")),
+        FieldKind::List | FieldKind::Values => Err("Rows are edited one by one".to_string()),
         FieldKind::Text
         | FieldKind::TextArea
         | FieldKind::Select
         | FieldKind::Url
         | FieldKind::Media => Ok(Value::String(raw.to_string())),
     }
+}
+
+/// The rows of the list prop `key`, as plain JSON. Empty when the prop is absent or not an array.
+fn list_items(block: &BlockRow, key: &str) -> Vec<Value> {
+    block
+        .props
+        .get(key)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The upper bound of a `values` field's entries: the number in the prop named by `max_prop`. Unbounded when that prop
+/// is missing.
+fn values_max(block: &BlockRow, field: &FieldSpec) -> i64 {
+    match &field.max_prop {
+        Some(prop) => block
+            .props
+            .get(prop)
+            .and_then(Value::as_f64)
+            .map_or(i64::MAX, |v| v as i64),
+        None => field.max.unwrap_or(i64::MAX),
+    }
+}
+
+/// A number field's value, held to its registry bounds (`min`, `max`). Other values pass unchanged.
+fn bounded(spec: &FieldSpec, value: Value) -> Value {
+    if spec.kind != FieldKind::Number || (spec.min.is_none() && spec.max.is_none()) {
+        return value;
+    }
+    let Some(n) = value.as_f64() else {
+        return value;
+    };
+    let lo = spec.min.map_or(f64::MIN, |m| m as f64);
+    let hi = spec.max.map_or(f64::MAX, |m| m as f64);
+    serde_json::Number::from_f64(n.clamp(lo, hi)).map_or(value, Value::Number)
+}
+
+/// The writes that hold every `values` entry of the list rows of `specs` to 0..=`bound`, where the entries' bound is
+/// the prop `prop`. Only lists that have such a field are written.
+fn clamp_to_prop(
+    block: &BlockRow,
+    specs: &[FieldSpec],
+    prop: &str,
+    bound: i64,
+) -> Vec<(String, Value)> {
+    let mut writes = Vec::new();
+    for list in specs.iter().filter(|s| s.kind == FieldKind::List) {
+        let fields: Vec<&FieldSpec> = list
+            .item_fields
+            .iter()
+            .filter(|f| f.kind == FieldKind::Values && f.max_prop.as_deref() == Some(prop))
+            .collect();
+        if fields.is_empty() {
+            continue;
+        }
+        let mut rows = list_items(block, &list.key);
+        for row in rows.iter_mut() {
+            let Some(obj) = row.as_object_mut() else {
+                continue;
+            };
+            for field in &fields {
+                let clamped: Option<Vec<Value>> = obj
+                    .get(&field.key)
+                    .and_then(Value::as_array)
+                    .map(|entries| {
+                        entries
+                            .iter()
+                            .map(|e| Value::from(entry_number(e).clamp(0, bound.max(0))))
+                            .collect()
+                    });
+                if let Some(clamped) = clamped {
+                    obj.insert(field.key.clone(), Value::Array(clamped));
+                }
+            }
+        }
+        writes.push((list.key.clone(), Value::Array(rows)));
+    }
+    writes
+}
+
+/// One `values` entry as an integer (0 when it is not a number).
+fn entry_number(entry: &Value) -> i64 {
+    entry.as_f64().map_or(0, |v| v as i64)
+}
+
+/// How an edit of an axis row (a row of a list that `values` fields line up with) moves the entries of those fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AxisEdit {
+    /// A row was inserted at this index; its entry is 0.
+    Insert(usize),
+    /// The row at this index was removed.
+    Remove(usize),
+    /// The rows at these two indices swapped.
+    Swap(usize, usize),
+}
+
+/// The entries of one `values` field after an axis edit: moved as the rows moved, padded or cut to `axes_len`, and
+/// held to 0..=`max`.
+fn reconcile_entries(entries: &[Value], edit: AxisEdit, axes_len: usize, max: i64) -> Vec<Value> {
+    let mut nums: Vec<i64> = entries.iter().map(entry_number).collect();
+    match edit {
+        AxisEdit::Insert(at) => {
+            nums.resize(nums.len().max(at), 0);
+            nums.insert(at, 0);
+        }
+        AxisEdit::Remove(at) => {
+            if at < nums.len() {
+                nums.remove(at);
+            }
+        }
+        AxisEdit::Swap(a, b) => {
+            if a < nums.len() && b < nums.len() {
+                nums.swap(a, b);
+            }
+        }
+    }
+    nums.resize(axes_len, 0);
+    nums.into_iter()
+        .map(|n| Value::from(n.clamp(0, max.max(0))))
+        .collect()
+}
+
+/// One edit of a list field, by row index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ListEdit<'a> {
+    Add,
+    Remove(usize),
+    /// Swaps the row with the one `delta` rows away (-1 up, 1 down). A move past either end changes nothing.
+    Move {
+        row: usize,
+        delta: isize,
+    },
+    /// Sets one item field of a row from its text.
+    Set {
+        row: usize,
+        field: &'a str,
+        raw: &'a str,
+    },
+    /// Moves one entry of a `values` item field, the entry at `slot` (an axis index), by `delta`.
+    Step {
+        row: usize,
+        field: &'a str,
+        slot: usize,
+        delta: i64,
+    },
+}
+
+/// The item field `key` of a list field.
+fn item_field<'a>(spec: &'a FieldSpec, key: &str) -> Result<&'a FieldSpec, String> {
+    spec.item_fields
+        .iter()
+        .find(|f| f.key == key)
+        .ok_or_else(|| format!("No field '{key}' in {}", spec.label))
+}
+
+/// A new row of a list field: text and tags empty, each `values` field zero for every axis of its sibling list.
+fn new_row(block: &BlockRow, spec: &FieldSpec) -> Value {
+    let mut row = Map::new();
+    for field in &spec.item_fields {
+        let value = match field.kind {
+            FieldKind::Values => {
+                let axes = field
+                    .of
+                    .as_deref()
+                    .map_or(0, |of| list_items(block, of).len());
+                Value::Array(vec![Value::from(0); axes])
+            }
+            FieldKind::Tags => Value::Array(Vec::new()),
+            _ => Value::String(String::new()),
+        };
+        row.insert(field.key.clone(), value);
+    }
+    Value::Object(row)
+}
+
+/// The writes of one list edit: the edited list, and every list whose `values` fields line up with it (for an axis
+/// edit). Empty when the edit changes nothing (a move past either end). Errors name what is not allowed.
+fn list_writes(
+    block: &BlockRow,
+    specs: &[FieldSpec],
+    spec: &FieldSpec,
+    edit: ListEdit,
+) -> Result<Vec<(String, Value)>, String> {
+    let mut items = list_items(block, &spec.key);
+    let count = items.len();
+    let axis = match edit {
+        ListEdit::Add => {
+            if spec.max.is_some_and(|max| count as i64 >= max) {
+                return Err(format!(
+                    "{} takes at most {} rows",
+                    spec.label,
+                    spec.max.unwrap_or_default()
+                ));
+            }
+            items.push(new_row(block, spec));
+            Some(AxisEdit::Insert(count))
+        }
+        ListEdit::Remove(row) => {
+            if row >= count {
+                return Err("No such row".to_string());
+            }
+            if spec.min.is_some_and(|min| count as i64 <= min) {
+                return Err(format!(
+                    "{} needs at least {} rows",
+                    spec.label,
+                    spec.min.unwrap_or_default()
+                ));
+            }
+            items.remove(row);
+            Some(AxisEdit::Remove(row))
+        }
+        ListEdit::Move { row, delta } => {
+            if row >= count {
+                return Err("No such row".to_string());
+            }
+            let Some(to) = row.checked_add_signed(delta).filter(|to| *to < count) else {
+                return Ok(Vec::new());
+            };
+            items.swap(row, to);
+            Some(AxisEdit::Swap(row, to))
+        }
+        ListEdit::Set { row, field, raw } => {
+            let target = item_field(spec, field)?;
+            if target.kind == FieldKind::Values {
+                return Err("Values change with their steppers".to_string());
+            }
+            let value = value_for(target.kind, raw)?;
+            let item = items.get_mut(row).ok_or("No such row")?;
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert(field.to_string(), value);
+            }
+            None
+        }
+        ListEdit::Step {
+            row,
+            field,
+            slot,
+            delta,
+        } => {
+            let target = item_field(spec, field)?;
+            if target.kind != FieldKind::Values {
+                return Err(format!("'{field}' is not a values field"));
+            }
+            let max = values_max(block, target);
+            let item = items.get_mut(row).ok_or("No such row")?;
+            let entries = item
+                .get_mut(field)
+                .and_then(Value::as_array_mut)
+                .ok_or_else(|| format!("No values in '{field}'"))?;
+            let current = entries.get(slot).ok_or("No such axis")?;
+            let next = (entry_number(current) + delta).clamp(0, max.max(0));
+            entries[slot] = Value::from(next);
+            None
+        }
+    };
+
+    let mut writes = vec![(spec.key.clone(), Value::Array(items.clone()))];
+    if let Some(axis) = axis {
+        let axes_len = items.len();
+        for list in specs.iter().filter(|s| s.kind == FieldKind::List) {
+            let fields: Vec<&FieldSpec> = list
+                .item_fields
+                .iter()
+                .filter(|f| {
+                    f.kind == FieldKind::Values && f.of.as_deref() == Some(spec.key.as_str())
+                })
+                .collect();
+            if fields.is_empty() {
+                continue;
+            }
+            let mut rows = list_items(block, &list.key);
+            for row in rows.iter_mut() {
+                let Some(obj) = row.as_object_mut() else {
+                    continue;
+                };
+                for field in &fields {
+                    let entries: Vec<Value> = obj
+                        .get(&field.key)
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    let reconciled =
+                        reconcile_entries(&entries, axis, axes_len, values_max(block, field));
+                    obj.insert(field.key.clone(), Value::Array(reconciled));
+                }
+            }
+            writes.push((list.key.clone(), Value::Array(rows)));
+        }
+    }
+    Ok(writes)
 }

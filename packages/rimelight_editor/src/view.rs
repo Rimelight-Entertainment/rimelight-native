@@ -3,6 +3,7 @@
 //! No Slint types here. The app's macro converts a [`RowView`] to the `EditorRow` struct of `types.slint`.
 
 use rimelight_content::editor::{BlockRow, MarkKind, Mention, Span, TextValue};
+use serde_json::Value;
 
 /// One block row as the editor shows it.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,7 +30,6 @@ pub struct RowView {
     pub web_only: bool,
     /// The embed URL of a web-only block, empty otherwise. Built by [`crate::webview::embed_url`].
     pub web_url: String,
-    pub placeholder: String,
     /// True when the block is part of the block-mode selection.
     pub selected: bool,
     /// Colour and name of a co-editor whose caret is in this block (hex colour, for example "#3b82f6").
@@ -47,6 +47,66 @@ pub struct RowView {
     pub language: String,
     /// An image whose `src` is a `drive://` reference: its file, badge and thumbnail state. `None` otherwise.
     pub drive: Option<DriveRowView>,
+    /// A `RadarChart` block's axes, scale and series. `None` for every other block.
+    pub radar: Option<RadarView>,
+}
+
+/// A `RadarChart` block: the axis labels, the scale (the number of steps), and one series per row of its `series` list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RadarView {
+    pub axes: Vec<String>,
+    pub steps: i32,
+    pub series: Vec<RadarSeriesView>,
+}
+
+/// One series of a radar chart: its name and one value per axis.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RadarSeriesView {
+    pub name: String,
+    pub values: Vec<i32>,
+}
+
+/// The radar chart of a `RadarChart` block, from its `axes`, `steps` and `series` props.
+fn radar_view(row: &BlockRow) -> RadarView {
+    let list = |key: &str| -> Vec<Value> {
+        row.props
+            .get(key)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let text = |item: &Value, key: &str| -> String {
+        item.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    RadarView {
+        axes: list("axes")
+            .iter()
+            .map(|axis| text(axis, "label"))
+            .collect(),
+        steps: row
+            .props
+            .get("steps")
+            .and_then(Value::as_f64)
+            .map_or(5, |v| v as i32),
+        series: list("series")
+            .iter()
+            .map(|series| RadarSeriesView {
+                name: text(series, "name"),
+                values: series.get("values").and_then(Value::as_array).map_or_else(
+                    Vec::new,
+                    |values| {
+                        values
+                            .iter()
+                            .map(|v| v.as_f64().map_or(0, |n| n as i32))
+                            .collect()
+                    },
+                ),
+            })
+            .collect(),
+    }
 }
 
 /// The drive file an image block shows: its `drive://` reference, the file's name once resolved, the badge, and whether a
@@ -100,11 +160,6 @@ pub fn row_view(
     web_url: String,
 ) -> RowView {
     let inline = row.inline_field.is_some();
-    let placeholder = if inline && text.plain.is_empty() && row.block_type == "ParagraphBlock" {
-        "Type / for blocks".to_string()
-    } else {
-        String::new()
-    };
     RowView {
         id: row.id.clone(),
         block_type: row.block_type.clone(),
@@ -130,7 +185,6 @@ pub fn row_view(
         restricted: row.access.visibility.is_some() || !row.access.allowed_roles.is_empty(),
         web_only: row.web_only,
         web_url,
-        placeholder,
         selected,
         presence,
         fallback: false,
@@ -144,6 +198,7 @@ pub fn row_view(
             .to_string(),
         comment_count: 0,
         drive: None,
+        radar: (row.block_type == "RadarChart").then(|| radar_view(row)),
     }
 }
 

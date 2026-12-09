@@ -28,6 +28,10 @@
 // Accessibility. Slint 1.18.1 has no dialog role. The panel is `region` with the caller's label (the closest landmark).
 import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { Icons, IconOption } from "../icons.slint";
+import { Button } from "button.slint";
+import { SearchField } from "search-field.slint";
+import { ScrollView } from "scroll-area.slint";
 
 export component Popover inherits Rectangle {
     // Accessible name of the panel. Required: it is what a screen reader announces on open.
@@ -198,3 +202,95 @@ export component Popover inherits Rectangle {
         }
     }
 }
+
+// IconPicker: the current icon and its name on a button. The popover holds a search field and a grid of icons. `icons` is
+// what the grid shows; the caller sets it (Rust filters the Icons set on `search`, so only names in the set are offered).
+// Picking an icon calls `picked(name)` and closes the popover.
+export component IconPicker inherits Rectangle {
+    // The chosen icon's name (for example `file-text`). Shown with its icon.
+    in property <string> value;
+    // Accessible name of the trigger and the popover.
+    in property <string> accessible-name;
+    in property <[IconOption]> icons;
+    // The search text changed.
+    callback search(string);
+    callback picked(string);
+
+    height: Tokens.size-control-md;
+    // The trigger hugs its content (icon, name, chevron) and is never narrower than a Select's trigger (160px).
+    min-width: 160px;
+    preferred-width: max(160px, row.preferred-width);
+
+    row := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        alignment: start;
+
+        trig := Button {
+            // Fills the row (at least the 160px minimum above); the content sets the width otherwise.
+            full-width: true;
+            text: root.value;
+            leading-icon: Icons.icon-for(root.value);
+            trailing-icon: Icons.chevron-down;
+            accessible-name: root.accessible-name;
+            pointer-pressed => { pop.trigger-pressed(); }
+            clicked => {
+                trig.focus-me();
+                pop.trigger-clicked();
+            }
+        }
+    }
+
+    pop := Popover {
+        accessible-name: root.accessible-name;
+        anchor-height: trig.height;
+        panel-width: 320px;
+
+        VerticalLayout {
+            spacing: Tokens.space-2;
+
+            SearchField {
+                placeholder: "Search icons";
+                accessible-name: "Search icons";
+                changed(text) => { root.search(text); }
+            }
+
+            ScrollView {
+                height: 240px;
+
+                GridLayout {
+                    spacing: Tokens.space-1;
+
+                    for icon[i] in root.icons: Rectangle {
+                        row: Math.floor(i / 8);
+                        col: Math.mod(i, 8);
+                        width: 36px;
+                        height: 36px;
+                        border-radius: Tokens.radius-r6;
+                        background: icon-touch.has-hover ? Tokens.button-ghost-bg-hover : transparent;
+
+                        Image {
+                            width: Tokens.icon-medium;
+                            height: Tokens.icon-medium;
+                            source: icon.image;
+                            colorize: Tokens.text-primary;
+                        }
+
+                        icon-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            accessible-role: button;
+                            accessible-label: icon.name;
+                            clicked => {
+                                root.picked(icon.name);
+                                pop.close();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

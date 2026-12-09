@@ -291,6 +291,7 @@ fn tab_menu_items(rows: &[TabMenuRow]) -> ModelRc<MenuItem> {
             disabled: !row.enabled,
             danger: false,
             checked: MenuChecked::None,
+            mark: ::slint::Color::default(),
             parent: Default::default(),
         })
         .collect();

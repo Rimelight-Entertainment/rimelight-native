@@ -241,7 +241,7 @@ App side (`crates/space_ui/src/slint_ui/content_editor.rs`, new file, expanded o
 ```rust
 rimelight_editor::wire_block_editor!(
     ContentEditorPage, EditorRow, RemoteCaret, InsertItem, MentionItem, InspectorField, KeyOutcome,
-    EmojiItem, BlockMenuItem, LocaleItem, CommentItem, PresenceItem
+    EmojiItem, LocaleItem, CommentItem, PresenceItem
 );
 
 struct Bound(Rc<BlockEditorBinding>);
@@ -276,6 +276,7 @@ space_area_content::wire_content!(
     ListRowItem,
     MultiOption,
     ChoiceItem,
+    SelectOption,
     PageHeaderItem,
     CollectionRowItem,
     FieldRowItem,

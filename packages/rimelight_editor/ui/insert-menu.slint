@@ -1,75 +1,169 @@
-// The `/` insert menu (design section 6). The list of block types for the typed query, one row each, with the
-// highlighted row drawn. The block editor keeps the keyboard (the text keeps focus), so this has no focus of its own:
-// Up, Down and Enter arrive through the block editor's key handling, and the pointer chooses by click.
+// The add-block picker (design section 6): a search field over the block types the target allows, grouped under their
+// category headings. It is the content of the library Dialog that block-editor.slint opens and closes. The rows come from
+// Rust as one flat list (a heading, then its block types), all the same height, so the highlight can scroll into view.
+//
+// Keys. The search field takes the focus when the dialog opens (`focus-search`). Up and Down move the highlight (`move`,
+// -1 or +1). Return picks the highlight (`picked`), and so does the field's own submit. Escape is the dialog's. Keys the
+// field does not take bubble up to the scope below. A click on a block type picks it.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { SearchField } from "@rimelight_ui/components/search-field.slint";
 import { InsertItem } from "types.slint";
 
-export component InsertMenu inherits Rectangle {
-    in property <[InsertItem]> items;
-    in property <int> selected: 0;
+export component AddBlockPicker inherits Rectangle {
+    // The rows: a category heading (`heading`) or a block type. Rust filters them by the query.
+    in property <[InsertItem]> rows;
+    // Index into `rows` of the highlighted block type, or -1 for none.
+    in property <int> highlight: -1;
+    // The search text. Two-way with the field.
+    in-out property <string> query;
+    // Height of one row, headings and block types alike.
+    in property <length> row-height: Tokens.size-control-md;
+    // The list's tallest visible height. A shorter list takes the height of its rows.
+    in property <length> list-max-height: 320px;
 
-    callback chosen(string);
+    callback query-changed(string);
+    callback move(int);
+    callback picked(int);
 
-    width: 280px;
-    background: Tokens.surface-overlay;
-    border-color: Tokens.border-subtle;
-    border-width: 1px;
-    border-radius: Tokens.radius-surface;
-    height: list.preferred-height + Tokens.space-2;
+    horizontal-stretch: 1;
+    height: body.preferred-height;
 
-    list := VerticalLayout {
-        x: Tokens.space-1;
-        y: Tokens.space-1;
-        width: parent.width - Tokens.space-2;
+    // The dialog content is created on each open: start with an empty search and the field focused.
+    init => {
+        root.query = "";
+        search.focus();
+    }
 
-        for item[index] in root.items : Rectangle {
-            height: Tokens.size-menu-row-height;
-            border-radius: Tokens.radius-control;
-            background: index == root.selected ? Tokens.selection : transparent;
+    public function focus-search() {
+        search.focus();
+    }
 
-            HorizontalLayout {
-                padding-left: Tokens.space-2;
-                padding-right: Tokens.space-2;
-                spacing: Tokens.space-2;
-                alignment: start;
+    // Keeps the highlighted row inside the visible part of the list.
+    changed highlight => {
+        if (root.highlight >= 0) {
+            let top = root.highlight * root.row-height;
+            if (top < -list.content-y) {
+                list.content-y = -top;
+            }
+            if (top + root.row-height > -list.content-y + list.visible-height) {
+                list.content-y = -(top + root.row-height - list.visible-height);
+            }
+        }
+    }
 
-                Image {
-                    width: Icons.small-size;
-                    height: Icons.small-size;
-                    colorize: Tokens.text-muted;
-                    // Icon keys map to the Lucide icons the library ships. Unknown keys get the document icon.
-                    source: item.icon-key == "minus" ? Icons.minus
-                        : item.icon-key == "chevron-right" ? Icons.chevron-right
-                        : item.icon-key == "search" ? Icons.search
-                        : Icons.file-text;
+    keys := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.move(-1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.move(1);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                if (root.highlight >= 0) {
+                    root.picked(root.highlight);
                 }
+                return accept;
+            }
+            return reject;
+        }
 
-                Text {
-                    text: item.label;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: Type.body.weight;
-                    color: Tokens.text-primary;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
+        body := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            spacing: Tokens.space-2;
+
+            search := SearchField {
+                text <=> root.query;
+                placeholder: "Search blocks";
+                accessible-name: "Search blocks";
+                changed(value) => {
+                    root.query-changed(value);
                 }
-
-                // The registry category, as a faint group name.
-                Text {
-                    text: item.category;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                    color: Tokens.text-faint;
-                    vertical-alignment: center;
+                submitted(value) => {
+                    if (root.highlight >= 0) {
+                        root.picked(root.highlight);
+                    }
                 }
             }
 
-            TouchArea {
-                clicked => {
-                    root.chosen(item.block-type);
+            list := ScrollView {
+                height: min(root.list-max-height, root.rows.length * root.row-height);
+                horizontal-scrollbar-policy: always-off;
+                // Every row is the same height, so the content is its count times the row height.
+                content-height: root.rows.length * root.row-height;
+
+                VerticalLayout {
+                    alignment: start;
+                    width: parent.width;
+                    height: root.rows.length * root.row-height;
+
+                    for row[i] in root.rows : Rectangle {
+                        height: root.row-height;
+                        border-radius: Tokens.radius-control;
+                        background: (!row.heading && i == root.highlight) ? Tokens.accent-fill : transparent;
+
+                        if row.heading : Text {
+                            x: Tokens.space-3;
+                            width: parent.width - 2 * Tokens.space-3;
+                            height: parent.height;
+                            text: row.label;
+                            color: Tokens.text-muted;
+                            font-family: Type.caption.family;
+                            font-size: Type.caption.size;
+                            font-weight: Type.caption.weight;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if !row.heading : Image {
+                            x: Tokens.space-3;
+                            y: (parent.height - self.height) / 2;
+                            width: Icons.small-size;
+                            height: Icons.small-size;
+                            source: Icons.icon-for(row.icon-key);
+                            colorize: i == root.highlight ? Tokens.text-on-accent : Tokens.text-muted;
+                        }
+
+                        if !row.heading : Text {
+                            x: Tokens.space-3 + Icons.small-size + Tokens.space-2;
+                            width: parent.width - (Tokens.space-3 + Icons.small-size + Tokens.space-2) - Tokens.space-3;
+                            height: parent.height;
+                            text: row.label;
+                            color: i == root.highlight ? Tokens.text-on-accent : Tokens.text-primary;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if !row.heading : TouchArea {
+                            clicked => {
+                                root.picked(i);
+                            }
+                        }
+                    }
                 }
+            }
+
+            if root.rows.length == 0 : Text {
+                text: "No matching blocks";
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
             }
         }
     }

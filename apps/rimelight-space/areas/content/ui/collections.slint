@@ -1,26 +1,43 @@
 // Content > Page types admin (CMS.6, /admin/content/page-types): a selector for the collection (wiki, blog, docs, legal), the
-// list of that collection's page types, and the form for one: label, plural, icon, colour, path pattern, taxonomies, and the
-// field list (name, type, label, required, options). State is ContentCollectionsState (the name is kept from the old route).
+// list of that collection's page types on the shared Table (name, slug, fields, path; Edit and Delete in the row's ⋮ menu),
+// and a dialog for one (new or edit): label, plural, icon, colour, path pattern, taxonomies, and the field list (name, type,
+// label, required, options). State is ContentCollectionsState (the name is kept from the old route). The dialog's Save and
+// Cancel are its footer actions.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Switch } from "@rimelight_ui/components/switch.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons, IconOption } from "@rimelight_ui/icons.slint";
+import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
+import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
+import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
+import { IconPicker } from "@rimelight_ui/components/popover.slint";
+import { ColorField, ColorMath, ColorHex } from "@rimelight_ui/components/color-picker.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
+import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
 import { CollectionRowItem, FieldRowItem } from "types.slint";
 
 export global ContentCollectionsState {
     in-out property <PageLoadState> state: PageLoadState.loading;
     in-out property <string> error;
+    // The page types, one per row (Rust fills it with `table-rows`, the same order). `slug` names the row for Edit and Delete.
     in-out property <[CollectionRowItem]> rows;
+    // The Table's cells (name, slug, fields, path, and an empty actions cell) and the leading icon per row.
+    in-out property <[TableRow]> table-rows;
+    in-out property <[image]> row-icons;
     in-out property <string> notice;
     // The collection the list and the form act on: wiki, blog, docs or legal. The selector sets it through `select-collection`.
     in-out property <string> collection: "wiki";
     callback select-collection(string);
-    // The form. `editing` is the slug of an existing page type (its slug cannot change).
+    // The form (in the dialog). `editing` is the slug the page type was loaded with; the slug can be changed in the form.
     in-out property <bool> form-open: false;
     in-out property <string> editing;
     in-out property <string> slug;
@@ -29,9 +46,19 @@ export global ContentCollectionsState {
     in-out property <string> icon;
     in-out property <string> color;
     in-out property <string> path;
-    in-out property <bool> taxonomies: false;
     in-out property <[FieldRowItem]> fields;
     in-out property <string> form-error;
+    // The taxonomy choices (Rust fills them; a toggle is `form-field(-1, "taxonomy", name)`) and the summary the field shows.
+    in-out property <[MultiOption]> taxonomy-options;
+    in-out property <string> taxonomy-summary;
+    // The icon picker's options (Rust filters the Icons set) and the search text it sends.
+    in-out property <[IconOption]> icon-options;
+    callback icon-search(string);
+    // Rust closes the dialog when the form closes.
+    callback close-dialog();
+    // The Type picker's choices: the kinds the form offers (Rust sets them with their labels), plus any other type a field
+    // uses, so that type stays selectable and saves unchanged.
+    in-out property <[SelectOption]> field-kinds: [];
 
     callback reload();
     callback new-item();
@@ -39,7 +66,7 @@ export global ContentCollectionsState {
     callback cancel();
     callback save();
     callback delete(string);
-    // index -1 is the collection's own field; `key` names the field (slug, label, plural, icon, color, path, taxonomies,
+    // index -1 is the collection's own field; `key` names the field (slug, label, plural, icon, color, path, taxonomy,
     // or for a field: name, kind, label, required, options).
     callback form-field(int, string, string);
     callback field-add();
@@ -53,6 +80,52 @@ export component ContentCollectionsPage inherits Rectangle {
     init => { root.opened(root.route); }
     changed route => { root.opened(root.route); }
 
+    // The Table's columns. The Name column takes the width the others leave: the table is the page less its padding on each
+    // side, and the other four columns sum to 562px. The last column holds the row menu; its cell is empty.
+    property <[TableColumn]> columns: [
+        { title: "Name", width: max(200px, root.width - 2 * Tokens.space-4 - 562px), sortable: false },
+        { title: "Slug", width: 160px, sortable: false },
+        { title: "Fields", width: 90px, sortable: false },
+        { title: "Path", width: 240px, sortable: false },
+        { title: "Actions", width: 72px, sortable: false },
+    ];
+
+    // The ⋮ menu of the row it was opened on (an index into the rows), and its items.
+    property <image> no-icon;
+    property <int> menu-row: -1;
+    property <[MenuItem]> menu-items: [
+        { id: "edit", kind: MenuKind.item, label: "Edit", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "delete", kind: MenuKind.item, label: "Delete", icon: root.no-icon, shortcut: "", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+    ];
+
+    // Opens the ⋮ menu of row `index` at (x, y), in the table's coordinates.
+    function open-menu(index: int, x: length, y: length) {
+        root.menu-row = index;
+        ctx-menu.open-at(x, y);
+    }
+
+    // Runs the item the menu names on the row it was opened for. Edit opens the form dialog; Delete shows the 409 "pages
+    // still use it" sentence through the notice when the page type is still in use.
+    function menu-action(id: string) {
+        if root.menu-row < 0 || root.menu-row >= ContentCollectionsState.rows.length {
+            return;
+        }
+        let slug = ContentCollectionsState.rows[root.menu-row].slug;
+        if id == "edit" {
+            ContentCollectionsState.edit(slug);
+            if ContentCollectionsState.form-open {
+                form-dlg.open();
+            }
+        } else if id == "delete" {
+            ContentCollectionsState.delete(slug);
+        }
+    }
+
+    // The fields editor's columns. The header and every row use these widths, so each label sits over its cells.
+    property <length> field-name-width: 160px;
+    property <length> field-type-width: 170px;
+    property <length> field-required-width: 96px;
+
     VerticalLayout {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
@@ -60,7 +133,15 @@ export component ContentCollectionsPage inherits Rectangle {
         HorizontalLayout {
             spacing: Tokens.space-3;
             Text { text: "Page types"; font-size: Type.heading.size; color: Tokens.text-primary; horizontal-stretch: 1; vertical-alignment: center; }
-            Button { text: "New page type"; variant: ButtonVariant.primary; clicked => { ContentCollectionsState.new-item(); } }
+            new-btn := Button {
+                text: "New page type";
+                variant: ButtonVariant.primary;
+                clicked => {
+                    new-btn.focus-me();
+                    ContentCollectionsState.new-item();
+                    if (ContentCollectionsState.form-open) { form-dlg.open(); }
+                }
+            }
         }
         HorizontalLayout {
             SegmentedControl {
@@ -82,57 +163,247 @@ export component ContentCollectionsPage inherits Rectangle {
         if ContentCollectionsState.notice != "": Text { text: ContentCollectionsState.notice; color: Tokens.text-muted; }
         if ContentCollectionsState.error != "": Text { text: ContentCollectionsState.error; color: Tokens.text-muted; }
 
-        if !ContentCollectionsState.form-open: ScrollArea {
+        // The table scrolls itself (its body is a list), so it is not put in a ScrollArea. The menu sits at the table's top
+        // left, so the positions the table reports are its own.
+        Rectangle {
             vertical-stretch: 1;
-            VerticalLayout {
-                for row in ContentCollectionsState.rows: HorizontalLayout {
-                    height: 44px;
-                    spacing: Tokens.space-3;
-                    padding-left: Tokens.space-3;
-                    Rectangle { width: 10px; height: 10px; border-radius: 5px; background: row.chip; }
-                    Text { text: row.label; color: Tokens.text-primary; horizontal-stretch: 1; vertical-alignment: center; }
-                    Text { text: row.mode; color: Tokens.text-muted; vertical-alignment: center; }
-                    Button { text: "Edit"; variant: ButtonVariant.ghost; clicked => { ContentCollectionsState.edit(row.slug); } }
-                    // Delete shows the 409 "pages still use it" sentence when the page type is still in use.
-                    Button { text: "Delete"; variant: ButtonVariant.danger; clicked => { ContentCollectionsState.delete(row.slug); } }
-                }
+            clip: true;
+
+            ctx-menu := ContextMenu {
+                x: 0px;
+                y: 0px;
+                width: 0px;
+                height: 0px;
+                accessible-name: "Page type actions";
+                items: root.menu-items;
+                selected(id) => { root.menu-action(id); }
+            }
+
+            if ContentCollectionsState.rows.length > 0 : Table {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                accessible-name: "Page types";
+                columns: root.columns;
+                rows: ContentCollectionsState.table-rows;
+                row-icons: ContentCollectionsState.row-icons;
+                row-menu: true;
+                row-menu-requested(index, x, y) => { root.open-menu(index, x, y); }
+                context-requested(index, x, y) => { root.open-menu(index, x, y); }
+            }
+
+            if ContentCollectionsState.rows.length == 0 && ContentCollectionsState.state == PageLoadState.loading : Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: "Loading…";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Tokens.text-muted;
+            }
+            if ContentCollectionsState.rows.length == 0 && (ContentCollectionsState.state == PageLoadState.loaded || ContentCollectionsState.state == PageLoadState.empty) : Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: "No page types in this collection yet.";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Tokens.text-muted;
+            }
+        }
+    }
+
+    // The new / edit form. Zero-sized in the page; the dialog covers the window. Opened by the New and Edit buttons (the
+    // state is set by then), closed by Rust through `close-dialog` when the form closes.
+    form-dlg := Dialog {
+        title: ContentCollectionsState.editing == "" ? "New page type" : "Edit page type";
+        size: DialogSize.lg;
+        actions: [
+            { text: "Cancel", variant: ButtonVariant.ghost },
+            { text: "Save", variant: ButtonVariant.primary },
+        ];
+        action-clicked(i) => {
+            if (i == 0) {
+                ContentCollectionsState.cancel();
+            } else {
+                ContentCollectionsState.save();
+            }
+        }
+        // Escape, a scrim click or the close control: the form is cancelled (Rust may already have closed it).
+        closed => {
+            if (ContentCollectionsState.form-open) {
+                ContentCollectionsState.cancel();
             }
         }
 
-        if ContentCollectionsState.form-open: ScrollArea {
-            vertical-stretch: 1;
-            VerticalLayout {
-                spacing: Tokens.space-2;
-                Text { text: ContentCollectionsState.editing == "" ? "New page type" : "Edit page type"; font-size: Type.subheading.size; color: Tokens.text-primary; }
-                if ContentCollectionsState.editing == "": Input { placeholder: "Slug"; text: ContentCollectionsState.slug; accessible-name: "Slug"; changed(t) => { ContentCollectionsState.form-field(-1, "slug", t); } }
-                Input { placeholder: "Label"; text: ContentCollectionsState.label; accessible-name: "Label"; changed(t) => { ContentCollectionsState.form-field(-1, "label", t); } }
-                Input { placeholder: "Plural label"; text: ContentCollectionsState.plural; accessible-name: "Plural label"; changed(t) => { ContentCollectionsState.form-field(-1, "plural", t); } }
-                Input { placeholder: "Icon"; text: ContentCollectionsState.icon; accessible-name: "Icon"; changed(t) => { ContentCollectionsState.form-field(-1, "icon", t); } }
-                Input { placeholder: "Colour #rrggbb"; text: ContentCollectionsState.color; accessible-name: "Colour"; changed(t) => { ContentCollectionsState.form-field(-1, "color", t); } }
-                Input { placeholder: "Path pattern, for example /wiki/:slug"; text: ContentCollectionsState.path; accessible-name: "Path pattern"; changed(t) => { ContentCollectionsState.form-field(-1, "path", t); } }
-                Switch { text: "Taxonomies"; checked: ContentCollectionsState.taxonomies; changed(on) => { ContentCollectionsState.form-field(-1, "taxonomies", on ? "true" : "false"); } }
+        ScrollView {
+            height: min(TooltipBounds.height * 0.7, 620px);
 
-                Text { text: "Fields"; font-size: Type.body.size; color: Tokens.text-primary; }
-                for field[i] in ContentCollectionsState.fields: VerticalLayout {
-                    spacing: Tokens.space-1;
+            VerticalLayout {
+                spacing: Tokens.space-4;
+                padding-right: Tokens.space-2;
+
+                Field {
+                    label: "Slug";
+                    required: true;
+                    help: "The page type's ID in URLs, the API and templates. Lowercase letters, numbers and dashes.";
+                    Input { placeholder: "guide"; text: ContentCollectionsState.slug; accessible-name: "Slug"; changed(t) => { ContentCollectionsState.form-field(-1, "slug", t); } }
+                }
+
+                Field {
+                    label: "Label";
+                    required: true;
+                    help: "Shown in menus and lists, e.g. 'Location' / 'Locations'. Plural defaults to the label.";
+                    Input { placeholder: "Label"; text: ContentCollectionsState.label; accessible-name: "Label"; changed(t) => { ContentCollectionsState.form-field(-1, "label", t); } }
+                }
+                Field {
+                    label: "Plural label";
+                    Input { placeholder: "Plural label"; text: ContentCollectionsState.plural; accessible-name: "Plural label"; changed(t) => { ContentCollectionsState.form-field(-1, "plural", t); } }
+                }
+
+                Field {
+                    label: "Icon";
+                    help: "Shown next to pages of this type.";
+                    IconPicker {
+                        value: ContentCollectionsState.icon;
+                        accessible-name: "Icon";
+                        icons: ContentCollectionsState.icon-options;
+                        search(text) => { ContentCollectionsState.icon-search(text); }
+                        picked(name) => { ContentCollectionsState.form-field(-1, "icon", name); }
+                    }
+                }
+
+                Field {
+                    label: "Colour";
+                    help: "Accent colour for badges and the page header.";
                     HorizontalLayout {
                         spacing: Tokens.space-2;
-                        Input { placeholder: "name"; text: field.name; accessible-name: "Field name"; changed(t) => { ContentCollectionsState.form-field(i, "name", t); } }
-                        Input { placeholder: "type"; text: field.kind; accessible-name: "Field type"; changed(t) => { ContentCollectionsState.form-field(i, "kind", t); } }
-                        Input { placeholder: "label"; text: field.label; accessible-name: "Field label"; changed(t) => { ContentCollectionsState.form-field(i, "label", t); } }
-                        Button { text: "Remove"; variant: ButtonVariant.ghost; clicked => { ContentCollectionsState.field-remove(i); } }
+                        alignment: start;
+                        if ContentCollectionsState.color == "": Button {
+                            text: "Set colour";
+                            variant: ButtonVariant.ghost;
+                            clicked => { ContentCollectionsState.form-field(-1, "color", "#3b82f6"); }
+                        }
+                        if ContentCollectionsState.color != "": ColorField {
+                            color: ColorHex.parse-hex(ContentCollectionsState.color);
+                            accessible-name: "Colour";
+                            changed(c) => { ContentCollectionsState.form-field(-1, "color", ColorMath.color-to-hex(c)); }
+                        }
+                        if ContentCollectionsState.color != "": IconButton {
+                            icon: Icons.x;
+                            label: "Clear colour";
+                            tooltip: "Clear colour";
+                            variant: ButtonVariant.ghost;
+                            clicked => { ContentCollectionsState.form-field(-1, "color", ""); }
+                        }
                     }
-                    if field.kind == "select": Input { placeholder: "Options, one per line"; text: field.options; accessible-name: "Options"; changed(t) => { ContentCollectionsState.form-field(i, "options", t); } }
                 }
-                Button { text: "Add field"; variant: ButtonVariant.ghost; clicked => { ContentCollectionsState.field-add(); } }
 
-                if ContentCollectionsState.form-error != "": Text { text: ContentCollectionsState.form-error; color: Tokens.text-muted; }
-                HorizontalLayout {
-                    spacing: Tokens.space-2;
-                    Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { ContentCollectionsState.cancel(); } }
-                    Button { text: "Save"; variant: ButtonVariant.primary; clicked => { ContentCollectionsState.save(); } }
+                Field {
+                    label: "Path pattern";
+                    help: "Public URL of pages of this type. `{slug}` is replaced with the page's address. Leave empty for the default, /<collection>/{slug}.";
+                    Input { placeholder: "/wiki/{slug}"; text: ContentCollectionsState.path; accessible-name: "Path pattern"; changed(t) => { ContentCollectionsState.form-field(-1, "path", t); } }
                 }
+
+                Field {
+                    label: "Taxonomies";
+                    help: "Which taxonomies (tags, categories...) pages of this type can be tagged with.";
+                    VerticalLayout {
+                        spacing: Tokens.space-2;
+                        if ContentCollectionsState.taxonomy-options.length == 0 : Text { text: "No taxonomies yet."; color: Tokens.text-muted; }
+                        if ContentCollectionsState.taxonomy-options.length > 0 : MultiSelect {
+                            options: ContentCollectionsState.taxonomy-options;
+                            summary: ContentCollectionsState.taxonomy-summary;
+                            placeholder: "None";
+                            accessible-name: "Taxonomies";
+                            toggled(name) => { ContentCollectionsState.form-field(-1, "taxonomy", name); }
+                        }
+                    }
+                }
+
+                Field {
+                    label: "Fields";
+                    help: "Extra properties every page of this type has, shown in the page's properties panel.";
+                    VerticalLayout {
+                        spacing: Tokens.space-3;
+
+                        // The header: each label once, over the cells below. Its empty last cell is the Remove column.
+                        HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            Text { text: "Name"; width: root.field-name-width; height: Tokens.size-control-md; color: Tokens.text-muted; vertical-alignment: center; }
+                            Text { text: "Type"; width: root.field-type-width; height: Tokens.size-control-md; color: Tokens.text-muted; vertical-alignment: center; }
+                            Text { text: "Label"; horizontal-stretch: 1; height: Tokens.size-control-md; color: Tokens.text-muted; vertical-alignment: center; }
+                            Text { text: "Required"; width: root.field-required-width; height: Tokens.size-control-md; color: Tokens.text-muted; vertical-alignment: center; }
+                            Rectangle { width: Tokens.size-control-md; height: Tokens.size-control-md; }
+                        }
+
+                        for field[i] in ContentCollectionsState.fields: VerticalLayout {
+                            spacing: Tokens.space-2;
+                            // One field: every cell is the same height and centred; the cells carry no labels (the header has them).
+                            HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                Input {
+                                    width: root.field-name-width;
+                                    height: Tokens.size-control-md;
+                                    placeholder: "name";
+                                    text: field.name;
+                                    accessible-name: "Field name";
+                                    changed(t) => { ContentCollectionsState.form-field(i, "name", t); }
+                                }
+                                Select {
+                                    width: root.field-type-width;
+                                    height: Tokens.size-control-md;
+                                    value: field.kind;
+                                    options: ContentCollectionsState.field-kinds;
+                                    accessible-name: "Field type";
+                                    changed(v) => { ContentCollectionsState.form-field(i, "kind", v); }
+                                }
+                                Input {
+                                    horizontal-stretch: 1;
+                                    height: Tokens.size-control-md;
+                                    placeholder: "label";
+                                    text: field.label;
+                                    accessible-name: "Field label";
+                                    changed(t) => { ContentCollectionsState.form-field(i, "label", t); }
+                                }
+                                Checkbox {
+                                    width: root.field-required-width;
+                                    height: Tokens.size-control-md;
+                                    check-state: field.required ? CheckState.checked : CheckState.unchecked;
+                                    accessible-name: "Required";
+                                    changed(on) => { ContentCollectionsState.form-field(i, "required", on ? "true" : "false"); }
+                                }
+                                IconButton {
+                                    icon: Icons.trash;
+                                    label: "Remove field";
+                                    tooltip: "Remove field";
+                                    variant: ButtonVariant.ghost;
+                                    width: Tokens.size-control-md;
+                                    height: Tokens.size-control-md;
+                                    clicked => { ContentCollectionsState.field-remove(i); }
+                                }
+                            }
+                            if field.kind == "select" || field.kind == "multiselect": Field {
+                                label: "Options";
+                                help: "One per line. Each line is both the stored value and the label shown.";
+                                Textarea { text: field.options; placeholder: "One option per line"; accessible-name: "Options"; changed(t) => { ContentCollectionsState.form-field(i, "options", t); } }
+                            }
+                        }
+                        Button { text: "Add field"; variant: ButtonVariant.ghost; clicked => { ContentCollectionsState.field-add(); } }
+                    }
+                }
+
+                if ContentCollectionsState.form-error != "": Text { text: ContentCollectionsState.form-error; color: Tokens.status-danger-text-on-surface; wrap: word-wrap; }
             }
         }
+    }
+
+    // Rust closed the form (saved, cancelled or the collection changed): close the dialog. A no-op when it is already closed.
+    property <bool> form-open: ContentCollectionsState.form-open;
+    changed form-open => {
+        if !root.form-open { form-dlg.close(); }
     }
 }

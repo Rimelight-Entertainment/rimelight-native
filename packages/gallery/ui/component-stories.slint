@@ -33,7 +33,7 @@ import { RecentList } from "@rimelight_ui/components/recent-list.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { Combobox } from "@rimelight_ui/components/combobox.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { LineChart, BarChart, DonutChart, ProgressRing, ChartPoint, ChartSlice, ChartPalette } from "@rimelight_ui/components/chart.slint";
+import { LineChart, BarChart, DonutChart, ProgressRing, RadarChart, RadarSeries, ChartPoint, ChartSlice, ChartPalette } from "@rimelight_ui/components/chart.slint";
 import { Avatar, AvatarStack, AvatarSize, Presence, AvatarItem } from "@rimelight_ui/components/avatar.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Stat, DeltaDirection } from "@rimelight_ui/components/stat.slint";
@@ -3687,6 +3687,57 @@ export component ProgressRingStory inherits VerticalLayout {
             value: 0;
             centre-text: "0 %";
             accessible-name: root.pt ? "Progresso 0 por cento" : "Progress 0 percent";
+        }
+    }
+}
+
+// Radar chart: 0 all (a pentagon and a hexagon), 1 pentagon (one series, values beside the labels), 2 hexagon (two
+// series, legend and hover), 3 empty (no series).
+export component RadarChartStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    property <[string]> five: ["Offense", "Utility", "Defense", "Mobility", "Support"];
+    property <[string]> six: ["Offense", "Utility", "Defense", "Mobility", "Support", "Control"];
+    property <[RadarSeries]> solo: [
+        { name: "Build", values: [5, 3, 2, 4, 1], colour: ChartPalette.series[0] },
+    ];
+    property <[RadarSeries]> duo: [
+        { name: "Now", values: [4, 3, 5, 2, 3, 4], colour: ChartPalette.series[0] },
+        { name: "Goal", values: [5, 4, 4, 4, 2, 5], colour: ChartPalette.series[2] },
+    ];
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    StoryHeading { text: root.pt ? "Radar" : "Radar chart"; }
+
+    if root.variant == 0 || root.variant == 1 : CaptionRow { caption: root.pt ? "Pentagono" : "Pentagon";
+        RadarChart {
+            width: 300px;
+            height: 260px;
+            axes: root.five;
+            steps: 5;
+            series: root.solo;
+            accessible-name: root.pt ? "Grafico radar" : "Radar chart";
+        }
+    }
+    if root.variant == 0 || root.variant == 2 : CaptionRow { caption: root.pt ? "Hexagono" : "Hexagon";
+        RadarChart {
+            width: 300px;
+            height: 300px;
+            axes: root.six;
+            steps: 5;
+            series: root.duo;
+            accessible-name: root.pt ? "Grafico radar" : "Radar chart";
+        }
+    }
+    if root.variant == 3 : CaptionRow { caption: root.pt ? "Vazio" : "No data";
+        RadarChart {
+            width: 240px;
+            height: 200px;
+            axes: root.five;
+            series: [];
+            empty-text: root.pt ? "Sem dados" : "No data yet";
+            accessible-name: root.pt ? "Grafico radar" : "Radar chart";
         }
     }
 }

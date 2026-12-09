@@ -33,7 +33,7 @@ import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/butt
 import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { SearchField } from "@rimelight_ui/components/search-field.slint";
-import { AccountMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup } from "@rimelight_shell/app-shell.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipPlacement, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { QuickAction, QuickCategory } from "@rimelight_shell/components/quick-action.slint";
@@ -2337,6 +2337,23 @@ export component AppWindow inherits Window {
         mac-keys: root.mac-keys;
         host-width: root.width;
         host-height: root.height;
+        // The document editor's keys (rimelight_editor, EditorController::key and BlockAction::from_key). Only while the
+        // editor has focus. The block menu shows the same keys.
+        more-sections: [
+            {
+                title: "Editor",
+                rows: [
+                    { label: "Select the block", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "A"], planned: false, has-other: false, other-keys: [] },
+                    { label: "Comment on the block or the selected blocks", keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "M"], planned: false, has-other: false, other-keys: [] },
+                    { label: "Move the block or the selected blocks up or down", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Up"], planned: false, has-other: true, other-keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Down"] },
+                    { label: "Add a block above or below the block", keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "Up"], planned: false, has-other: true, other-keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "Down"] },
+                    { label: "Duplicate the block below", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "D"], planned: false, has-other: false, other-keys: [] },
+                    { label: "Duplicate the block above", keys: [root.mac-keys ? "Cmd" : "Ctrl", root.mac-keys ? "Option" : "Alt", "Shift", "D"], planned: false, has-other: false, other-keys: [] },
+                    { label: "Delete the block or the selected blocks", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Backspace"], planned: false, has-other: false, other-keys: [] },
+                    { label: "Add a block at the end of the page", keys: [root.mac-keys ? "Cmd" : "Ctrl", "Shift", "Enter"], planned: false, has-other: false, other-keys: [] },
+                ],
+            },
+        ];
     }
 
     // New issue (S1.5c). Zero-sized in the layout; its popup covers the window. The form is answered by Rust.

@@ -100,14 +100,6 @@ pub fn parse_hex(hex: &str) -> Option<(u8, u8, u8)> {
     Some((channel(0)?, channel(2)?, channel(4)?))
 }
 
-/// The colour chip of a page type; grey when it has none. The collections admin draws it.
-pub fn chip_colour(page_type: Option<&PageType>) -> (u8, u8, u8) {
-    page_type
-        .and_then(|c| c.color.as_deref())
-        .and_then(parse_hex)
-        .unwrap_or((0x80, 0x80, 0x80))
-}
-
 /// The name of a page type of the collection, or its slug when the collection does not list it.
 pub fn type_name(page_types: &[PageType], slug: &str) -> String {
     page_types
@@ -219,7 +211,6 @@ mod tests {
         assert_eq!(parse_hex("ff8000"), None);
         assert_eq!(parse_hex("#ff80"), None);
         assert_eq!(parse_hex("#gg8000"), None);
-        assert_eq!(chip_colour(None), (0x80, 0x80, 0x80));
     }
 
     fn page_type(slug: &str, name: &str, color: Option<&str>) -> PageType {
@@ -231,7 +222,7 @@ mod tests {
             icon: String::new(),
             color: color.map(str::to_string),
             mode: String::new(),
-            fields: Vec::new(),
+            schema: Default::default(),
             features: Value::Null,
             label_plural: None,
             routable: false,

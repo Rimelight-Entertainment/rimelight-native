@@ -17,7 +17,7 @@ import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.sl
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 import { QuickAction } from "@rimelight_shell/components/quick-action.slint";
-import { AccountMenu, UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { ProfileMenu, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 
 component ShellHeading inherits Text {
     color: Tokens.text-primary;
@@ -396,22 +396,31 @@ export component AccountMenuStory inherits VerticalLayout {
 
     ShellHeading { text: "Account menu"; }
 
+    // The square button stands in for the avatar at the right edge; the panel opens below it, right-aligned, as in the top bar.
     Rectangle {
-        width: 280px;
-        background: Tokens.surface-raised;
-        border-radius: Tokens.radius-control;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        horizontal-stretch: 0;
+        width: 300px;
+        height: Tokens.size-control-md;
 
-        VerticalLayout {
-            padding: Tokens.space-2;
-            AccountMenu {
-                user-name: "Ada Lovelace";
-                user-initials: "AL";
-                user-email: "ada@rimelight.example";
-                presence: root.variant == 1 ? UserPresence.away : (root.variant == 2 ? UserPresence.busy : UserPresence.online);
-            }
+        Button {
+            x: parent.width - Tokens.size-control-md;
+            width: Tokens.size-control-md;
+            height: Tokens.size-control-md;
+            square: true;
+            variant: ButtonVariant.ghost;
+            accessible-name: "Account";
+            leading-icon: Icons.user-round;
+            clicked => { profile.trigger-clicked(); }
+            pointer-pressed => { profile.trigger-pressed(); }
+        }
+
+        profile := ProfileMenu {
+            x: parent.width - Tokens.size-control-md;
+            anchor-height: parent.height;
+            bounds-width: parent.width;
+            user-name: "Ada Lovelace";
+            user-initials: "AL";
+            user-email: "ada@rimelight.example";
+            presence: root.variant == 1 ? UserPresence.away : (root.variant == 2 ? UserPresence.busy : UserPresence.online);
         }
     }
 }

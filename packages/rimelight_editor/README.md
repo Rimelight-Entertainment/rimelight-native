@@ -9,8 +9,9 @@ rimelight-personal.
 - `ui/`: the editor markup. `block-editor.slint` exports `BlockEditor` (the component the app places) and the global
   `EditorBridge` (every property and callback the editor shares with Rust). The rest are its parts:
   `editor-row.slint` (one block row: transparent `TextInput` over `StyledText`, handle or phone grip, presence bar,
-  remote carets, comment badge), `insert-menu.slint` (the `/` menu), `mention-picker.slint` (the `@` picker),
-  `emoji-picker.slint` (the `:` picker), `block-menu.slint` (the block actions), `link-prompt.slint` (Ctrl+K),
+  remote carets, comment badge), `insert-menu.slint` (the add-block picker, in a library `Dialog`), `mention-picker.slint`
+  (the `@` picker), `emoji-picker.slint` (the `:` picker), `link-prompt.slint` (Ctrl+K). The block menu is the library
+  `ContextMenu` (`block-editor.slint`, no file of its own),
   `locale-switcher.slint` (the language chips), `comment-panel.slint` (threads, reply, resolve, show),
   `inspector.slint` (registry fields), `format-toolbar.slint`, `web-block.slint` (the place of a web-only block) and
   `types.slint` (the structs and the `KeyOutcome` enum). Markup imports the shared components and tokens from
@@ -18,7 +19,7 @@ rimelight-personal.
 - `src/controller.rs`: `EditorController`, plain Rust. It owns the `rimelight_content::editor::EditorDoc` and the editor
   state (locale, focus, block selection, the menus, the link prompt, the comment panel, the inspector). Every user action
   is a method that returns `ControllerEffect`s for the app to act on. The keyboard map, the markdown shortcuts and the
-  registry-filtered insert menu live here.
+  registry-filtered add-block dialog's state live here.
 - `src/emoji.rs`: the built-in emoji table the `:` picker searches (shortcode and emoji).
 - `src/view.rs`: `RowView` (what the page shows per block), `to_markdown` (rich text to the markdown `StyledText`
   draws, with user text escaped and mentions as `[@Title](mention:<id>)` links), and the heading sizes.
@@ -64,7 +65,7 @@ This is a library crate (AGENTS.md, layering 1 and 2):
    rimelight_editor::wire_block_editor!(
        AppShell, EditorBridge,
        EditorRow, RemoteCaret, InsertItem, MentionItem, InspectorField, KeyOutcome,
-       EmojiItem, BlockMenuItem, LocaleItem, CommentItem, PresenceItem
+       EmojiItem, LocaleItem, CommentItem, PresenceItem
    );
 
    let controller = Rc::new(RefCell::new(EditorController::new(doc, "en")));
@@ -77,7 +78,7 @@ This is a library crate (AGENTS.md, layering 1 and 2):
    });
    ```
 
-   `EditorController::new` builds the insert menu from the registry (`insert_catalogue`), so the app passes no menu.
+   `EditorController::new` builds the add-block dialog from the registry (`insert_catalogue`), so the app passes no menu.
    Keep the returned `Rc<BlockEditorBinding>` alive while the window is shown.
 
    One editor is live per window at a time, because `EditorBridge` is one global per window. An app with several open
@@ -97,12 +98,23 @@ while the document changes around it, and typing touches only the edited row.
 
 ## Keyboard (design section 6)
 
-Implemented in `EditorController::key`: Enter (split), Shift+Enter (left to the TextInput), Backspace and Delete (merge,
-or outdent an empty list item), Tab and Shift+Tab, Up and Down at the first or last visual line (moves to the neighbour,
-keeping the x position), Alt+Shift+Up and Down (move block), Ctrl+D, Ctrl+B, I, U, E, Shift+X, Ctrl+K (link), Ctrl+Alt+M
-(comment), Ctrl+Z and Ctrl+Shift+Z or Ctrl+Y, Escape (block mode). `/`, `@` and `:` open the insert, mention and emoji
-menus. Markdown shortcuts at the start of a paragraph: `#` to `#####` (section), `-` or `*` (bulleted list), `1.` (numbered
-list), `>` (quote), three backticks (code), `---` (divider).
+Implemented in `EditorController::key`: Enter (split), Shift+Enter (left to the TextInput), Backspace and Delete (merge),
+Up and Down at the first or last visual line (moves to the neighbour, keeping the x position), Alt+Shift+Up and Down (move
+block), Ctrl+D, Ctrl+B, I, U, E, Shift+X, Ctrl+K (link), Ctrl+Alt+M (comment), Ctrl+Z and Ctrl+Shift+Z or Ctrl+Y, Ctrl+Shift+Enter
+(add-block dialog at the end of the page), Escape (ends the block selection). Tab is left to the TextInput. `@` and `:`
+open the mention and emoji menus; the add-block dialog opens from the toolbar, the grip's block menu and Ctrl+Shift+Enter.
+Block shortcuts (`BlockAction::from_key`, the same actions as the block menu). They act on the block selection when there is
+one, else on the focused block: Ctrl+Shift+A (select), Ctrl+Alt+M (comment), Ctrl+Shift+Up and Down (move), Ctrl+Alt+Up and
+Down (add a block above or below, opening the add-block dialog there), Ctrl+Shift+D (duplicate below), Ctrl+Alt+Shift+D
+(duplicate above) and Ctrl+Shift+Backspace (delete). Cmd and Option replace Ctrl and Alt on macOS.
+
+A grip click selects its block and opens the block menu, which shows these shortcuts (Select, Comment, Move up and down,
+Add block above and below, Duplicate above and below, Delete). A click in a block's text, or the caret moving in it, ends
+the block selection. Markdown shortcuts at the start of a paragraph: `#` to `#####` (section), `-` or `*` (bulleted list),
+`1.` (numbered list), `>` (quote), three backticks (code), `---` (divider).
+
+The shortcut list the app shows (Space's Keyboard Shortcuts dialog, its "Editor" group) is written in the app's markup,
+not read from this crate; keep it in step with the keys here.
 
 ## Locales
 
@@ -133,13 +145,14 @@ show the block's snapshot in its place (`WebBlock.show-snapshot`). `embed_url(ba
   `ModelRc::new(Rc<VecModel<_>>)`, `StyledText::from_markdown`.
 - The link prompt's open-in-new-tab switch is shown but not stored: `rimelight_content` link spans carry only a URL.
 - A section's `#` count does not set its depth yet; every `#` marker makes a section at the current nesting.
-- The insert menu maps icon keys to icons for four keys only (`minus`, `chevron-right`, `search`, else a document icon).
-  The registry's other icons need entries in the icon set and a case in `insert-menu.slint`.
-- The block menu and the emoji and mention pickers open at a fixed place (under the header). Anchoring them to the caret's
+- The add-block dialog draws each registry icon through the library's `Icons.icon-for`. Registry icons with no library
+  image are mapped to the nearest one in `library_icon` (`controller.rs`); adding SVGs to the icon set would replace them.
+- The emoji and mention pickers open at a fixed place (under the header). Anchoring them to the caret's
   row needs the row's geometry from Slint.
 - The phone virtual keyboard is an app-set `keyboard-height`. Slint 1.18's `virtual-keyboard-position` and
   `virtual-keyboard-size` are not used (not verified to exist on `Window`).
-- The drag drop target is estimated from a fixed row pitch (`EditorBridge.drag-pitch`), not from each row's geometry.
+- A drag's drop point is the row under the pointer (its top or bottom half), so it does not cover the title area: over
+  the title the last drop point stays. Auto-scroll uses `ScrollArea.scroll-by`.
 - The global's properties are `in-out` (not `in`), so Slint's own markup can write them too. UNSURE: whether a global
   property declared `in` would also give Rust a setter in Slint 1.18; `in-out` is used so the setters exist.
 - Comments on deleted blocks are not shown as "orphaned" yet; the panel only lists comments on the scope's block.

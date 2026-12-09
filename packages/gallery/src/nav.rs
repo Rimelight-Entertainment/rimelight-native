@@ -187,6 +187,7 @@ fn menu_row_value(row: menu::Row) -> Value {
 fn has_leading(items: &Value) -> bool {
     rows(items).iter().any(|item| {
         image(field(item, "icon")).size().width > 0
+            || matches!(field(item, "mark"), Value::Brush(b) if b.color().alpha() > 0)
             || matches!(variant_name(field(item, "checked")).as_str(), "on" | "off")
     })
 }

@@ -1,9 +1,11 @@
 // One block row of the editor (design sections 3, 6, 7, 8 and 10), drawn like the web editor's blocks.
 //
-// Gutter. Left of the block, shown while the pointer is over the row or the block is selected: a + button (add a block
-// below and open the insert menu) and the ⋮⋮ grip. A click on the grip opens the block menu; a press and drag on it
-// moves the block (the distance is reported on release). On phones (`compact`) the gutter stays visible and a long press
-// on the grip opens the menu.
+// Gutter. Left of the block, shown while the pointer is over the row or the block is selected: the ⋮⋮ grip. A click on
+// the grip selects the block and opens its block menu; a press and drag on it moves the block (the distance is reported
+// on release). On phones (`compact`) the gutter stays visible and a long press on the grip does the same as a click.
+// Selection. A selected block draws the selection colour. The text clears it when the caret moves in it (`clear-selection`).
+// Drag. A press and move on the grip past a few pixels starts a drag: the row dims, the block editor draws the ghost and
+// the drop line (the row under the pointer holds the drop point), and the release drops the block there.
 //
 // Box. The block draws its kind: a section is a bold heading, a list item has its marker, a quote has a bar on the left,
 // code sits in a sunken monospace box with its language, a callout and the blocks inside it sit in the callout's tinted
@@ -20,6 +22,7 @@ import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { EditorRow, RemoteCaret, KeyOutcome } from "types.slint";
 import { WebBlock } from "web-block.slint";
+import { RadarChart } from "@rimelight_ui/components/chart.slint";
 
 // The six-dot grip of the block handle.
 component Grip inherits Rectangle {
@@ -52,10 +55,22 @@ export component EditorRowView inherits Rectangle {
     callback text-edited(int, string);
     callback key(int, KeyEvent) -> KeyOutcome;
     callback caret-moved(int, int, int);
-    callback handle-clicked(int);
-    callback long-pressed(int);
-    callback add-below(int);
-    callback drag-released(int, length);
+    // The grip was clicked: the block is selected and its block menu opens.
+    callback grip-clicked(int);
+    // The caret moved in this block's text (a click or a key): the block selection ends.
+    callback clear-selection();
+    // The drag of a block by its grip. The block editor owns the drag state and passes it back in below.
+    callback drag-started(int);
+    callback drag-moved(int, length, length);
+    callback drag-released(int);
+    // The pointer is in this row's top half (before it) or bottom half (after it) during a drag: the drop point.
+    callback drop-hit(int, int);
+    in property <bool> dragged: false;
+    in property <int> drag-from: -1;
+    in property <length> drag-pointer-y;
+    in property <int> drop-to: -1;
+    in property <bool> drop-allowed: false;
+    in property <int> row-count: 0;
     // The row now holds the caret, or its handle was used: the editor anchors its menus at `y` (window coordinates).
     callback anchor(length);
     callback web-block-geometry(string, length, length, length, length, string);
@@ -75,8 +90,9 @@ export component EditorRowView inherits Rectangle {
     property <bool> divider: root.entry.block-type == "DividerBlock";
     property <bool> image: root.entry.block-type == "ImageBlock";
     property <bool> callout-row: root.entry.block-type == "CalloutBlock";
+    property <bool> radar: root.entry.block-type == "RadarChart";
     property <bool> in-callout: root.entry.accent != "" && root.entry.accent != "quote";
-    property <bool> show-gutter: !root.read-only && (root.compact || root.hovering || root.entry.selected || root.focus-row == root.row-index);
+    property <bool> show-gutter: !root.read-only && (root.compact || root.hovering || grip-touch.has-hover || root.dragging || root.entry.selected || root.focus-row == root.row-index);
     property <int> weight: root.section ? 700 : 400;
     property <string> family: root.code ? Type.code.family : Type.body.family;
     // Space above the block: headings breathe, the rest sit close.
@@ -112,54 +128,53 @@ export component EditorRowView inherits Rectangle {
     }
 
     height: layout.preferred-height;
+    // The dragged block dims in place; its drop point is shown by the line below.
+    opacity: root.dragged ? 0.35 : 1;
 
     // Hover covers the whole row and sits under the controls, so they keep the pointer.
     hover := TouchArea { }
 
+    // While a block is dragged, the row under the pointer holds the drop point: its top half puts the block before it,
+    // its bottom half after it. Each row reports its own hit; the block editor keeps the last one.
+    property <bool> drop-top: root.drag-from >= 0 && root.drag-pointer-y >= root.absolute-position.y
+        && root.drag-pointer-y < root.absolute-position.y + root.height / 2;
+    property <bool> drop-bottom: root.drag-from >= 0 && root.drag-pointer-y >= root.absolute-position.y + root.height / 2
+        && root.drag-pointer-y < root.absolute-position.y + root.height;
+    changed drop-top => {
+        if (root.drop-top) {
+            root.drop-hit(root.row-index, root.row-index);
+        }
+    }
+    changed drop-bottom => {
+        if (root.drop-bottom) {
+            root.drop-hit(root.row-index, root.row-index + 1);
+        }
+    }
 
     layout := HorizontalLayout {
         padding-top: root.gap-above;
         padding-bottom: 2px;
 
-        // Gutter: + and grip, aligned with the first line of the block.
+        // Gutter: the grip, aligned with the first line of the block.
         Rectangle {
             width: 52px;
             HorizontalLayout {
                 y: 0px;
                 height: max(26px, root.entry.font-size * 1.5);
                 alignment: end;
-                spacing: 2px;
                 padding-right: 4px;
                 opacity: root.show-gutter ? 1 : 0;
 
-                add := Rectangle {
-                    width: 22px;
-                    border-radius: Tokens.radius-control;
-                    background: add-touch.has-hover ? Tokens.surface-hover : transparent;
-                    Image {
-                        width: 16px;
-                        height: 16px;
-                        source: Icons.plus;
-                        colorize: Tokens.text-muted;
-                    }
-                    add-touch := TouchArea {
-                        enabled: root.show-gutter;
-                        clicked => {
-                            root.anchor(root.absolute-position.y + root.height);
-                            root.add-below(root.row-index);
-                        }
-                    }
-                }
-
                 grip := Rectangle {
-                    width: 20px;
+                    width: 24px;
+                    height: 24px;
                     border-radius: Tokens.radius-control;
                     background: (grip-touch.has-hover || root.dragging) ? Tokens.surface-hover : transparent;
                     Grip {
                         dot: grip-touch.has-hover ? Tokens.text-primary : Tokens.text-muted;
                     }
                     grip-touch := TouchArea {
-                        enabled: root.show-gutter;
+                        enabled: !root.read-only;
                         mouse-cursor: grab;
                         pointer-event(event) => {
                             if (event.kind == PointerEventKind.down) {
@@ -168,17 +183,23 @@ export component EditorRowView inherits Rectangle {
                             }
                             if (event.kind == PointerEventKind.up) {
                                 if (root.dragging) {
-                                    root.drag-released(root.row-index, self.mouse-y - root.press-y);
+                                    root.drag-released(root.row-index);
                                 } else {
                                     root.anchor(root.absolute-position.y + root.height);
-                                    root.long-pressed(root.row-index);
+                                    root.grip-clicked(root.row-index);
                                 }
                                 root.dragging = false;
                             }
                         }
                         moved => {
-                            if (self.pressed && abs(self.mouse-y - root.press-y) > 6px) {
+                            if (self.pressed && !root.dragging && abs(self.mouse-y - root.press-y) > 6px) {
                                 root.dragging = true;
+                                root.drag-started(root.row-index);
+                            }
+                            if (root.dragging) {
+                                // Window coordinates: the block editor places the ghost and finds the drop point from them.
+                                root.drag-moved(root.row-index, self.absolute-position.x + self.mouse-x,
+                                    self.absolute-position.y + self.mouse-y);
                             }
                         }
                     }
@@ -193,13 +214,23 @@ export component EditorRowView inherits Rectangle {
 
             box := Rectangle {
                 horizontal-stretch: 1;
-                background: root.entry.selected ? Tokens.selection
-                    : root.in-callout ? root.soft(root.entry.accent)
+                background: root.in-callout ? root.soft(root.entry.accent)
                     : root.code ? Tokens.surface-sunken
                     : transparent;
                 border-radius: (root.code || root.callout-row) ? Tokens.radius-control : 0px;
                 border-width: root.code ? 1px : 0px;
                 border-color: Tokens.border-subtle;
+
+                // A selected block: a subtle rounded outline just outside the block.
+                if (root.entry.selected) : Rectangle {
+                    x: -4px;
+                    y: -2px;
+                    width: parent.width + 8px;
+                    height: parent.height + 4px;
+                    border-radius: Tokens.radius-control;
+                    border-width: 1px;
+                    border-color: Tokens.focus-ring.transparentize(0.35);
+                }
 
                 // Callout and quote bars on the left edge.
                 if (root.in-callout) : Rectangle {
@@ -347,6 +378,14 @@ export component EditorRowView inherits Rectangle {
                         }
                     }
 
+                    // A radar chart: its axes, scale and series from the block's props.
+                    if (root.radar) : RadarChart {
+                        min-height: 320px;
+                        axes: root.entry.radar-axes;
+                        steps: root.entry.radar-steps;
+                        series: root.entry.radar-series;
+                    }
+
                     if (root.entry.web-only) : WebBlock {
                         block-key: root.entry.id;
                         url: root.entry.web-url;
@@ -417,6 +456,12 @@ export component EditorRowView inherits Rectangle {
                                     root.text-edited(root.row-index, self.text);
                                 }
 
+                                // A click in the text (or a caret key that the controller passed on) puts the caret here, so the
+                                // block selection ends. The controller ignores it when nothing is selected.
+                                changed cursor-position-byte-offset => {
+                                    root.clear-selection();
+                                }
+
                                 key-pressed(event) => {
                                     root.caret-moved(root.row-index, self.anchor-position-byte-offset, self.cursor-position-byte-offset);
                                     if (root.key(root.row-index, event) == KeyOutcome.handled) {
@@ -424,15 +469,6 @@ export component EditorRowView inherits Rectangle {
                                     }
                                     return reject;
                                 }
-                            }
-
-                            if (root.entry.placeholder != "" && root.entry.text == "" && root.focus-row == root.row-index) : Text {
-                                x: 0px;
-                                y: 0px;
-                                text: root.entry.placeholder;
-                                font-family: root.family;
-                                font-size: root.entry.font-size;
-                                color: Tokens.text-faint;
                             }
 
                             // Co-editors' carets, positioned by the controller (parley) in this row's coordinates.
@@ -487,5 +523,21 @@ export component EditorRowView inherits Rectangle {
                 }
             }
         }
+    }
+
+    // The drop line (2px, accent): in the gap above this row, or below the last row. Only where the drop is allowed.
+    if (root.drop-allowed && root.drop-to == root.row-index) : Rectangle {
+        x: 52px + root.indent;
+        y: 0px;
+        width: root.width - 52px - root.indent;
+        height: 2px;
+        background: Tokens.accent-default;
+    }
+    if (root.drop-allowed && root.drop-to == root.row-index + 1 && root.row-index + 1 == root.row-count) : Rectangle {
+        x: 52px + root.indent;
+        y: root.height - 2px;
+        width: root.width - 52px - root.indent;
+        height: 2px;
+        background: Tokens.accent-default;
     }
 }

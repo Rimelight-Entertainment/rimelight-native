@@ -14,6 +14,11 @@ export component Inspector inherits Rectangle {
     in property <bool> locked: false;
 
     callback field-changed(string, string);
+    callback list-add(string);
+    callback list-remove(string, int);
+    callback list-move(string, int, int);
+    callback list-set(string, int, string, string);
+    callback list-step(string, int, string, int, int);
 
     width: 320px;
     background: Tokens.surface-raised;
@@ -97,6 +102,151 @@ export component Inspector inherits Rectangle {
                         enabled: !(field.read-only || root.locked);
                         clicked => {
                             root.field-changed(field.key, option);
+                        }
+                    }
+                }
+
+                // A list: one box per row with its item fields (text inputs, and one integer stepper per axis for a
+                // values field), then move and remove. Add appends a row while the bounds allow it. Every edit is a
+                // change in Rust, which writes the whole list.
+                if (field.kind == "list") : VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    for row[r] in field.list-rows : Rectangle {
+                        background: Tokens.surface-base;
+                        border-radius: Tokens.radius-control;
+                        border-color: Tokens.border-subtle;
+                        border-width: 1px;
+
+                        VerticalLayout {
+                            padding: Tokens.space-2;
+                            spacing: Tokens.space-2;
+
+                            for cell in row.cells : VerticalLayout {
+                                spacing: Tokens.space-1;
+
+                                Text {
+                                    text: cell.label;
+                                    font-family: Type.caption.family;
+                                    font-size: Type.caption.size;
+                                    color: Tokens.text-muted;
+                                }
+
+                                if (cell.kind != "values") : Rectangle {
+                                    height: Tokens.size-control-md;
+                                    border-radius: Tokens.radius-control;
+                                    border-color: Tokens.border-strong;
+                                    border-width: 1px;
+                                    background: (field.read-only || root.locked) ? Tokens.disabled-surface : Tokens.surface-base;
+
+                                    TextInput {
+                                        x: Tokens.space-2;
+                                        width: parent.width - Tokens.space-4;
+                                        height: parent.height;
+                                        vertical-alignment: center;
+                                        font-family: Type.body.family;
+                                        font-size: Type.body.size;
+                                        color: Tokens.text-primary;
+                                        text: cell.value;
+                                        read-only: field.read-only || root.locked;
+                                        edited => {
+                                            root.list-set(field.key, r, cell.key, self.text);
+                                        }
+                                    }
+                                }
+
+                                // One integer per axis, labelled with the axis label, held to 0..=max.
+                                if (cell.kind == "values") : VerticalLayout {
+                                    spacing: Tokens.space-1;
+
+                                    for axis-label[a] in cell.axis-labels : HorizontalLayout {
+                                        spacing: Tokens.space-2;
+
+                                        Text {
+                                            text: axis-label;
+                                            min-width: 96px;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            color: Tokens.text-primary;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Button {
+                                            text: "-";
+                                            size: ButtonSize.sm;
+                                            variant: ButtonVariant.secondary;
+                                            enabled: !(field.read-only || root.locked) && cell.steps[a] > 0;
+                                            clicked => {
+                                                root.list-step(field.key, r, cell.key, a, -1);
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "" + cell.steps[a];
+                                            min-width: 24px;
+                                            horizontal-alignment: center;
+                                            font-family: Type.body.family;
+                                            font-size: Type.body.size;
+                                            color: Tokens.text-primary;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Button {
+                                            text: "+";
+                                            size: ButtonSize.sm;
+                                            variant: ButtonVariant.secondary;
+                                            enabled: !(field.read-only || root.locked) && cell.steps[a] < cell.max;
+                                            clicked => {
+                                                root.list-step(field.key, r, cell.key, a, 1);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Tokens.space-1;
+
+                                Button {
+                                    text: "Up";
+                                    size: ButtonSize.sm;
+                                    variant: ButtonVariant.secondary;
+                                    enabled: !(field.read-only || root.locked) && row.can-up;
+                                    clicked => {
+                                        root.list-move(field.key, r, -1);
+                                    }
+                                }
+
+                                Button {
+                                    text: "Down";
+                                    size: ButtonSize.sm;
+                                    variant: ButtonVariant.secondary;
+                                    enabled: !(field.read-only || root.locked) && row.can-down;
+                                    clicked => {
+                                        root.list-move(field.key, r, 1);
+                                    }
+                                }
+
+                                Button {
+                                    text: "Remove";
+                                    size: ButtonSize.sm;
+                                    variant: ButtonVariant.secondary;
+                                    enabled: !(field.read-only || root.locked) && field.can-remove;
+                                    clicked => {
+                                        root.list-remove(field.key, r);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Button {
+                        text: "Add";
+                        size: ButtonSize.sm;
+                        variant: ButtonVariant.secondary;
+                        enabled: !(field.read-only || root.locked) && field.can-add;
+                        clicked => {
+                            root.list-add(field.key);
                         }
                     }
                 }

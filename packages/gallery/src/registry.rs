@@ -1371,7 +1371,7 @@ mod tests {
             STORIES.len(),
             "ui/gallery.slint must show every built-in story"
         );
-        let builtin_count = markup.contains("in-out property <int> builtin-count: 92;");
+        let builtin_count = markup.contains(&format!("in-out property <int> builtin-count: {};", STORIES.len()));
         assert!(
             builtin_count,
             "gallery.slint builtin-count must equal STORIES.len()"

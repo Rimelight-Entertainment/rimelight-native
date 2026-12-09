@@ -16,12 +16,13 @@ fn main() {
 }
 
 fn build() {
+    println!("cargo::rerun-if-changed=slint-project.json");
     // `@rimelight_design/tokens.slint` is the shared design tokens (packages/design in the web monorepo).
     // `@rimelight_ui/...` is the shared component library (rimelight-rs, ST2.3); `@rimelight_shell/...` the shared shell (ST2.5a).
     // Debug builds keep element debug info: the UI tests find elements by accessible label (ElementHandle).
+    // The project file (slint-project.json) names ../space_ui/ui/main.slint and sets the edition and the experimental features.
     let debug_info = std::env::var("PROFILE").is_ok_and(|profile| profile == "debug");
     let config = slint_build::CompilerConfiguration::new()
-        .with_edition((1, 19))
         .with_debug_info(debug_info)
         .with_library_paths(HashMap::from([
             (
@@ -95,6 +96,6 @@ fn build() {
                 PathBuf::from(rimelight_personal_feature_focus::UI_DIR),
             ),
         ]));
-    slint_build::compile_with_config("../space_ui/ui/main.slint", config)
+    slint_build::compile_with_config("slint-project.json", config)
         .expect("slint: ui/main.slint failed to compile");
 }

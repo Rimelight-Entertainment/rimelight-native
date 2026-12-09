@@ -4,7 +4,7 @@
 //! sample data the palette and the shell show is in [`crate::sample`].
 
 use rimelight_shell::{badge, palette};
-use rimelight_ui_kit::{color, menu, select};
+use rimelight_ui_kit::{color, menu, select, ui as kit};
 use slint::{ComponentHandle as _, Image};
 use slint_interpreter::{ComponentInstance, Value};
 
@@ -122,6 +122,184 @@ pub fn wire_colour(ui: &ComponentInstance) {
         let colour = color::parse_colour(text(arg(args, 0)).as_str());
         Value::Brush(slint::Brush::SolidColor(colour))
     });
+}
+
+// The Ui and Router globals (decision 4.3, the utility language). The resolver is `rimelight_ui_kit::ui`.
+
+fn flag_field(value: &Value, name: &str) -> bool {
+    flag(field(value, name))
+}
+
+fn length_field(value: &Value, name: &str) -> f32 {
+    length(field(value, name))
+}
+
+/// The `UiState` struct value as the resolver's state.
+fn ui_state(value: &Value) -> kit::State {
+    kit::State {
+        hovered: flag_field(value, "hovered"),
+        pressed: flag_field(value, "pressed"),
+        focus_visible: flag_field(value, "focus-visible"),
+        disabled: flag_field(value, "disabled"),
+        selected: flag_field(value, "selected"),
+        open: flag_field(value, "open"),
+        checked: flag_field(value, "checked"),
+        invalid: flag_field(value, "invalid"),
+        first: flag_field(value, "first"),
+        last: flag_field(value, "last"),
+    }
+}
+
+/// The `UiEnv` struct value as the resolver's environment.
+fn ui_env(value: &Value) -> kit::Env {
+    kit::Env {
+        dark: flag_field(value, "dark"),
+        zoom: length_field(value, "zoom"),
+        text_scale: length_field(value, "text-scale"),
+        viewport_width: length_field(value, "viewport-width"),
+    }
+}
+
+/// A colour field (`color` in the markup) as a solid brush value.
+fn colour_value(colour: slint::Color) -> Value {
+    Value::Brush(slint::Brush::SolidColor(colour))
+}
+
+/// A length, a float or a count as a number value.
+fn real(n: f32) -> Value {
+    Value::Number(f64::from(n))
+}
+
+fn align_name(align: &kit::Align) -> &'static str {
+    match align {
+        kit::Align::Start => "start",
+        kit::Align::Center => "center",
+        kit::Align::End => "end",
+        kit::Align::Stretch => "stretch",
+        kit::Align::SpaceBetween => "space-between",
+        kit::Align::SpaceAround => "space-around",
+        kit::Align::SpaceEvenly => "space-evenly",
+    }
+}
+
+/// The `BoxStyle` struct value (the thirty fields of `ui.slint`, in its names).
+fn box_value(s: &kit::BoxStyle) -> Value {
+    record([
+        ("background", colour_value(s.background)),
+        ("border-color", colour_value(s.border_color)),
+        ("border-width", real(s.border_width)),
+        ("radius-top-left", real(s.radius_top_left)),
+        ("radius-top-right", real(s.radius_top_right)),
+        ("radius-bottom-left", real(s.radius_bottom_left)),
+        ("radius-bottom-right", real(s.radius_bottom_right)),
+        ("padding-left", real(s.padding_left)),
+        ("padding-top", real(s.padding_top)),
+        ("padding-right", real(s.padding_right)),
+        ("padding-bottom", real(s.padding_bottom)),
+        ("spacing", real(s.spacing)),
+        ("fill-width", Value::Bool(s.fill_width)),
+        ("fill-height", Value::Bool(s.fill_height)),
+        ("width", real(s.width)),
+        ("height", real(s.height)),
+        ("min-width", real(s.min_width)),
+        ("min-height", real(s.min_height)),
+        ("max-width", real(s.max_width)),
+        ("max-height", real(s.max_height)),
+        ("outline-color", colour_value(s.outline_color)),
+        ("outline-width", real(s.outline_width)),
+        ("outline-offset", real(s.outline_offset)),
+        ("shadow-color", colour_value(s.shadow_color)),
+        ("shadow-blur", real(s.shadow_blur)),
+        ("shadow-offset-y", real(s.shadow_offset_y)),
+        ("opacity", real(s.opacity)),
+        ("visible", Value::Bool(s.visible)),
+        (
+            "alignment",
+            enumeration("LayoutAlignment", align_name(&s.alignment)),
+        ),
+        (
+            "cross-alignment",
+            enumeration("LayoutAlignment", align_name(&s.cross_alignment)),
+        ),
+    ])
+}
+
+/// The `TextStyle` struct value (the ten fields of `ui.slint`, in its names).
+fn text_value(s: &kit::TextStyle) -> Value {
+    let wrap = match s.wrap {
+        kit::Wrap::NoWrap => "no-wrap",
+        kit::Wrap::WordWrap => "word-wrap",
+    };
+    let overflow = match s.overflow {
+        kit::Overflow::Clip => "clip",
+        kit::Overflow::Elide => "elide",
+    };
+    let align = match s.horizontal_alignment {
+        kit::TextAlign::Left => "left",
+        kit::TextAlign::Center => "center",
+        kit::TextAlign::Right => "right",
+    };
+    record([
+        ("color", colour_value(s.color)),
+        ("font-size", real(s.font_size)),
+        ("font-weight", Value::Number(f64::from(s.font_weight))),
+        ("letter-spacing", real(s.letter_spacing)),
+        ("line-height", real(s.line_height)),
+        ("wrap", enumeration("TextWrap", wrap)),
+        ("overflow", enumeration("TextOverflow", overflow)),
+        ("uppercase", Value::Bool(s.uppercase)),
+        (
+            "horizontal-alignment",
+            enumeration("TextHorizontalAlignment", align),
+        ),
+        ("visible", Value::Bool(s.visible)),
+    ])
+}
+
+/// Installs `Ui.box`, `Ui.text` (the resolver) and `Router.navigate` (prints the href to stderr). `viewport_width` is
+/// the story frame's width in logical px, written to `Ui.viewport-width` for the `sm:`/`md:`/`lg:` breakpoints.
+pub fn wire_ui(ui: &ComponentInstance, viewport_width: f32) {
+    on_global(ui, "Ui", "box", |args| {
+        let component = text(arg(args, 0));
+        let slot = text(arg(args, 1));
+        let variants = text(arg(args, 2));
+        let extra = text(arg(args, 3));
+        let style = kit::resolve_box(
+            component.as_str(),
+            slot.as_str(),
+            variants.as_str(),
+            extra.as_str(),
+            &ui_state(&arg(args, 4)),
+            &ui_env(&arg(args, 5)),
+        );
+        box_value(&style)
+    });
+    on_global(ui, "Ui", "text", |args| {
+        let component = text(arg(args, 0));
+        let slot = text(arg(args, 1));
+        let variants = text(arg(args, 2));
+        let extra = text(arg(args, 3));
+        let style = kit::resolve_text(
+            component.as_str(),
+            slot.as_str(),
+            variants.as_str(),
+            extra.as_str(),
+            &ui_state(&arg(args, 4)),
+            &ui_env(&arg(args, 5)),
+        );
+        text_value(&style)
+    });
+    on_global(ui, "Router", "navigate", |args| {
+        eprintln!("navigate: {}", text(arg(args, 0)));
+        Value::Void
+    });
+    if let Err(e) = ui.set_global_property(
+        "Ui",
+        "viewport-width",
+        Value::Number(f64::from(viewport_width)),
+    ) {
+        panic!("Ui.viewport-width: {e}");
+    }
 }
 
 // Menu and ContextMenu (S7).

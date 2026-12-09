@@ -1,0 +1,169 @@
+// Card, spike (parity plan phase 0; packages/design/README.md sections 4.1, 4.3, 4.4).
+// Web: RLCard (packages/ui/src/components/card). Structure only: every colour, radius, border, padding and text style
+// comes from the theme through Ui.box and Ui.text, with the theme slots "root", "header", "title", "description",
+// "body" and "footer".
+//
+// Header and footer visibility (no flags):
+// - header: the web `title` and `description` props. The header slot's default content is the title and description
+//   block, shown only when one of them is set (`visible`, because a slot cannot sit in an `if`). A caller who fills
+//   `header << ...` replaces that default; a filled slot is always shown.
+// - footer: no default content. An unfilled `footer` slot draws nothing and takes no space. A caller who fills it
+//   applies the theme's footer look with Ui.box("card", "footer", card.variant-key, card.ui.footer, ...) on its own
+//   wrapper, because the host cannot tell whether the slot was filled and so Card cannot wrap it safely.
+// - body: `@children`, inside the theme's body padding. It is always laid out, as the web body is.
+//
+// Keyboard: a Card takes no focus and is not a Tab stop. Interactive content inside it keeps its own keys.
+import { Ui, UiState, BoxStyle, TextStyle, UiText } from "../ui.slint";
+
+// The web `variant` prop (default outline).
+export enum CardVariant { solid, outline, soft, subtle }
+
+// The utility strings for each slot (web `ui` prop). `root` also takes the `class` prop.
+export struct CardUi {
+    root: string,
+    header: string,
+    body: string,
+    footer: string,
+}
+
+export component Card inherits Rectangle {
+    // The web `title` and `description` props. They fill the header's default content.
+    in property <string> title;
+    in property <string> description;
+    in property <CardVariant> variant: CardVariant.outline;
+    // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
+    in property <CardUi> ui;
+    in property <string> class;
+
+    pure function variant-name(v: CardVariant) -> string {
+        if (v == CardVariant.solid) { return "solid"; }
+        if (v == CardVariant.soft) { return "soft"; }
+        if (v == CardVariant.subtle) { return "subtle"; }
+        return "outline";
+    }
+
+    // The variant key for the theme resolver, as the Button builds it.
+    out property <string> variant-key: "variant=" + root.variant-name(root.variant);
+
+    // A card takes no pointer or keyboard input, so its state is always the rest state.
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("card", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, Ui.env);
+    property <BoxStyle> header-style: Ui.box("card", "header", root.variant-key,
+        root.ui.header, root.ui-state, Ui.env);
+    property <BoxStyle> body-style: Ui.box("card", "body", root.variant-key,
+        root.ui.body, root.ui-state, Ui.env);
+    // Text inherits from the root slot (CSS inheritance on the web), so the root's caller strings come first.
+    property <TextStyle> title-style: Ui.text("card", "title", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.header, root.ui-state, Ui.env);
+    property <TextStyle> description-style: Ui.text("card", "description", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.header, root.ui-state, Ui.env);
+
+    accessible-role: none;
+
+    visible: root-style.visible;
+    opacity: root-style.opacity;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    drop-shadow-color: root-style.shadow-color;
+    drop-shadow-blur: root-style.shadow-blur;
+    drop-shadow-offset-y: root-style.shadow-offset-y;
+    clip: true;
+
+    // A card fills the width of its parent by default (as a web block does). `width`/`height` cannot be combined with
+    // min/max in Slint, so a fixed size is expressed as equal minimum and maximum.
+    horizontal-stretch: root-style.fill-width ? 1 : 0;
+    vertical-stretch: root-style.fill-height ? 1 : 0;
+    // An explicit minimum replaces the one the layout derives from the content, so the content's minimum is kept.
+    min-width: root-style.width > 0px ? root-style.width : max(root-style.min-width, content.min-width);
+    max-width: root-style.width > 0px ? root-style.width
+        : (root-style.max-width > 0px ? root-style.max-width : 100000px);
+    min-height: root-style.height > 0px ? root-style.height : max(root-style.min-height, content.min-height);
+    max-height: root-style.height > 0px ? root-style.height
+        : (root-style.max-height > 0px ? root-style.max-height : 100000px);
+
+    // The outline utilities, drawn outside the card.
+    outline := Rectangle {
+        x: -(root-style.outline-offset + root-style.outline-width);
+        y: -(root-style.outline-offset + root-style.outline-width);
+        width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+        height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+        visible: root-style.outline-width > 0px;
+        border-width: root-style.outline-width;
+        border-color: root-style.outline-color;
+        border-radius: root-style.radius-top-left;
+    }
+
+    // The header's default content: the title and description. Replaced when the caller fills `header`.
+    slot header << header-default := VerticalLayout {
+        visible: root.title != "" || root.description != "";
+        padding-left: header-style.padding-left;
+        padding-top: header-style.padding-top;
+        padding-right: header-style.padding-right;
+        padding-bottom: header-style.padding-bottom;
+        spacing: header-style.spacing;
+        alignment: header-style.alignment;
+
+        if root.title != "" : Text {
+            text: title-style.uppercase ? root.title.to-uppercase() : root.title;
+            visible: title-style.visible;
+            color: title-style.color;
+            font-size: title-style.font-size;
+            line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+            font-weight: title-style.font-weight;
+            letter-spacing: title-style.letter-spacing;
+            wrap: title-style.wrap;
+            overflow: title-style.overflow;
+            horizontal-alignment: title-style.horizontal-alignment;
+            accessible-role: text;
+            accessible-label: root.title;
+        }
+        if root.description != "" : Text {
+            text: description-style.uppercase ? root.description.to-uppercase() : root.description;
+            visible: description-style.visible;
+            color: description-style.color;
+            font-size: description-style.font-size;
+            line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+            font-weight: description-style.font-weight;
+            letter-spacing: description-style.letter-spacing;
+            wrap: description-style.wrap;
+            overflow: description-style.overflow;
+            horizontal-alignment: description-style.horizontal-alignment;
+            accessible-role: text;
+            accessible-label: root.description;
+        }
+    }
+
+    // The footer has no default content. A filled slot is laid out after the body, unstyled (see the header note above).
+    slot footer;
+
+    content := VerticalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: root-style.spacing;
+        alignment: root-style.cross-alignment;
+
+        header {}
+
+        VerticalLayout {
+            padding-left: body-style.padding-left;
+            padding-top: body-style.padding-top;
+            padding-right: body-style.padding-right;
+            padding-bottom: body-style.padding-bottom;
+            spacing: body-style.spacing;
+            alignment: body-style.alignment;
+
+            @children
+        }
+
+        footer {}
+    }
+}

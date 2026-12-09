@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 fn main() {
+    // The project file sets the edition and the experimental features, and names the entry (ui/app.slint).
+    println!("cargo::rerun-if-changed=slint-project.json");
     let libraries = HashMap::from([
         (
             "rimelight_design".to_string(),
@@ -17,10 +19,10 @@ fn main() {
         ),
     ]);
     let config = slint_build::CompilerConfiguration::new()
-        .with_edition((1, 19))
         .with_style("fluent".into())
         .with_library_paths(libraries);
-    slint_build::compile_with_config("ui/app.slint", config).expect("the Slint markup compiles");
+    slint_build::compile_with_config("slint-project.json", config)
+        .expect("the Slint markup compiles");
     delay_load_ffmpeg();
     rimelight_build::embed_windows_app_resources(
         "Rimelight Media",

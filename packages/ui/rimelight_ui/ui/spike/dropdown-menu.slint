@@ -1,0 +1,487 @@
+// DropdownMenu (parity plan phase 0 spike, packages/design/README.md sections 4.1, 4.3, 4.4). The web RLDropdownMenu.
+//
+// Structure, and why. A component cannot both sit in the page (its trigger) and inherit PopupWindow (its panel), and a
+// named slot cannot sit in a PopupWindow that is a child of another component. So the menu is three parts:
+//   - `DropdownMenu` inherits Rectangle. Its typed slot `trigger` is in the page. The caller fills it with an element that
+//     declares the members of `DropdownMenuTriggerCtx` (`in property <bool> open` and `callback toggle()`). The slot is
+//     required: a typed slot has no default content.
+//   - `pop := DropdownMenuPanel` is a child of the menu. `DropdownMenuPanel` inherits PopupWindow, so its named slot
+//     `rows` (default content: the item loop) is declared on the popup itself, and placed below the trigger.
+//
+// No `rows` on DropdownMenu. Forwarding a named slot into a popup is an error ("The slot 'rows' cannot appear in a
+// PopupWindow"), so the menu cannot pass a caller's rows down to the panel. A caller that needs its own loop composes
+// the parts: its trigger, and `DropdownMenuPanel { rows << ... }` placed in the same parent, bound to its own `open`.
+// The Slint limit is recorded in the report; the default loop is what DropdownMenu shows.
+//
+// Items. `DropdownMenuItemRow` is the exported item part: it draws a separator, a label, or an item (optionally a
+// checkbox) from `Ui.box`/`Ui.text` with the web's item slot names, and takes its highlight from `context`. It reports
+// `hovered` and `clicked`. The default loop wires them to the highlight and to `choose`.
+//
+// Keyboard (the panel is focused on open): Down and Up move the highlight over selectable rows (not separators, labels
+// or disabled items; up to three unselectable rows are skipped in a row). Enter and Space choose the highlighted row.
+// Escape, Tab and Back close. A checkbox row reports `select` and stays open; any other chosen row closes the menu.
+//
+// Open. `open` is `in-out` with `update-open(bool)`, as Modal: a caller binds it two-way or sets it once. A press outside
+// the panel closes it (core, close-on-click-outside). The menu watches the panel through `panel-open` and sets `open`.
+//
+// Known gap (Slint). Core closes the panel on the press outside, and the trigger's click comes after that press, so the
+// same click could reopen the menu. `just-closed` swallows that one toggle after an auto-close. Side effect: a press
+// outside that closes the menu, followed later by a trigger click, is swallowed once. Popover avoids both with a
+// `trigger-pressed` hook; the typed interface has no press hook (it would need `callback pressed();`).
+//
+// Enum fields. A partial struct literal gives an enum its first member, so `color` defaults to Palette.primary. Items
+// that have no colour set `color: Palette.neutral` (neutral is the default text colour; the web is `color: undefined`).
+//
+// Not in this spike: web `align`, `side`, `shortcut`, `avatar`, `href`, `children` (nested menus), `label`/`icon` on the
+// trigger (the caller's trigger element draws its own), and the arrow.
+import { Ui, UiState, BoxStyle, Palette, Size, UiText } from "../ui.slint";
+import { Icons } from "../icons.slint";
+
+// The members a trigger element must have (typed slot `trigger`).
+export interface DropdownMenuTriggerCtx {
+    in property <bool> open;
+    callback toggle();
+}
+
+// One menu row (web DropdownMenuItem). `type` is "item" (the default when empty), "checkbox", "label" or "separator".
+export struct DropdownMenuItem {
+    type: string,
+    label: string,
+    icon: string,
+    kbds: [string],
+    color: Palette,
+    checked: bool,
+    disabled: bool,
+    value: string,
+}
+
+// One utility string per theme slot (web `ui` prop). `body` is the panel (web slot name); `class` is added to it.
+export struct DropdownMenuUi {
+    body: string,
+    item: string,
+    item-leading-icon: string,
+    item-label: string,
+    item-trailing-kbds: string,
+    item-indicator: string,
+    item-indicator-icon: string,
+    separator: string,
+    label: string,
+}
+
+// What a row needs from its menu: the highlighted row, the variant string (size), the utility strings and the class.
+export struct DropdownMenuContext {
+    highlight: int,
+    variants: string,
+    ui: DropdownMenuUi,
+    class: string,
+}
+
+// The utility variant names of the enums (`color=error`, `size=md`). Functions live on a global: Slint has no free functions.
+export global DropdownMenuNames {
+    public pure function palette(color: Palette) -> string {
+        if (color == Palette.primary) { return "primary"; }
+        if (color == Palette.secondary) { return "secondary"; }
+        if (color == Palette.success) { return "success"; }
+        if (color == Palette.info) { return "info"; }
+        if (color == Palette.warning) { return "warning"; }
+        if (color == Palette.error) { return "error"; }
+        if (color == Palette.source) { return "source"; }
+        if (color == Palette.ideation) { return "ideation"; }
+        if (color == Palette.commentary) { return "commentary"; }
+        return "neutral";
+    }
+
+    public pure function size(size: Size) -> string {
+        if (size == Size.xs) { return "xs"; }
+        if (size == Size.sm) { return "sm"; }
+        if (size == Size.lg) { return "lg"; }
+        if (size == Size.xl) { return "xl"; }
+        return "md";
+    }
+}
+
+// One row of a menu. The exported part: a caller's own `rows` loop uses it with `context` from the menu.
+export component DropdownMenuItemRow inherits Rectangle {
+    in property <DropdownMenuItem> item;
+    in property <int> index: 0;
+    in property <DropdownMenuContext> context;
+    // The pointer entered the row (the default loop highlights it).
+    callback hovered();
+    // The row was pressed (the default loop chooses it when it is selectable).
+    callback clicked();
+
+    property <bool> is-separator: root.item.type == "separator";
+    property <bool> is-label: root.item.type == "label";
+    property <bool> is-checkbox: root.item.type == "checkbox";
+    property <bool> selectable: !root.is-separator && !root.is-label && !root.item.disabled;
+    property <bool> highlighted: root.context.highlight == root.index;
+    property <string> variants: root.context.variants + " color=" + DropdownMenuNames.palette(root.item.color);
+    // The state the utility modifiers test. Highlight is the hover state (web `hover:`).
+    property <UiState> row-state: {
+        hovered: root.highlighted,
+        disabled: root.item.disabled,
+        checked: root.item.checked,
+    };
+    property <BoxStyle> separator-style: Ui.box("dropdown-menu", "separator", root.variants, root.context.ui.separator, { }, Ui.env);
+    property <BoxStyle> label-style: Ui.box("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env);
+    property <BoxStyle> item-style: Ui.box("dropdown-menu", "item", root.variants, root.context.ui.item, root.row-state, Ui.env);
+
+    width: 100%;
+    height: root.is-separator
+        ? sep.height
+        : (root.is-label ? lbl.height : row.height);
+
+    // Separator: a rule in the separator's border colour.
+    sep := Rectangle {
+        visible: root.is-separator;
+        width: parent.width;
+        height: max(1px, root.separator-style.border-width);
+        background: root.separator-style.border-color;
+    }
+
+    // Label: a heading, not interactive.
+    lbl := Rectangle {
+        visible: root.is-label;
+        width: parent.width;
+        height: label-text.preferred-height + root.label-style.padding-top + root.label-style.padding-bottom;
+        background: root.label-style.background;
+
+        label-text := Text {
+            x: root.label-style.padding-left;
+            y: root.label-style.padding-top;
+            width: parent.width - root.label-style.padding-left - root.label-style.padding-right;
+            text: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).uppercase ? root.item.label.to-uppercase() : root.item.label;
+            color: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).color;
+            font-size: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).font-size;
+            line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).line-height, Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).font-size);
+            font-weight: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).font-weight;
+            letter-spacing: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).letter-spacing;
+            vertical-alignment: center;
+        }
+    }
+
+    // Item or checkbox: a highlightable row with an optional icon, label, shortcut keys and checkbox indicator.
+    row := Rectangle {
+        visible: !root.is-separator && !root.is-label;
+        width: parent.width;
+        height: row-line.preferred-height + root.item-style.padding-top + root.item-style.padding-bottom;
+        background: root.item-style.background;
+        border-radius: root.item-style.radius-top-left;
+        opacity: root.item-style.opacity;
+
+        row-line := HorizontalLayout {
+            x: root.item-style.padding-left;
+            y: root.item-style.padding-top;
+            width: parent.width - root.item-style.padding-left - root.item-style.padding-right;
+            spacing: root.item-style.spacing;
+
+            if root.item.icon != "" : Image {
+                width: Icons.small-size;
+                height: Icons.small-size;
+                source: Icons.icon-for(root.item.icon);
+                colorize: Ui.text("dropdown-menu", "item-leading-icon", root.variants, root.context.ui.item-leading-icon, root.row-state, Ui.env).color;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.item.label;
+                color: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).color;
+                font-size: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).font-size;
+                line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).line-height, Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).font-size);
+                font-weight: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).font-weight;
+                letter-spacing: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).letter-spacing;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+
+            for key in root.item.kbds : Rectangle {
+                background: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).background;
+                border-color: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).border-color;
+                border-width: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).border-width;
+                border-radius: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).radius-top-left;
+                width: key-text.preferred-width + 2 * Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).padding-left;
+                height: key-text.preferred-height + 2 * Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).padding-top;
+
+                key-text := Text {
+                    text: key;
+                    color: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).color;
+                    font-size: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).font-size;
+                    line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).line-height, Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).font-size);
+                    font-weight: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).font-weight;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.is-checkbox : Rectangle {
+                width: Icons.small-size + 2 * Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).padding-left;
+                height: self.width;
+                background: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).background;
+                border-color: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).border-color;
+                border-width: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).border-width;
+                border-radius: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).radius-top-left;
+
+                Image {
+                    width: Icons.small-size;
+                    height: Icons.small-size;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.check;
+                    visible: root.item.checked;
+                    colorize: Ui.text("dropdown-menu", "item-indicator-icon", root.variants, root.context.ui.item-indicator-icon, root.row-state, Ui.env).color;
+                }
+            }
+        }
+
+        TouchArea {
+            enabled: root.selectable;
+            changed has-hover => {
+                if (self.has-hover) {
+                    root.hovered();
+                }
+            }
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// The popup that holds the rows. Exported for callers that compose a menu themselves; DropdownMenu uses it.
+export component DropdownMenuPanel inherits PopupWindow {
+    // Shows the panel when true, hides it when false. The menu binds it to its `open`.
+    in property <bool> open: false;
+    in property <[DropdownMenuItem]> items;
+    in property <DropdownMenuContext> context;
+    // The highlighted row (-1 for none). The keys move it and a row's hover sets it. The menu binds it two-way.
+    in-out property <int> highlight: -1;
+    // Escape, Tab or Back: the menu should close.
+    callback dismiss();
+    // Enter, Space or a press on row `index`: the menu should choose it.
+    callback pick(index: int);
+
+    // The item loop: the default content. It highlights a row on hover and picks it on press. A caller that composes the
+    // menu itself fills `rows` on this part (see the header: DropdownMenu has no `rows` of its own).
+    slot rows << VerticalLayout {
+        for item[index] in root.items : DropdownMenuItemRow {
+            item: item;
+            index: index;
+            context: root.context;
+            hovered => {
+                if (root.selectable-at(index)) {
+                    root.highlight = index;
+                }
+            }
+            clicked => {
+                root.pick(index);
+            }
+        }
+    }
+
+    // Incremented on each show: moves focus to the key scope.
+    property <int> focus-request: 0;
+    property <BoxStyle> style: Ui.box("dropdown-menu", "body", root.context.variants, root.context.ui.body + " " + root.context.class, { open: true }, Ui.env);
+
+    // True when row `i` exists and can be highlighted or chosen.
+    pure function selectable-at(i: int) -> bool {
+        i >= 0 && i < root.items.length
+            && root.items[i].type != "separator" && root.items[i].type != "label" && !root.items[i].disabled
+    }
+
+    // The next selectable row from the highlight in `dir` (1 or -1), skipping up to three unselectable rows. Stays put
+    // when none is found. Slint functions have no loops, so the steps are unrolled.
+    pure function step(dir: int) -> int {
+        let a = root.highlight + dir;
+        if (root.selectable-at(a)) { return a; }
+        let b = a + dir;
+        if (root.selectable-at(b)) { return b; }
+        let c = b + dir;
+        if (root.selectable-at(c)) { return c; }
+        let d = c + dir;
+        if (root.selectable-at(d)) { return d; }
+        return root.highlight;
+    }
+
+    // A component that inherits PopupWindow only exists while shown, so it cannot open itself from `open`; the
+    // owner calls show() and close(). `init` runs on every show.
+    init => {
+        root.highlight = -1;
+        root.focus-request += 1;
+    }
+
+    x: 0px;
+    y: 0px;
+    close-policy: PopupClosePolicy.close-on-click-outside;
+
+    // The key scope: the first focus stop of the panel. Keys bubble up to it.
+    keys := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: panel.width;
+        height: panel.height;
+
+        property <int> seen-request: root.focus-request;
+        changed seen-request => {
+            keys.focus();
+        }
+
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) {
+                root.highlight = root.step(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.highlight = root.step(-1);
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                if (root.selectable-at(root.highlight)) {
+                    root.pick(root.highlight);
+                }
+                return accept;
+            }
+            if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Back) {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+
+        panel := Rectangle {
+            width: max(root.style.min-width, root.style.width);
+            height: rows-layout.preferred-height + root.style.padding-top + root.style.padding-bottom;
+            background: root.style.background;
+            border-color: root.style.border-color;
+            border-width: root.style.border-width;
+            border-top-left-radius: root.style.radius-top-left;
+            border-top-right-radius: root.style.radius-top-right;
+            border-bottom-left-radius: root.style.radius-bottom-left;
+            border-bottom-right-radius: root.style.radius-bottom-right;
+            drop-shadow-color: root.style.shadow-color;
+            drop-shadow-blur: root.style.shadow-blur;
+            drop-shadow-offset-y: root.style.shadow-offset-y;
+            accessible-role: list;
+
+            // Absorbs presses on the panel body, so they do not fall through to the page behind it.
+            TouchArea {
+                x: 0px;
+                y: 0px;
+            }
+
+            rows-layout := VerticalLayout {
+                x: root.style.padding-left;
+                y: root.style.padding-top;
+                width: parent.width - root.style.padding-left - root.style.padding-right;
+                spacing: root.style.spacing;
+
+                rows {}
+            }
+        }
+    }
+}
+
+// The menu. Its trigger is the typed slot (filled by the caller), its rows the `rows` slot (default: the panel's loop).
+export component DropdownMenu inherits Rectangle {
+    // Open state. Bind two-way (`open <=> x`) or set once. See Modal for the controlled contract.
+    in-out property <bool> open: false;
+    callback update-open(bool);
+    // The trigger element. Required.
+    slot <DropdownMenuTriggerCtx> trigger;
+    // The rows, in order (web `items`).
+    in property <[DropdownMenuItem]> items;
+    // Row size (web `size`).
+    in property <Size> size: Size.md;
+    // Utility strings: one per slot; `class` is added to the panel.
+    in property <DropdownMenuUi> ui;
+    in property <string> class;
+    // Gap between the trigger and the panel.
+    in property <length> side-offset: 4px;
+    // The highlighted row (-1 for none).
+    in-out property <int> highlight: -1;
+    // What a custom row needs: pass it as its `context`.
+    out property <DropdownMenuContext> context: {
+        highlight: root.highlight,
+        variants: "size=" + DropdownMenuNames.size(root.size),
+        ui: root.ui,
+        class: root.class,
+    };
+    // A row was chosen. The caller acts on `item.value`.
+    callback select(item: DropdownMenuItem);
+    // True while the panel is shown, as the core sees it (a press outside closes the panel by itself).
+    out property <bool> panel-open: pop.is-open;
+    // Set when the core closed the panel: the press that closed it is followed by the trigger's click, which must not
+    // reopen the menu (see the header).
+    property <bool> just-closed: false;
+
+    // Chooses row `index` from `items`. The default loop calls it; a custom `rows` calls it on press.
+    public function choose(index: int) {
+        if (index >= 0 && index < root.items.length) {
+            let item = root.items[index];
+            if (!item.disabled && item.type != "separator" && item.type != "label") {
+                root.select(item);
+                if (item.type != "checkbox") {
+                    root.set-open(false);
+                }
+            }
+        }
+    }
+
+    function set-open(next: bool) {
+        root.update-open(next);
+        if (root.open != next) {
+            root.open = next;
+        }
+    }
+
+    changed panel-open => {
+        if (!root.panel-open && root.open) {
+            root.just-closed = true;
+            root.set-open(false);
+        }
+    }
+
+    // The root sizes to the trigger; the panel hangs under it.
+    width: trigger-line.preferred-width;
+    height: trigger-line.preferred-height;
+
+    trigger-line := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+
+        trigger {
+            open: root.open;
+            toggle => {
+                if (root.just-closed) {
+                    root.just-closed = false;
+                } else {
+                    root.set-open(!root.open);
+                }
+            }
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            pop.show();
+        } else {
+            pop.close();
+        }
+    }
+
+    pop := DropdownMenuPanel {
+        y: root.height + root.side-offset;
+        open: root.open;
+        items: root.items;
+        context: root.context;
+        highlight <=> root.highlight;
+
+        dismiss => {
+            root.set-open(false);
+        }
+        pick(index) => {
+            root.choose(index);
+        }
+    }
+}

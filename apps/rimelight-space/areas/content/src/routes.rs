@@ -188,7 +188,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn scope_homes_parse_with_their_collection() {
         assert_eq!(
             parse("/p/ATL/docs"),

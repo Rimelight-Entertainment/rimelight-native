@@ -10,16 +10,26 @@
 //! - `ui/fonts/`: Noto Sans and JetBrains Mono (SIL OFL 1.1). `typography.slint` registers them, so any app that uses
 //!   the library gets the faces without importing them itself.
 //!
-//! How an app uses it. Only the app crate compiles Slint. Its `build.rs` adds two library paths and compiles its own
-//! entry file:
+//! How an app uses it. Only the app crate compiles Slint. Its `slint-project.json` names its entry file and sets the
+//! edition and the experimental features (`named-slots`, `interfaces`):
+//!
+//! ```json
+//! {
+//!   "edition": "1.19",
+//!   "main": "ui/main.slint",
+//!   "experimental-features": ["named-slots", "interfaces"]
+//! }
+//! ```
+//!
+//! Its `build.rs` adds the two library paths and compiles that project file:
 //!
 //! ```ignore
 //! let libraries = HashMap::from([
 //!     ("rimelight_ui".to_owned(), PathBuf::from(rimelight_ui::UI_DIR)),
 //!     ("rimelight_design".to_owned(), PathBuf::from(rimelight_design::UI_DIR)),
 //! ]);
-//! let config = slint_build::CompilerConfiguration::new().with_edition((1, 19)).with_library_paths(libraries);
-//! slint_build::compile_with_config("ui/main.slint", config)?;
+//! let config = slint_build::CompilerConfiguration::new().with_library_paths(libraries);
+//! slint_build::compile_with_config("slint-project.json", config)?;
 //! ```
 //!
 //! The app's markup then imports from `@rimelight_ui/components/button.slint`, and tokens come from

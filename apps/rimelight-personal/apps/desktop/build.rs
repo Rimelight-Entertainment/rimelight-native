@@ -2,13 +2,15 @@
 // every page are compiled by crates/rimelight_personal_ui_slint.
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=slint-project.json");
     println!("cargo::rerun-if-changed=ui/update.slint");
     println!("cargo::rerun-if-changed=ui/setup.slint");
     println!("cargo::rerun-if-changed=ui/app.slint");
-    // Both windows are compiled from ui/app.slint, so one generated module holds them.
+    // Both windows are compiled from ui/app.slint, so one generated module holds them. The project file names that entry
+    // and sets the edition and the experimental features.
     slint_build::compile_with_config(
-        "ui/app.slint",
-        slint_build::CompilerConfiguration::new().with_edition((1, 19)),
+        "slint-project.json",
+        slint_build::CompilerConfiguration::new(),
     )
     .expect("slint: ui/app.slint failed to compile");
     rimelight_build::embed_windows_app_resources(

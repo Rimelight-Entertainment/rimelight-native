@@ -1,0 +1,118 @@
+// The shared utility language on Slint (parity plan, packages/design/README.md section 4.3; phase 0 spike).
+//
+// A component asks `Ui` for the resolved style of one of its theme slots. The arguments are the component name and
+// theme slot as in the spec (`"button"`, `"root"`), the variant selection (`"variant=solid color=primary size=md"`),
+// the caller's extra utility strings (`root.ui-root + " " + root.class`), the current interaction state and the
+// environment. Rust implements the callbacks (`rimelight_ui_kit::ui`); every app installs them once per window.
+//
+// Lengths are logical pixels, already multiplied by `env.zoom` (and font sizes by `env.text-scale`).
+// A length of 0 in `width`, `height`, `min-*` and `max-*` means "not set".
+
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+// The ten palettes (web `color` prop, tokens.json ramps). Generated from the spec in phase 3.
+export enum Palette { primary, secondary, success, info, warning, error, neutral, source, ideation, commentary }
+
+// The control size scale (web `size` prop).
+export enum Size { xs, sm, md, lg, xl }
+
+// Interaction and data states that utility modifiers test (`hover:`, `active:`, `focus-visible:`, `disabled:`,
+// `aria-selected:`/`data-[state=open]:`, `first:`, `last:`).
+export struct UiState {
+    hovered: bool,
+    pressed: bool,
+    focus-visible: bool,
+    disabled: bool,
+    selected: bool,
+    open: bool,
+    checked: bool,
+    invalid: bool,
+    first: bool,
+    last: bool,
+}
+
+// What the resolver needs from the window: `dark:` and the theme colours, zoom, text scale and breakpoints.
+export struct UiEnv {
+    dark: bool,
+    zoom: float,
+    text-scale: float,
+    viewport-width: length,
+}
+
+// A box: background, border, radius, padding, gap, size, outline (ring), shadow, opacity and the alignment of the
+// box's own layout.
+export struct BoxStyle {
+    background: color,
+    border-color: color,
+    border-width: length,
+    radius-top-left: length,
+    radius-top-right: length,
+    radius-bottom-left: length,
+    radius-bottom-right: length,
+    padding-left: length,
+    padding-top: length,
+    padding-right: length,
+    padding-bottom: length,
+    spacing: length,
+    fill-width: bool,
+    fill-height: bool,
+    width: length,
+    height: length,
+    min-width: length,
+    min-height: length,
+    max-width: length,
+    max-height: length,
+    outline-color: color,
+    outline-width: length,
+    outline-offset: length,
+    shadow-color: color,
+    shadow-blur: length,
+    shadow-offset-y: length,
+    opacity: float,
+    visible: bool,
+    alignment: LayoutAlignment,
+    cross-alignment: LayoutAlignment,
+}
+
+// Text: colour, size, weight, tracking, line height, wrap, overflow, transform and alignment.
+export struct TextStyle {
+    color: color,
+    font-size: length,
+    font-weight: int,
+    letter-spacing: length,
+    line-height: length,
+    wrap: TextWrap,
+    overflow: TextOverflow,
+    uppercase: bool,
+    horizontal-alignment: TextHorizontalAlignment,
+    visible: bool,
+}
+
+export global Ui {
+    // The window's viewport width, for `sm:`/`md:`/`lg:`. Apps set it from the window size.
+    in-out property <length> viewport-width: 1280px;
+    // What every component passes as `env`; re-resolves on a theme, zoom or text-scale change.
+    out property <UiEnv> env: {
+        dark: Tokens.dark,
+        zoom: Tokens.zoom-factor,
+        text-scale: Tokens.text-factor,
+        viewport-width: root.viewport-width,
+    };
+    pure callback box(component: string, slot: string, variants: string, extra: string, state: UiState, env: UiEnv) -> BoxStyle;
+    pure callback text(component: string, slot: string, variants: string, extra: string, state: UiState, env: UiEnv) -> TextStyle;
+}
+
+// Internal links: each app wires `navigate` to its own routing. External links use `Platform.open-url`.
+export global Router {
+    callback navigate(href: string);
+}
+
+// Line height for `Text.line-height-factor`. Slint multiplies the font's natural line height by that factor, not the
+// font size, so a theme `line-height` (a length) is divided by the natural line height. 1.362 is Noto Sans's natural
+// line height as a multiple of the em ((ascender 1069 + descender 293) / 1000), the body font. Phase 0 finding: this
+// depends on the font family, so it becomes per-family token data in phase 2. A line-height of 0 means "not set".
+export global UiText {
+    public pure function line-height-factor(line-height: length, font-size: length) -> float {
+        return line-height > 0px ? line-height / (font-size * 1.362) : 1;
+    }
+}

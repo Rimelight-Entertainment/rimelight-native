@@ -20,6 +20,7 @@ fn main() {
 
 fn build() {
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=slint-project.json");
     println!("cargo::rerun-if-changed=ui");
 
     let mut libraries: HashMap<String, PathBuf> = HashMap::from([
@@ -75,11 +76,11 @@ fn build() {
     // Debug info lets the headless tests find elements by accessible label (i-slint-backend-testing).
     // The translations (translations/<lang>/LC_MESSAGES/<crate>.po) are compiled in; `select_bundled_translation` picks one at run
     // time (src/shell.rs, `apply_language`).
+    // The project file (slint-project.json) names ui/app.slint as the entry and sets the edition and the experimental features.
     let config = slint_build::CompilerConfiguration::new()
-        .with_edition((1, 19))
         .with_library_paths(libraries)
         .with_bundled_translations("translations")
         .with_debug_info(true);
-    slint_build::compile_with_config("ui/app.slint", config)
+    slint_build::compile_with_config("slint-project.json", config)
         .expect("slint: ui/app.slint failed to compile");
 }

@@ -58,7 +58,6 @@ fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
     // `@rimelight_ui/...` is the shared component library; `@rimelight_shell/...` the shared shell.
     // The ElementHandle API (finding elements by accessible label) needs debug info in the generated code.
     let config = slint_build::CompilerConfiguration::new()
-        .with_edition((1, 19))
         .with_debug_info(true)
         .with_include_paths(vec![ui_crate.to_path_buf()])
         .with_library_paths(HashMap::from([
@@ -75,6 +74,28 @@ fn compile(input: &Path, output: &Path, ui_crate: &Path) -> Vec<PathBuf> {
                 PathBuf::from(rimelight_shell::UI_DIR),
             ),
         ]));
-    slint_build::compile_with_output_path(input, output, config)
+    let project = project_file(input, output);
+    slint_build::compile_with_output_path(&project, output, config)
         .unwrap_or_else(|e| panic!("slint: {} failed to compile: {e}", input.display()))
+}
+
+/// Writes a project file for one markup file into OUT_DIR and returns its path. A project file has one `main`, so each
+/// test file gets its own. It sets the edition and the experimental features (named-slots, interfaces).
+fn project_file(input: &Path, output: &Path) -> PathBuf {
+    let dir = output.with_extension("project");
+    fs::create_dir_all(&dir).expect("create the project folder in OUT_DIR");
+    let path = dir.join("slint-project.json");
+    let json = format!(
+        "{{\n  \"edition\": \"1.19\",\n  \"main\": {},\n  \"experimental-features\": [\"named-slots\", \"interfaces\"]\n}}\n",
+        json_string(input)
+    );
+    fs::write(&path, json).expect("write the project file in OUT_DIR");
+    path
+}
+
+/// A path as a JSON string. A canonical Windows path starts with the verbatim prefix `\\?\`, which is dropped.
+fn json_string(path: &Path) -> String {
+    let path = path.to_str().expect("a markup path is UTF-8");
+    let text = path.strip_prefix(r"\\?\").unwrap_or(path);
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

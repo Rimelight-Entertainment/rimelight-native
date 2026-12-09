@@ -89,7 +89,11 @@ fn batch_body_sends_the_solid_action_names() {
         (NoteBatchAction::Delete, "batchDelete"),
     ];
     for (action, name) in cases {
-        let body = NoteBatch { action, ids: &ids };
+        let body = NoteBatch {
+            action,
+            ids: &ids,
+            is_pinned: None,
+        };
         assert_eq!(
             serde_json::to_value(&body).expect("serializes"),
             json!({"action": name, "ids": ["n1", "n2"]})

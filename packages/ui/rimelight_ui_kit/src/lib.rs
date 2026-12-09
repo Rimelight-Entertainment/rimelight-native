@@ -16,7 +16,11 @@
 //! sort and selection of a list page) and [`board`] (the columns and card moves of a board page). The markup for the
 //! templates lives in `rimelight_shell` (`ui/templates/`), since it composes `rimelight_ui` components.
 //!
-//! This crate depends on `slint` only, and only for the model helpers and the `Color` type.
+//! The utility-language resolver is [`ui`]: `Ui.box` and `Ui.text` resolve a theme slot plus the `ui` and `class` strings
+//! to the lengths and colours the window draws, from the shared token values.
+//!
+//! This crate depends on `slint` for the model helpers and the `Color` type, and on `rimelight_design` for the colour
+//! ramps, roles and length tokens that [`ui`] reads.
 
 pub mod board;
 pub mod clipboard;
@@ -30,3 +34,6 @@ pub mod table;
 pub mod theme;
 pub mod toast;
 pub mod tree;
+/// The shared utility-class resolver behind `Ui.box` and `Ui.text`: parsed once per slot, folded per state.
+pub mod ui;
+mod ui_wire;

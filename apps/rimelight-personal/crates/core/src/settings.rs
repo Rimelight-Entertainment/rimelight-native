@@ -84,6 +84,11 @@ pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| format!("could not save the settings: {e}"))
 }
 
+/// Settings written before the audit log had saved filters load with none.
+fn empty_filters() -> serde_json::Value {
+    serde_json::Value::Array(Vec::new())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,9 +135,4 @@ mod tests {
         assert!(load(&path).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
-}
-
-/// Settings written before the audit log had saved filters load with none.
-fn empty_filters() -> serde_json::Value {
-    serde_json::Value::Array(Vec::new())
 }

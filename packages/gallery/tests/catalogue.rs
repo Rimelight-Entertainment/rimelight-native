@@ -21,45 +21,10 @@ const COVERED_BY: &[(&str, &str)] = &[
     ("TabBar", "shell/tabs-split"),
     ("SplitPane", "shell/tabs-split"),
     ("TabStrip", "components/tabs"),
-];
-
-/// Done on Slint with no story of its own: (component name, reason). One line each.
-const NO_STORY_ALLOWED: &[(&str, &str)] = &[];
-
-/// Stories whose component the catalogue does not mark done on Slint: (story id, reason). One line each.
-const STORY_NOT_DONE_ALLOWED: &[(&str, &str)] = &[
-    (
-        "components/segmented-control",
-        "catalogue has no done Slint entry for it yet",
-    ),
-    (
-        "components/toolbar-row",
-        "catalogue has no done Slint entry for it yet",
-    ),
-    (
-        "components/action-row",
-        "catalogue says Media-only, but rimelight_ui has action-row.slint",
-    ),
-    (
-        "components/tile",
-        "catalogue says Media-only, but rimelight_ui has tile.slint",
-    ),
-    (
-        "components/recent-list",
-        "catalogue says Media-only, but rimelight_ui has recent-list.slint",
-    ),
-    (
-        "templates/list-page",
-        "templates are not catalogue components",
-    ),
-    (
-        "templates/board-page",
-        "templates are not catalogue components",
-    ),
-    (
-        "templates/detail-page",
-        "templates are not catalogue components",
-    ),
+    ("Button", "components/spike-button-card"),
+    ("Card", "components/spike-button-card"),
+    ("Dialog", "components/spike-overlays"),
+    ("Menu", "components/spike-overlays"),
 ];
 
 #[derive(Debug, Default)]
@@ -204,29 +169,18 @@ fn done_on_slint_has_a_file_and_a_story() {
     let root = repo_root();
     let mut problems = Vec::new();
     for e in catalogue().iter().filter(|e| e.slint_status == "done") {
+        // Catalogue paths are repo-relative (`packages/ui/<lib>/...`), so they resolve from the repo root.
         let file = e.slint_path.split('#').next().unwrap_or("");
-        // The catalogue names the design repo's layout (`crates/<lib>/...`). In this monorepo every such library lives
-        // under `packages/ui/<lib>/...`.
-        let candidates: Vec<PathBuf> = match file.strip_prefix("crates/") {
-            Some(rest) => vec![root.join("packages/ui").join(rest)],
-            None => vec![root.join(file)],
-        };
-        if file.starts_with("ui/widgets.slint") {
-            eprintln!(
-                "skipped {}: path {} is a Media (other repo) file",
-                e.name, e.slint_path
-            );
-        } else if !candidates.iter().any(|p| p.is_file()) {
+        if !root.join(file).is_file() {
             problems.push(format!("{}: file {} does not exist", e.name, e.slint_path));
         }
-        let allowed = NO_STORY_ALLOWED.iter().any(|(n, _)| *n == e.name);
-        if !allowed && !has_story(e) {
+        if !has_story(e) {
             problems.push(format!("{}: no gallery story", e.name));
         }
     }
     assert!(
         problems.is_empty(),
-        "{} catalogue problem(s), fix the code or the allowlist:\n{}",
+        "{} catalogue problem(s), fix the catalogue or the component:\n{}",
         problems.len(),
         problems.join("\n")
     );
@@ -243,15 +197,14 @@ fn every_story_is_a_done_component() {
         let known = done.iter().any(|e| keys(e).contains(tail(s.id)))
             || COVERED_BY
                 .iter()
-                .any(|(c, id)| *id == s.id && done.iter().any(|e| e.name == *c))
-            || STORY_NOT_DONE_ALLOWED.iter().any(|(id, _)| *id == s.id);
+                .any(|(c, id)| *id == s.id && done.iter().any(|e| e.name == *c));
         if !known {
             problems.push(format!("{}: no catalogue entry marked done on Slint", s.id));
         }
     }
     assert!(
         problems.is_empty(),
-        "{} story problem(s), fix the catalogue or the allowlist:\n{}",
+        "{} story problem(s), fix the catalogue or the story:\n{}",
         problems.len(),
         problems.join("\n")
     );

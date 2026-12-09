@@ -1,0 +1,315 @@
+// Button, spike (parity plan phase 0; packages/design/README.md sections 4.1, 4.3, 4.4, 4.6, 4.8).
+// Web: RLButton (packages/ui/src/components/button). This file has structure and behaviour only. Every colour, size,
+// radius, padding, text style and focus ring comes from the theme through Ui.box and Ui.text, so no Tokens.button-*
+// value is used here. The theme slots are "root", "label", "leading-icon" and "trailing-icon".
+//
+// Keyboard: a FocusScope takes Tab focus, Enter and Space click it. It does not take focus on a pointer press, so the
+// focus-visible state (and the theme's focus ring) shows only for keyboard focus.
+// Icon-only (no label) buttons use the "square" shape, as on the web. `icon` is the web `icon` prop: it is the leading
+// icon unless `leading-icon` is set.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Ui, UiState, BoxStyle, TextStyle, Palette, Size, Router, UiText } from "../ui.slint";
+import { Icons } from "../icons.slint";
+import { Spinner, SpinnerSize } from "../components/spinner.slint";
+import { Tooltip, TooltipHub } from "../components/tooltip.slint";
+
+// The web `variant` prop.
+export enum ButtonVariant { solid, outline, soft, subtle, ghost, link }
+// The web `shape` prop. `rounded` is the default; an icon-only button (no label) draws as `square` instead.
+export enum ButtonShape { rounded, square, pill, bare }
+
+// The utility strings for each slot (web `ui` prop). `root` also takes the `class` prop.
+export struct ButtonUi {
+    root: string,
+    label: string,
+    leading-icon: string,
+    trailing-icon: string,
+}
+
+// Not a Rectangle: `inherits Rectangle` would reserve the `color` property, and the web prop is `color`. The visible
+// root is `box`; the root element takes its size from it.
+export component Button {
+    // The label. Empty makes the button icon-only.
+    in property <string> label;
+    // The web `icon` prop: the leading icon (icon name) when `leading-icon` is not set.
+    in property <string> icon;
+    // Icon names, looked up by Icons.icon-for. Empty means no icon.
+    in property <string> leading-icon;
+    in property <string> trailing-icon;
+    // Hover and focus text. Also the accessible name of an icon-only button when `label` is empty.
+    in property <string> tooltip;
+    in property <ButtonVariant> variant: ButtonVariant.solid;
+    in property <Palette> color: Palette.primary;
+    in property <Size> size: Size.md;
+    in property <ButtonShape> shape: ButtonShape.rounded;
+    in property <bool> block: false;
+    // Replaces the leading icon (or the trailing one, when `trailing-icon` is set) with a spinner, and disables the button.
+    in property <bool> loading: false;
+    in property <bool> disabled: false;
+    // The web `active` prop. Reaches the theme through the variant key ("active=true").
+    in property <bool> active: false;
+    // The web `href` prop. Empty means no link: the button calls `click`.
+    in property <string> href;
+    // The web `external` prop. An external href opens with the platform browser, an internal one with Router.navigate.
+    in property <bool> external: false;
+    in property <ButtonUi> ui;
+    // The web `class` prop: utilities appended to the root's `ui.root`.
+    in property <string> class;
+
+    callback click();
+
+    // Enum names for the variant key (Slint cannot turn an enum into a string).
+    pure function variant-name(v: ButtonVariant) -> string {
+        if (v == ButtonVariant.solid) { return "solid"; }
+        if (v == ButtonVariant.outline) { return "outline"; }
+        if (v == ButtonVariant.soft) { return "soft"; }
+        if (v == ButtonVariant.subtle) { return "subtle"; }
+        if (v == ButtonVariant.ghost) { return "ghost"; }
+        return "link";
+    }
+
+    pure function palette-name(p: Palette) -> string {
+        if (p == Palette.primary) { return "primary"; }
+        if (p == Palette.secondary) { return "secondary"; }
+        if (p == Palette.success) { return "success"; }
+        if (p == Palette.info) { return "info"; }
+        if (p == Palette.warning) { return "warning"; }
+        if (p == Palette.error) { return "error"; }
+        if (p == Palette.neutral) { return "neutral"; }
+        if (p == Palette.source) { return "source"; }
+        if (p == Palette.ideation) { return "ideation"; }
+        return "commentary";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function shape-name(s: ButtonShape) -> string {
+        if (s == ButtonShape.rounded) { return "rounded"; }
+        if (s == ButtonShape.square) { return "square"; }
+        if (s == ButtonShape.pill) { return "pill"; }
+        return "bare";
+    }
+
+    // Shape the theme sees: an icon-only button with the default shape is square.
+    out property <ButtonShape> effective-shape: (root.label == "" && root.shape == ButtonShape.rounded)
+        ? ButtonShape.square : root.shape;
+
+    // The variant key for the theme resolver. It names every enum axis the theme can select on.
+    out property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " color=" + root.palette-name(root.color)
+        + " size=" + root.size-name(root.size)
+        + " shape=" + root.shape-name(root.effective-shape)
+        + " block=" + (root.block ? "true" : "false")
+        + " active=" + (root.active ? "true" : "false");
+
+    out property <bool> actionable: !root.disabled && !root.loading;
+    // The theme height, or the control-height token when the theme sets none (0 means not set).
+    property <length> control-height: root-style.height > 0px ? root-style.height : Tokens.size-control-md;
+    // The leading icon, falling back to the web `icon` prop.
+    out property <string> leading-name: root.leading-icon != "" ? root.leading-icon : root.icon;
+
+    property <UiState> ui-state: {
+        hovered: ta.has-hover && root.actionable,
+        pressed: ta.pressed && root.actionable,
+        focus-visible: fs.has-focus,
+        disabled: !root.actionable,
+    };
+
+    property <BoxStyle> root-style: Ui.box("button", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("button", "leading-icon", root.variant-key,
+        root.ui.leading-icon, root.ui-state, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("button", "trailing-icon", root.variant-key,
+        root.ui.trailing-icon, root.ui-state, Ui.env);
+    // Text inherits from the root slot (CSS inheritance on the web), so the root's caller strings come first.
+    property <TextStyle> label-style: Ui.text("button", "label", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, Ui.env);
+
+    // Sizes: a theme width or height of 0 means not set, so the control-height and icon-size tokens apply.
+    property <length> icon-size: leading-style.width > 0px ? leading-style.width : Tokens.icon-small;
+    property <length> trailing-icon-size: trailing-style.width > 0px ? trailing-style.width : Tokens.icon-small;
+    property <length> spinner-icon-size: (root.size == Size.lg || root.size == Size.xl) ? Tokens.icon-medium : Tokens.icon-small;
+
+    // Accessible name: the label, or the tooltip for an icon-only button.
+    // The root carries the layout size (the root has no paint of its own); `box` fills it. Slint does not allow `width`
+    // with `min-width`/`max-width` (or `height` with `min-height`/`max-height`), so the fixed size is equal min and max.
+    min-height: root.control-height;
+    max-height: root.control-height;
+    min-width: root.effective-shape == ButtonShape.square ? root.control-height
+        : (root-style.width > 0px ? root-style.width
+        : (root-style.min-width > 0px ? root-style.min-width : content.preferred-width));
+    max-width: root.effective-shape == ButtonShape.square ? root.control-height
+        : (root-style.width > 0px ? root-style.width
+        : (root-style.max-width > 0px ? root-style.max-width
+        : (root-style.fill-width ? 100000px : content.preferred-width)));
+    horizontal-stretch: root-style.fill-width ? 1 : 0;
+    vertical-stretch: root-style.fill-height ? 1 : 0;
+
+    accessible-role: button;
+    accessible-label: root.label != "" ? root.label : root.tooltip;
+    accessible-enabled: root.actionable;
+
+    function activate() {
+        if (!root.actionable) {
+            return;
+        }
+        if (root.href != "") {
+            if (root.external) {
+                Platform.open-url(root.href);
+            } else {
+                Router.navigate(root.href);
+            }
+        } else {
+            root.click();
+        }
+    }
+
+    accessible-action-default => { root.activate(); }
+
+        // The leading slot: the icon, or the spinner while loading (unless a trailing icon takes the spinner).
+        // A caller who fills the slot replaces this default content.
+        slot leading << leading-default := Rectangle {
+            visible: leading-style.visible && (root.leading-name != "" || (root.loading && root.trailing-icon == ""));
+            width: self.visible ? (leading-style.width > 0px ? leading-style.width : Tokens.icon-small) : 0px;
+
+            leading-image := Image {
+                visible: root.leading-name != "" && !(root.loading && root.trailing-icon == "");
+                source: Icons.icon-for(root.leading-name);
+                colorize: label-style.color;
+                width: root.icon-size;
+                height: root.icon-size;
+                y: (parent.height - self.height) / 2;
+            }
+            leading-spinner := Spinner {
+                visible: root.loading && root.trailing-icon == "";
+                size: (root.size == Size.lg || root.size == Size.xl) ? SpinnerSize.md : SpinnerSize.sm;
+                ink: label-style.color;
+                width: root.spinner-icon-size;
+                height: root.spinner-icon-size;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+
+        // The trailing slot: the icon, or the spinner while loading with a trailing icon.
+        slot trailing << trailing-default := Rectangle {
+            visible: trailing-style.visible && (root.trailing-icon != "" || (root.loading && root.trailing-icon != ""));
+            width: self.visible ? (trailing-style.width > 0px ? trailing-style.width : Tokens.icon-small) : 0px;
+
+            trailing-image := Image {
+                visible: root.trailing-icon != "" && !root.loading;
+                source: Icons.icon-for(root.trailing-icon);
+                colorize: label-style.color;
+                width: root.trailing-icon-size;
+                height: root.trailing-icon-size;
+                y: (parent.height - self.height) / 2;
+            }
+            trailing-spinner := Spinner {
+                visible: root.loading && root.trailing-icon != "";
+                size: (root.size == Size.lg || root.size == Size.xl) ? SpinnerSize.md : SpinnerSize.sm;
+                ink: label-style.color;
+                width: root.spinner-icon-size;
+                height: root.spinner-icon-size;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+
+    // The root box. Width and height follow the theme; an icon-only square is as wide as it is high.
+    box := Rectangle {
+        x: 0px;
+        y: 0px;
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        drop-shadow-color: root-style.shadow-color;
+        drop-shadow-blur: root-style.shadow-blur;
+        drop-shadow-offset-y: root-style.shadow-offset-y;
+
+        // The outline (the web ring or outline utilities), drawn outside the box.
+        outline := Rectangle {
+            x: -(root-style.outline-offset + root-style.outline-width);
+            y: -(root-style.outline-offset + root-style.outline-width);
+            width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+            height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+            visible: root-style.outline-width > 0px;
+            border-width: root-style.outline-width;
+            border-color: root-style.outline-color;
+            border-radius: root-style.radius-top-left;
+        }
+
+        content := VerticalLayout {
+            padding-left: root-style.padding-left;
+            padding-top: root-style.padding-top;
+            padding-right: root-style.padding-right;
+            padding-bottom: root-style.padding-bottom;
+            alignment: root-style.cross-alignment;
+
+            row := HorizontalLayout {
+                spacing: root-style.spacing;
+                alignment: root-style.alignment;
+
+                leading {}
+
+                if root.label != "" : label-text := Text {
+                    visible: label-style.visible;
+                    text: label-style.uppercase ? root.label.to-uppercase() : root.label;
+                    color: label-style.color;
+                    font-size: label-style.font-size;
+                    line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                    font-weight: label-style.font-weight;
+                    letter-spacing: label-style.letter-spacing;
+                    wrap: label-style.wrap;
+                    overflow: label-style.overflow;
+                    horizontal-alignment: label-style.horizontal-alignment;
+                    vertical-alignment: center;
+                    horizontal-stretch: label-style.overflow == TextOverflow.elide ? 1 : 0;
+                }
+
+                trailing {}
+            }
+        }
+    }
+
+    // Pointer and keyboard. The tooltip is the web Tooltip: it opens on hover and keyboard focus, and closes on Escape.
+    tip := Tooltip {
+        text: root.tooltip;
+        anchor-width: root.width;
+        anchor-height: root.height;
+        anchor-focused: fs.has-focus;
+        anchor-hovered: ta.has-hover;
+    }
+
+    ta := TouchArea {
+        enabled: root.actionable;
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+        pointer-event(pe) => {
+            if (pe.kind == PointerEventKind.down) {
+                TooltipHub.pointer-down();
+            }
+        }
+    }
+
+    fs := FocusScope {
+        enabled: root.actionable;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.activate();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}

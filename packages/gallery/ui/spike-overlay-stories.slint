@@ -1,0 +1,251 @@
+// Phase 0 spike stories for the Modal and DropdownMenu spikes (packages/ui/rimelight_ui/ui/spike/). One story per
+// `variant`, so a headless screenshot shows each one:
+//   0  Modal, open on init, with a header (title, description, close control), body and footer.
+//   1  DropdownMenu, open on init, with the default rows (icons, shortcut keys, a label, a checkbox, a disabled item,
+//      an error-coloured item and separators).
+//   2  The parts composed by the caller: its own trigger toggles a DropdownMenuPanel whose `rows` is the caller's loop of
+//      DropdownMenuItemRow (open on init).
+//   3  DropdownMenu with a trigger that shows its open state (closed until clicked).
+// Triggers and footer buttons are plain elements drawn from Ui.box/Ui.text; the Button spike is not used yet.
+//
+// Structure rules the stories follow (Slint 1.19.1): a popup's properties are not assigned from outside its window, so
+// the open state of each overlay is owned by this root and bound in; a PopupWindow is not conditional, so the modal and
+// the composed panel are always present and their `open` decides.
+import { Ui, Palette, UiState, UiText } from "@rimelight_ui/ui.slint";
+import { Modal } from "@rimelight_ui/spike/modal.slint";
+import { DropdownMenu, DropdownMenuItem, DropdownMenuItemRow, DropdownMenuPanel, DropdownMenuContext } from "@rimelight_ui/spike/dropdown-menu.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+
+// A plain button for the stories: outline by default, or the solid variant for the primary action.
+component DemoButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> solid: false;
+    callback clicked();
+
+    height: 32px;
+    min-width: label-text.preferred-width + 24px;
+    background: Ui.box("button", "root", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).background;
+    border-color: Ui.box("button", "root", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).border-color;
+    border-width: Ui.box("button", "root", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).border-width;
+    border-radius: Ui.box("button", "root", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).radius-top-left;
+
+    label-text := Text {
+        text: root.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: Ui.text("button", "label", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).color;
+        font-size: Ui.text("button", "label", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).font-size;
+        line-height-factor: UiText.line-height-factor(Ui.text("button", "label", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).line-height, Ui.text("button", "label", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).font-size);
+        font-weight: Ui.text("button", "label", root.solid ? "variant=solid" : "variant=outline", "", { }, Ui.env).font-weight;
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The menu trigger for the stories. Implements DropdownMenuTriggerCtx: `open` and `toggle()`. With `show-state` it names
+// its open state; without it, it is just the label.
+component DemoTrigger inherits Rectangle {
+    in property <string> label;
+    in property <bool> show-state: false;
+    in property <bool> open;
+    callback toggle();
+
+    height: 32px;
+    min-width: trigger-text.preferred-width + 24px;
+    background: Ui.box("button", "root", "variant=outline", "", { }, Ui.env).background;
+    border-color: Ui.box("button", "root", "variant=outline", "", { }, Ui.env).border-color;
+    border-width: Ui.box("button", "root", "variant=outline", "", { }, Ui.env).border-width;
+    border-radius: Ui.box("button", "root", "variant=outline", "", { }, Ui.env).radius-top-left;
+
+    trigger-text := Text {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.show-state
+            ? (root.label + (root.open ? " (open)" : " (closed)"))
+            : root.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: Ui.text("button", "label", "variant=outline", "", { }, Ui.env).color;
+        font-size: Ui.text("button", "label", "variant=outline", "", { }, Ui.env).font-size;
+        line-height-factor: UiText.line-height-factor(Ui.text("button", "label", "variant=outline", "", { }, Ui.env).line-height, Ui.text("button", "label", "variant=outline", "", { }, Ui.env).font-size);
+        font-weight: Ui.text("button", "label", "variant=outline", "", { }, Ui.env).font-weight;
+    }
+
+    TouchArea {
+        clicked => {
+            root.toggle();
+        }
+    }
+}
+
+export component SpikeOverlayStories inherits Rectangle {
+    // Preferred size, so the headless --screenshot has a size.
+    preferred-width: 900px;
+    preferred-height: 640px;
+    // Which story to show (0 to 3, see the header).
+    in property <int> variant;
+    // Bumped by the gallery after the first layout (AfterRender::OpenPopover): a popup can only be shown once the
+    // window exists, so the overlays open here rather than in `init`.
+    in property <int> open-tick;
+    changed open-tick => {
+        // A component that inherits PopupWindow only exists while shown, so its own `changed open` cannot open it
+        // (phase 0 finding): the owner calls show().
+        if (root.variant == 0) {
+            modal0.show();
+        }
+        root.menu-open = root.variant == 1;
+        root.composed-open = root.variant == 2;
+    }
+
+    background: Ui.box("gallery", "stage", "", "", { }, Ui.env).background;
+
+    // The window size the overlays cover (the window root sets it in the gallery; this story sets it for its own
+    // viewer screenshot).
+    init => {
+        TooltipBounds.width = root.width;
+        TooltipBounds.height = root.height;
+    }
+    changed width => {
+        TooltipBounds.width = root.width;
+    }
+    changed height => {
+        TooltipBounds.height = root.height;
+    }
+
+    property <[DropdownMenuItem]> default-items: [
+        { type: "label", label: "Account", color: Palette.neutral },
+        { type: "item", label: "Profile", icon: "user-round", kbds: ["Ctrl", "P"], color: Palette.neutral },
+        { type: "item", label: "Settings", icon: "settings", kbds: ["Ctrl", ","], color: Palette.neutral },
+        { type: "separator", color: Palette.neutral },
+        { type: "checkbox", label: "Show sidebar", checked: true, color: Palette.neutral },
+        { type: "item", label: "Copy link", icon: "copy", kbds: ["Ctrl", "C"], color: Palette.neutral },
+        { type: "item", label: "Archive", icon: "archive", disabled: true, color: Palette.neutral },
+        { type: "separator", color: Palette.neutral },
+        { type: "item", label: "Delete", icon: "trash", color: Palette.error },
+    ];
+
+    // Open state owned here, bound into the overlays.
+    property <bool> modal-open;
+    property <bool> menu-open;
+    property <bool> composed-open;
+    // The composed panel is a popup, so its owner shows and closes it (see the Modal note above).
+    changed composed-open => {
+        if (root.composed-open) {
+            composed-panel.show();
+        } else {
+            composed-panel.close();
+        }
+    }
+    property <int> composed-highlight: -1;
+    property <DropdownMenuContext> composed-context: {
+        highlight: root.composed-highlight,
+        variants: "size=md",
+    };
+
+    // Variant 0: the modal, open on init. Cancel and the close control close it through the bound state.
+    modal0 := Modal {
+        title: "Delete project?";
+        description: "This removes the project and its files for everyone who has access.";
+        open <=> root.modal-open;
+
+        footer << HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            DemoButton {
+                label: "Cancel";
+                clicked => {
+                    root.modal-open = false;
+                }
+            }
+            DemoButton {
+                label: "Delete";
+                solid: true;
+            }
+        }
+
+        Text {
+            text: "The body is the default children slot.";
+            wrap: word-wrap;
+        }
+    }
+
+    // Variant 1: the default rows, open on init.
+    if root.variant == 1 : DropdownMenu {
+        x: 40px;
+        y: 40px;
+        open <=> root.menu-open;
+        items: root.default-items;
+        trigger << DemoTrigger {
+            label: "Actions";
+        }
+    }
+
+    // Variant 2: the caller composes the parts. Its own button toggles the exported panel, whose `rows` is the caller's
+    // loop. (DropdownMenu has no `rows`: see its header.)
+    composed := Rectangle {
+        visible: root.variant == 2;
+        x: 40px;
+        y: 40px;
+        width: 160px;
+        height: 32px;
+
+        DemoButton {
+            x: 0px;
+            width: parent.width;
+            height: parent.height;
+            label: "Custom rows";
+            clicked => {
+                root.composed-open = !root.composed-open;
+            }
+        }
+
+        composed-panel := DropdownMenuPanel {
+            y: parent.height + 4px;
+            open: root.composed-open;
+            items: root.default-items;
+            context: root.composed-context;
+            highlight <=> root.composed-highlight;
+            dismiss => {
+                root.composed-open = false;
+            }
+            pick(index) => {
+                root.composed-open = false;
+            }
+
+            rows << VerticalLayout {
+                // A marker row, so the capture shows the caller's loop replaced the default one.
+                Text {
+                    text: "Caller's rows";
+                    color: Ui.text("dropdown-menu", "label", "", "", { }, Ui.env).color;
+                    font-size: Ui.text("dropdown-menu", "label", "", "", { }, Ui.env).font-size;
+                }
+                for item[index] in root.default-items : DropdownMenuItemRow {
+                    item: item;
+                    index: index;
+                    context: root.composed-context;
+                    hovered => {
+                        root.composed-highlight = index;
+                    }
+                    clicked => {
+                        root.composed-open = false;
+                    }
+                }
+            }
+        }
+    }
+
+    // Variant 3: a trigger that shows the open state (the typed slot's `open`).
+    if root.variant == 3 : DropdownMenu {
+        x: 40px;
+        y: 40px;
+        items: root.default-items;
+        trigger << DemoTrigger {
+            label: "Menu";
+            show-state: true;
+        }
+    }
+}

@@ -1031,6 +1031,45 @@ pub const STORIES: &[Story] = &[
             },
         ],
     },
+    Story {
+        id: "components/spike-button-card",
+        title: "Spike: Button and Card",
+        section: Section::Components,
+        variants: &[
+            DEFAULT,
+            Variant {
+                name: "text",
+                after_render: AfterRender::None,
+            },
+            Variant {
+                name: "stress",
+                after_render: AfterRender::None,
+            },
+        ],
+    },
+    Story {
+        id: "components/spike-overlays",
+        title: "Spike: overlays",
+        section: Section::Components,
+        variants: &[
+            Variant {
+                name: "default",
+                after_render: AfterRender::OpenPopover,
+            },
+            Variant {
+                name: "menu",
+                after_render: AfterRender::OpenPopover,
+            },
+            Variant {
+                name: "custom-rows",
+                after_render: AfterRender::OpenPopover,
+            },
+            Variant {
+                name: "custom-trigger",
+                after_render: AfterRender::OpenPopover,
+            },
+        ],
+    },
 ];
 
 /// The sidebar heading of the app stories.

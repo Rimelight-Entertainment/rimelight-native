@@ -134,13 +134,15 @@ impl Options {
     }
 }
 
-/// The development entry point the interpreter compiles.
+/// The development entry point the interpreter compiles: the crate's `slint-project.json`, whose `main` is `ui/dev.slint`.
+/// The project file sets the edition and the experimental features.
 pub fn dev_slint() -> PathBuf {
-    Path::new(UI_DIR).join("dev.slint")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("slint-project.json")
 }
 
-/// Compiles `ui/dev.slint`, with `@app_stories` mapped to the app's story folder, or to the empty stub `ui/no-app-stories`
-/// when there is none. On an error, returns every error diagnostic, one per line.
+/// Compiles `ui/dev.slint` (through the project file, see [`dev_slint`]), with `@app_stories` mapped to the app's story
+/// folder, or to the empty stub `ui/no-app-stories` when there is none. On an error, returns every error diagnostic, one
+/// per line.
 pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
     // `@rimelight_design/tokens.slint` resolves to the design tokens markup (packages/design in the web monorepo).
     // `@rimelight_ui/...` resolves to the shared component library (rimelight-rs, ST2.3), `@rimelight_shell/...` to the shared shell (ST2.5a).
@@ -161,7 +163,6 @@ pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
     let stories = app_dir.map_or_else(|| Path::new(UI_DIR).join(NO_APP_STORIES), Path::to_path_buf);
     libraries.insert(APP_LIBRARY.to_string(), stories);
     let mut compiler = Compiler::default();
-    compiler.set_edition((1, 19));
     compiler.set_library_paths(libraries);
     let result = block_on(compiler.build_from_path(dev_slint()));
     if result.has_errors() {
@@ -232,6 +233,14 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
         options.size.0 as f32,
         options.size.1 as f32,
     ));
+    // The Ui and Router globals (the utility language) apply to both windows. The frame is the window for desktop and
+    // the fixed widths for tablet and phone (the sidebar is not subtracted, so desktop is an upper bound).
+    let frame_width = match options.viewport {
+        Viewport::Desktop => options.size.0 as f32,
+        Viewport::Tablet => 768.0,
+        Viewport::Phone => 390.0,
+    };
+    nav::wire_ui(&ui, frame_width);
     if options.foundations {
         set(&ui, "pt", Value::Bool(options.portuguese));
         return Ok(ui);
@@ -411,6 +420,10 @@ pub fn run_after_render(ui: &ComponentInstance, options: &Options) {
             // A first render lays the window out, so the popup is placed from the trigger's real position.
             let _ = ui.window().take_snapshot();
             invoke("open-popover");
+            // Overlays that open through `changed` handlers (open → show) settle over render passes; one per link.
+            for _ in 0..3 {
+                let _ = ui.window().take_snapshot();
+            }
         }
     }
 }

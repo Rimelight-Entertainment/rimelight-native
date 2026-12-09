@@ -1,0 +1,300 @@
+// Modal (parity plan phase 0 spike, packages/design/README.md sections 4.1, 4.3, 4.4). The web RLModal, on Slint.
+//
+// Layer. `Modal` inherits PopupWindow, so its slots (`header`, `footer`) and its `@children` (the body) are declared on
+// the overlay itself. A slot cannot sit inside a PopupWindow that is a child of another component (the compiler rejects
+// it: "The slot 'header' cannot appear in a PopupWindow"), so the overlay is the component. The popup is sized to the
+// window (TooltipBounds, which the window root sets) and placed at its top left, so the scrim covers the window. Same
+// reasons as dialog.slint: the scrim takes every press, and the focus chain stops at the popup's edge.
+//
+// Controlled open. `open` is `in-out`: a caller binds it two-way (`open <=> x`) or sets it once. `open` true shows the
+// modal (on init too); false hides it. A dismissal (Escape, a scrim press, the close control) calls `update-open(false)`
+// and then, if `open` is still true (the caller did not bind it), sets it to false itself. So an uncontrolled caller
+// works and a controlled one can refuse by not updating its state. Note: a one-way binding plus a handler that writes
+// the bound value is honoured, because `open` is read after the callback.
+//
+// Focus trap and return: as dialog.slint. `keys` is the first focus stop (focused on show), `end` the last (after the
+// footer). Core gives the focus back to the opener on close. Caller contract: focus the opener before `open` is true.
+//
+// Dismissal. `dismissible: false` blocks Escape, Android Back and a scrim press. The close control always closes.
+//
+// Styling. Every painted element takes its style from `Ui.box(...)`/`Ui.text(...)` with the slot names of the web theme
+// (modal.theme.ts). `ui` carries one utility string per slot; `class` is added to the panel (`content`). The web root
+// (`root`) has no paint here: the full-window layer is the theme's `root` slot.
+//
+// Built-in strings. The close control's accessible name is `close-label` (a string prop for now; the shared locale
+// table of section 4.7 replaces the default later).
+//
+// Names. The prop that shows the close control is `show-close`: a prop named `close` would clash with the builtin
+// `close()` of PopupWindow (the compiler: "Cannot declare property 'close' when a function with the same name exists").
+import { Ui, UiState, BoxStyle, UiText } from "../ui.slint";
+import { Icons } from "../icons.slint";
+import { TooltipBounds } from "../components/tooltip.slint";
+
+// One utility string per theme slot (web `ui` prop). Empty strings are the default.
+export struct ModalUi {
+    overlay: string,
+    content: string,
+    header: string,
+    root: string,
+    body: string,
+    footer: string,
+    title: string,
+    description: string,
+    close: string,
+}
+
+export component Modal inherits PopupWindow {
+    // Heading of the default header.
+    in property <string> title;
+    // Text under the title in the default header.
+    in property <string> description;
+    // Shows the close control in the default header.
+    in property <bool> show-close: true;
+    // Accessible name of the close control (it shows an icon, not text).
+    in property <string> close-label: "Close";
+    // false blocks Escape, Android Back and a scrim press. The close control still closes.
+    in property <bool> dismissible: true;
+    // The panel fills the window.
+    in property <bool> fullscreen: false;
+    // Draws the scrim behind the panel. false is a transparent overlay (still modal: it takes every press).
+    in property <bool> overlay: true;
+    // Shows the modal when true, hides it when false. See the header for the controlled contract.
+    in-out property <bool> open: false;
+    // Asked when the user dismisses (Escape, scrim, close control) with `false`. The caller sets `open` to follow.
+    callback update-open(bool);
+    // Utility strings: one per slot, and `class` added to the panel.
+    in property <ModalUi> ui;
+    in property <string> class;
+
+    callback opened();
+    callback closed();
+
+    // Default header: the title and description on the left, the close control on the right. A caller that fills the
+    // slot replaces all of it.
+    slot header << Rectangle {
+        background: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).background;
+        border-color: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).border-color;
+        border-width: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).border-width;
+        HorizontalLayout {
+            padding-left: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).padding-left;
+            padding-right: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).padding-right;
+            padding-top: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).padding-top;
+            padding-bottom: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).padding-bottom;
+            spacing: Ui.box("modal", "header", root.variants, root.ui.header, { }, Ui.env).spacing;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Ui.box("modal", "heading", root.variants, "", { }, Ui.env).spacing;
+                title-text := Text {
+                    text: root.title;
+                    visible: root.title != "";
+                    color: Ui.text("modal", "title", root.variants, root.ui.title, { }, Ui.env).color;
+                    font-size: Ui.text("modal", "title", root.variants, root.ui.title, { }, Ui.env).font-size;
+                    line-height-factor: UiText.line-height-factor(Ui.text("modal", "title", root.variants, root.ui.title, { }, Ui.env).line-height, Ui.text("modal", "title", root.variants, root.ui.title, { }, Ui.env).font-size);
+                    font-weight: Ui.text("modal", "title", root.variants, root.ui.title, { }, Ui.env).font-weight;
+                    letter-spacing: Ui.text("modal", "title", root.variants, root.ui.title, { }, Ui.env).letter-spacing;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                if root.description != "" : Text {
+                    text: root.description;
+                    color: Ui.text("modal", "description", root.variants, root.ui.description, { }, Ui.env).color;
+                    font-size: Ui.text("modal", "description", root.variants, root.ui.description, { }, Ui.env).font-size;
+                    line-height-factor: UiText.line-height-factor(Ui.text("modal", "description", root.variants, root.ui.description, { }, Ui.env).line-height, Ui.text("modal", "description", root.variants, root.ui.description, { }, Ui.env).font-size);
+                    font-weight: Ui.text("modal", "description", root.variants, root.ui.description, { }, Ui.env).font-weight;
+                    wrap: word-wrap;
+                }
+            }
+            if root.show-close : close-control := Rectangle {
+                width: Icons.medium-size + 2 * Ui.box("modal", "close", root.variants, root.ui.close, { }, Ui.env).padding-left;
+                height: self.width;
+                background: Ui.box("modal", "close", root.variants, root.ui.close, { }, Ui.env).background;
+                border-radius: Ui.box("modal", "close", root.variants, root.ui.close, { }, Ui.env).radius-top-left;
+                accessible-role: button;
+                accessible-label: root.close-label;
+                accessible-action-default => {
+                    root.request-close(true);
+                }
+                Image {
+                    width: Icons.medium-size;
+                    height: Icons.medium-size;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.x;
+                    colorize: Ui.text("modal", "close", root.variants, root.ui.close, { }, Ui.env).color;
+                }
+                TouchArea {
+                    clicked => {
+                        root.request-close(true);
+                    }
+                }
+            }
+        }
+    }
+
+    // Footer actions. No default content; the caller fills it, and the region is absent when unfilled.
+    slot footer;
+
+    // Set on show, so the opener keeps focus on hide (core) and the trap starts at `keys`.
+    property <int> focus-request: 0;
+    property <bool> shown: false;
+    property <string> variants: root.fullscreen ? "fullscreen=true" : "fullscreen=false";
+
+    x: 0px;
+    y: 0px;
+    width: TooltipBounds.width;
+    height: TooltipBounds.height;
+    close-policy: PopupClosePolicy.no-auto-close;
+
+    // A modal that starts open shows itself. `changed` does not fire for the first value.
+    init => {
+        if (root.open) {
+            root.show-modal();
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            root.show-modal();
+        } else {
+            root.hide-modal();
+        }
+    }
+
+    function show-modal() {
+        root.shown = true;
+        root.show();
+        root.focus-request += 1;
+        root.opened();
+    }
+
+    function hide-modal() {
+        if (root.shown) {
+            root.shown = false;
+            root.close();
+            root.closed();
+        }
+    }
+
+    // Asks the caller to close, and closes when the caller did not bind `open`. `force` is the close control.
+    function request-close(force: bool) {
+        if (force || root.dismissible) {
+            root.update-open(false);
+            if (root.open) {
+                root.open = false;
+            }
+        }
+    }
+
+    // The window-sized layer. The FocusScope is the trap's first stop: Escape, Back and Tab are read here.
+    keys := FocusScope {
+        x: 0px;
+        y: 0px;
+
+        property <int> seen-request: root.focus-request;
+        changed seen-request => {
+            keys.focus();
+        }
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Back) {
+                root.request-close(false);
+                return accept;
+            }
+            // Tab on the last stop wraps to the first. Every other Tab goes to core (the next control).
+            if (event.text == Key.Tab && !event.modifiers.shift && end.has-focus) {
+                keys.focus();
+                return accept;
+            }
+            // Shift+Tab on the first stop wraps to the last.
+            if ((event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) && keys.has-focus) {
+                end.focus();
+                return accept;
+            }
+            return reject;
+        }
+
+        // The scrim: covers the window and takes every press that is not on the panel.
+        wrapper := Rectangle {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            background: Ui.box("modal", "root", root.variants, root.ui.root + " " + root.class, { }, Ui.env).background;
+        }
+
+        scrim := Rectangle {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            visible: root.overlay;
+            background: Ui.box("modal", "overlay", root.variants, root.ui.overlay, { }, Ui.env).background;
+        }
+
+        backdrop := TouchArea {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            clicked => {
+                root.request-close(false);
+            }
+        }
+
+        // The panel, centred in the window. Its height is its content's.
+        panel := Rectangle {
+            property <BoxStyle> style: Ui.box("modal", "content", root.variants, root.ui.content + " " + root.class, { open: root.open }, Ui.env);
+            width: root.fullscreen ? root.width : min(max(self.style.max-width, 1px), root.width - 2 * Ui.box("modal", "root", root.variants, "", { }, Ui.env).padding-left);
+            height: root.fullscreen ? root.height : content.preferred-height;
+            x: max(0px, (root.width - self.width) / 2);
+            y: max(0px, (root.height - self.height) / 2);
+            background: self.style.background;
+            border-color: self.style.border-color;
+            border-width: self.style.border-width;
+            border-top-left-radius: self.style.radius-top-left;
+            border-top-right-radius: self.style.radius-top-right;
+            border-bottom-left-radius: self.style.radius-bottom-left;
+            border-bottom-right-radius: self.style.radius-bottom-right;
+            drop-shadow-color: self.style.shadow-color;
+            drop-shadow-blur: self.style.shadow-blur;
+            drop-shadow-offset-y: self.style.shadow-offset-y;
+            accessible-role: region;
+            accessible-label: root.title;
+
+            // Absorbs presses on the panel, so they do not reach the scrim.
+            TouchArea {
+                x: 0px;
+                y: 0px;
+            }
+
+            content := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                padding-left: parent.style.padding-left;
+                padding-right: parent.style.padding-right;
+                padding-top: parent.style.padding-top;
+                padding-bottom: parent.style.padding-bottom;
+                spacing: parent.style.spacing;
+
+                header {}
+
+                VerticalLayout {
+                    vertical-stretch: 1;
+                    @children
+                }
+
+                footer {}
+            }
+        }
+
+        // The last focus stop. Zero-sized, after every control of the panel.
+        end := FocusScope {
+            x: 0px;
+            y: 0px;
+            width: 0px;
+            height: 0px;
+        }
+    }
+}

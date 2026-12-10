@@ -47,12 +47,12 @@ The gaps below that name a moved component (Button, Table, Tabs and so on) are c
 **Accessibility and keyboard**
 - Slint 1.18.1 has no `menu`, `menu-item`, `dialog` or `link` role. The closest roles are used. Screen readers are not verified on any platform.
 - Select typeahead is single-character only; the Select clear control is not a Tab stop.
-- Combobox Home and End edit the filter.
+- InputMenu Home and End edit the filter.
 - Menus do not scroll. A menu longer than the window is clipped.
 - Tooltip is not drawn for IconButton yet.
 - The Toast stack has no pause on focus; Tab reach into toast buttons is tested, not verified in an app.
 - No keyboard routes for the rail and sidebar yet.
-- Breadcrumbs collapse by item count (`max-visible`), not by window width, and the ellipsis is not clickable to expand. The focus ring is 2 px, a literal as in Link and Tag.
+- Breadcrumb collapse by item count (`max-visible`), not by window width, and the ellipsis is not clickable to expand. The focus ring is 2 px, a literal as in Link and Tag.
 - Card and Section have no whole-card click target; the Card does not draw a border.
 - Tabs has no panel and no vertical orientation; a change of `active` from outside does not move the keyboard focus. Tabs wrap at the ends and do not skip disabled tabs (none exist).
 - Accordion has no Home, End or arrow-key moves between headers, and its bodies are plain text, so a body cannot hold controls.
@@ -62,8 +62,8 @@ The gaps below that name a moved component (Button, Table, Tabs and so on) are c
 - Toolbar and Tree expose one Tab stop, so a screen reader hears the group, not each item (roving focus). The Toolbar's role is `button` per item; there is no toolbar role in Slint 1.18.1.
 - Tree does not move the focus to the selected row on first Tab, and has no type-ahead. The focus can point past the end if the caller shrinks `rows`.
 - ScrollArea's thumb is drawn, not draggable, and the area has no horizontal scrolling. Its scrolling uses ScrollView, which Slint 1.18.1 deprecates `viewport-*` names for; the area uses `content-*`.
-- ResizablePanel resizes the width only (no vertical panel) and does not save the size.
-- FilterBar's clear-search button is a Tab stop of SearchField, so Tab from the field reaches it before the chips.
+- Splitter resizes the width only (no vertical panel) and does not save the size.
+- FilterBar's clear-search button is a Tab stop of Search, so Tab from the field reaches it before the chips.
 - DescriptionList splits columns by item count, so a long value does not move an item to the other column. It has no `dl` or table semantics for screen readers.
 - Stat's delta icon is a rotated chevron (Icons has no up arrow), and the caller must format the numbers.
 - Timeline and ActivityFeed take their times as text; Slint 1.18.1 has no relative-time formatting. The Timeline has no grouping by day and no scroll; the caller limits the events.
@@ -80,7 +80,7 @@ The gaps below that name a moved component (Button, Table, Tabs and so on) are c
 
 **Motion**
 - Reduced motion is a manual flag, not the OS setting.
-- Exit fades and the first-show slide of Sheet and Toast are not verified on screen.
+- Exit fades and the first-show slide of Slideover and Toast are not verified on screen.
 
 **Visual**
 - The software renderer draws no box shadows, so headless captures show none. The app's femtovg renderer draws them; not verified on screen.

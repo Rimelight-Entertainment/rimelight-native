@@ -198,8 +198,8 @@ pub const STORIES: &[Story] = &[
         variants: &[DEFAULT],
     },
     Story {
-        id: "components/divider",
-        title: "Divider",
+        id: "components/separator",
+        title: "Separator",
         section: Section::Components,
         variants: &[DEFAULT],
     },
@@ -222,14 +222,14 @@ pub const STORIES: &[Story] = &[
         variants: &[DEFAULT],
     },
     Story {
-        id: "components/empty-state",
-        title: "Empty state",
+        id: "components/empty",
+        title: "Empty",
         section: Section::Components,
         variants: &[DEFAULT],
     },
     Story {
-        id: "components/error-state",
-        title: "Error state",
+        id: "components/error",
+        title: "Error",
         section: Section::Components,
         variants: &[DEFAULT],
     },
@@ -240,8 +240,8 @@ pub const STORIES: &[Story] = &[
         variants: &[DEFAULT],
     },
     Story {
-        id: "components/search-field",
-        title: "SearchField",
+        id: "components/search",
+        title: "Search",
         section: Section::Components,
         variants: &[DEFAULT],
     },
@@ -252,8 +252,8 @@ pub const STORIES: &[Story] = &[
         variants: &[DEFAULT],
     },
     Story {
-        id: "components/number-input",
-        title: "NumberInput",
+        id: "components/input-number",
+        title: "InputNumber",
         section: Section::Components,
         variants: &[DEFAULT],
     },
@@ -304,8 +304,8 @@ pub const STORIES: &[Story] = &[
         ],
     },
     Story {
-        id: "components/combobox",
-        title: "Combobox",
+        id: "components/input-menu",
+        title: "InputMenu",
         section: Section::Components,
         variants: &[
             DEFAULT,
@@ -403,8 +403,8 @@ pub const STORIES: &[Story] = &[
         ],
     },
     Story {
-        id: "components/sheet",
-        title: "Sheet",
+        id: "components/slideover",
+        title: "Slideover",
         section: Section::Components,
         variants: &[
             Variant {
@@ -495,8 +495,8 @@ pub const STORIES: &[Story] = &[
         variants: &[DEFAULT],
     },
     Story {
-        id: "components/breadcrumbs",
-        title: "Breadcrumbs",
+        id: "components/breadcrumb",
+        title: "Breadcrumb",
         section: Section::Components,
         variants: &[DEFAULT],
     },
@@ -549,7 +549,7 @@ pub const STORIES: &[Story] = &[
         variants: &[DEFAULT],
     },
     Story {
-        id: "components/resizable-panel",
+        id: "components/splitter",
         title: "Resizable panel",
         section: Section::Components,
         variants: &[DEFAULT],
@@ -1371,7 +1371,10 @@ mod tests {
             STORIES.len(),
             "ui/gallery.slint must show every built-in story"
         );
-        let builtin_count = markup.contains(&format!("in-out property <int> builtin-count: {};", STORIES.len()));
+        let builtin_count = markup.contains(&format!(
+            "in-out property <int> builtin-count: {};",
+            STORIES.len()
+        ));
         assert!(
             builtin_count,
             "gallery.slint builtin-count must equal STORIES.len()"

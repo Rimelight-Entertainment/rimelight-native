@@ -162,7 +162,7 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
     );
     assert_eq!(locked.get_closes(), 1);
 
-    // ConfirmDialog runs in the same process: the testing backend is installed once per process.
+    // Confirm runs in the same process: the testing backend is installed once per process.
     confirm_dialog_fires_once_and_cancel_does_not_confirm();
     dialog_from_a_menu_reopens_after_a_scrim_click();
     app_menu_dialogs_reopen_after_closing();

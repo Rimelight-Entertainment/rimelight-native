@@ -6,13 +6,13 @@
 // (`closed`). The search field is a child, so keys it does not take bubble up to the scope. Enter also comes from the
 // field's own `submitted`. A row click picks that row. A scrim click closes. `focus-me()` gives the scope focus.
 //
-// Reuse. The search field is SearchField (search-field.slint, an Input preset). No PopupWindow: the palette is drawn
+// Reuse. The search field is Search (search.slint, an Input preset). No PopupWindow: the palette is drawn
 // inside its parent, so the gallery story can show it inline. The host window places it over the whole window.
 //
 // Scroll. The list is a ScrollView. When the highlight moves outside the visible rows, the list scrolls to keep it in view.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 
 // One row. `icon` is drawn before the title when it has a size (an empty image draws nothing and takes no room).
@@ -110,7 +110,7 @@ export component CommandPalette inherits Rectangle {
             spacing: Tokens.space-2;
             alignment: start;
 
-            SearchField {
+            Search {
                 text <=> root.query;
                 placeholder: root.search-label;
                 accessible-name: root.search-label;

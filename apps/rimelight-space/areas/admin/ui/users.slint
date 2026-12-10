@@ -10,11 +10,11 @@ import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/butt
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
-import { Combobox } from "@rimelight_ui/components/combobox.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
@@ -179,7 +179,7 @@ export component AdminUsersPage inherits Rectangle {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
 
-        if AdminUsersState.denied : EmptyState {
+        if AdminUsersState.denied : Empty {
             vertical-stretch: 1;
             icon: Icons.shield;
             title: "You need the admin or HR role";
@@ -189,7 +189,7 @@ export component AdminUsersPage inherits Rectangle {
         if !AdminUsersState.denied : HorizontalLayout {
             spacing: Tokens.space-3;
 
-            SearchField {
+            Search {
                 horizontal-stretch: 1;
                 placeholder: "Search people";
                 accessible-name: "Search users";
@@ -442,7 +442,7 @@ export component AdminUsersPage inherits Rectangle {
             }
             Field {
                 label: "Manager";
-                Combobox {
+                InputMenu {
                     value <=> AdminUsersState.add-manager;
                     options: AdminUsersState.person-options;
                     accessible-name: "Manager";
@@ -589,7 +589,7 @@ export component AdminUsersPage inherits Rectangle {
             }
             Field {
                 label: "Manager";
-                Combobox {
+                InputMenu {
                     value <=> AdminUsersState.d-manager;
                     options: AdminUsersState.person-options;
                     accessible-name: "Manager";

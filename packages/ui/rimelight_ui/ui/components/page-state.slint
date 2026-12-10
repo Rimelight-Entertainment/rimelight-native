@@ -4,8 +4,8 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "../icons.slint";
-import { EmptyState } from "empty-state.slint";
-import { ErrorState } from "error-state.slint";
+import { Empty } from "empty.slint";
+import { Error } from "error.slint";
 import { Spinner, SpinnerSize } from "spinner.slint";
 
 export enum PageLoadState { loading, loaded, empty, error }
@@ -45,7 +45,7 @@ export component PageState inherits VerticalLayout {
         }
     }
 
-    if root.state == PageLoadState.error : ErrorState {
+    if root.state == PageLoadState.error : Error {
         icon: Icons.triangle-alert;
         title: root.error-title;
         description: root.error-description;
@@ -56,7 +56,7 @@ export component PageState inherits VerticalLayout {
         }
     }
 
-    if root.state == PageLoadState.empty : EmptyState {
+    if root.state == PageLoadState.empty : Empty {
         icon: root.icon;
         title: root.empty-title;
         description: root.empty-description;

@@ -7,7 +7,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
@@ -16,7 +16,7 @@ import { SegmentedControl } from "@rimelight_ui/components/segmented-control.sli
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Confirm } from "@rimelight_ui/components/dialog.slint";
 import { ChoiceItem, ListRowItem } from "types.slint";
 
 // The scope home's state and callbacks. `reload` is set by Rust after a change; `navigate-requested` is in the app shell.
@@ -288,7 +288,7 @@ export component ContentHomePage inherits Rectangle {
         // Row 1: search (it fills the width) and New page at the right.
         HorizontalLayout {
             spacing: 12px;
-            SearchField {
+            Search {
                 horizontal-stretch: 1;
                 placeholder: "Search pages";
                 accessible-name: "Search pages";
@@ -544,7 +544,7 @@ export component ContentHomePage inherits Rectangle {
     }
 
     // Permanent delete: the confirmation the Trashed row menu opens.
-    delete-dlg := ConfirmDialog {
+    delete-dlg := Confirm {
         title: "Delete page permanently?";
         message: "The page and its history are deleted for good. This cannot be undone.";
         confirm-label: "Delete permanently";

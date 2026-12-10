@@ -1,7 +1,7 @@
 // The Housing page (ported from crates/app/src/housing.rs; behaviour from the web PetsManager, WishlistManager and
 // GroceriesManager). It draws only. The Rust controller (src/lib.rs of this crate) holds the state; the glue in
 // apps/desktop/src/pages/housing.rs wires the two. Forms open in the shared Dialog, deletes are confirmed with the
-// shared ConfirmDialog, choices use the shared Select and dates the shared DatePicker. No colour, size, font or
+// shared Confirm, choices use the shared Select and dates the shared DatePicker. No colour, size, font or
 // duration literal here: Tokens and Type only.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -10,7 +10,7 @@ import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 
@@ -314,7 +314,7 @@ export component HousingPage inherits VerticalLayout {
         }
     }
 
-    if root.confirm-message != "" : ConfirmDialog {
+    if root.confirm-message != "" : Confirm {
         title: @tr("Please confirm");
         message: root.confirm-message;
         confirm-label: @tr("Delete");

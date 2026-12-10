@@ -1,10 +1,10 @@
-//! P0.17 batch 3 tests: Toolbar, FilterBar, Tree, ScrollArea and ResizablePanel. Everything runs in one test function,
+//! P0.17 batch 3 tests: Toolbar, FilterBar, Tree, ScrollArea and Splitter. Everything runs in one test function,
 //! because the testing backend can be installed once per process (as in `tier2_b2.rs`).
 //!
 //! Keys are real events (`Window::dispatch_event` with `KeyPressed` and `KeyReleased`). Clicks on the components' items
 //! are the components' own click paths, exposed as test hooks. The panel handle is pressed with real pointer events at
 //! its window position. Tab order follows the declaration order in the form below: Toolbar, FilterBar
-//! (search, chip removes, Clear all), Tree, ScrollArea, ResizablePanel. The keyboard steps run first, then the pointer steps.
+//! (search, chip removes, Clear all), Tree, ScrollArea, Splitter. The keyboard steps run first, then the pointer steps.
 //! The Tree's rows are rebuilt from `rimelight_ui_kit::tree::visible_rows` whenever the test form reports a toggle.
 
 use std::cell::RefCell;
@@ -310,7 +310,7 @@ pub fn tier2_batch3_components_keys_and_callbacks() {
     press(&ui, Key::Home);
     assert!(ui.get_scroll_fraction().abs() < 1e-6, "Home is the top");
 
-    // ResizablePanel, keyboard. Tab lands on the handle; Right widens by one step, Left narrows, Home is the minimum,
+    // Splitter, keyboard. Tab lands on the handle; Right widens by one step, Left narrows, Home is the minimum,
     // End the maximum. A key that cannot move the size reports nothing.
     press(&ui, Key::Tab);
     press(&ui, Key::RightArrow);

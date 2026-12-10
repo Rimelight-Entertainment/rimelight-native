@@ -8,14 +8,14 @@ import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/butt
 import { Icons } from "@rimelight_ui/icons.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Tag } from "@rimelight_ui/components/tag.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 
 // One card of the list. `tags` are shown as #tag chips; `date` is the day of the last update.
 export struct NoteCard {
@@ -356,7 +356,7 @@ export component NotesPage inherits VerticalLayout {
         spacing: Tokens.space-2;
         alignment: space-between;
 
-        SearchField {
+        Search {
             min-width: 320px;
             placeholder: @tr("Search notes or tags");
             accessible-name: @tr("Search notes or tags");
@@ -462,7 +462,7 @@ export component NotesPage inherits VerticalLayout {
     }
 
     // Builtin Flickable (not std-widgets' ScrollView, which feature markup cannot import): it scrolls when the cards
-    // overflow the height, as rimelight_ui's Combobox does.
+    // overflow the height, as rimelight_ui's InputMenu does.
     Flickable {
         vertical-stretch: 1;
         interactive: false;
@@ -519,7 +519,7 @@ export component NotesPage inherits VerticalLayout {
                     delete-requested => { root.delete-requested(card.id); }
                 }
             }
-            if root.pinned.length == 0 && root.others.length == 0 : EmptyState {
+            if root.pinned.length == 0 && root.others.length == 0 : Empty {
                 title: @tr("No notes found");
                 description: @tr("Create a new note or adjust your search filter.");
             }
@@ -867,7 +867,7 @@ export component NotesPage inherits VerticalLayout {
     }
 
     // The delete and trash confirmations.
-    confirm-dialog := ConfirmDialog {
+    confirm-dialog := Confirm {
         title: root.confirm-title;
         message: root.confirm-message;
         confirm-label: root.confirm-action;

@@ -18,16 +18,16 @@ import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { ScrollArea, ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
 export { TreeRow }
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 import { BadgeTone } from "@rimelight_ui/components/badge.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
-import { Dialog, DialogSize, DialogAction, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize, DialogAction, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
@@ -316,7 +316,7 @@ export component DriveToolbar inherits VerticalLayout {
     horizontal-stretch: 1;
     spacing: Tokens.space-2;
 
-    // Breadcrumbs, above the action row. Shown only inside a folder: the root crumb alone repeats the page title.
+    // Breadcrumb, above the action row. Shown only inside a folder: the root crumb alone repeats the page title.
     if root.crumbs.length > 1 : HorizontalLayout {
         spacing: Tokens.space-1;
         alignment: start;
@@ -347,7 +347,7 @@ export component DriveToolbar inherits VerticalLayout {
     HorizontalLayout {
         spacing: Tokens.space-2;
 
-        SearchField {
+        Search {
             horizontal-stretch: 1;
             text <=> root.query;
             placeholder: @tr("Search this drive");
@@ -657,7 +657,7 @@ export component DriveGrid inherits VerticalLayout {
                     size: SpinnerSize.lg;
                 }
             }
-            if !root.loading && root.folders.length == 0 && root.files.length == 0 : EmptyState {
+            if !root.loading && root.folders.length == 0 && root.files.length == 0 : Empty {
                 title: root.empty-title;
                 description: root.empty-description;
             }
@@ -982,7 +982,7 @@ export component DriveList inherits VerticalLayout {
             y: Tokens.size-control-md + Tokens.space-6;
             size: SpinnerSize.lg;
         }
-        if !root.loading && root.folders.length == 0 && root.files.length == 0 : EmptyState {
+        if !root.loading && root.folders.length == 0 && root.files.length == 0 : Empty {
             x: 0;
             y: Tokens.size-control-md;
             width: parent.width;
@@ -1067,7 +1067,7 @@ export component DriveInspector inherits HorizontalLayout {
             padding-right: Tokens.space-3;
             padding-bottom: Tokens.space-3;
 
-            if root.kind == "" : EmptyState {
+            if root.kind == "" : Empty {
                 title: root.folder-name != "" ? root.folder-name : @tr("Nothing selected");
                 description: @tr("{} items. Select an item to see its details.", root.item-count);
             }
@@ -1600,7 +1600,7 @@ export component DriveDialogs inherits Rectangle {
         }
     }
 
-    if root.pending == DrivePendingKind.confirm-purge : ConfirmDialog {
+    if root.pending == DrivePendingKind.confirm-purge : Confirm {
         title: @tr("Delete permanently");
         init => { self.open(); }
         message: @tr("Delete {} item(s) permanently? This can't be undone.", root.item-count);

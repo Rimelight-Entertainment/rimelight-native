@@ -1,4 +1,4 @@
-// Sheet (S8). Own component, drawn from the Tokens global.
+// Slideover (S8). Own component, drawn from the Tokens global.
 // with the S8 fixes.
 //
 // Layer and focus: the same model as Dialog (ui/components/dialog.slint): a PopupWindow sized to the host window and
@@ -22,14 +22,14 @@ import { Button, ButtonVariant, ButtonSize } from "button.slint";
 import { IconButton } from "icon-button.slint";
 import { DialogAction } from "dialog.slint";
 
-export enum SheetPlacement { right, left, bottom }
-export enum SheetSize { sm, md, lg }
+export enum SlideoverPlacement { right, left, bottom }
+export enum SlideoverSize { sm, md, lg }
 
-export component Sheet inherits Rectangle {
+export component Slideover inherits Rectangle {
     in property <string> title;
     in property <string> description;
-    in property <SheetPlacement> placement: SheetPlacement.right;
-    in property <SheetSize> size: SheetSize.md;
+    in property <SlideoverPlacement> placement: SlideoverPlacement.right;
+    in property <SlideoverSize> size: SlideoverSize.md;
     // false blocks Escape and a scrim click. The close control still closes.
     in property <bool> dismissible: true;
     // Accessible name of the close control (it shows an icon).
@@ -64,20 +64,20 @@ export component Sheet inherits Rectangle {
     property <bool> shown: false;
 
     // The size for the placement, capped to the window.
-    property <length> nominal: root.size == SheetSize.sm
+    property <length> nominal: root.size == SlideoverSize.sm
         ? Tokens.size-sheet-sm
-        : (root.size == SheetSize.lg ? Tokens.size-sheet-lg : Tokens.size-sheet-md);
-    property <length> panel-w: root.placement == SheetPlacement.bottom ? root.host-width : min(root.nominal, root.host-width);
-    property <length> panel-h: root.placement == SheetPlacement.bottom ? min(root.nominal, root.host-height) : root.host-height;
+        : (root.size == SlideoverSize.lg ? Tokens.size-sheet-lg : Tokens.size-sheet-md);
+    property <length> panel-w: root.placement == SlideoverPlacement.bottom ? root.host-width : min(root.nominal, root.host-width);
+    property <length> panel-h: root.placement == SlideoverPlacement.bottom ? min(root.nominal, root.host-height) : root.host-height;
     // Where the panel rests, and where it starts (off-screen on its edge).
-    property <length> rest-x: root.placement == SheetPlacement.right
+    property <length> rest-x: root.placement == SlideoverPlacement.right
         ? root.host-width - root.panel-w
-        : (root.placement == SheetPlacement.left ? 0px : 0px);
-    property <length> rest-y: root.placement == SheetPlacement.bottom ? root.host-height - root.panel-h : 0px;
-    property <length> start-x: root.placement == SheetPlacement.right
+        : (root.placement == SlideoverPlacement.left ? 0px : 0px);
+    property <length> rest-y: root.placement == SlideoverPlacement.bottom ? root.host-height - root.panel-h : 0px;
+    property <length> start-x: root.placement == SlideoverPlacement.right
         ? root.host-width
-        : (root.placement == SheetPlacement.left ? -root.panel-w : 0px);
-    property <length> start-y: root.placement == SheetPlacement.bottom ? root.host-height : 0px;
+        : (root.placement == SlideoverPlacement.left ? -root.panel-w : 0px);
+    property <length> start-y: root.placement == SlideoverPlacement.bottom ? root.host-height : 0px;
 
     public function open() {
         if (!pop.is-open) {
@@ -188,10 +188,10 @@ export component Sheet inherits Rectangle {
                 background: Tokens.surface-base;
                 border-color: Tokens.border-subtle;
                 border-width: 1px;
-                border-top-left-radius: root.placement == SheetPlacement.right || root.placement == SheetPlacement.bottom ? Tokens.radius-surface : 0px;
-                border-bottom-left-radius: root.placement == SheetPlacement.right ? Tokens.radius-surface : 0px;
-                border-top-right-radius: root.placement == SheetPlacement.left || root.placement == SheetPlacement.bottom ? Tokens.radius-surface : 0px;
-                border-bottom-right-radius: root.placement == SheetPlacement.left ? Tokens.radius-surface : 0px;
+                border-top-left-radius: root.placement == SlideoverPlacement.right || root.placement == SlideoverPlacement.bottom ? Tokens.radius-surface : 0px;
+                border-bottom-left-radius: root.placement == SlideoverPlacement.right ? Tokens.radius-surface : 0px;
+                border-top-right-radius: root.placement == SlideoverPlacement.left || root.placement == SlideoverPlacement.bottom ? Tokens.radius-surface : 0px;
+                border-bottom-right-radius: root.placement == SlideoverPlacement.left ? Tokens.radius-surface : 0px;
                 drop-shadow-color: Tokens.shadow-overlay;
                 drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
                 drop-shadow-blur: Tokens.shadow-overlay-blur;

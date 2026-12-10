@@ -11,11 +11,11 @@ import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
-import { Combobox } from "@rimelight_ui/components/combobox.slint";
+import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 
@@ -110,7 +110,7 @@ export component AdminOrganisationPage inherits Rectangle {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
 
-        if AdminOrgState.denied : EmptyState {
+        if AdminOrgState.denied : Empty {
             vertical-stretch: 1;
             icon: Icons.shield;
             title: "You need the admin role";
@@ -301,7 +301,7 @@ export component AdminOrganisationPage inherits Rectangle {
             }
             if AdminOrgState.tab == 0 || AdminOrgState.tab == 1 || AdminOrgState.tab == 3 : Field {
                 label: AdminOrgState.tab == 0 ? "Head (optional)" : (AdminOrgState.tab == 1 ? "Lead (optional)" : "Person (empty when vacant)");
-                Combobox {
+                InputMenu {
                     value <=> AdminOrgState.person;
                     options: AdminOrgState.person-options;
                     accessible-name: AdminOrgState.tab == 0 ? "Head" : (AdminOrgState.tab == 1 ? "Lead" : "Person");

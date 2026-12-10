@@ -13,9 +13,9 @@ import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 
 // One inbox row. `summary` is the kind, display name, owner or teams, and status.
 export struct AdminMailInboxRow {
@@ -126,7 +126,7 @@ export component AdminMailPage inherits Rectangle {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
 
-        if AdminMailState.denied : EmptyState {
+        if AdminMailState.denied : Empty {
             vertical-stretch: 1;
             icon: Icons.shield;
             title: "You need the admin role";
@@ -588,7 +588,7 @@ export component AdminMailPage inherits Rectangle {
     }
 
     // Asks before an alias is deleted. A root child, so its popup is not nested in the alias dialog.
-    alias-confirm := ConfirmDialog {
+    alias-confirm := Confirm {
         title: "Delete this alias?";
         message: "Mail to this address stops being delivered. You can add it again.";
         confirm-label: "Delete";

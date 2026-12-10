@@ -1,5 +1,5 @@
-//! Plain-Rust rules of the S6 Select and Combobox: the next enabled option for the arrow keys, typeahead, the group
-//! headings, the Combobox filter and the index of a value. No Slint types here. The app expands [`wire_select!`] to get
+//! Plain-Rust rules of the S6 Select and InputMenu: the next enabled option for the arrow keys, typeahead, the group
+//! headings, the InputMenu filter and the index of a value. No Slint types here. The app expands [`wire_select!`] to get
 //! the `SelectNav` wiring and the Slint-to-rules conversion, in the crate that generates the Slint types.
 
 /// One option as the search sees it: its label, value and whether it is disabled.
@@ -66,7 +66,7 @@ pub fn heading_count(options: &[Entry]) -> i32 {
     count
 }
 
-/// Whether a label matches the Combobox filter: it contains the query, ignoring case. An empty query matches everything.
+/// Whether a label matches the InputMenu filter: it contains the query, ignoring case. An empty query matches everything.
 pub fn matches_query(label: &str, query: &str) -> bool {
     query.is_empty() || label.to_lowercase().contains(&query.to_lowercase())
 }
@@ -80,7 +80,7 @@ pub fn index_of(options: &[Entry], value: &str) -> i32 {
 }
 
 /// Emits, in the calling module, the Slint side of the Select rules: `entries` (the Slint options as [`Entry`]s),
-/// `filter_options` (the options whose label matches a Combobox query) and `wire_nav`, which answers the `SelectNav`
+/// `filter_options` (the options whose label matches a InputMenu query) and `wire_nav`, which answers the `SelectNav`
 /// callbacks with the rules above. `$option` is the app's generated option struct (fields `value`, `label`, `disabled`,
 /// `group`) and `$nav` is the app's generated `SelectNav` global. Expand it in the app crate, then call `wire_nav` once
 /// per window that shows a Select. Without it the callbacks return their defaults and the menu cannot move.

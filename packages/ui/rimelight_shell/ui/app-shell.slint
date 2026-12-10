@@ -4,12 +4,12 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
-import { Breadcrumbs } from "@rimelight_ui/components/breadcrumbs.slint";
+import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
 import { SidebarSize } from "@rimelight_shell/components/sidebar.slint";
 import { ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
@@ -263,7 +263,7 @@ export component ShellTopBar inherits Rectangle {
         }
 
         // Desktop: the search input, with the Ctrl K hint inside it. Enter opens the command palette.
-        if !root.phone : SearchField {
+        if !root.phone : Search {
             width: 240px;
             shortcut-hint: "Ctrl K";
             submitted(value) => { root.palette-requested(); }
@@ -677,7 +677,7 @@ export component ShellTileFrame inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: Tokens.space-2;
 
-                                                group-crumbs := Breadcrumbs {
+                                                group-crumbs := Breadcrumb {
                                                     horizontal-stretch: 1;
                                                     items: group.crumbs;
                                                     activated(index) => {

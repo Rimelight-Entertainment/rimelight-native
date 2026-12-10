@@ -1,4 +1,4 @@
-//! S4 feedback layouts: EmptyState's action and ErrorState's retry. Each fires once per activation,
+//! S4 feedback layouts: Empty's action and Error's retry. Each fires once per activation,
 //! by a real pointer click (a test hook that fires the button's own callback) and by real key events (Tab, then Return or Space, through
 //! `Window::dispatch_event`), on the testing backend. The same paths as `tests/ui/actions.rs`.
 //!

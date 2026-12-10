@@ -8,14 +8,14 @@ import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Checkbox, CheckState, CheckboxSize } from "@rimelight_ui/components/checkbox.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 
 // One filter tab: its label, the Filter::TABS order, and the count shown beside it.
 export struct TodoTab {
@@ -251,7 +251,7 @@ export component TodosPage inherits VerticalLayout {
         spacing: Tokens.space-2;
         alignment: space-between;
 
-        SearchField {
+        Search {
             min-width: 320px;
             placeholder: @tr("Search tasks");
             accessible-name: @tr("Search tasks");
@@ -344,7 +344,7 @@ export component TodosPage inherits VerticalLayout {
         dismiss-clicked => { root.dismiss-error-requested(); }
     }
 
-    if root.no-rows && !root.loading : EmptyState {
+    if root.no-rows && !root.loading : Empty {
         title: @tr("No tasks found");
         description: @tr("All caught up or try adjusting your filter.");
     }
@@ -391,7 +391,7 @@ export component TodosPage inherits VerticalLayout {
     }
 
     // Batch delete confirmation.
-    confirm-dialog := ConfirmDialog {
+    confirm-dialog := Confirm {
         title: @tr("Delete selected tasks");
         message: @tr("Are you sure you want to delete {} selected task(s)? This action cannot be undone.", root.selected-count);
         confirm-label: @tr("Delete Tasks");

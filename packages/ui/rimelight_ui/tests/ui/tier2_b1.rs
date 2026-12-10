@@ -1,7 +1,7 @@
-//! P0.17 batch 1 tests: Card, Section, StatusDot, PresenceDot and Breadcrumbs. Everything runs in one test function,
+//! P0.17 batch 1 tests: Card, Section, StatusDot, PresenceDot and Breadcrumb. Everything runs in one test function,
 //! because the testing backend can be installed once per process.
 //!
-//! Breadcrumbs is driven with test hooks that do what a segment's link does on a click, and with real key events
+//! Breadcrumb is driven with test hooks that do what a segment's link does on a click, and with real key events
 //! (`Window::dispatch_event` with `KeyPressed` and `KeyReleased`), the same path as `banner.rs`.
 
 use std::cell::RefCell;
@@ -53,7 +53,7 @@ pub fn tier2_batch1_components_draw_and_breadcrumbs_navigate() {
         "presence dot has its name"
     );
 
-    // Breadcrumbs, uncollapsed: a click on each clickable segment reports its index once.
+    // Breadcrumb, uncollapsed: a click on each clickable segment reports its index once.
     let activations = Rc::new(RefCell::new(Vec::<i32>::new()));
     {
         let log = activations.clone();

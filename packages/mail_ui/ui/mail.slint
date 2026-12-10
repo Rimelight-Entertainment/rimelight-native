@@ -24,15 +24,15 @@ import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
-import { ErrorState } from "@rimelight_ui/components/error-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
+import { Error } from "@rimelight_ui/components/error.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Badge, BadgeTone } from "@rimelight_ui/components/badge.slint";
-import { Divider } from "@rimelight_ui/components/divider.slint";
+import { Separator } from "@rimelight_ui/components/separator.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
@@ -405,7 +405,7 @@ export component MailPage inherits Rectangle {
         padding: Tokens.space-4;
         alignment: center;
 
-        ErrorState {
+        Error {
             icon: Icons.triangle-alert;
             title: "Mail could not be loaded";
             description: "Check your connection, then try again.";
@@ -425,7 +425,7 @@ export component MailPage inherits Rectangle {
         padding: Tokens.space-4;
         alignment: center;
 
-        EmptyState {
+        Empty {
             icon: Icons.mail;
             title: "Mail is unavailable";
             description: MailState.error;
@@ -574,7 +574,7 @@ export component MailPage inherits Rectangle {
                     }
                 }
 
-                Divider {}
+                Separator {}
 
                 Text {
                     text: "Folders";
@@ -673,7 +673,7 @@ export component MailPage inherits Rectangle {
                 }
             }
 
-            if root.nav-shown : Divider {
+            if root.nav-shown : Separator {
                 vertical: true;
             }
 
@@ -793,7 +793,7 @@ export component MailPage inherits Rectangle {
                             MailState.refresh();
                         }
                     }
-                    SearchField {
+                    Search {
                         horizontal-stretch: 1;
                         text <=> MailState.search;
                         placeholder: "Search mail";
@@ -815,7 +815,7 @@ export component MailPage inherits Rectangle {
                     }
                 }
 
-                if !MailState.threads-loading && MailState.threads.length == 0 : EmptyState {
+                if !MailState.threads-loading && MailState.threads.length == 0 : Empty {
                     vertical-stretch: 1;
                     icon: Icons.inbox;
                     title: "No conversations";
@@ -946,7 +946,7 @@ export component MailPage inherits Rectangle {
                 }
             }
 
-            if root.list-shown && root.reader-shown : Divider {
+            if root.list-shown && root.reader-shown : Separator {
                 vertical: true;
             }
 
@@ -975,7 +975,7 @@ export component MailPage inherits Rectangle {
                     }
                 }
 
-                if MailState.thread-id == "" : EmptyState {
+                if MailState.thread-id == "" : Empty {
                     vertical-stretch: 1;
                     icon: Icons.mail;
                     title: "No conversation open";
@@ -1046,7 +1046,7 @@ export component MailPage inherits Rectangle {
                             }
                         }
                     }
-                    Divider {}
+                    Separator {}
 
                     HorizontalLayout {
                         spacing: Tokens.space-2;
@@ -1422,7 +1422,7 @@ export component MailPage inherits Rectangle {
                                         }
                                     }
                                 }
-                                Divider {}
+                                Separator {}
                             }
                         }
                     }
@@ -2007,7 +2007,7 @@ export component MailDialogs inherits Rectangle {
     }
 
     // ----- Delete inbox -----
-    delete-dlg := ConfirmDialog {
+    delete-dlg := Confirm {
         title: "Delete this inbox?";
         message: "New mail to this address will go to your catch-all inbox. Mail already stored here will no longer be shown.";
         confirm-label: "Delete inbox";
@@ -2084,7 +2084,7 @@ export component MailDialogs inherits Rectangle {
                     }
                 }
 
-                Divider {}
+                Separator {}
 
                 Text {
                     text: "Labels";
@@ -2172,7 +2172,7 @@ export component MailDialogs inherits Rectangle {
                     }
                 }
 
-                Divider {}
+                Separator {}
 
                 Text {
                     text: "Blocked senders";
@@ -2266,7 +2266,7 @@ export component MailDialogs inherits Rectangle {
                     title: "Could not update contacts";
                     description: MailState.contacts-error;
                 }
-                SearchField {
+                Search {
                     text <=> MailState.contacts-search;
                     placeholder: "Search contacts";
                     accessible-name: "Search contacts";
@@ -2326,7 +2326,7 @@ export component MailDialogs inherits Rectangle {
                     }
                 }
 
-                Divider {}
+                Separator {}
 
                 Text {
                     text: "Add or edit a contact";
@@ -2588,7 +2588,7 @@ export component MailDialogs inherits Rectangle {
                         }
                     }
                 }
-                if !MailState.preview.loading && MailState.preview.error == "" && (MailState.preview.kind == "" || MailState.preview.kind == "unsupported") : EmptyState {
+                if !MailState.preview.loading && MailState.preview.error == "" && (MailState.preview.kind == "" || MailState.preview.kind == "unsupported") : Empty {
                     icon: Icons.file-text;
                     title: "No preview for this file";
                     description: "Save the file to open it on this device.";

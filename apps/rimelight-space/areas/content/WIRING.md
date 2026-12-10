@@ -18,7 +18,7 @@ Status of the CMS.6 wiring pass (W8). Nothing was built or tested (owner rule); 
 - Section 4 (route blocks): one `if root.content-kind(group.route) == "..." : ...Page` block per content kind, placed before
   Company > Locations. DEVIATION: the single `content-route` property in the WIRING is not used. Tile groups show several
   routes at once, so the markup asks per group (as the `is-*-route` callbacks do for the other areas).
-  The EmptyState exclusion includes `root.content-kind(group.route) == ""`.
+  The Empty exclusion includes `root.content-kind(group.route) == ""`.
 - Section 4 (`content-opened`): each content page reports its route on `init` and on a route change; Rust wires and loads the
   page for that route (`crates/space_ui/src/slint_ui/content.rs`, `open`). DEVIATION: the pages no longer subscribe to a global
   `opened()`. The `on_opened` trait methods are removed from the content modules, and each module's `load()` is called by the
@@ -185,7 +185,7 @@ Rust sets `content-route` in `app_shell.rs` from `space_area_content::routes::pa
 (`fn content_kind(route: &str) -> &'static str`) as the company area does for its team route. (`crates/space_ui/src/slint_ui/content.rs`
 already has `kind`, which does this.)
 
-EmptyState exclusion list: the shell shows an empty state for routes with no page. Add the four content kinds (`"home"`,
+Empty exclusion list: the shell shows an empty state for routes with no page. Add the four content kinds (`"home"`,
 `"page"`, `"page-types"`, `"reviews"`) to the exclusion list, as the company pages are excluded.
 
 ## 5. Route rows (`crates/space_nav/src/manifest.rs`)

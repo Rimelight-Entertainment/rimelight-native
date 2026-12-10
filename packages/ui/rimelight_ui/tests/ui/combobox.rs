@@ -1,4 +1,4 @@
-//! S6 Combobox interaction tests, driven by real key and pointer events through
+//! S6 InputMenu interaction tests, driven by real key and pointer events through
 //! `Window::dispatch_event`, and clicks through the form's `click-fruit` hook, which runs the action a pointer click does.
 //! Nothing is drawn; the testing backend holds the window. One test function, because the testing backend is installed
 //! once per process.

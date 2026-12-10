@@ -153,7 +153,7 @@ const SIDEBAR_ICONS: [&str; 126] = [
     "folder-open",
 ];
 
-/// Icons that only the Slint port draws: the password show and hide glyphs (Input), the NumberInput stepper minus, and the
+/// Icons that only the Slint port draws: the password show and hide glyphs (Input), the InputNumber stepper minus, and the
 /// S9.3 status bar call buttons (mic, mic-off, phone-off, from the same Lucide set as the kit icons, no `IconName` variant).
 /// SF.4 adds the status bar keyboard, maximize (fullscreen) and the sidebar bug and settings glyphs, also without a variant.
 /// The stepper and the eye are drawn with glyphs that have no `IconName` variant (README, "Slint port" S5), so

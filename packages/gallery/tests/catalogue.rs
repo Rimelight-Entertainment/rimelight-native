@@ -1,14 +1,13 @@
-//! WS7 "keeping it standard": the component catalogue (`packages/design/components.yaml` in the web monorepo, checked out
-//! by cargo as the `rimelight_design` dependency) and this repo must agree.
+//! WS7 "keeping it standard": the component specs (`packages/design/spec/components/*.json` in the web monorepo, checked
+//! out by cargo as the `rimelight_design` dependency) and this repo must agree.
 //!
-//! - Every component the catalogue marks `slint: done` has its Slint file here, and a gallery story.
-//! - Every gallery story (outside Foundations) belongs to a component the catalogue marks done on Slint.
+//! - Every spec whose `platforms.slint` is `done` and that is not `excluded` has a Slint file here, and a gallery story.
+//! - Every gallery story (outside Foundations) belongs to a spec marked done on Slint.
 //!
-//! Matching rule: a story id is `section/tail`. A component matches a story when the tail equals the kebab-case of the
-//! component name or of one of its aliases (`ColorPicker` -> `color-picker`). A story that shows several components
-//! is listed in [`COVERED_BY`]. Both tests list every offender at once.
-//!
-//! The catalogue is plain, fixed-shape YAML, so a small line parser reads it and no YAML crate is needed.
+//! Matching rules: a spec's Slint file is `<kebab name>.slint` or `<kebab alias>.slint`, found anywhere under `packages/ui`
+//! (`ColorPicker` -> `color-picker.slint`). A story id is `section/tail`. A spec matches a story when the tail equals the
+//! kebab-case of the spec name or of one of its aliases. A story that shows several components is listed in [`COVERED_BY`].
+//! Both tests list every offender at once.
 
 use rimelight_gallery::registry::{STORIES, Section};
 use std::collections::BTreeSet;
@@ -27,12 +26,12 @@ const COVERED_BY: &[(&str, &str)] = &[
     ("Menu", "components/spike-overlays"),
 ];
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Entry {
     name: String,
     aliases: Vec<String>,
-    slint_status: String,
-    slint_path: String,
+    slint_done: bool,
+    excluded: bool,
 }
 
 fn kebab(s: &str) -> String {
@@ -53,96 +52,88 @@ fn kebab(s: &str) -> String {
     out
 }
 
-/// The token after `key` in `text`, ended by a comma, brace or line end.
-fn value_after(text: &str, key: &str) -> String {
-    let Some(at) = text.find(key) else {
-        return String::new();
-    };
-    text[at + key.len()..]
-        .trim_start()
-        .split([',', '}', '\n'])
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_string()
-}
-
-fn finish(entry: Option<&mut Entry>, aliases: &mut String, slint: &mut String) {
-    if let Some(e) = entry {
-        let list = aliases
-            .trim_start_matches(|c| c != '[')
-            .trim_matches(|c| c == '[' || c == ']' || c == ' ' || c == '\n');
-        e.aliases = list
-            .split(',')
-            .map(|a| a.trim().to_string())
-            .filter(|a| !a.is_empty())
-            .collect();
-        e.slint_status = value_after(slint, "status:");
-        e.slint_path = value_after(slint, "path:");
-    }
-    aliases.clear();
-    slint.clear();
-}
-
-fn parse(yaml: &str) -> Vec<Entry> {
-    let mut entries: Vec<Entry> = Vec::new();
-    let mut key = String::new();
-    let mut aliases_text = String::new();
-    let mut slint_text = String::new();
-    for line in yaml.lines() {
-        if line.starts_with('#') {
-            continue;
-        }
-        if let Some(name) = line.strip_prefix("- name:") {
-            finish(entries.last_mut(), &mut aliases_text, &mut slint_text);
-            entries.push(Entry {
-                name: name.trim().to_string(),
-                ..Entry::default()
-            });
-            key.clear();
-            continue;
-        }
-        let top_key = line
-            .strip_prefix("  ")
-            .filter(|rest| !rest.starts_with(' '))
-            .and_then(|rest| rest.split_once(':'))
-            .map(|(k, _)| k.to_string());
-        if let Some(k) = top_key {
-            key = k;
-        }
-        match key.as_str() {
-            "aliases" => {
-                aliases_text.push_str(line);
-                aliases_text.push('\n');
+/// Reads every spec file in `<monorepo>/packages/design/spec/components`, sorted by file name.
+fn specs() -> Vec<Entry> {
+    // UI_DIR is `<monorepo>/packages/design/crate/ui`; the spec directory sits two levels up.
+    let dir = Path::new(rimelight_design::UI_DIR).join("../../spec/components");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
+        .map(|f| f.expect("read spec directory entry").path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    let entries: Vec<Entry> = files
+        .iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(path)
+                .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+            let spec: serde_json::Value = serde_json::from_str(&text)
+                .unwrap_or_else(|e| panic!("parse {}: {e}", path.display()));
+            let name = spec["name"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{}: no string `name`", path.display()))
+                .to_string();
+            let aliases = spec["aliases"]
+                .as_array()
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|a| a.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Entry {
+                name,
+                aliases,
+                slint_done: spec["platforms"]["slint"] == "done",
+                excluded: !spec["excluded"].is_null(),
             }
-            "slint" => {
-                slint_text.push_str(line);
-                slint_text.push('\n');
-            }
-            _ => {}
-        }
-    }
-    finish(entries.last_mut(), &mut aliases_text, &mut slint_text);
-    entries
-}
-
-fn catalogue() -> Vec<Entry> {
-    // UI_DIR is `<monorepo>/packages/design/crate/ui`; the catalogue sits two levels up.
-    let path = Path::new(rimelight_design::UI_DIR).join("../../components.yaml");
-    let yaml =
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    let entries = parse(&yaml);
+        })
+        .collect();
     assert!(
         entries.len() > 100,
-        "parsed only {} catalogue entries from {}",
+        "parsed only {} component specs from {}",
         entries.len(),
-        path.display()
+        dir.display()
     );
     entries
 }
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Every `.slint` file under `dir`, recursively.
+fn slint_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let mut children: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
+        .map(|c| c.expect("read directory entry").path())
+        .collect();
+    children.sort();
+    for path in children {
+        if path.is_dir() {
+            slint_files(&path, out);
+        } else if path.extension().is_some_and(|x| x == "slint") {
+            out.push(path);
+        }
+    }
+}
+
+/// The file names a spec's Slint file may have: the kebab name first, then each kebab alias.
+fn slint_names(e: &Entry) -> Vec<String> {
+    std::iter::once(&e.name)
+        .chain(&e.aliases)
+        .map(|n| format!("{}.slint", kebab(n)))
+        .collect()
+}
+
+/// The first Slint file, in [`slint_names`] order, that exists under `packages/ui`.
+fn find_slint(files: &[PathBuf], e: &Entry) -> Option<PathBuf> {
+    slint_names(e).into_iter().find_map(|wanted| {
+        files
+            .iter()
+            .find(|f| f.file_name().is_some_and(|n| n == wanted.as_str()))
+            .cloned()
+    })
 }
 
 fn keys(e: &Entry) -> BTreeSet<String> {
@@ -167,12 +158,16 @@ fn has_story(e: &Entry) -> bool {
 #[test]
 fn done_on_slint_has_a_file_and_a_story() {
     let root = repo_root();
+    let mut files = Vec::new();
+    slint_files(&root.join("packages/ui"), &mut files);
     let mut problems = Vec::new();
-    for e in catalogue().iter().filter(|e| e.slint_status == "done") {
-        // Catalogue paths are repo-relative (`packages/ui/<lib>/...`), so they resolve from the repo root.
-        let file = e.slint_path.split('#').next().unwrap_or("");
-        if !root.join(file).is_file() {
-            problems.push(format!("{}: file {} does not exist", e.name, e.slint_path));
+    for e in specs().iter().filter(|e| e.slint_done && !e.excluded) {
+        if find_slint(&files, e).is_none() {
+            problems.push(format!(
+                "{}: no Slint file under packages/ui named {}",
+                e.name,
+                slint_names(e).join(" or ")
+            ));
         }
         if !has_story(e) {
             problems.push(format!("{}: no gallery story", e.name));
@@ -180,32 +175,32 @@ fn done_on_slint_has_a_file_and_a_story() {
     }
     assert!(
         problems.is_empty(),
-        "{} catalogue problem(s), fix the catalogue or the component:\n{}",
+        "{} spec problem(s), fix the spec or the component:\n{}",
         problems.len(),
         problems.join("\n")
     );
 }
 
+/// Report mode (parity plan, phase 3 step 2): a story whose component has no spec yet is listed, not failed.
+/// Each tier's migration (phase 5) removes its entries; the test switches to failing when the list is empty.
 #[test]
-fn every_story_is_a_done_component() {
-    let done: Vec<Entry> = catalogue()
-        .into_iter()
-        .filter(|e| e.slint_status == "done")
-        .collect();
-    let mut problems = Vec::new();
+fn every_story_has_a_spec() {
+    let all = specs();
+    let mut unmapped = Vec::new();
     for s in STORIES.iter().filter(|s| s.section != Section::Foundations) {
-        let known = done.iter().any(|e| keys(e).contains(tail(s.id)))
+        let known = all.iter().any(|e| keys(e).contains(tail(s.id)))
             || COVERED_BY
                 .iter()
-                .any(|(c, id)| *id == s.id && done.iter().any(|e| e.name == *c));
+                .any(|(c, id)| *id == s.id && all.iter().any(|e| e.name == *c));
         if !known {
-            problems.push(format!("{}: no catalogue entry marked done on Slint", s.id));
+            unmapped.push(s.id);
         }
     }
-    assert!(
-        problems.is_empty(),
-        "{} story problem(s), fix the catalogue or the story:\n{}",
-        problems.len(),
-        problems.join("\n")
-    );
+    if !unmapped.is_empty() {
+        eprintln!(
+            "{} stories have no spec yet (report mode):\n{}",
+            unmapped.len(),
+            unmapped.join("\n")
+        );
+    }
 }

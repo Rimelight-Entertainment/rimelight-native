@@ -20,10 +20,10 @@ import { TabBar } from "@rimelight_shell/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
 import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
-import { Breadcrumbs } from "@rimelight_ui/components/breadcrumbs.slint";
+import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
@@ -32,7 +32,7 @@ import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
 import { PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup } from "@rimelight_shell/app-shell.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipPlacement, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
@@ -43,7 +43,7 @@ import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 import { ShortcutsDialog, ShortcutSection } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Sheet, SheetPlacement, SheetSize } from "@rimelight_ui/components/sheet.slint";
+import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { EmployeesPage, EmployeeRow } from "@space_area_company/employees.slint";
@@ -872,7 +872,7 @@ export component AppWindow inherits Window {
     callback sidebar-opened-in-new-tab(int);
     // True on macOS: the menu shortcut uses Cmd+Option+N there, Ctrl+Alt+N elsewhere (set from Rust).
     in property <bool> mac-keys: false;
-    // True while a text field (Input, Textarea, NumberInput) has keyboard focus (components/input-focus.slint).
+    // True while a text field (Input, Textarea, InputNumber) has keyboard focus (components/input-focus.slint).
     in-out property <bool> input-focused: InputFocus.focused-count > 0;
     // Raised by Ctrl+Alt+N (Cmd+Option+N on macOS); the quick action opens its menu on each change (OQ17).
     property <int> quick-menu-request: 0;
@@ -1563,7 +1563,7 @@ export component AppWindow inherits Window {
 
                         VerticalLayout {
                             // No workspace open (B2): the empty state offers one. Nothing else is shown in the page area.
-                            if !root.overlay-open && root.no-workspace : EmptyState {
+                            if !root.overlay-open && root.no-workspace : Empty {
                                 vertical-stretch: 1;
                                 icon: Icons.app-window;
                                 title: "No workspace open";
@@ -1573,7 +1573,7 @@ export component AppWindow inherits Window {
                             }
 
                             // No open tab: the empty state below stands in for the page header and body.
-                            if !root.overlay-open && !root.no-workspace && root.open-tabs.length == 0 : EmptyState {
+                            if !root.overlay-open && !root.no-workspace && root.open-tabs.length == 0 : Empty {
                                 vertical-stretch: 1;
                                 icon: Icons.app-window;
                                 title: "No open pages";
@@ -1640,7 +1640,7 @@ export component AppWindow inherits Window {
                                         tab-menu.open-at(x * 1px, y * 1px);
                                     }
 
-                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/admin/audit" && tile.route != "/admin/content/asset-tags" && tile.route != "/admin/content/asset-roles" && tile.route != "/admin/content/asset-access" && tile.route != "/mail" && tile.route != "/home/tasks" && !root.is-notebook-route(tile.route) && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" && !root.is-assets-route(tile.route) : EmptyState {
+                                        if !root.is-canvas-route(tile.route) && !root.is-canvas-list-route(tile.route) && tile.route != "/home" && tile.route != "/company/employees" && !root.is-overview-route(tile.route) && !root.is-issues-route(tile.route) && !root.is-issue-route(tile.route) && !root.is-profile-route(tile.route) && tile.route != "/company/teams" && !root.is-team-route(tile.route) && tile.route != "/company/departments" && tile.route != "/company/locations" && tile.route != "/admin/users" && tile.route != "/admin/organisation" && tile.route != "/admin/roles" && tile.route != "/admin/types-tags" && tile.route != "/admin/mail" && tile.route != "/admin/audit" && tile.route != "/admin/content/asset-tags" && tile.route != "/admin/content/asset-roles" && tile.route != "/admin/content/asset-access" && tile.route != "/mail" && tile.route != "/home/tasks" && !root.is-notebook-route(tile.route) && !(tile.route.starts-with("/p/") && (tile.route.ends-with("/settings") || tile.route.ends-with("/members"))) && root.content-kind(tile.route) == "" && !root.is-assets-route(tile.route) : Empty {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
@@ -2482,11 +2482,11 @@ export component AppWindow inherits Window {
     // hidden and two or more are open. A bottom sheet over the window. Each row switches (and closes the sheet); a row's X
     // closes that workspace (not a pinned one). "New workspace" opens one on Home and closes the sheet; it is disabled at the
     // cap of 10. The rows read the same `workspace-tabs` model as the strip, and every pick calls the same Rust callbacks.
-    workspace-sheet := Sheet {
+    workspace-sheet := Slideover {
         title: "Workspaces";
         description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
-        placement: SheetPlacement.bottom;
-        size: SheetSize.lg;
+        placement: SlideoverPlacement.bottom;
+        size: SlideoverSize.lg;
         close-label: "Close workspaces";
         host-width: root.width;
         host-height: root.height;

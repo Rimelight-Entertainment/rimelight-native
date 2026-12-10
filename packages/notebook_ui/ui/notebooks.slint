@@ -3,7 +3,7 @@
 // Rust controller (src/lib.rs of this crate) holds the state, and the shell glue wires the two.
 // The layout matches the Notes page: a toolbar (search on the left, New on the right), the Active / Archive / Trash
 // filter, then the Pinned and Other sections of row cards. A row pick opens the thread dialog. The thread and the create
-// form are shared Dialogs; trash and delete ask first with the shared ConfirmDialog.
+// form are shared Dialogs; trash and delete ask first with the shared Confirm.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and the shared components.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -11,13 +11,13 @@ import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { SearchField } from "@rimelight_ui/components/search-field.slint";
-import { Dialog, DialogSize, ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Search } from "@rimelight_ui/components/search.slint";
+import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { NotesRoute } from "notes.slint";
@@ -117,7 +117,7 @@ export component NotebooksPage inherits Rectangle {
             spacing: Tokens.space-2;
             alignment: space-between;
 
-            SearchField {
+            Search {
                 min-width: 320px;
                 placeholder: @tr("Search topics");
                 accessible-name: @tr("Search topics");
@@ -301,7 +301,7 @@ export component NotebooksPage inherits Rectangle {
                     }
                 }
 
-                if root.rows.length == 0 : EmptyState {
+                if root.rows.length == 0 : Empty {
                     title: root.empty-title;
                     description: root.empty-description;
                 }
@@ -375,7 +375,7 @@ export component NotebooksPage inherits Rectangle {
                 }
             }
 
-            if !root.entries-loading && root.entries.length == 0 : EmptyState {
+            if !root.entries-loading && root.entries.length == 0 : Empty {
                 title: @tr("Nothing here yet.");
                 description: @tr("Dump something into this topic below.");
             }
@@ -525,7 +525,7 @@ export component NotebooksPage inherits Rectangle {
     }
 
     // Trash and delete confirmations (the web's "Move to Trash" and "Delete Topic" dialogs).
-    confirm-dialog := ConfirmDialog {
+    confirm-dialog := Confirm {
         title: root.confirm-title;
         message: root.confirm-message;
         confirm-label: root.confirm-action;

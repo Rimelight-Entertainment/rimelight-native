@@ -5,11 +5,11 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_ui/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { Combobox } from "@rimelight_ui/components/combobox.slint";
+import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 
 // One member of a role.
@@ -128,7 +128,7 @@ component RoleList inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
-        Combobox {
+        InputMenu {
             value <=> root.pick;
             options: root.options;
             placeholder: "Choose a person";
@@ -157,7 +157,7 @@ export component AdminRolesPage inherits Rectangle {
         padding: Tokens.space-4;
         spacing: Tokens.space-3;
 
-        if AdminRolesState.denied : EmptyState {
+        if AdminRolesState.denied : Empty {
             vertical-stretch: 1;
             icon: Icons.shield;
             title: "You need the admin role";

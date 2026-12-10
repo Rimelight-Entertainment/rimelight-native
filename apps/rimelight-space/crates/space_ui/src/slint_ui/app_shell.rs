@@ -2527,7 +2527,7 @@ fn wire_navigation(ui: &AppWindow, tabs: Rc<Tabs>, copier: LinkCopier) {
         }
     });
 
-    // Breadcrumbs: the area (index 0) opens its first page, the section (index 1) its first page. The page itself is the
+    // Breadcrumb: the area (index 0) opens its first page, the section (index 1) its first page. The page itself is the
     // last crumb and does not report clicks.
     // The project switcher (tail C3): the filter narrows its list, and a pick makes that project the current one.
     let weak = ui.as_weak();

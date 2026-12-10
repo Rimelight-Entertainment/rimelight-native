@@ -1,7 +1,7 @@
 // FilterBar (P0.17 batch 3). A search field, one removable Tag per active filter, and a "Clear all" button. The bar holds no
 // filter state of its own: the caller owns the chips and the query and reacts to the callbacks.
 //
-// Keyboard: Tab goes through the search field, its own clear button while there is text (a stop of SearchField), then each
+// Keyboard: Tab goes through the search field, its own clear button while there is text (a stop of Search), then each
 // chip's remove button in order, then "Clear all" (disabled, so not a stop, when there are no chips). Enter or Space on a remove button calls `chip-removed`. Typing in the search field
 // calls `query-changed` for each change.
 //
@@ -9,7 +9,7 @@
 // `chip-removed(key)` fires with the key of the chip whose remove button was pressed; the chip is not removed here.
 // `cleared()` fires for "Clear all"; the caller clears the chips and, if it wants, the query.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { SearchField } from "search-field.slint";
+import { Search } from "search.slint";
 import { Tag } from "tag.slint";
 import { Button, ButtonVariant, ButtonSize } from "button.slint";
 
@@ -51,7 +51,7 @@ export component FilterBar inherits HorizontalLayout {
     spacing: Tokens.space-2;
     alignment: start;
 
-    SearchField {
+    Search {
         width: 240px;
         text <=> root.query;
         placeholder: root.placeholder;

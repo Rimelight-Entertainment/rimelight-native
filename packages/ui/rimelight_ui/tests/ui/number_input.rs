@@ -1,4 +1,4 @@
-//! S5 NumberInput interaction tests: real key and pointer events, as in `text_fields.rs`.
+//! S5 InputNumber interaction tests: real key and pointer events, as in `text_fields.rs`.
 
 use slint::ComponentHandle as _;
 use slint::SharedString;

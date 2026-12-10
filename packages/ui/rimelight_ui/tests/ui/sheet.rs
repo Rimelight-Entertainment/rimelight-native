@@ -1,4 +1,4 @@
-//! S8 Sheet interaction tests, driven by real key and pointer events through
+//! S8 Slideover interaction tests, driven by real key and pointer events through
 //! `Window::dispatch_event`; the trigger and close clicks call the test form's hooks, as in `banner.rs`. Nothing is drawn; the testing
 //! backend holds the window. One test function, because the testing backend is installed once per process.
 
@@ -40,7 +40,7 @@ pub fn sheet_focus_dismiss_placement_and_motion() {
     crate::support::init();
 
     // Right sheet on a desktop window: open moves focus inside, Tab cycles and never reaches the page behind.
-    let ui = SheetDesk::new().expect("create the desk");
+    let ui = SlideoverDesk::new().expect("create the desk");
     ui.show().expect("show the desk");
     ui.invoke_click_open();
     settle();
@@ -131,14 +131,14 @@ pub fn sheet_focus_dismiss_placement_and_motion() {
     ui.set_dismissible(true);
 
     // Left and bottom placements: the panel's size, and a scrim click closes.
-    ui.set_placement(SheetPlacement::Left);
+    ui.set_placement(SlideoverPlacement::Left);
     ui.invoke_click_open();
     assert_eq!(ui.get_panel_width(), 400.0);
     assert_eq!(ui.get_panel_height(), 600.0);
     click_at(&ui, LogicalPosition::new(600.0, 500.0));
     assert!(!ui.get_open(), "a scrim click closes a left sheet");
 
-    ui.set_placement(SheetPlacement::Bottom);
+    ui.set_placement(SlideoverPlacement::Bottom);
     ui.invoke_click_open();
     assert_eq!(ui.get_panel_width(), 800.0, "a bottom sheet is full width");
     assert_eq!(ui.get_panel_height(), 400.0, "a bottom sheet is md tall");
@@ -156,7 +156,7 @@ pub fn sheet_focus_dismiss_placement_and_motion() {
     assert!(ui.get_slide_duration() > 0);
 
     // Phone width: a right sheet is capped to the 390 px window and runs full height.
-    let phone = SheetPhone::new().expect("create the phone");
+    let phone = SlideoverPhone::new().expect("create the phone");
     phone.show().expect("show the phone");
     phone.invoke_click_open();
     assert!(phone.get_open());

@@ -9,9 +9,9 @@ import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/butt
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { EmptyState } from "@rimelight_ui/components/empty-state.slint";
+import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
-import { ConfirmDialog } from "@rimelight_ui/components/dialog.slint";
+import { Confirm } from "@rimelight_ui/components/dialog.slint";
 
 // One year tab. `label` is the year as text.
 export struct HabitYearTab {
@@ -158,7 +158,7 @@ export component HabitsPage inherits VerticalLayout {
         }
     }
 
-    if !root.has-year : EmptyState {
+    if !root.has-year : Empty {
         title: @tr("No years yet.");
         description: @tr("Add one to start tracking.");
     }
@@ -367,7 +367,7 @@ export component HabitsPage inherits VerticalLayout {
     }
 
     // Category delete confirmation (the web's confirm: "Are you sure you want to delete this category and all its habits?").
-    confirm-dialog := ConfirmDialog {
+    confirm-dialog := Confirm {
         title: @tr("Delete category");
         message: @tr("Are you sure you want to delete this category and all its habits?");
         confirm-label: @tr("Delete");

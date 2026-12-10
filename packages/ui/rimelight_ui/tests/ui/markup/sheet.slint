@@ -1,16 +1,16 @@
 // Test markup for tests/ui/sheet.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { Sheet, SheetPlacement, SheetSize } from "@rimelight_ui/components/sheet.slint";
+import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 
 export { Tokens }
 
 // An 800 by 600 window: room for a scrim to click on beside a side sheet.
-export component SheetDesk inherits Window {
+export component SlideoverDesk inherits Window {
     width: 800px;
     height: 600px;
 
-    in property <SheetPlacement> placement: SheetPlacement.right;
+    in property <SlideoverPlacement> placement: SlideoverPlacement.right;
     in property <bool> dismissible: true;
     out property <int> opens: 0;
     out property <int> closes: 0;
@@ -50,11 +50,11 @@ export component SheetDesk inherits Window {
         }
     }
 
-    sheet := Sheet {
+    sheet := Slideover {
         title: "Filters";
         description: "Narrow the list.";
         placement: root.placement;
-        size: SheetSize.md;
+        size: SlideoverSize.md;
         dismissible: root.dismissible;
         host-width: root.width;
         host-height: root.height;
@@ -71,11 +71,11 @@ export component SheetDesk inherits Window {
 }
 
 // A phone-width window (390 by 700): the right sheet must fit it.
-export component SheetPhone inherits Window {
+export component SlideoverPhone inherits Window {
     width: 390px;
     height: 700px;
 
-    in property <SheetPlacement> placement: SheetPlacement.right;
+    in property <SlideoverPlacement> placement: SlideoverPlacement.right;
     out property <bool> open: sheet.is-open;
     out property <length> panel-width: sheet.panel-width;
     out property <length> panel-height: sheet.panel-height;
@@ -92,10 +92,10 @@ export component SheetPhone inherits Window {
         }
     }
 
-    sheet := Sheet {
+    sheet := Slideover {
         title: "Filters";
         placement: root.placement;
-        size: SheetSize.md;
+        size: SlideoverSize.md;
         host-width: root.width;
         host-height: root.height;
         close-label: "Close filters";

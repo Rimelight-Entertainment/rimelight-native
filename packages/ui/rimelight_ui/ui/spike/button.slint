@@ -8,7 +8,7 @@
 // Icon-only (no label) buttons use the "square" shape, as on the web. `icon` is the web `icon` prop: it is the leading
 // icon unless `leading-icon` is set.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Ui, UiState, BoxStyle, TextStyle, Palette, Size, Router, UiText } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, Palette, Size, Router, UiText, UiCursor } from "../ui.slint";
 import { Icons } from "../icons.slint";
 import { Spinner, SpinnerSize } from "../components/spinner.slint";
 import { Tooltip, TooltipHub } from "../components/tooltip.slint";
@@ -109,8 +109,8 @@ export component Button {
         + " active=" + (root.active ? "true" : "false");
 
     out property <bool> actionable: !root.disabled && !root.loading;
-    // The theme height, or the control-height token when the theme sets none (0 means not set).
-    property <length> control-height: root-style.height > 0px ? root-style.height : Tokens.size-control-md;
+    // The theme height (the `h-control-*` size); the theme always sets one.
+    property <length> control-height: root-style.height;
     // The leading icon, falling back to the web `icon` prop.
     out property <string> leading-name: root.leading-icon != "" ? root.leading-icon : root.icon;
 
@@ -122,14 +122,14 @@ export component Button {
     };
 
     property <BoxStyle> root-style: Ui.box("button", "root", root.variant-key,
-        root.ui.root + " " + root.class, root.ui-state, Ui.env);
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
     property <BoxStyle> leading-style: Ui.box("button", "leading-icon", root.variant-key,
-        root.ui.leading-icon, root.ui-state, Ui.env);
+        root.ui.leading-icon, root.ui-state, root.ui-state, Ui.env);
     property <BoxStyle> trailing-style: Ui.box("button", "trailing-icon", root.variant-key,
-        root.ui.trailing-icon, root.ui-state, Ui.env);
+        root.ui.trailing-icon, root.ui-state, root.ui-state, Ui.env);
     // Text inherits from the root slot (CSS inheritance on the web), so the root's caller strings come first.
-    property <TextStyle> label-style: Ui.text("button", "label", root.variant-key,
-        root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("button", "label", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
 
     // Sizes: a theme width or height of 0 means not set, so the control-height and icon-size tokens apply.
     property <length> icon-size: leading-style.width > 0px ? leading-style.width : Tokens.icon-small;
@@ -221,10 +221,14 @@ export component Button {
 
     // The root box. Width and height follow the theme; an icon-only square is as wide as it is high.
     box := Rectangle {
-        x: 0px;
-        y: 0px;
+        x: root-style.translate-x;
+        y: root-style.translate-y;
         visible: root-style.visible;
         opacity: root-style.opacity;
+        transform-rotation: root-style.rotate * 1deg;
+        transform-scale-x: root-style.scale;
+        transform-scale-y: root-style.scale;
+        transform-origin: { x: self.width * root-style.transform-origin-x, y: self.height * root-style.transform-origin-y };
         background: root-style.background;
         border-width: root-style.border-width;
         border-color: root-style.border-color;
@@ -263,7 +267,9 @@ export component Button {
 
                 if root.label != "" : label-text := Text {
                     visible: label-style.visible;
-                    text: label-style.uppercase ? root.label.to-uppercase() : root.label;
+                    text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
+                    font-family: label-style.font-family;
+                    font-italic: label-style.font-italic;
                     color: label-style.color;
                     font-size: label-style.font-size;
                     line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
@@ -291,8 +297,8 @@ export component Button {
     }
 
     ta := TouchArea {
-        enabled: root.actionable;
-        mouse-cursor: pointer;
+        enabled: root.actionable && root-style.pointer-events;
+        mouse-cursor: UiCursor.mouse(root-style.cursor);
         clicked => { root.activate(); }
         pointer-event(pe) => {
             if (pe.kind == PointerEventKind.down) {

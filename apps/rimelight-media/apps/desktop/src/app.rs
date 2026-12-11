@@ -75,6 +75,13 @@ pub fn post(f: impl FnOnce(&Rc<App>) + Send + 'static) {
 
 pub fn build(background: bool) -> Result<Rc<App>, slint::PlatformError> {
     let ui = ui::AppWindow::new()?;
+    // Media has no routes, so `Router.navigate` is a no-op. It logs once, so a markup link that reaches it is visible.
+    ui::style::install_ui(&ui, |href| {
+        static LOGGED: std::sync::Once = std::sync::Once::new();
+        LOGGED.call_once(|| {
+            eprintln!("rimelight media: Router.navigate({href}) ignored: Media has no routes");
+        });
+    });
     let app = Rc::new(App {
         ui,
         prefs: RefCell::new(Prefs::load()),

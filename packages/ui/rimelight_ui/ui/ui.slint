@@ -9,6 +9,9 @@
 // A length of 0 in `width`, `height`, `min-*` and `max-*` means "not set".
 
 import { Tokens } from "@rimelight_design/tokens.slint";
+// The generated interaction and data states (one bool per state in `rimelight_design::ui_data::STATES`).
+import { UiState } from "@rimelight_design/ui-state.slint";
+export { UiState }
 
 // The ten palettes (web `color` prop, tokens.json ramps). Generated from the spec in phase 3.
 export enum Palette { primary, secondary, success, info, warning, error, neutral, source, ideation, commentary }
@@ -16,35 +19,31 @@ export enum Palette { primary, secondary, success, info, warning, error, neutral
 // The control size scale (web `size` prop).
 export enum Size { xs, sm, md, lg, xl }
 
-// Interaction and data states that utility modifiers test (`hover:`, `active:`, `focus-visible:`, `disabled:`,
-// `aria-selected:`/`data-[state=open]:`, `first:`, `last:`).
-export struct UiState {
-    hovered: bool,
-    pressed: bool,
-    focus-visible: bool,
-    disabled: bool,
-    selected: bool,
-    open: bool,
-    checked: bool,
-    invalid: bool,
-    first: bool,
-    last: bool,
-}
-
-// What the resolver needs from the window: `dark:` and the theme colours, zoom, text scale and breakpoints.
+// What the resolver needs from the window: `dark:` and the theme colours, zoom, text scale, breakpoints and reduced motion.
 export struct UiEnv {
     dark: bool,
     zoom: float,
     text-scale: float,
     viewport-width: length,
+    reduced-motion: bool,
 }
 
-// A box: background, border, radius, padding, gap, size, outline (ring), shadow, opacity and the alignment of the
-// box's own layout.
+// The mouse cursor a box asks for (CSS `cursor`). Slint's `mouse-cursor` takes the built-in enum, so the box names one of
+// these and the spike maps it.
+export enum CursorKind { auto, arrow, pointer, wait, text, move, help, not-allowed, hidden, grab, grabbing, crosshair, col-resize, row-resize, ew-resize, ns-resize }
+
+// A box: every resolved box value. Background, border (per side), radius, padding, margin, gap, size, flex, clipping,
+// stacking, pointer events, cursor, transform, outline (ring), shadow, fill and stroke, and the alignment of the box's
+// own layout. Lengths are logical pixels, already multiplied by the zoom.
 export struct BoxStyle {
     background: color,
     border-color: color,
+    // The widest border side (the Slint-native border), and each side.
     border-width: length,
+    border-width-top: length,
+    border-width-right: length,
+    border-width-bottom: length,
+    border-width-left: length,
     radius-top-left: length,
     radius-top-right: length,
     radius-bottom-left: length,
@@ -53,37 +52,83 @@ export struct BoxStyle {
     padding-top: length,
     padding-right: length,
     padding-bottom: length,
+    margin-top: length,
+    margin-right: length,
+    margin-bottom: length,
+    margin-left: length,
     spacing: length,
     fill-width: bool,
     fill-height: bool,
     width: length,
     height: length,
+    // A fraction of the parent (`w-1/2` is 0.5); 0 when not set.
+    width-fraction: float,
+    height-fraction: float,
     min-width: length,
     min-height: length,
     max-width: length,
     max-height: length,
+    // Width over height (`aspect-video` is 16/9); 0 when not set.
+    aspect-ratio: float,
     outline-color: color,
     outline-width: length,
     outline-offset: length,
+    ring-offset-color: color,
     shadow-color: color,
     shadow-blur: length,
     shadow-offset-y: length,
+    shadow-spread: length,
     opacity: float,
     visible: bool,
     alignment: LayoutAlignment,
     cross-alignment: LayoutAlignment,
+    // `flex-col` and its reverse: the children run down.
+    column: bool,
+    flex-grow: float,
+    flex-shrink: float,
+    // In px; 0 is `auto`. `flex-basis-fraction` is set for a percentage basis (`basis-full` is 1.0).
+    flex-basis: length,
+    flex-basis-fraction: float,
+    clip-x: bool,
+    clip-y: bool,
+    z-index: int,
+    pointer-events: bool,
+    cursor: CursorKind,
+    // Translation in px, and as a fraction of the box (`translate-x-full` is 1.0).
+    translate-x: length,
+    translate-y: length,
+    translate-fraction-x: float,
+    translate-fraction-y: float,
+    scale: float,
+    // Degrees, clockwise.
+    rotate: float,
+    // Fractions of the box, from the top left.
+    transform-origin-x: float,
+    transform-origin-y: float,
+    backdrop-blur: length,
+    fill: color,
+    stroke: color,
+    stroke-width: length,
 }
 
-// Text: colour, size, weight, tracking, line height, wrap, overflow, transform and alignment.
-export struct TextStyle {
+// Text: colour, size, weight, family, tracking, line height, wrap, clamp, overflow, transform, decoration and alignment.
+export struct UiTextStyle {
     color: color,
     font-size: length,
     font-weight: int,
+    font-family: string,
+    font-italic: bool,
     letter-spacing: length,
     line-height: length,
     wrap: TextWrap,
     overflow: TextOverflow,
+    // The number of lines the text clamps to; 0 when not set.
+    line-clamp: int,
     uppercase: bool,
+    lowercase: bool,
+    capitalize: bool,
+    underline: bool,
+    line-through: bool,
     horizontal-alignment: TextHorizontalAlignment,
     visible: bool,
 }
@@ -97,9 +142,11 @@ export global Ui {
         zoom: Tokens.zoom-factor,
         text-scale: Tokens.text-factor,
         viewport-width: root.viewport-width,
+        reduced-motion: Tokens.reduced-motion,
     };
-    pure callback box(component: string, slot: string, variants: string, extra: string, state: UiState, env: UiEnv) -> BoxStyle;
-    pure callback text(component: string, slot: string, variants: string, extra: string, state: UiState, env: UiEnv) -> TextStyle;
+    // `state` is the slot's own state; `root-state` is the component's root state, which `group-<state>:` reads.
+    pure callback box(component: string, slot: string, variants: string, extra: string, state: UiState, root-state: UiState, env: UiEnv) -> BoxStyle;
+    pure callback text(component: string, slot: string, variants: string, extra: string, state: UiState, root-state: UiState, env: UiEnv) -> UiTextStyle;
 }
 
 // Internal links: each app wires `navigate` to its own routing. External links use `Platform.open-url`.
@@ -114,5 +161,28 @@ export global Router {
 export global UiText {
     public pure function line-height-factor(line-height: length, font-size: length) -> float {
         return line-height > 0px ? line-height / (font-size * 1.362) : 1;
+    }
+}
+
+// The mouse cursor for a box's `cursor` (CSS `cursor`). Slint's `mouse-cursor` takes its built-in enum, so each
+// `CursorKind` names one.
+export global UiCursor {
+    public pure function mouse(kind: CursorKind) -> MouseCursor {
+        if (kind == CursorKind.pointer) { return MouseCursor.pointer; }
+        if (kind == CursorKind.wait) { return MouseCursor.wait; }
+        if (kind == CursorKind.text) { return MouseCursor.text; }
+        if (kind == CursorKind.move) { return MouseCursor.move; }
+        if (kind == CursorKind.help) { return MouseCursor.help; }
+        if (kind == CursorKind.not-allowed) { return MouseCursor.not-allowed; }
+        if (kind == CursorKind.hidden) { return MouseCursor.none; }
+        if (kind == CursorKind.grab) { return MouseCursor.grab; }
+        if (kind == CursorKind.grabbing) { return MouseCursor.grabbing; }
+        if (kind == CursorKind.crosshair) { return MouseCursor.crosshair; }
+        if (kind == CursorKind.col-resize) { return MouseCursor.col-resize; }
+        if (kind == CursorKind.row-resize) { return MouseCursor.row-resize; }
+        if (kind == CursorKind.ew-resize) { return MouseCursor.ew-resize; }
+        if (kind == CursorKind.ns-resize) { return MouseCursor.ns-resize; }
+        if (kind == CursorKind.arrow) { return MouseCursor.default; }
+        return MouseCursor.default;
     }
 }

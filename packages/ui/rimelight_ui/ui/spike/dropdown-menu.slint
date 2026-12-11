@@ -122,9 +122,9 @@ export component DropdownMenuItemRow inherits Rectangle {
         disabled: root.item.disabled,
         checked: root.item.checked,
     };
-    property <BoxStyle> separator-style: Ui.box("dropdown-menu", "separator", root.variants, root.context.ui.separator, { }, Ui.env);
-    property <BoxStyle> label-style: Ui.box("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env);
-    property <BoxStyle> item-style: Ui.box("dropdown-menu", "item", root.variants, root.context.ui.item, root.row-state, Ui.env);
+    property <BoxStyle> separator-style: Ui.box("dropdown-menu", "separator", root.variants, root.context.ui.separator, { }, { }, Ui.env);
+    property <BoxStyle> label-style: Ui.box("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env);
+    property <BoxStyle> item-style: Ui.box("dropdown-menu", "item", root.variants, root.context.ui.item, root.row-state, { }, Ui.env);
 
     width: 100%;
     height: root.is-separator
@@ -150,12 +150,12 @@ export component DropdownMenuItemRow inherits Rectangle {
             x: root.label-style.padding-left;
             y: root.label-style.padding-top;
             width: parent.width - root.label-style.padding-left - root.label-style.padding-right;
-            text: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).uppercase ? root.item.label.to-uppercase() : root.item.label;
-            color: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).color;
-            font-size: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).font-size;
-            line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).line-height, Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).font-size);
-            font-weight: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).font-weight;
-            letter-spacing: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, Ui.env).letter-spacing;
+            text: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env).uppercase ? root.item.label.to-uppercase() : root.item.label;
+            color: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env).color;
+            font-size: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env).font-size;
+            line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env).line-height, Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env).font-size);
+            font-weight: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env).font-weight;
+            letter-spacing: Ui.text("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env).letter-spacing;
             vertical-alignment: center;
         }
     }
@@ -179,47 +179,47 @@ export component DropdownMenuItemRow inherits Rectangle {
                 width: Icons.small-size;
                 height: Icons.small-size;
                 source: Icons.icon-for(root.item.icon);
-                colorize: Ui.text("dropdown-menu", "item-leading-icon", root.variants, root.context.ui.item-leading-icon, root.row-state, Ui.env).color;
+                colorize: Ui.text("dropdown-menu", "item-leading-icon", root.variants, root.context.ui.item-leading-icon, root.row-state, { }, Ui.env).color;
             }
 
             Text {
                 horizontal-stretch: 1;
                 text: root.item.label;
-                color: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).color;
-                font-size: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).font-size;
-                line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).line-height, Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).font-size);
-                font-weight: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).font-weight;
-                letter-spacing: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, Ui.env).letter-spacing;
+                color: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, { }, Ui.env).color;
+                font-size: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, { }, Ui.env).font-size;
+                line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, { }, Ui.env).line-height, Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, { }, Ui.env).font-size);
+                font-weight: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, { }, Ui.env).font-weight;
+                letter-spacing: Ui.text("dropdown-menu", "item-label", root.variants, root.context.ui.item-label, root.row-state, { }, Ui.env).letter-spacing;
                 overflow: elide;
                 vertical-alignment: center;
             }
 
             for key in root.item.kbds : Rectangle {
-                background: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).background;
-                border-color: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).border-color;
-                border-width: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).border-width;
-                border-radius: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).radius-top-left;
-                width: key-text.preferred-width + 2 * Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).padding-left;
-                height: key-text.preferred-height + 2 * Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).padding-top;
+                background: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).background;
+                border-color: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).border-color;
+                border-width: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).border-width;
+                border-radius: Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).radius-top-left;
+                width: key-text.preferred-width + 2 * Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).padding-left;
+                height: key-text.preferred-height + 2 * Ui.box("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).padding-top;
 
                 key-text := Text {
                     text: key;
-                    color: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).color;
-                    font-size: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).font-size;
-                    line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).line-height, Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).font-size);
-                    font-weight: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, Ui.env).font-weight;
+                    color: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).color;
+                    font-size: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).font-size;
+                    line-height-factor: UiText.line-height-factor(Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).line-height, Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).font-size);
+                    font-weight: Ui.text("dropdown-menu", "item-trailing-kbds", root.variants, root.context.ui.item-trailing-kbds, root.row-state, { }, Ui.env).font-weight;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
             }
 
             if root.is-checkbox : Rectangle {
-                width: Icons.small-size + 2 * Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).padding-left;
+                width: Icons.small-size + 2 * Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).padding-left;
                 height: self.width;
-                background: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).background;
-                border-color: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).border-color;
-                border-width: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).border-width;
-                border-radius: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, Ui.env).radius-top-left;
+                background: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).background;
+                border-color: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).border-color;
+                border-width: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).border-width;
+                border-radius: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).radius-top-left;
 
                 Image {
                     width: Icons.small-size;
@@ -228,7 +228,7 @@ export component DropdownMenuItemRow inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     source: Icons.check;
                     visible: root.item.checked;
-                    colorize: Ui.text("dropdown-menu", "item-indicator-icon", root.variants, root.context.ui.item-indicator-icon, root.row-state, Ui.env).color;
+                    colorize: Ui.text("dropdown-menu", "item-indicator-icon", root.variants, root.context.ui.item-indicator-icon, root.row-state, { }, Ui.env).color;
                 }
             }
         }
@@ -280,7 +280,7 @@ export component DropdownMenuPanel inherits PopupWindow {
 
     // Incremented on each show: moves focus to the key scope.
     property <int> focus-request: 0;
-    property <BoxStyle> style: Ui.box("dropdown-menu", "body", root.context.variants, root.context.ui.body + " " + root.context.class, { open: true }, Ui.env);
+    property <BoxStyle> style: Ui.box("dropdown-menu", "body", root.context.variants, root.context.ui.body + " " + root.context.class, { open: true }, { }, Ui.env);
 
     // True when row `i` exists and can be highlighted or chosen.
     pure function selectable-at(i: int) -> bool {

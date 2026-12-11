@@ -30,6 +30,20 @@ pub mod theme {
     rimelight_ui_kit::wire_theme!(AppWindow, Tokens, ThemeChoice);
 }
 
+/// The utility-language resolver on the generated `Ui` and `Router` globals: `install_ui`, called once per window.
+pub mod style {
+    use crate::slint_ui::{BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiTextStyle};
+    rimelight_ui_kit::wire_ui!(
+        Ui,
+        UiState,
+        UiEnv,
+        BoxStyle,
+        UiTextStyle,
+        Router,
+        CursorKind
+    );
+}
+
 impl From<crate::theme::ThemeMode> for rimelight_ui_kit::theme::Mode {
     /// Space's user choice (`crate::theme::ThemeMode`) as the kit's mode. `System` keeps following the OS.
     fn from(mode: crate::theme::ThemeMode) -> Self {

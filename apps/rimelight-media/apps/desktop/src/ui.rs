@@ -10,3 +10,18 @@ slint::include_modules!();
 pub mod theme {
     rimelight_ui_kit::wire_theme!(super::AppWindow, super::Tokens, super::ThemeChoice);
 }
+
+/// The utility-language resolver on the generated `Ui` and `Router` globals: `install_ui`, called once per window. Media has
+/// no routes yet, so its `Router.navigate` is a no-op that logs once (see `app::build`).
+pub mod style {
+    use super::*;
+    rimelight_ui_kit::wire_ui!(
+        Ui,
+        UiState,
+        UiEnv,
+        BoxStyle,
+        UiTextStyle,
+        Router,
+        CursorKind
+    );
+}

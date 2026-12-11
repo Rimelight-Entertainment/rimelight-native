@@ -3,6 +3,7 @@
 //! `badge`). This file converts the interpreter's values to the rules' plain types and the results back to values. The
 //! sample data the palette and the shell show is in [`crate::sample`].
 
+use rimelight_design::ui_data::STATES;
 use rimelight_shell::{badge, palette};
 use rimelight_ui_kit::{color, menu, select, ui as kit};
 use slint::{ComponentHandle as _, Image};
@@ -134,20 +135,13 @@ fn length_field(value: &Value, name: &str) -> f32 {
     length(field(value, name))
 }
 
-/// The `UiState` struct value as the resolver's state.
+/// The `UiState` struct value as the resolver's state: one flag per `STATES` entry, read by its `ui_state` field name.
 fn ui_state(value: &Value) -> kit::State {
-    kit::State {
-        hovered: flag_field(value, "hovered"),
-        pressed: flag_field(value, "pressed"),
-        focus_visible: flag_field(value, "focus-visible"),
-        disabled: flag_field(value, "disabled"),
-        selected: flag_field(value, "selected"),
-        open: flag_field(value, "open"),
-        checked: flag_field(value, "checked"),
-        invalid: flag_field(value, "invalid"),
-        first: flag_field(value, "first"),
-        last: flag_field(value, "last"),
-    }
+    let flags: Vec<bool> = STATES
+        .iter()
+        .map(|state| flag_field(value, state.ui_state))
+        .collect();
+    kit::State::from_flags(&flags)
 }
 
 /// The `UiEnv` struct value as the resolver's environment.
@@ -157,6 +151,7 @@ fn ui_env(value: &Value) -> kit::Env {
         zoom: length_field(value, "zoom"),
         text_scale: length_field(value, "text-scale"),
         viewport_width: length_field(value, "viewport-width"),
+        reduced_motion: flag_field(value, "reduced-motion"),
     }
 }
 
@@ -270,7 +265,8 @@ pub fn wire_ui(ui: &ComponentInstance, viewport_width: f32) {
             variants.as_str(),
             extra.as_str(),
             &ui_state(&arg(args, 4)),
-            &ui_env(&arg(args, 5)),
+            &ui_state(&arg(args, 5)),
+            &ui_env(&arg(args, 6)),
         );
         box_value(&style)
     });
@@ -285,7 +281,8 @@ pub fn wire_ui(ui: &ComponentInstance, viewport_width: f32) {
             variants.as_str(),
             extra.as_str(),
             &ui_state(&arg(args, 4)),
-            &ui_env(&arg(args, 5)),
+            &ui_state(&arg(args, 5)),
+            &ui_env(&arg(args, 6)),
         );
         text_value(&style)
     });

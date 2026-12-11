@@ -13,7 +13,7 @@
 // - body: `@children`, inside the theme's body padding. It is always laid out, as the web body is.
 //
 // Keyboard: a Card takes no focus and is not a Tab stop. Interactive content inside it keeps its own keys.
-import { Ui, UiState, BoxStyle, TextStyle, UiText } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 
 // The web `variant` prop (default outline).
 export enum CardVariant { solid, outline, soft, subtle }
@@ -49,16 +49,16 @@ export component Card inherits Rectangle {
     property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
     property <BoxStyle> root-style: Ui.box("card", "root", root.variant-key,
-        root.ui.root + " " + root.class, root.ui-state, Ui.env);
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
     property <BoxStyle> header-style: Ui.box("card", "header", root.variant-key,
-        root.ui.header, root.ui-state, Ui.env);
+        root.ui.header, root.ui-state, root.ui-state, Ui.env);
     property <BoxStyle> body-style: Ui.box("card", "body", root.variant-key,
-        root.ui.body, root.ui-state, Ui.env);
+        root.ui.body, root.ui-state, root.ui-state, Ui.env);
     // Text inherits from the root slot (CSS inheritance on the web), so the root's caller strings come first.
-    property <TextStyle> title-style: Ui.text("card", "title", root.variant-key,
-        root.ui.root + " " + root.class + " " + root.ui.header, root.ui-state, Ui.env);
-    property <TextStyle> description-style: Ui.text("card", "description", root.variant-key,
-        root.ui.root + " " + root.class + " " + root.ui.header, root.ui-state, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("card", "title", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.header, root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("card", "description", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.header, root.ui-state, root.ui-state, Ui.env);
 
     accessible-role: none;
 
@@ -74,7 +74,7 @@ export component Card inherits Rectangle {
     drop-shadow-color: root-style.shadow-color;
     drop-shadow-blur: root-style.shadow-blur;
     drop-shadow-offset-y: root-style.shadow-offset-y;
-    clip: true;
+    clip: root-style.clip-x || root-style.clip-y;
 
     // A card fills the width of its parent by default (as a web block does). `width`/`height` cannot be combined with
     // min/max in Slint, so a fixed size is expressed as equal minimum and maximum.

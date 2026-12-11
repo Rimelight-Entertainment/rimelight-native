@@ -2453,6 +2453,13 @@ pub fn run(
         #[cfg(not(target_arch = "wasm32"))]
         _drops: drops,
     });
+    // The utility language (`Ui`, `Router`), once per window. A Router link opens in the focused tab, as a sidebar pick does.
+    let weak_router = Rc::downgrade(&shell);
+    crate::theme::style::install_ui(&ui, move |href| {
+        if let Some(shell) = weak_router.upgrade() {
+            shell.navigate(href);
+        }
+    });
     // The backend update (desktop, saved settings): its overlay and callbacks. None leaves the overlay unused.
     let backend = backend.map(|update| Arc::new(BackendFlow::new(ui.as_weak(), update)));
     if let Some(flow) = &backend {

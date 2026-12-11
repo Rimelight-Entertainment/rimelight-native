@@ -4,7 +4,7 @@
 //   2: the stress sheet: 500 Buttons in a grid, for frame-time measurement
 // Strings in `ui` and `class` are the ones the web examples use. The viewer has no Rust callbacks, so its render is
 // empty; the sheets are for the native gallery.
-import { Ui, UiState, TextStyle, Palette, Size, UiText } from "@rimelight_ui/ui.slint";
+import { Ui, UiState, UiTextStyle, Palette, Size, UiText } from "@rimelight_ui/ui.slint";
 import { Button, ButtonVariant, ButtonShape } from "@rimelight_ui/spike/button.slint";
 import { Card, CardVariant } from "@rimelight_ui/spike/card.slint";
 
@@ -36,11 +36,11 @@ export component SpikeButtonCardStories inherits Rectangle {
             Text {
                 width: 160px;
                 text: utility;
-                font-size: 12px;
-                color: #6b7280;
+                font-size: Ui.text("", "", "", "text-xs text-muted", root.plain, { }, Ui.env).font-size;
+                color: Ui.text("", "", "", "text-xs text-muted", root.plain, { }, Ui.env).color;
             }
             Rectangle {
-                property <TextStyle> style: Ui.text("", "", "", utility, root.plain, Ui.env);
+                property <UiTextStyle> style: Ui.text("", "", "", utility, root.plain, { }, Ui.env);
                 horizontal-stretch: 1;
                 Text {
                     x: 0px;
@@ -61,12 +61,12 @@ export component SpikeButtonCardStories inherits Rectangle {
         // Truncate in a narrow box: the same label, with the elide overflow from the theme.
         HorizontalLayout {
             spacing: 16px;
-            Text { width: 160px; text: "truncate"; font-size: 12px; color: #6b7280; }
+            Text { width: 160px; text: "truncate"; font-size: Ui.text("", "", "", "text-xs text-muted", root.plain, { }, Ui.env).font-size; color: Ui.text("", "", "", "text-xs text-muted", root.plain, { }, Ui.env).color; }
             Rectangle {
                 width: 120px;
                 height: 32px;
                 clip: true;
-                property <TextStyle> style: Ui.text("", "", "", "truncate", root.plain, Ui.env);
+                property <UiTextStyle> style: Ui.text("", "", "", "truncate", root.plain, { }, Ui.env);
                 Text {
                     x: 0px;
                     width: parent.width;

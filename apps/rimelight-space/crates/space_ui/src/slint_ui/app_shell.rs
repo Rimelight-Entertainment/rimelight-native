@@ -1338,6 +1338,14 @@ pub fn build_with_store(
 
     let (workspaces, saver, loaded) = startup(store);
     let open = Tabs::new(&ui, location, workspaces, saver);
+    // The utility language (`Ui`, `Router`), once per window. A Router link opens in the active page tab, as a sidebar pick does.
+    let weak = ui.as_weak();
+    let router_tabs = open.clone();
+    super::glue::style::install_ui(&ui, move |href| {
+        if let Some(ui) = weak.upgrade() {
+            navigate_to(&ui, &router_tabs, href);
+        }
+    });
     // The start is a landing: the address bar is written once, at the end (see `write_location`), not per step.
     open.landing.set(true);
     if loaded {

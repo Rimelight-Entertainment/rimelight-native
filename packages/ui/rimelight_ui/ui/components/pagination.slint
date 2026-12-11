@@ -12,7 +12,9 @@
 // Callbacks. `page-changed(page)` fires once for each press that picks a different page, with the new 1-based page. `page`
 // is set before it runs. A caller that changes `page` from outside gets no callback.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Button, ButtonVariant, ButtonSize } from "button.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { Button } from "button.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "../typography.slint";
 
@@ -105,13 +107,12 @@ export component Pagination inherits HorizontalLayout {
     alignment: start;
 
     Button {
-        text: "Previous";
+        label: "Previous";
         variant: ButtonVariant.ghost;
-        size: ButtonSize.md;
-        leading-icon: Icons.chevron-left;
-        enabled: root.page > 1;
-        clicked => { root.choose(root.page - 1); }
-    }
+        size: Size.md;
+        leading-icon: "chevron-left";
+        disabled: !(root.page > 1);
+        click => { root.choose(root.page - 1); }}
 
     for key[i] in root.slot-keys : HorizontalLayout {
         spacing: Tokens.space-0;
@@ -128,20 +129,18 @@ export component Pagination inherits HorizontalLayout {
             accessible-label: "…";
         }
         if root.slot-value(i) > 0 : Button {
-            text: "\{root.slot-value(i)}";
-            variant: root.slot-value(i) == root.page ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.md;
-            square: true;
-            clicked => { root.choose(root.slot-value(i)); }
-        }
+            label: "\{root.slot-value(i)}";
+            variant: root.slot-value(i) == root.page ? ButtonVariant.solid : ButtonVariant.ghost; 
+            color: root.slot-value(i) == root.page ? UiPalette.primary : UiPalette.primary;
+            size: Size.md;
+            click => { root.choose(root.slot-value(i)); }}
     }
 
     Button {
-        text: "Next";
+        label: "Next";
         variant: ButtonVariant.ghost;
-        size: ButtonSize.md;
-        trailing-icon: Icons.chevron-right;
-        enabled: root.page < root.total;
-        clicked => { root.choose(root.page + 1); }
-    }
+        size: Size.md;
+        trailing-icon: "chevron-right";
+        disabled: !(root.page < root.total);
+        click => { root.choose(root.page + 1); }}
 }

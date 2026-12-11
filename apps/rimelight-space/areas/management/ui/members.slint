@@ -1,13 +1,13 @@
 // Project > Members (`/p/:key/members`). The project's team as a table: a Name and a Roles column, a role Select per row and a
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 // remove action per row. A person is added from the organisation in a dialog (Add people), with a picker, a role and Add. A
 // project admin may change the roles; anyone else sees the list read-only. The data and the actions come from
 // crates/areas/management/src/members.rs through the `ProjectMembersState` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
@@ -123,14 +123,13 @@ export component ProjectMembersPage inherits Rectangle {
                 alignment: end;
 
                 Button {
-                    text: "Add people";
-                    accessible-name: "Add people to the project";
-                    variant: ButtonVariant.primary;
-                    enabled: ProjectMembersState.can-edit;
-                    clicked => {
+                    label: "Add people";
+                    aria-label: "Add people to the project";
+                    variant: ButtonVariant.solid;
+                    disabled: !(ProjectMembersState.can-edit);
+                    click => {
                         ProjectMembersState.open-add();
-                    }
-                }
+                    }}
             }
 
             ScrollArea {
@@ -194,8 +193,8 @@ export component ProjectMembersPage inherits Rectangle {
                                     alignment: start;
 
                                     Avatar {
-                                        name: member.name;
-                                        initials: member.initials;
+                                        alt: member.name;
+                                        text: member.initials;
                                     }
                                     Text {
                                         horizontal-stretch: 1;
@@ -228,16 +227,15 @@ export component ProjectMembersPage inherits Rectangle {
                                 width: root.action-width;
                                 alignment: center;
 
-                                IconButton {
-                                    icon: Icons.user-minus;
+                                Button {
+                                    icon: "user-minus";
                                     variant: ButtonVariant.ghost;
                                     tooltip: "Remove from project";
-                                    accessible-name: "Remove " + member.name + " from the project";
-                                    enabled: ProjectMembersState.can-edit;
-                                    clicked => {
+                                    aria-label: "Remove " + member.name + " from the project";
+                                    disabled: !(ProjectMembersState.can-edit);
+                                    click => {
                                         ProjectMembersState.remove(member.id);
-                                    }
-                                }
+                                    }}
                             }
                         }
                     }
@@ -256,8 +254,8 @@ export component ProjectMembersPage inherits Rectangle {
         host-width: root.host-width;
         host-height: root.host-height;
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Add", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Add", variant: ButtonVariant.solid },
         ];
 
         action-clicked(index) => {

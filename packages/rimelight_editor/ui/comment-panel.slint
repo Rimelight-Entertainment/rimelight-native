@@ -2,10 +2,10 @@
 // reopen, and "Show" to jump to the block a comment is anchored to. The rows come from the controller; the reply target
 // and the draft are this panel's own state. On phones the block editor shows it as a bottom sheet.
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { CommentItem } from "types.slint";
 
@@ -49,31 +49,28 @@ export component CommentPanel inherits Rectangle {
                 horizontal-stretch: 1;
             }
 
-            IconButton {
-                label: "Close";
+            Button {
+                aria-label: "Close";
                 tooltip: "Close";
-                icon: Icons.x;
+                icon: "x";
                 variant: ButtonVariant.ghost;
-                clicked => { root.closed(); }
-            }
+                click => { root.closed(); }}
         }
 
         HorizontalLayout {
             spacing: Tokens.space-1;
 
             if (root.scope != "") : Button {
-                text: "Page";
-                size: ButtonSize.sm;
+                label: "Page";
+                size: Size.sm;
                 variant: ButtonVariant.ghost;
-                clicked => { root.scope-changed(""); }
-            }
+                click => { root.scope-changed(""); }}
 
             if (root.scope == "" && root.block != "") : Button {
-                text: "This block";
-                size: ButtonSize.sm;
+                label: "This block";
+                size: Size.sm;
                 variant: ButtonVariant.ghost;
-                clicked => { root.scope-changed(root.block); }
-            }
+                click => { root.scope-changed(root.block); }}
         }
 
         ScrollArea {
@@ -115,35 +112,31 @@ export component CommentPanel inherits Rectangle {
                             alignment: start;
 
                             if (item.depth == 0) : Button {
-                                text: "Reply";
-                                size: ButtonSize.sm;
+                                label: "Reply";
+                                size: Size.sm;
                                 variant: ButtonVariant.ghost;
-                                clicked => {
+                                click => {
                                     root.reply-to = item.id;
                                     root.reply-block = item.block-id;
-                                }
-                            }
+                                }}
 
                             if (item.resolved) : Button {
-                                text: "Reopen";
-                                size: ButtonSize.sm;
+                                label: "Reopen";
+                                size: Size.sm;
                                 variant: ButtonVariant.ghost;
-                                clicked => { root.reopen(item.id); }
-                            }
+                                click => { root.reopen(item.id); }}
 
                             if (!item.resolved) : Button {
-                                text: "Resolve";
-                                size: ButtonSize.sm;
+                                label: "Resolve";
+                                size: Size.sm;
                                 variant: ButtonVariant.ghost;
-                                clicked => { root.resolve(item.id); }
-                            }
+                                click => { root.resolve(item.id); }}
 
                             if (item.block-id != "") : Button {
-                                text: "Show";
-                                size: ButtonSize.sm;
+                                label: "Show";
+                                size: Size.sm;
                                 variant: ButtonVariant.ghost;
-                                clicked => { root.jump(item.block-id); }
-                            }
+                                click => { root.jump(item.block-id); }}
                         }
                     }
                 }
@@ -163,11 +156,10 @@ export component CommentPanel inherits Rectangle {
             }
 
             Button {
-                text: "Cancel reply";
-                size: ButtonSize.sm;
+                label: "Cancel reply";
+                size: Size.sm;
                 variant: ButtonVariant.ghost;
-                clicked => { root.reply-to = ""; root.reply-block = ""; }
-            }
+                click => { root.reply-to = ""; root.reply-block = ""; }}
         }
 
         Rectangle {
@@ -191,9 +183,9 @@ export component CommentPanel inherits Rectangle {
         }
 
         Button {
-            text: root.reply-to != "" ? "Reply" : "Comment";
-            variant: ButtonVariant.primary;
-            clicked => {
+            label: root.reply-to != "" ? "Reply" : "Comment";
+            variant: ButtonVariant.solid;
+            click => {
                 if (draft.text != "") {
                     // A reply goes to the block its thread is on; a new thread goes to the scope.
                     root.submit(root.reply-to != "" ? root.reply-block : root.scope,
@@ -203,7 +195,6 @@ export component CommentPanel inherits Rectangle {
                     root.reply-to = "";
                     root.reply-block = "";
                 }
-            }
-        }
+            }}
     }
 }

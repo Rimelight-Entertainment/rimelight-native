@@ -7,10 +7,11 @@
 // Rust sets the properties (pinned, click-through, locked, window-opacity, overlay-mode, bar-auto-hide) and handles the
 // callbacks: pin, click-through, minimize, maximize, close, opacity, drag.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { CanvasState } from "canvas-types.slint";
 import { CanvasPage } from "canvas.slint";
@@ -145,77 +146,66 @@ export component CanvasPopout inherits Window {
             spacing: Tokens.space-1;
             alignment: end;
 
-            auto-btn := IconButton {
-                label: "Auto-hide top bar";
+            auto-btn := Button {
+                aria-label: "Auto-hide top bar";
                 tooltip: "Auto-hide top bar";
-                icon: Icons.panel-left;
+                icon: "panel-left";
                 variant: ButtonVariant.ghost;
-                checkable: true;
-                selected: root.bar-auto-hide;
-                clicked => {
+                active: root.bar-auto-hide;
+                click => {
                     root.bar-auto-hide = !root.bar-auto-hide;
-                }
-            }
-            pin-btn := IconButton {
-                label: "Always on top";
+                }}
+            pin-btn := Button {
+                aria-label: "Always on top";
                 tooltip: "Always on top";
-                icon: Icons.pin;
+                icon: "pin";
                 variant: ButtonVariant.ghost;
-                checkable: true;
-                selected: root.pinned;
-                clicked => {
+                active: root.pinned;
+                click => {
                     root.bar-toggle-pin();
-                }
-            }
-            opacity-btn := IconButton {
-                label: "Window opacity";
+                }}
+            opacity-btn := Button {
+                aria-label: "Window opacity";
                 tooltip: "Window opacity";
-                icon: Icons.eye;
+                icon: "eye";
                 variant: ButtonVariant.ghost;
-                checkable: true;
-                selected: root.opacity-open;
-                clicked => {
+                active: root.opacity-open;
+                click => {
                     root.opacity-open = !root.opacity-open;
-                }
-            }
-            thru-btn := IconButton {
-                label: "Transparent to mouse";
+                }}
+            thru-btn := Button {
+                aria-label: "Transparent to mouse";
                 tooltip: "Transparent to mouse (Ctrl+T)";
-                icon: Icons.mouse-pointer-2;
+                icon: "mouse-pointer-2";
                 variant: ButtonVariant.ghost;
-                checkable: true;
-                selected: root.click-through;
-                clicked => {
+                active: root.click-through;
+                click => {
                     root.bar-toggle-click-through();
-                }
-            }
-            min-btn := IconButton {
-                label: "Minimize window";
+                }}
+            min-btn := Button {
+                aria-label: "Minimize window";
                 tooltip: "Minimize";
-                icon: Icons.minus;
+                icon: "minus";
                 variant: ButtonVariant.ghost;
-                clicked => {
+                click => {
                     root.bar-minimize();
-                }
-            }
-            max-btn := IconButton {
-                label: "Maximize window";
+                }}
+            max-btn := Button {
+                aria-label: "Maximize window";
                 tooltip: "Maximize";
-                icon: Icons.maximize;
+                icon: "maximize";
                 variant: ButtonVariant.ghost;
-                clicked => {
+                click => {
                     root.bar-maximize();
-                }
-            }
-            close-btn := IconButton {
-                label: "Close window";
+                }}
+            close-btn := Button {
+                aria-label: "Close window";
                 tooltip: "Close";
-                icon: Icons.x;
+                icon: "x";
                 variant: ButtonVariant.ghost;
-                clicked => {
+                click => {
                     root.bar-close();
-                }
-            }
+                }}
         }
     }
 

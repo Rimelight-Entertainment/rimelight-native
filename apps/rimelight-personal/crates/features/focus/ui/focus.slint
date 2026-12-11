@@ -3,10 +3,10 @@
 // callback. The Rust controller (src/lib.rs of this crate) holds the state, and the shell wires the two.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and Icons.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
@@ -41,28 +41,28 @@ component FocusCard inherits Card {
 
         Button {
             horizontal-stretch: 1;
-            text: @tr("Work");
-            leading-icon: Icons.timer;
-            variant: root.mode == FocusMode.work ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.sm;
-            clicked => { root.mode-requested(FocusMode.work); }
-        }
+            label: @tr("Work");
+            leading-icon: "timer";
+            variant: root.mode == FocusMode.work ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.mode == FocusMode.work ? UiPalette.primary : UiPalette.neutral;
+            size: Size.sm;
+            click => { root.mode-requested(FocusMode.work); }}
         Button {
             horizontal-stretch: 1;
-            text: @tr("Short");
-            leading-icon: Icons.timer;
-            variant: root.mode == FocusMode.short ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.sm;
-            clicked => { root.mode-requested(FocusMode.short); }
-        }
+            label: @tr("Short");
+            leading-icon: "timer";
+            variant: root.mode == FocusMode.short ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.mode == FocusMode.short ? UiPalette.primary : UiPalette.neutral;
+            size: Size.sm;
+            click => { root.mode-requested(FocusMode.short); }}
         Button {
             horizontal-stretch: 1;
-            text: @tr("Long");
-            leading-icon: Icons.timer;
-            variant: root.mode == FocusMode.long ? ButtonVariant.primary : ButtonVariant.secondary;
-            size: ButtonSize.sm;
-            clicked => { root.mode-requested(FocusMode.long); }
-        }
+            label: @tr("Long");
+            leading-icon: "timer";
+            variant: root.mode == FocusMode.long ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.mode == FocusMode.long ? UiPalette.primary : UiPalette.neutral;
+            size: Size.sm;
+            click => { root.mode-requested(FocusMode.long); }}
     }
 
     VerticalLayout {
@@ -93,19 +93,17 @@ component FocusCard inherits Card {
 
         Button {
             horizontal-stretch: 1;
-            text: root.running ? @tr("Pause Timer") : @tr("Start Focus");
-            leading-icon: Icons.timer;
-            variant: ButtonVariant.primary;
-            size: ButtonSize.sm;
-            clicked => { root.toggle-requested(); }
-        }
+            label: root.running ? @tr("Pause Timer") : @tr("Start Focus");
+            leading-icon: "timer";
+            variant: ButtonVariant.solid;
+            size: Size.sm;
+            click => { root.toggle-requested(); }}
         Button {
             horizontal-stretch: 1;
-            text: @tr("Reset");
-            leading-icon: Icons.timer;
-            size: ButtonSize.sm;
-            clicked => { root.reset-requested(); }
-        }
+            label: @tr("Reset");
+            leading-icon: "timer";
+            size: Size.sm;
+            click => { root.reset-requested(); }}
     }
 }
 
@@ -167,11 +165,10 @@ component MetronomeCard inherits Card {
     }
 
     Button {
-        text: root.running ? @tr("Stop Metronome") : @tr("Start Metronome");
-        leading-icon: Icons.timer;
-        variant: ButtonVariant.primary;
-        clicked => { root.toggle-requested(); }
-    }
+        label: root.running ? @tr("Stop Metronome") : @tr("Start Metronome");
+        leading-icon: "timer";
+        variant: ButtonVariant.solid;
+        click => { root.toggle-requested(); }}
 }
 
 // The stretch routine card: the current step, its countdown bar, and pause, resume and stop.
@@ -205,13 +202,12 @@ component StretchCard inherits Card {
             font-size: Type.subheading.size;
             font-weight: Type.subheading.weight;
         }
-        IconButton {
-            icon: Icons.x;
-            label: @tr("Stop stretching routine");
+        Button {
+            icon: "x";
+            aria-label: @tr("Stop stretching routine");
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.stop-requested(); }
-        }
+            size: Size.sm;
+            click => { root.stop-requested(); }}
     }
 
     Text {
@@ -235,8 +231,8 @@ component StretchCard inherits Card {
     }
 
     Progress {
+        max: 1;
         value: root.progress;
-        accessible-name: @tr("Step time left");
     }
 
     HorizontalLayout {
@@ -244,18 +240,17 @@ component StretchCard inherits Card {
 
         Button {
             horizontal-stretch: 1;
-            text: root.paused ? @tr("Resume") : @tr("Pause");
-            variant: ButtonVariant.primary;
-            clicked => {
+            label: root.paused ? @tr("Resume") : @tr("Pause");
+            variant: ButtonVariant.solid;
+            click => {
                 if (root.paused) { root.resume-requested(); } else { root.pause-requested(); }
-            }
-        }
+            }}
         Button {
             horizontal-stretch: 1;
-            text: @tr("Stop");
-            variant: ButtonVariant.danger;
-            clicked => { root.stop-requested(); }
-        }
+            label: @tr("Stop");
+            variant: ButtonVariant.solid;
+            color: UiPalette.error;
+            click => { root.stop-requested(); }}
     }
 }
 

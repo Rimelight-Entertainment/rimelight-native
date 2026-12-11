@@ -1,5 +1,6 @@
 // Test markup for tests/ui/popover.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 
@@ -22,15 +23,15 @@ export component PopoverForm inherits Window {
         x: 20px;
         y: 20px;
         width: 120px;
-        text: "Rename";
-        accessible-name: "Rename";
-        variant: ButtonVariant.secondary;
+        label: "Rename";
+        aria-label: "Rename";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
         pointer-pressed => { pop.trigger-pressed(); }
-        clicked => {
+        click => {
             trig.focus-me();
             pop.trigger-clicked();
-        }
-    }
+        }}
 
     pop := Popover {
         x: 20px;
@@ -52,16 +53,15 @@ export component PopoverForm inherits Window {
                 spacing: 8px;
                 alignment: end;
                 Button {
-                    text: "Cancel";
-                    accessible-name: "Cancel";
-                    variant: ButtonVariant.secondary;
-                }
+                    label: "Cancel";
+                    aria-label: "Cancel";
+                    variant: ButtonVariant.outline;
+                    color: UiPalette.neutral;}
                 Button {
-                    text: "Save";
-                    accessible-name: "Save";
-                    variant: ButtonVariant.primary;
-                    clicked => { root.saves += 1; }
-                }
+                    label: "Save";
+                    aria-label: "Save";
+                    variant: ButtonVariant.solid;
+                    click => { root.saves += 1; }}
             }
         }
     }

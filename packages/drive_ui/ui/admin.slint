@@ -7,10 +7,10 @@
 //
 // No colour, size or font literal lives here: every value comes from Tokens or Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
@@ -100,12 +100,11 @@ export component DriveTagsEditor inherits Rectangle {
                 enabled: root.can-manage && !root.busy;
             }
             Button {
-                text: @tr("Add tag");
-                leading-icon: Icons.plus;
-                variant: ButtonVariant.primary;
-                enabled: root.can-manage && !root.busy;
-                clicked => { root.create-requested(new-name.text, new-color.text); }
-            }
+                label: @tr("Add tag");
+                leading-icon: "plus";
+                variant: ButtonVariant.solid;
+                disabled: !(root.can-manage && !root.busy);
+                click => { root.create-requested(new-name.text, new-color.text); }}
         }
 
         if root.tags.length == 0 : Empty {
@@ -117,22 +116,20 @@ export component DriveTagsEditor inherits Rectangle {
 
         for tag[i] in root.tags : HorizontalLayout {
             spacing: Tokens.space-2;
-            IconButton {
-                icon: Icons.arrow-up;
-                label: @tr("Move tag up");
+            Button {
+                icon: "arrow-up";
+                aria-label: @tr("Move tag up");
                 tooltip: @tr("Move up");
                 variant: ButtonVariant.ghost;
-                enabled: root.can-manage && !root.busy && i > 0;
-                clicked => { root.move-requested(tag.id, -1); }
-            }
-            IconButton {
-                icon: Icons.arrow-down;
-                label: @tr("Move tag down");
+                disabled: !(root.can-manage && !root.busy && i > 0);
+                click => { root.move-requested(tag.id, -1); }}
+            Button {
+                icon: "arrow-down";
+                aria-label: @tr("Move tag down");
                 tooltip: @tr("Move down");
                 variant: ButtonVariant.ghost;
-                enabled: root.can-manage && !root.busy && i < root.tags.length - 1;
-                clicked => { root.move-requested(tag.id, 1); }
-            }
+                disabled: !(root.can-manage && !root.busy && i < root.tags.length - 1);
+                click => { root.move-requested(tag.id, 1); }}
             Input {
                 text: tag.name;
                 accessible-name: @tr("Tag name");
@@ -145,14 +142,13 @@ export component DriveTagsEditor inherits Rectangle {
                 enabled: root.can-manage && !root.busy;
                 submitted(value) => { root.recolor-requested(tag.id, value); }
             }
-            IconButton {
-                icon: Icons.trash;
-                label: @tr("Delete tag");
+            Button {
+                icon: "trash";
+                aria-label: @tr("Delete tag");
                 tooltip: @tr("Delete tag");
                 variant: ButtonVariant.ghost;
-                enabled: root.can-manage && !root.busy;
-                clicked => { root.delete-requested(tag.id); }
-            }
+                disabled: !(root.can-manage && !root.busy);
+                click => { root.delete-requested(tag.id); }}
         }
     }
 }
@@ -192,24 +188,23 @@ export component DriveRolesEditor inherits Rectangle {
             width: Tokens.size-control-xl * 4;
             spacing: Tokens.space-2;
             Button {
-                text: @tr("New role");
-                leading-icon: Icons.plus;
-                full-width: true;
-                enabled: root.can-manage && !root.busy;
-                clicked => { root.new-role(); }
-            }
+                label: @tr("New role");
+                leading-icon: "plus";
+                block: true;
+                disabled: !(root.can-manage && !root.busy);
+                click => { root.new-role(); }}
             ScrollArea {
                 vertical-stretch: 1;
                 accessible-name: @tr("Roles");
                 VerticalLayout {
                     spacing: Tokens.space-1;
                     for role in root.roles : Button {
-                        text: role.built-in ? role.name + " · " + @tr("Built in") : role.name;
-                        variant: role.selected ? ButtonVariant.primary : ButtonVariant.ghost;
-                        full-width: true;
-                        enabled: !root.busy;
-                        clicked => { root.select-role(role.id); }
-                    }
+                        label: role.built-in ? role.name + " · " + @tr("Built in") : role.name;
+                        variant: role.selected ? ButtonVariant.solid : ButtonVariant.ghost; 
+                        color: role.selected ? UiPalette.primary : UiPalette.primary;
+                        block: true;
+                        disabled: !(!root.busy);
+                        click => { root.select-role(role.id); }}
                 }
             }
         }
@@ -274,26 +269,24 @@ export component DriveRolesEditor inherits Rectangle {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Button {
-                        text: @tr("Save");
-                        leading-icon: Icons.check;
-                        variant: ButtonVariant.primary;
-                        enabled: root.draft-editable && root.can-manage && !root.busy;
-                        clicked => { root.save-requested(draft-name-input.text); }
-                    }
+                        label: @tr("Save");
+                        leading-icon: "check";
+                        variant: ButtonVariant.solid;
+                        disabled: !(root.draft-editable && root.can-manage && !root.busy);
+                        click => { root.save-requested(draft-name-input.text); }}
                     Button {
-                        text: @tr("Revert");
-                        leading-icon: Icons.x;
+                        label: @tr("Revert");
+                        leading-icon: "x";
                         variant: ButtonVariant.ghost;
-                        enabled: root.can-manage && !root.busy;
-                        clicked => { root.revert-requested(); }
-                    }
+                        disabled: !(root.can-manage && !root.busy);
+                        click => { root.revert-requested(); }}
                     Button {
-                        text: @tr("Delete role");
-                        leading-icon: Icons.trash;
-                        variant: ButtonVariant.danger;
-                        enabled: root.draft-editable && !root.draft-is-new && root.can-manage && !root.busy;
-                        clicked => { root.delete-requested(); }
-                    }
+                        label: @tr("Delete role");
+                        leading-icon: "trash";
+                        variant: ButtonVariant.solid;
+                        color: UiPalette.error;
+                        disabled: !(root.draft-editable && !root.draft-is-new && root.can-manage && !root.busy);
+                        click => { root.delete-requested(); }}
                 }
             }
         }
@@ -365,14 +358,13 @@ export component DriveAssignmentsEditor inherits Rectangle {
                         enabled: root.can-manage && !root.busy;
                         changed(value) => { root.role-changed(row.employee-id, value); }
                     }
-                    IconButton {
-                        icon: Icons.user-minus;
-                        label: @tr("Remove from this drive");
+                    Button {
+                        icon: "user-minus";
+                        aria-label: @tr("Remove from this drive");
                         tooltip: @tr("Remove from this drive");
                         variant: ButtonVariant.ghost;
-                        enabled: root.can-manage && !root.busy;
-                        clicked => { root.remove-requested(row.employee-id); }
-                    }
+                        disabled: !(root.can-manage && !root.busy);
+                        click => { root.remove-requested(row.employee-id); }}
                 }
             }
         }

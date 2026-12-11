@@ -14,12 +14,13 @@
 // name is not `visible`, which every Element already has.) `current-index` is two-way too; `index-changed` fires when the
 // user moves to another image, and `closed` and `opened` fire on each change of `is-open`.
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { ButtonVariant, ButtonSize } from "button.slint";
-import { IconButton } from "icon-button.slint";
+
+import { Button } from "button.slint";
 
 // One image of the viewer. `image` is the decoded picture; `title` is shown above it (the file name, for example).
 export struct ImageViewerItem {
@@ -205,20 +206,19 @@ export component ImageViewer inherits Rectangle {
                 border-color: Tokens.border-subtle;
                 border-width: 1px;
 
-                IconButton {
+                Button {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    icon: Icons.x;
-                    label: root.aria-label;
+                    icon: "x";
+                    aria-label: root.aria-label;
                     tooltip: root.aria-label;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => {
+                    size: Size.sm;
+                    click => {
                         root.close();
-                    }
-                }
+                    }}
             }
 
             // The previous and next controls, at the middle of each side. Only with more than one image.
@@ -232,20 +232,19 @@ export component ImageViewer inherits Rectangle {
                 border-color: Tokens.border-subtle;
                 border-width: 1px;
 
-                IconButton {
+                Button {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    icon: Icons.chevron-left;
-                    label: root.previous-label;
+                    icon: "chevron-left";
+                    aria-label: root.previous-label;
                     tooltip: root.previous-label;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => {
+                    size: Size.sm;
+                    click => {
                         root.step(-1);
-                    }
-                }
+                    }}
             }
 
             if root.multiple : Rectangle {
@@ -258,20 +257,19 @@ export component ImageViewer inherits Rectangle {
                 border-color: Tokens.border-subtle;
                 border-width: 1px;
 
-                IconButton {
+                Button {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    icon: Icons.chevron-right;
-                    label: root.next-label;
+                    icon: "chevron-right";
+                    aria-label: root.next-label;
                     tooltip: root.next-label;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => {
+                    size: Size.sm;
+                    click => {
                         root.step(1);
-                    }
-                }
+                    }}
             }
 
             // The "n of m" counter, bottom centre. Only with more than one image.

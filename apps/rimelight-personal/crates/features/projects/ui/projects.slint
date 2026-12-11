@@ -5,13 +5,16 @@
 // `*-requested` callback. The Rust controller (src/lib.rs of this crate) holds the state, and the shell's glue wires the
 // two. No colour, size, font or duration literal here: everything comes from Tokens, Type and Icons.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { BoardPage, BoardLane, BoardItem } from "@rimelight_shell/templates/board-page.slint";
 
@@ -72,11 +75,11 @@ export component ProjectsPage inherits VerticalLayout {
                     alignment: start;
 
                     for board in root.boards : Button {
-                        text: board.title;
-                        accessible-name: @tr("Board {}", board.title);
-                        variant: board.active ? ButtonVariant.primary : ButtonVariant.secondary;
-                        clicked => { root.select-board-requested(board.id); }
-                    }
+                        label: board.title;
+                        aria-label: @tr("Board {}", board.title);
+                        variant: board.active ? ButtonVariant.solid : ButtonVariant.outline; 
+                        color: board.active ? UiPalette.primary : UiPalette.neutral;
+                        click => { root.select-board-requested(board.id); }}
                 }
             }
 
@@ -87,10 +90,9 @@ export component ProjectsPage inherits VerticalLayout {
                 submitted(value) => { root.create-board-requested(); }
             }
             Button {
-                text: @tr("+ Board");
-                variant: ButtonVariant.primary;
-                clicked => { root.create-board-requested(); }
-            }
+                label: @tr("+ Board");
+                variant: ButtonVariant.solid;
+                click => { root.create-board-requested(); }}
         }
     }
 
@@ -107,7 +109,7 @@ export component ProjectsPage inherits VerticalLayout {
         alignment: start;
 
         Spinner {
-            size: SpinnerSize.sm;
+            size: Size.sm;
         }
         Text {
             text: @tr("Loading…");
@@ -129,20 +131,18 @@ export component ProjectsPage inherits VerticalLayout {
         alignment: start;
 
         Button {
-            text: @tr("Delete card");
-            accessible-name: @tr("Delete selected card");
-            size: ButtonSize.sm;
-            clicked => {
+            label: @tr("Delete card");
+            aria-label: @tr("Delete selected card");
+            size: Size.sm;
+            click => {
                 root.delete-card-requested(root.picked-key);
                 root.picked-key = "";
-            }
-        }
+            }}
         Button {
-            text: @tr("Clear selection");
+            label: @tr("Clear selection");
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.picked-key = ""; }
-        }
+            size: Size.sm;
+            click => { root.picked-key = ""; }}
     }
 
     // The "Task card title" input for the lane whose "+ Add Task" was pressed.
@@ -163,17 +163,15 @@ export component ProjectsPage inherits VerticalLayout {
                 alignment: start;
 
                 Button {
-                    text: @tr("Add");
-                    variant: ButtonVariant.primary;
-                    size: ButtonSize.sm;
-                    clicked => { root.submit-card-requested(); }
-                }
+                    label: @tr("Add");
+                    variant: ButtonVariant.solid;
+                    size: Size.sm;
+                    click => { root.submit-card-requested(); }}
                 Button {
-                    text: @tr("Cancel");
+                    label: @tr("Cancel");
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => { root.cancel-card-requested(); }
-                }
+                    size: Size.sm;
+                    click => { root.cancel-card-requested(); }}
             }
         }
     }
@@ -211,10 +209,9 @@ export component ProjectsPage inherits VerticalLayout {
                 submitted(value) => { root.create-list-requested(); }
             }
             Button {
-                text: @tr("+ Add Column");
-                full-width: true;
-                clicked => { root.create-list-requested(); }
-            }
+                label: @tr("+ Add Column");
+                block: true;
+                click => { root.create-list-requested(); }}
         }
     }
 }

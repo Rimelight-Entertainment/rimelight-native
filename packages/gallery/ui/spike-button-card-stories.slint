@@ -5,8 +5,9 @@
 // Strings in `ui` and `class` are the ones the web examples use. The viewer has no Rust callbacks, so its render is
 // empty; the sheets are for the native gallery.
 import { Ui, UiState, UiTextStyle, Size, UiText } from "@rimelight_ui/ui.slint";
+import { ButtonShape, ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Button, ButtonVariant, ButtonShape } from "@rimelight_ui/spike/button.slint";
+import { Button } from "@rimelight_ui/spike/button.slint";
 import { Card, CardVariant } from "@rimelight_ui/spike/card.slint";
 
 export component SpikeButtonCardStories inherits Rectangle {
@@ -93,64 +94,64 @@ export component SpikeButtonCardStories inherits Rectangle {
         for v in [ButtonVariant.solid, ButtonVariant.outline, ButtonVariant.soft, ButtonVariant.subtle, ButtonVariant.ghost, ButtonVariant.link] : HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { label: "Button"; variant: v; }
-            Button { label: "Button"; variant: v; color: UiPalette.success; }
-            Button { label: "Button"; variant: v; color: UiPalette.error; }
-            Button { label: "Button"; variant: v; color: UiPalette.neutral; }
+            Button { label: "Button"; variant: v;}
+            Button { label: "Button"; variant: v; color: UiPalette.success;}
+            Button { label: "Button"; variant: v; color: UiPalette.error;}
+            Button { label: "Button"; variant: v; color: UiPalette.neutral;}
         }
 
         // Every size.
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            for s in [Size.xs, Size.sm, Size.md, Size.lg, Size.xl] : Button { label: "Size"; size: s; }
+            for s in [Size.xs, Size.sm, Size.md, Size.lg, Size.xl] : Button { label: "Size"; size: s;}
         }
 
         // Icon-only, with tooltip (web: icon + no label gives a square button).
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { icon: "plus"; tooltip: "Add"; }
-            Button { icon: "trash"; tooltip: "Delete"; variant: ButtonVariant.ghost; }
-            Button { icon: "save"; tooltip: "Save"; shape: ButtonShape.pill; }
+            Button { icon: "plus"; tooltip: "Add";}
+            Button { icon: "trash"; tooltip: "Delete"; variant: ButtonVariant.ghost;}
+            Button { icon: "save"; tooltip: "Save"; shape: ButtonShape.pill;}
         }
 
         // Leading and trailing icons.
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { label: "Save"; leading-icon: "save"; }
-            Button { label: "Next"; trailing-icon: "arrow-right"; }
-            Button { label: "Open"; trailing-icon: "external-link"; variant: ButtonVariant.outline; }
+            Button { label: "Save"; leading-icon: "save";}
+            Button { label: "Next"; trailing-icon: "arrow-right";}
+            Button { label: "Open"; trailing-icon: "external-link"; variant: ButtonVariant.outline;}
         }
 
         // States.
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { label: "Saving"; loading: true; }
-            Button { label: "Saving"; loading: true; trailing-icon: "arrow-right"; }
-            Button { label: "Disabled"; disabled: true; }
-            Button { label: "Active"; active: true; variant: ButtonVariant.soft; }
+            Button { label: "Saving"; loading: true;}
+            Button { label: "Saving"; loading: true; trailing-icon: "arrow-right";}
+            Button { label: "Disabled"; disabled: true;}
+            Button { label: "Active"; active: true; variant: ButtonVariant.soft;}
         }
 
         // Block (full width) with the web class string.
-        Button { label: "Full width"; block: true; class: "w-full"; }
+        Button { label: "Full width"; block: true; class: "w-full";}
 
         // Links: an internal href navigates through Router, an external one opens the platform browser.
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { label: "Internal"; href: "/settings"; variant: ButtonVariant.link; }
-            Button { label: "External"; href: "https://rimelight.com"; external: true; trailing-icon: "external-link"; variant: ButtonVariant.link; }
+            Button { label: "Internal"; href: "/settings"; variant: ButtonVariant.link;}
+            Button { label: "External"; href: "https://rimelight.com"; external: true; trailing-icon: "external-link"; variant: ButtonVariant.link;}
         }
 
         // Web usage strings: `ui` per slot, and `class` on the root.
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Button { label: "Pill"; ui: { root: "rounded-full" }; }
-            Button { label: "Capped"; class: "max-w-md"; }
+            Button { label: "Pill"; ui: { root: "rounded-full" };}
+            Button { label: "Capped"; class: "max-w-md";}
         }
 
         // Card: header from title and description, body, and a footer.
@@ -179,7 +180,6 @@ export component SpikeButtonCardStories inherits Rectangle {
             size: Size.sm;
             variant: ButtonVariant.outline;
             row: floor(i / 25);
-            col: mod(i, 25);
-        }
+            col: mod(i, 25);}
     }
 }

@@ -9,9 +9,10 @@
 //
 // The banner does not hide itself. Its dismiss button calls `dismiss-clicked`, and the caller removes the banner from the page.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "button.slint";
+import { Button } from "button.slint";
 
 export enum BannerTone { neutral, success, warning, danger, info }
 
@@ -110,17 +111,15 @@ export component Banner inherits Rectangle {
                 spacing: Tokens.space-2;
 
                 if root.action-label != "" : Button {
-                    text: root.action-label;
-                    size: ButtonSize.sm;
-                    clicked => { root.action-clicked(); }
-                }
+                    label: root.action-label;
+                    size: Size.sm;
+                    click => { root.action-clicked(); }}
 
                 if root.dismiss-label != "" : Button {
-                    text: root.dismiss-label;
+                    label: root.dismiss-label;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => { root.dismiss-clicked(); }
-                }
+                    size: Size.sm;
+                    click => { root.dismiss-clicked(); }}
             }
         }
     }

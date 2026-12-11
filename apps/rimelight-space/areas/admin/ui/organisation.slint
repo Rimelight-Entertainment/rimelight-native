@@ -1,5 +1,6 @@
 // Admin > Organisation (SP.3e). Five tabs: Departments, Teams, Positions, Seats and Budgets. Each tab lists its rows. "New" and a
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 // row's edit action open the form as a modal dialog over the page (the same Dialog as the create-project dialog); Cancel, Escape
 // and the close control close it, and a save or delete that succeeds closes it too. The form creates or saves the selected item,
 // and Delete removes it (the server refuses with 409 and a message while the item is in use, shown in the dialog). The data and
@@ -7,7 +8,7 @@ import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
@@ -131,15 +132,14 @@ export component AdminOrganisationPage inherits Rectangle {
                 }
             }
             if (AdminOrgState.state == PageLoadState.loaded || AdminOrgState.state == PageLoadState.empty) && AdminOrgState.tab != 4 : Button {
-                text: "New";
-                accessible-name: "New " + (AdminOrgState.tab == 1 ? "team" : (AdminOrgState.tab == 2 ? "position" : (AdminOrgState.tab == 3 ? "seat" : "department")));
-                leading-icon: Icons.plus;
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "New";
+                aria-label: "New " + (AdminOrgState.tab == 1 ? "team" : (AdminOrgState.tab == 2 ? "position" : (AdminOrgState.tab == 3 ? "seat" : "department")));
+                leading-icon: "plus";
+                variant: ButtonVariant.solid;
+                click => {
                     AdminOrgState.new-item();
                     AdminOrgState.form-open = true;
-                }
-            }
+                }}
         }
 
         // An empty tab keeps the list on screen, so New can add the first item.
@@ -329,21 +329,20 @@ export component AdminOrganisationPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: AdminOrgState.selected == "" ? "Create" : "Save";
-                    accessible-name: AdminOrgState.selected == "" ? "Create" : "Save changes";
-                    variant: ButtonVariant.primary;
-                    clicked => {
+                    label: AdminOrgState.selected == "" ? "Create" : "Save";
+                    aria-label: AdminOrgState.selected == "" ? "Create" : "Save changes";
+                    variant: ButtonVariant.solid;
+                    click => {
                         AdminOrgState.save();
-                    }
-                }
+                    }}
                 if AdminOrgState.selected != "" && AdminOrgState.tab != 4 : Button {
-                    text: "Delete";
-                    accessible-name: "Delete item";
-                    variant: ButtonVariant.danger;
-                    clicked => {
+                    label: "Delete";
+                    aria-label: "Delete item";
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
+                    click => {
                         AdminOrgState.delete-item();
-                    }
-                }
+                    }}
             }
         }
     }

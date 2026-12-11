@@ -230,17 +230,16 @@ export component IconPicker inherits Rectangle {
 
         trig := Button {
             // Fills the row (at least the 160px minimum above); the content sets the width otherwise.
-            full-width: true;
-            text: root.value;
+            block: true;
+            label: root.value;
             leading-icon: Icons.icon-for(root.value);
-            trailing-icon: Icons.chevron-down;
-            accessible-name: root.accessible-name;
+            trailing-icon: "chevron-down";
+            aria-label: root.accessible-name;
             pointer-pressed => { pop.trigger-pressed(); }
-            clicked => {
+            click => {
                 trig.focus-me();
                 pop.trigger-clicked();
-            }
-        }
+            }}
     }
 
     pop := Popover {

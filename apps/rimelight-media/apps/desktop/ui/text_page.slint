@@ -1,13 +1,15 @@
 // Text tab: an editor for plain text (Notepad's job), the Markdown preview beside it or alone, and the JSON tools with a
 // collapsible tree. Rust (src/textctl.rs) fills the status line, the preview blocks and the tree.
 import { LineEdit, ComboBox } from "std-widgets.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { StatusBar, EmptyState, ToolButton } from "widgets.slint";
-import { Button, ButtonSize, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { SegmentedControl, Segment } from "@rimelight_ui/components/segmented-control.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_ui/components/action-row.slint";
@@ -325,16 +327,16 @@ export component TextPage inherits Rectangle {
         // find and wrap switches on the right, and the file type last.
         // Always shown, as on every tab: with no document the file buttons are disabled.
         ToolbarRow {
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.folder-open; label: "Open a file"; tooltip: "Open a file"; clicked => { Shell.open-file(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.folder-search; label: "Show in folder"; tooltip: "Show in folder"; enabled: TextDoc.has-doc && TextDoc.file-name != ""; clicked => { TextDoc.open-folder(); } }
+            ToolButton {}
+            ToolButton {}
             ToolDivider { }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.save; label: "Save (Ctrl+S)"; tooltip: "Save (Ctrl+S)"; enabled: TextDoc.has-doc && (TextDoc.dirty || TextDoc.file-name == ""); clicked => { TextDoc.save(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.save-as; label: "Save as (Ctrl+Shift+S)"; tooltip: "Save as (Ctrl+Shift+S)"; enabled: TextDoc.has-doc; clicked => { TextDoc.save-as(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.share-2; label: "Share"; tooltip: "Share"; enabled: TextDoc.has-doc && TextDoc.file-name != ""; clicked => { TextDoc.share(); } }
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
             ToolDivider { }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.undo-2; label: "Undo (Ctrl+Z)"; tooltip: "Undo (Ctrl+Z)"; enabled: TextDoc.has-doc && TextDoc.can-undo; clicked => { TextDoc.undo(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.redo-2; label: "Redo (Ctrl+Y)"; tooltip: "Redo (Ctrl+Y)"; enabled: TextDoc.has-doc && TextDoc.can-redo; clicked => { TextDoc.redo(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.x; label: "Discard changes"; tooltip: "Discard changes"; enabled: TextDoc.has-doc && TextDoc.dirty; clicked => { TextDoc.revert(); } }
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
             Rectangle { horizontal-stretch: 1; }
             // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control's
             // selection is TextDoc.view itself (two-way), so Rust's changes (a new file, a kind change) show too.
@@ -367,8 +369,8 @@ export component TextPage inherits Rectangle {
                 picked(i) => { TextDoc.set-text-font(i); }
             }
             if !TextDoc.code-file: ToolDivider { }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.text-wrap; label: "Word wrap"; tooltip: "Word wrap"; selected: TextDoc.word-wrap; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.word-wrap = !TextDoc.word-wrap; } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.search; label: "Find (Ctrl+F)"; tooltip: "Find (Ctrl+F)"; selected: TextDoc.find-open; ghost-toggle: true; enabled: TextDoc.has-doc; clicked => { TextDoc.find-open = !TextDoc.find-open; } }
+            ToolButton {}
+            ToolButton {}
             ToolDivider { }
             // The file type: sets the mode now; Save as uses its extension by default. Changing it never renames a file.
             ComboBox {
@@ -380,19 +382,19 @@ export component TextPage inherits Rectangle {
                 changed current-index => { TextDoc.set-kind(self.current-index); }
             }
             if Shell.recording || TextDoc.has-doc: ToolDivider { }
-            if Shell.recording: ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.square-stop; label: "Stop recording"; tooltip: "Stop recording"; clicked => { Shell.stop-recording(); } }
+            if Shell.recording: ToolButton {}
             // Closes the text back to the empty tab (shown only when a document is open).
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.x; label: "Close the text"; tooltip: "Close the text"; enabled: TextDoc.has-doc; clicked => { Shell.close-tab(); } }
+            ToolButton {}
         }
 
         // JSON tools, as an edit row under the toolbar: icons only, each with a tooltip that says what it does, and the
         // tool's message.
         if TextDoc.has-doc && TextDoc.json: ActionRow {
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.indent-increase; label: "Format with 2-space indent"; tooltip: "Format with 2-space indent"; clicked => { TextDoc.format-json(2); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.list-indent; label: "Format with 4-space indent"; tooltip: "Format with 4-space indent"; clicked => { TextDoc.format-json(4); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.minimize-2; label: "Minify: remove all spaces and line breaks"; tooltip: "Minify: remove all spaces and line breaks"; clicked => { TextDoc.minify-json(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.check; label: "Validate: check the JSON and show where it fails"; tooltip: "Validate: check the JSON and show where it fails"; clicked => { TextDoc.validate-json(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.arrow-down-a-z; label: "Sort keys A to Z at every level"; tooltip: "Sort keys A to Z at every level"; clicked => { TextDoc.sort-json(); } }
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
             if TextDoc.message != "": ToolDivider { }
             Text {
                 text: TextDoc.message;
@@ -429,12 +431,12 @@ export component TextPage inherits Rectangle {
                 min-width: 72px;
                 overflow: elide;
             }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.chevron-up; label: "Previous match"; tooltip: "Previous match"; clicked => { TextDoc.find-prev(root.find-text); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.chevron-down; label: "Next match"; tooltip: "Next match"; clicked => { TextDoc.find-next(root.find-text); } }
-            Button { text: "Replace"; variant: ButtonVariant.secondary; clicked => { TextDoc.replace-one(root.find-text, root.repl-text); } }
-            Button { text: "Replace all"; variant: ButtonVariant.secondary; clicked => { TextDoc.replace-all(root.find-text, root.repl-text); } }
+            ToolButton {}
+            ToolButton {}
+            Button { label: "Replace"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { TextDoc.replace-one(root.find-text, root.repl-text); }}
+            Button { label: "Replace all"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { TextDoc.replace-all(root.find-text, root.repl-text); }}
             Rectangle { horizontal-stretch: 1; }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.x; label: "Close the find bar"; tooltip: "Close the find bar"; clicked => { TextDoc.find-open = false; } }
+            ToolButton {}
         }
 
         // The body: the editor, and the preview or tree beside it (or the preview alone).
@@ -495,7 +497,7 @@ export component TextPage inherits Rectangle {
             if TextDoc.has-doc: HorizontalLayout {
                 height: 28px;
                 padding-right: 6px;
-                ToolButton { tooltip-placement: TooltipPlacement.bottom; size: ButtonSize.sm; icon: Icons.info; label: "Details"; tooltip: "Details"; selected: TextDoc.show-info; ghost-toggle: true; clicked => { TextDoc.toggle-info(); } }
+                ToolButton {}
             }
             if TextDoc.has-doc: Rectangle {
                 // As wide as the longest label, so the bar never shifts when the state changes.

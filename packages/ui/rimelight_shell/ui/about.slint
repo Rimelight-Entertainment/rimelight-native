@@ -2,11 +2,12 @@
 // Feedback and Report Issue (forms that open a new GitHub issue in the browser). They are the shared Dialog (rimelight_ui),
 // so they open and close like every other dialog. Drawn from the Tokens global only, so it follows light and dark.
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -173,15 +174,13 @@ export component AboutModal inherits ModalDialog {
                     spacing: Tokens.space-2;
                     alignment: start;
                     if root.can-check : Button {
-                        text: root.checking ? "Checking..." : "Check for updates";
-                        variant: ButtonVariant.primary;
-                        enabled: !root.checking;
-                        clicked => { root.check-clicked(); }
-                    }
+                        label: root.checking ? "Checking..." : "Check for updates";
+                        variant: ButtonVariant.solid;
+                        disabled: !(!root.checking);
+                        click => { root.check-clicked(); }}
                     Button {
-                        text: "Releases";
-                        clicked => { root.open-link("https://github.com/Rimelight-Entertainment/rimelight-native/releases"); }
-                    }
+                        label: "Releases";
+                        click => { root.open-link("https://github.com/Rimelight-Entertainment/rimelight-native/releases"); }}
                     @children
                 }
                 if root.update-state != "" : Text { text: root.update-state; color: Tokens.text-muted; font-size: Type.caption.size; wrap: word-wrap; }
@@ -261,12 +260,11 @@ export component FeedbackDialog inherits ModalDialog {
         HorizontalLayout {
             alignment: start;
             Button {
-                text: @tr("Open GitHub issue");
-                accessible-name: @tr("Open GitHub issue");
-                variant: ButtonVariant.primary;
-                enabled: root.message != "";
-                clicked => { root.submit(root.kind, root.message); }
-            }
+                label: @tr("Open GitHub issue");
+                aria-label: @tr("Open GitHub issue");
+                variant: ButtonVariant.solid;
+                disabled: !(root.message != "");
+                click => { root.submit(root.kind, root.message); }}
         }
     }
 }
@@ -326,12 +324,11 @@ export component ReportDialog inherits ModalDialog {
         HorizontalLayout {
             alignment: start;
             Button {
-                text: @tr("Open GitHub issue");
-                accessible-name: @tr("Open GitHub issue");
-                variant: ButtonVariant.primary;
-                enabled: root.title-text != "" && root.description != "";
-                clicked => { root.submit(root.title-text, root.description); }
-            }
+                label: @tr("Open GitHub issue");
+                aria-label: @tr("Open GitHub issue");
+                variant: ButtonVariant.solid;
+                disabled: !(root.title-text != "" && root.description != "");
+                click => { root.submit(root.title-text, root.description); }}
         }
     }
 }

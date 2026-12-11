@@ -8,8 +8,9 @@
 //
 // Limits: the grid has no type-ahead and no year picker. Days outside the month are drawn muted and can be picked.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { Button } from "button.slint";
 
 export struct CalendarDay {
     day: int,
@@ -101,11 +102,10 @@ export component CalendarGrid inherits Rectangle {
             alignment: space-between;
 
             Button {
-                text: "<";
-                accessible-name: root.previous-label;
+                label: "<";
+                aria-label: root.previous-label;
                 variant: ButtonVariant.ghost;
-                clicked => { root.month-step(-1); }
-            }
+                click => { root.month-step(-1); }}
             Text {
                 text: root.title;
                 color: Tokens.text-primary;
@@ -116,11 +116,10 @@ export component CalendarGrid inherits Rectangle {
                 horizontal-alignment: center;
             }
             Button {
-                text: ">";
-                accessible-name: root.next-label;
+                label: ">";
+                aria-label: root.next-label;
                 variant: ButtonVariant.ghost;
-                clicked => { root.month-step(1); }
-            }
+                click => { root.month-step(1); }}
         }
 
         // Weekday labels.

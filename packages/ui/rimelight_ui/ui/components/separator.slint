@@ -1,67 +1,225 @@
-// Separator (S4). A horizontal or vertical rule, with an optional label on a horizontal rule. Own
-// component drawn from the Tokens global. the
-// rule uses the subtle border token, or the sidebar divider token on the navy sidebar (`on-sidebar`). The label sits in
-// the middle, between two halves of the rule, on any surface. Not interactive.
+// Separator. A rule between content, with an optional label, icon or avatar in the middle. Decorative by default.
+// The look comes only from the spec theme (Ui.box and Ui.text; slots root, border, container, icon, avatar, label).
+// The rule's thickness is the border width of the theme's border slot on its own side (border-t-N for a horizontal
+// rule, border-s-N for a vertical one), so the size variants set it. Not interactive: no focus and no keys.
 //
-// Sizing (S4 fix): a horizontal rule is 1 px high, or one caption line high when labelled, so the label is not clipped.
-// A vertical rule is 1 px wide and stretches to the height of its parent. The min and max constraints do this; an
-// explicit `height` or `width` would pin the rule (the first version pinned a labelled rule to 1 px and a vertical one to 0).
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+// Not met in Slint (for the spec owner):
+// - `avatar`: Slint loads images from compiled paths, not from a URL string, so no avatar is drawn.
+// - `type` dashed and dotted: Slint has no border dash style, so every line type draws solid.
+// - `decorative: false`: Slint has no separator role to announce, so the rule is never announced.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { SeparatorOrientation, SeparatorType, SeparatorPosition, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 
-export component Separator inherits Rectangle {
-    in property <bool> vertical: false;
+// The utility strings for each theme slot (web `ui` prop). `root` also takes the `class` prop.
+export struct SeparatorUi {
+    root: string,
+    border: string,
+    container: string,
+    icon: string,
+    avatar: string,
+    label: string,
+}
+
+// Not a Rectangle: `inherits Rectangle` would reserve the `color` property, and the spec prop is `color`.
+export component Separator {
+    // Direction of the rule.
+    in property <SeparatorOrientation> orientation: SeparatorOrientation.horizontal;
+    // Hides the rule from assistive tech. See the header: Slint has no separator role to use when false.
+    in property <bool> decorative: true;
+    // Text in the middle of the rule.
     in property <string> label;
-    in property <bool> on-sidebar: false;
+    // Icon name in the middle of the rule (resolved by Icons.icon-for).
+    in property <string> icon;
+    // Image URL in the middle of the rule. Not drawn; see the header.
+    in property <string> avatar;
+    // Palette for the rule colour.
+    in property <UiPalette> color: UiPalette.primary;
+    // Size token for the label and the rule thickness.
+    in property <Size> size: Size.md;
+    // Line style. Every type draws solid; see the header.
+    in property <SeparatorType> type: SeparatorType.solid;
+    // Where the middle item sits.
+    in property <SeparatorPosition> position: SeparatorPosition.center;
+    // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
+    in property <SeparatorUi> ui;
+    in property <string> class;
 
-    property <color> rule: root.on-sidebar ? Tokens.sidebar-divider : Tokens.border-subtle;
-    property <color> label-ink: root.on-sidebar ? Tokens.sidebar-text-muted : Tokens.text-muted;
+    pure function orientation-name(o: SeparatorOrientation) -> string {
+        if (o == SeparatorOrientation.vertical) { return "vertical"; }
+        return "horizontal";
+    }
+
+    pure function type-name(t: SeparatorType) -> string {
+        if (t == SeparatorType.dashed) { return "dashed"; }
+        if (t == SeparatorType.dotted) { return "dotted"; }
+        return "solid";
+    }
+
+    pure function position-name(p: SeparatorPosition) -> string {
+        if (p == SeparatorPosition.start) { return "start"; }
+        if (p == SeparatorPosition.end) { return "end"; }
+        return "center";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    property <bool> is-vertical: root.orientation == SeparatorOrientation.vertical;
+    property <bool> has-middle: root.label != "" || root.icon != "" || root.avatar != "";
+
+    // The variant key for the theme resolver. It names every enum axis the theme can select on.
+    property <string> variant-key: "orientation=" + root.orientation-name(root.orientation)
+        + " color=" + root.palette-name(root.color)
+        + " size=" + root.size-name(root.size)
+        + " type=" + root.type-name(root.type)
+        + " position=" + root.position-name(root.position);
+
+    // A separator takes no pointer or keyboard input, so its state is always the rest state.
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("separator", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> border-style: Ui.box("separator", "border", root.variant-key,
+        root.ui.border, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> container-style: Ui.box("separator", "container", root.variant-key,
+        root.ui.container, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("separator", "icon", root.variant-key,
+        root.ui.icon, root.ui-state, root.ui-state, Ui.env);
+    // Text inherits from the root and container (CSS inheritance on the web), so their strings come first.
+    property <UiTextStyle> text-style: Ui.text("separator", "container", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.container, root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("separator", "label", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
+
+    // The rule thickness: the border width on the rule's own side, from the size variant.
+    property <length> thickness: root.is-vertical ? border-style.border-width-left : border-style.border-width-top;
+    property <length> middle-height: Math.max(Math.max(label-style.line-height, icon-style.height), root.thickness);
+
+    // Sizing: a horizontal rule is one thickness high, or one middle line high when it has a label, icon or avatar.
+    // A vertical rule is one thickness wide and stretches to the height of its parent. The min and max constraints do
+    // this; an explicit `height` or `width` would pin the rule.
+    min-height: root.is-vertical ? 0px : (root.has-middle ? root.middle-height : root.thickness);
+    max-height: root.is-vertical ? 100000px : (root.has-middle ? root.middle-height : root.thickness);
+    min-width: root.is-vertical ? root.thickness : 0px;
+    max-width: root.is-vertical ? root.thickness : 100000px;
+    horizontal-stretch: root.is-vertical ? 0 : 1;
+    vertical-stretch: root.is-vertical ? 1 : 0;
 
     accessible-role: none;
+    visible: root-style.visible;
 
-    min-height: root.vertical ? 0px : (root.label != "" ? Type.caption.line-height : 1px);
-    max-height: root.vertical ? 100000px : (root.label != "" ? Type.caption.line-height : 1px);
-    min-width: root.vertical ? 1px : 0px;
-    max-width: root.vertical ? 1px : 100000px;
-    horizontal-stretch: root.vertical ? 0 : 1;
-    vertical-stretch: root.vertical ? 1 : 0;
+    // Horizontal. The rule halves sit either side of the middle; `position` decides which side has the middle item.
+    // Without a middle item the left half is the whole rule. Each half is centred vertically in the line.
+    if !root.is-vertical : HorizontalLayout {
+        spacing: 0px;
 
-    // Horizontal, with or without a label. Each half of the rule is centred vertically in the line.
-    if !root.vertical : HorizontalLayout {
-        spacing: Tokens.space-3;
-
-        Rectangle {
+        if !root.has-middle || root.position != SeparatorPosition.start : Rectangle {
             horizontal-stretch: 1;
             Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: parent.width;
-                height: 1px;
-                background: root.rule;
+                height: root.thickness;
+                background: border-style.border-color;
             }
         }
-        if root.label != "" : Text {
-            text: root.label;
-            color: root.label-ink;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-            vertical-alignment: center;
+        if root.has-middle : HorizontalLayout {
+            padding-left: container-style.margin-left;
+            padding-right: container-style.margin-right;
+            spacing: 0px;
+
+            if root.icon != "" : Image {
+                source: Icons.icon-for(root.icon);
+                colorize: text-style.color;
+                width: icon-style.width;
+                height: icon-style.height;
+                y: (parent.height - self.height) / 2;
+            }
+            if root.label != "" : Text {
+                text: root.label;
+                color: text-style.color;
+                font-family: label-style.font-family;
+                font-size: label-style.font-size;
+                font-weight: text-style.font-weight;
+                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
         }
-        if root.label != "" : Rectangle {
+        if root.has-middle && root.position != SeparatorPosition.end : Rectangle {
             horizontal-stretch: 1;
             Rectangle {
                 y: (parent.height - self.height) / 2;
                 width: parent.width;
-                height: 1px;
-                background: root.rule;
+                height: root.thickness;
+                background: border-style.border-color;
             }
         }
     }
 
-    // Vertical: one pixel wide, filling the height of its parent.
-    if root.vertical : Rectangle {
-        width: 1px;
-        height: parent.height;
-        background: root.rule;
+    // Vertical: the same halves stacked down the rule. Each half is centred horizontally in the line.
+    if root.is-vertical : VerticalLayout {
+        spacing: 0px;
+
+        if !root.has-middle || root.position != SeparatorPosition.start : Rectangle {
+            vertical-stretch: 1;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                height: parent.height;
+                width: root.thickness;
+                background: border-style.border-color;
+            }
+        }
+        if root.has-middle : VerticalLayout {
+            padding-top: container-style.margin-top;
+            padding-bottom: container-style.margin-bottom;
+            spacing: 0px;
+
+            if root.icon != "" : Image {
+                source: Icons.icon-for(root.icon);
+                colorize: text-style.color;
+                width: icon-style.width;
+                height: icon-style.height;
+                x: (parent.width - self.width) / 2;
+            }
+            if root.label != "" : Text {
+                text: root.label;
+                color: text-style.color;
+                font-family: label-style.font-family;
+                font-size: label-style.font-size;
+                font-weight: text-style.font-weight;
+                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        if root.has-middle && root.position != SeparatorPosition.end : Rectangle {
+            vertical-stretch: 1;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                height: parent.height;
+                width: root.thickness;
+                background: border-style.border-color;
+            }
+        }
     }
 }

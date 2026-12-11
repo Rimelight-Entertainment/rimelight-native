@@ -8,8 +8,9 @@
 // Keyboard: the trigger is the one Tab stop for opening (Enter, Space, Alt+Down); the popup's rows are pointer targets and
 // the filter and add fields take the keyboard, as the InputMenu does.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { Button } from "button.slint";
 import { Popover } from "popover.slint";
 import { Checkbox } from "checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
@@ -69,16 +70,15 @@ export component MultiSelect inherits Rectangle {
 
         trig := Button {
             // Fills the row (at least the 160px minimum above); the content sets the width otherwise.
-            full-width: true;
-            text: root.summary == "" ? root.placeholder : root.summary;
-            accessible-name: root.accessible-name;
-            enabled: root.enabled;
+            block: true;
+            label: root.summary == "" ? root.placeholder : root.summary;
+            aria-label: root.accessible-name;
+            disabled: !(root.enabled);
             pointer-pressed => { pop.trigger-pressed(); }
-            clicked => {
+            click => {
                 trig.focus-me();
                 pop.trigger-clicked();
-            }
-        }
+            }}
     }
 
     pop := Popover {

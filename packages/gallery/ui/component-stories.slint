@@ -1,19 +1,19 @@
-﻿// Action component stories (S3): Button, IconButton, ButtonGroup and Link, with every variant,
+﻿// Action component stories (S3): Button, Button, ButtonGroup and Link, with every variant,
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 // size and state, in the light and dark themes. The gallery (gallery.slint) shows one at a time, in the order of the Rust
 // registry (apps/gallery/src/registry.rs). The forced states (hover, pressed, focus) are set by the story, not by input, so a
 // capture shows them without a pointer.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ButtonGroup, GroupSegment } from "@rimelight_ui/components/button-group.slint";
 import { Link } from "@rimelight_ui/components/link.slint";
-import { Badge, BadgeTone, ToneColours } from "@rimelight_ui/components/badge.slint";
-import { Tag } from "@rimelight_ui/components/tag.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Chip } from "@rimelight_ui/components/chip.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
-import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Menu, ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
@@ -34,9 +34,10 @@ import { Tile, FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { RecentList } from "@rimelight_ui/components/recent-list.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { LineChart, BarChart, DonutChart, ProgressRing, RadarChart, RadarSeries, ChartPoint, ChartSlice, ChartPalette } from "@rimelight_ui/components/chart.slint";
-import { Avatar, AvatarStack, AvatarSize, Presence, AvatarItem } from "@rimelight_ui/components/avatar.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { AvatarGroup } from "@rimelight_ui/components/avatar-group.slint";
+import { AvatarItem } from "@rimelight_design/generated/structs.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Stat, DeltaDirection } from "@rimelight_ui/components/stat.slint";
 import { Timeline, TimelineEvent } from "@rimelight_ui/components/timeline.slint";
@@ -44,8 +45,9 @@ import { ActivityFeed, ActivityItem } from "@rimelight_ui/components/activity-fe
 import { List, ListRow } from "@rimelight_ui/components/list.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
-import { Skeleton, SkeletonShape } from "@rimelight_ui/components/skeleton.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Skeleton } from "@rimelight_ui/components/skeleton.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Error } from "@rimelight_ui/components/error.slint";
@@ -58,7 +60,7 @@ import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Card, CardSurface } from "@rimelight_ui/components/card.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { StatusDot } from "@rimelight_ui/components/status-dot.slint";
-import { PresenceDot } from "@rimelight_ui/components/presence-dot.slint";
+import { PresenceDot, Presence } from "@rimelight_ui/components/presence-dot.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
 import { Accordion, AccordionEntry } from "@rimelight_ui/components/accordion.slint";
@@ -117,39 +119,39 @@ component SectionCaption inherits Text {
 // One variant in the three sizes.
 component SizeRow inherits CaptionRow {
     in property <ButtonVariant> variant;
-    Button { text: "Label"; variant: root.variant; size: ButtonSize.sm; }
-    Button { text: "Label"; variant: root.variant; size: ButtonSize.md; }
-    Button { text: "Label"; variant: root.variant; size: ButtonSize.lg; }
+    Button { label: "Label"; variant: root.variant; size: Size.sm;}
+    Button { label: "Label"; variant: root.variant; size: Size.md;}
+    Button { label: "Label"; variant: root.variant; size: Size.lg;}
 }
 
 // One variant in every state: rest, hover, pressed, focus ring, disabled and loading.
 component StateRow inherits CaptionRow {
     in property <ButtonVariant> variant;
-    Button { text: "Rest"; variant: root.variant; }
-    Button { text: "Hover"; variant: root.variant; forced-state: 1; }
-    Button { text: "Pressed"; variant: root.variant; forced-state: 2; }
-    Button { text: "Focus"; variant: root.variant; forced-state: 3; }
-    Button { text: "Disabled"; variant: root.variant; enabled: false; }
-    Button { text: "Loading"; variant: root.variant; loading: true; }
+    Button { label: "Rest"; variant: root.variant;}
+    Button { label: "Hover"; variant: root.variant;}
+    Button { label: "Pressed"; variant: root.variant;}
+    Button { label: "Focus"; variant: root.variant;}
+    Button { label: "Disabled"; variant: root.variant; disabled: true;}
+    Button { label: "Loading"; variant: root.variant; loading: true;}
 }
 
 
 // An icon-only button in one variant, at the three sizes.
 component IconSizeRow inherits CaptionRow {
     in property <ButtonVariant> variant;
-    IconButton { icon: Icons.plus; label: "Add"; tooltip: "Add"; variant: root.variant; size: ButtonSize.sm; }
-    IconButton { icon: Icons.plus; label: "Add"; tooltip: "Add"; variant: root.variant; size: ButtonSize.md; }
-    IconButton { icon: Icons.plus; label: "Add"; tooltip: "Add"; variant: root.variant; size: ButtonSize.lg; }
+    Button { icon: "plus"; label: "Add"; tooltip: "Add"; variant: root.variant; size: Size.sm;}
+    Button { icon: "plus"; label: "Add"; tooltip: "Add"; variant: root.variant; size: Size.md;}
+    Button { icon: "plus"; label: "Add"; tooltip: "Add"; variant: root.variant; size: Size.lg;}
 }
 
 // An icon-only button in every state.
 component IconStateRow inherits CaptionRow {
     in property <ButtonVariant> variant;
-    IconButton { icon: Icons.x; label: "Close"; tooltip: "Close"; variant: root.variant; }
-    IconButton { icon: Icons.x; label: "Close"; tooltip: "Close"; variant: root.variant; forced-state: 1; }
-    IconButton { icon: Icons.x; label: "Close"; tooltip: "Close"; variant: root.variant; forced-state: 3; }
-    IconButton { icon: Icons.x; label: "Close"; tooltip: "Close"; variant: root.variant; enabled: false; }
-    IconButton { icon: Icons.x; label: "Close"; tooltip: "Close"; variant: root.variant; loading: true; }
+    Button { icon: "x"; label: "Close"; tooltip: "Close"; variant: root.variant;}
+    Button { icon: "x"; label: "Close"; tooltip: "Close"; variant: root.variant;}
+    Button { icon: "x"; label: "Close"; tooltip: "Close"; variant: root.variant;}
+    Button { icon: "x"; label: "Close"; tooltip: "Close"; variant: root.variant; disabled: true;}
+    Button { icon: "x"; label: "Close"; tooltip: "Close"; variant: root.variant; loading: true;}
 }
 
 export component IconButtonStory inherits VerticalLayout {
@@ -162,16 +164,16 @@ export component IconButtonStory inherits VerticalLayout {
     SectionCaption { text: root.pt ? "Tamanhos: sm 28, md 34, lg 40 (quadrados)" : "Sizes: sm 28, md 34, lg 40 (square)"; }
     VerticalLayout {
         spacing: Tokens.space-3;
-        IconSizeRow { caption: "primary"; variant: ButtonVariant.primary; }
-        IconSizeRow { caption: "secondary"; variant: ButtonVariant.secondary; }
+        IconSizeRow { caption: "primary"; variant: ButtonVariant.solid; }
+        IconSizeRow { caption: "secondary"; variant: ButtonVariant.outline; }
         IconSizeRow { caption: "ghost"; variant: ButtonVariant.ghost; }
-        IconSizeRow { caption: "danger"; variant: ButtonVariant.danger; }
+        IconSizeRow { caption: "danger"; variant: ButtonVariant.solid; }
     }
 
     SectionCaption { text: root.pt ? "Estados" : "States"; }
     VerticalLayout {
         spacing: Tokens.space-3;
-        IconStateRow { caption: "secondary"; variant: ButtonVariant.secondary; }
+        IconStateRow { caption: "secondary"; variant: ButtonVariant.outline; }
         IconStateRow { caption: "ghost"; variant: ButtonVariant.ghost; }
     }
 
@@ -184,8 +186,8 @@ export component IconButtonStory inherits VerticalLayout {
             padding: Tokens.space-4;
             spacing: Tokens.space-3;
             alignment: start;
-            IconButton { icon: Icons.ellipsis; label: "More"; tooltip: "More"; variant: ButtonVariant.ghost; on-sidebar: true; }
-            IconButton { icon: Icons.ellipsis; label: "More"; tooltip: "More"; variant: ButtonVariant.ghost; on-sidebar: true; forced-state: 1; }
+            Button { icon: "ellipsis"; label: "More"; tooltip: "More"; variant: ButtonVariant.ghost;}
+            Button { icon: "ellipsis"; label: "More"; tooltip: "More"; variant: ButtonVariant.ghost;}
         }
     }
 }
@@ -225,8 +227,8 @@ export component ButtonGroupStory inherits VerticalLayout {
     CaptionRow {
         caption: "primary";
         ButtonGroup {
-            variant: ButtonVariant.primary;
-            size: ButtonSize.lg;
+            variant: ButtonVariant.solid;
+            size: Size.lg;
             segments: [{ label: "Yes", enabled: true }, { label: "No", enabled: true }];
         }
     }
@@ -250,23 +252,23 @@ export component ChipStory inherits VerticalLayout {
     SectionCaption { text: root.pt ? "Todos os tons" : "Every tone"; }
     CaptionRow {
         caption: "tones";
-        Tag { label: "Neutral"; tone: BadgeTone.neutral; }
-        Tag { label: "Accent"; tone: BadgeTone.accent; }
-        Tag { label: "Success"; tone: BadgeTone.success; }
-        Tag { label: "Warning"; tone: BadgeTone.warning; }
-        Tag { label: "Danger"; tone: BadgeTone.danger; }
-        Tag { label: "Info"; tone: BadgeTone.info; }
+        Chip { label: "Neutral"; color: UiPalette.neutral; }
+        Chip { label: "Accent"; color: UiPalette.primary; }
+        Chip { label: "Success"; color: UiPalette.success; }
+        Chip { label: "Warning"; color: UiPalette.warning; }
+        Chip { label: "Danger"; color: UiPalette.error; }
+        Chip { label: "Info"; color: UiPalette.info; }
     }
 
     SectionCaption { text: root.pt ? "Com botÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o de remover" : "With remove button"; }
     CaptionRow {
         caption: "remove";
-        Tag { label: "Design"; tone: BadgeTone.accent; removable: true; remove-label: "Remove Design"; }
-        Tag { label: "Urgent"; tone: BadgeTone.danger; removable: true; remove-label: "Remove Urgent"; }
+        Chip { label: "Design"; color: UiPalette.primary; removable: true; remove-label: "Remove Design"; }
+        Chip { label: "Urgent"; color: UiPalette.error; removable: true; remove-label: "Remove Urgent"; }
     }
     CaptionRow {
         caption: "remove focus";
-        Tag { label: "Design"; tone: BadgeTone.accent; removable: true; remove-label: "Remove Design"; forced-state: 3; }
+        Chip { label: "Design"; color: UiPalette.primary; removable: true; remove-label: "Remove Design"; }
     }
 
     SectionCaption { text: root.pt ? "SuperfÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­cie azul da barra lateral" : "Navy sidebar surface"; }
@@ -278,45 +280,45 @@ export component ChipStory inherits VerticalLayout {
             padding: Tokens.space-4;
             spacing: Tokens.space-3;
             alignment: start;
-            Tag { label: "Sidebar tag"; tone: BadgeTone.info; on-sidebar: true; }
+            Chip { label: "Sidebar tag"; color: UiPalette.info; }
         }
     }
 }
 
 
 
-// AvatarStack (S4): people that fit, an overflow with +N, and a small size with overflow.
+// AvatarGroup (S4): people that fit, an overflow with +N, and a small size with overflow.
 export component AvatarGroupStory inherits VerticalLayout {
     in property <bool> pt: false;
     spacing: Tokens.space-6;
     alignment: start;
 
     property <[AvatarItem]> six: [
-        { name: "Ana Souza", initials: "AS" },
-        { name: "Bruno Lima", initials: "BL" },
-        { name: "Carla Mendes", initials: "CM" },
-        { name: "Dani Reis", initials: "DR" },
-        { name: "Eva Costa", initials: "EC" },
-        { name: "Felipe Dias", initials: "FD" },
+        { src: "", alt: "Ana Souza", text: "AS", color: UiPalette.primary },
+        { src: "", alt: "Bruno Lima", text: "BL", color: UiPalette.primary },
+        { src: "", alt: "Carla Mendes", text: "CM", color: UiPalette.primary },
+        { src: "", alt: "Dani Reis", text: "DR", color: UiPalette.primary },
+        { src: "", alt: "Eva Costa", text: "EC", color: UiPalette.primary },
+        { src: "", alt: "Felipe Dias", text: "FD", color: UiPalette.primary },
     ];
     property <[AvatarItem]> three: [
-        { name: "Ana Souza", initials: "AS" },
-        { name: "Bruno Lima", initials: "BL" },
-        { name: "Carla Mendes", initials: "CM" },
+        { src: "", alt: "Ana Souza", text: "AS", color: UiPalette.primary },
+        { src: "", alt: "Bruno Lima", text: "BL", color: UiPalette.primary },
+        { src: "", alt: "Carla Mendes", text: "CM", color: UiPalette.primary },
     ];
 
     StoryHeading { text: root.pt ? "Pilha de avatares" : "Avatar stack"; }
     CaptionRow {
         caption: "fits (3 of 4)";
-        AvatarStack { people: root.three; max: 4; }
+        AvatarGroup { items: root.three; max: 4; }
     }
     CaptionRow {
         caption: "overflow (6, 4 slots)";
-        AvatarStack { people: root.six; max: 4; }
+        AvatarGroup { items: root.six; max: 4; }
     }
     CaptionRow {
         caption: "small, overflow (6, 3)";
-        AvatarStack { people: root.six; max: 3; size: AvatarSize.sm; }
+        AvatarGroup { items: root.six; max: 3; size: Size.sm; }
     }
 }
 
@@ -617,7 +619,7 @@ export component FieldStory inherits VerticalLayout {
         Field { label: "Quantity";
             InputNumber { value: 2; text: "2"; minimum: 0; maximum: 10; accessible-name: "Quantity"; }
         }
-        Button { text: "Save"; variant: ButtonVariant.primary; }
+        Button { label: "Save"; variant: ButtonVariant.solid;}
     }
 }
 
@@ -1150,14 +1152,14 @@ component PopoverDemo inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: root.pt ? "Renomear" : "Rename";
-        variant: ButtonVariant.secondary;
+        label: root.pt ? "Renomear" : "Rename";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
         pointer-pressed => { pop.trigger-pressed(); }
-        clicked => {
+        click => {
             trig.focus-me();
             pop.trigger-clicked();
-        }
-    }
+        }}
 
     pop := Popover {
         accessible-name: root.pt ? "Renomear" : "Rename";
@@ -1175,8 +1177,8 @@ component PopoverDemo inherits Rectangle {
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 alignment: end;
-                Button { text: root.pt ? "Cancelar" : "Cancel"; variant: ButtonVariant.secondary; }
-                Button { text: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.primary; }
+                Button { label: root.pt ? "Cancelar" : "Cancel"; variant: ButtonVariant.outline;  color: UiPalette.neutral;}
+                Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
             }
         }
     }
@@ -1257,15 +1259,15 @@ component MenuDemo inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: root.pt ? "Ações" : "Actions";
-        variant: ButtonVariant.secondary;
+        label: root.pt ? "Ações" : "Actions";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
         down-pressed => { menu.open(); }
         pointer-pressed => { menu.trigger-pressed(); }
-        clicked => {
+        click => {
             trig.focus-me();
             menu.trigger-clicked();
-        }
-    }
+        }}
 
     menu := Menu {
         accessible-name: root.pt ? "Ações" : "Actions";
@@ -1409,13 +1411,13 @@ component DialogDemo inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: root.pt ? "Abrir" : "Open";
-        variant: ButtonVariant.secondary;
-        clicked => {
+        label: root.pt ? "Abrir" : "Open";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
+        click => {
             trig.focus-me();
             dlg.open();
-        }
-    }
+        }}
 
     dlg := Dialog {
         title: root.pt ? "Renomear projeto" : "Rename project";
@@ -1424,8 +1426,8 @@ component DialogDemo inherits Rectangle {
         host-width: root.host-width;
         host-height: root.host-height;
         actions: [
-            { text: root.pt ? "Cancelar" : "Cancel", variant: ButtonVariant.secondary },
-            { text: root.pt ? "Salvar" : "Save", variant: ButtonVariant.primary },
+            { text: root.pt ? "Cancelar" : "Cancel", variant: ButtonVariant.outline },
+            { text: root.pt ? "Salvar" : "Save", variant: ButtonVariant.solid },
         ];
 
         action-clicked(index) => {
@@ -1467,13 +1469,13 @@ component ConfirmDemo inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: root.pt ? "Excluir" : "Delete";
-        variant: ButtonVariant.secondary;
-        clicked => {
+        label: root.pt ? "Excluir" : "Delete";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
+        click => {
             trig.focus-me();
             dlg.open();
-        }
-    }
+        }}
 
     dlg := Confirm {
         title: root.pt ? "Excluir arquivo?" : "Delete file?";
@@ -1543,13 +1545,13 @@ component SlideoverDemo inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: root.pt ? "Abrir" : "Open";
-        variant: ButtonVariant.secondary;
-        clicked => {
+        label: root.pt ? "Abrir" : "Open";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
+        click => {
             trig.focus-me();
             sh.open();
-        }
-    }
+        }}
 
     sh := Slideover {
         title: root.pt ? "Detalhes" : "Details";
@@ -1558,8 +1560,8 @@ component SlideoverDemo inherits Rectangle {
         host-width: root.host-width;
         host-height: root.host-height;
         actions: [
-            { text: root.pt ? "Cancelar" : "Cancel", variant: ButtonVariant.secondary },
-            { text: root.pt ? "Salvar" : "Save", variant: ButtonVariant.primary },
+            { text: root.pt ? "Cancelar" : "Cancel", variant: ButtonVariant.outline },
+            { text: root.pt ? "Salvar" : "Save", variant: ButtonVariant.solid },
         ];
 
         action-clicked(index) => {
@@ -1764,17 +1766,17 @@ export component StatusDotStory inherits VerticalLayout {
     StoryHeading { text: "Status dot"; }
 
     CaptionRow { caption: "With label";
-        StatusDot { tone: BadgeTone.neutral; label: "Not started"; }
-        StatusDot { tone: BadgeTone.accent; label: "In progress"; }
-        StatusDot { tone: BadgeTone.success; label: "Synced"; }
-        StatusDot { tone: BadgeTone.warning; label: "Behind"; }
-        StatusDot { tone: BadgeTone.danger; label: "Failed"; }
-        StatusDot { tone: BadgeTone.info; label: "Queued"; }
+        StatusDot { tone: UiPalette.neutral; label: "Not started"; }
+        StatusDot { tone: UiPalette.primary; label: "In progress"; }
+        StatusDot { tone: UiPalette.success; label: "Synced"; }
+        StatusDot { tone: UiPalette.warning; label: "Behind"; }
+        StatusDot { tone: UiPalette.error; label: "Failed"; }
+        StatusDot { tone: UiPalette.info; label: "Queued"; }
     }
     CaptionRow { caption: "Bare dot";
-        StatusDot { tone: BadgeTone.success; accessible-name: "Synced"; }
-        StatusDot { tone: BadgeTone.warning; accessible-name: "Behind"; }
-        StatusDot { tone: BadgeTone.danger; accessible-name: "Failed"; }
+        StatusDot { tone: UiPalette.success; accessible-name: "Synced"; }
+        StatusDot { tone: UiPalette.warning; accessible-name: "Behind"; }
+        StatusDot { tone: UiPalette.error; accessible-name: "Failed"; }
     }
 }
 
@@ -2113,9 +2115,9 @@ export component TimelineStory inherits VerticalLayout {
         Timeline {
             width: 360px;
             events: [
-                { when: "11 Nov, 09:40", title: "Build passed", body: "Release candidate 3 built.", tone: BadgeTone.success },
-                { when: "10 Nov, 17:05", title: "Review requested", body: "Waiting on design sign-off.", tone: BadgeTone.warning },
-                { when: "9 Nov, 08:12", title: "Project created", body: "", tone: BadgeTone.neutral },
+                { when: "11 Nov, 09:40", title: "Build passed", body: "Release candidate 3 built.", tone: UiPalette.success },
+                { when: "10 Nov, 17:05", title: "Review requested", body: "Waiting on design sign-off.", tone: UiPalette.warning },
+                { when: "9 Nov, 08:12", title: "Project created", body: "", tone: UiPalette.neutral },
             ];
         }
     }
@@ -2196,13 +2198,13 @@ component ImageViewerDemo inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: root.pt ? "Abrir" : "Open";
-        variant: ButtonVariant.secondary;
-        clicked => {
+        label: root.pt ? "Abrir" : "Open";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
+        click => {
             trig.focus-me();
             viewer.open();
-        }
-    }
+        }}
 
     viewer := ImageViewer {
         images: root.single
@@ -2302,13 +2304,13 @@ export component ToolbarRowStory inherits VerticalLayout {
     CaptionRow { caption: "Groups, spacer";
         ToolbarRow {
             width: 480px;
-            IconButton { icon: Icons.folder-open; label: "Open"; }
-            IconButton { icon: Icons.copy; label: "Copy"; }
+            Button { icon: "folder-open"; label: "Open";}
+            Button { icon: "copy"; label: "Copy";}
             ToolDivider { }
-            IconButton { icon: Icons.trash; label: "Delete"; enabled: false; }
-            IconButton { icon: Icons.check; label: "Check"; }
+            Button { icon: "trash"; label: "Delete"; disabled: true;}
+            Button { icon: "check"; label: "Check";}
             Rectangle { horizontal-stretch: 1; }
-            IconButton { icon: Icons.x; label: "Close"; }
+            Button { icon: "x"; label: "Close";}
         }
     }
 }
@@ -2326,7 +2328,7 @@ export component ActionRowStory inherits VerticalLayout {
         ActionRow {
             width: 480px;
             show-confirm: true;
-            Button { text: "Rotate"; variant: ButtonVariant.ghost; }
+            Button { label: "Rotate"; variant: ButtonVariant.ghost;}
         }
     }
     CaptionRow { caption: "No buttons";
@@ -2919,7 +2921,7 @@ export component FormStory inherits VerticalLayout {
         Field { label: "Email"; help: root.pt ? "Nunca compartilhamos." : "We never share it.";
             Input { placeholder: "you@example.com"; leading-icon: Icons.mail; accessible-name: "Email"; }
         }
-        Button { text: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.primary; }
+        Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
     }
     if root.variant == 1 : FieldForm {
         width: 420px;
@@ -2929,7 +2931,7 @@ export component FormStory inherits VerticalLayout {
         Field { label: "Email"; help: root.pt ? "Nunca compartilhamos." : "We never share it.";
             Input { text: "ada@example.com"; leading-icon: Icons.mail; accessible-name: "Email"; }
         }
-        Button { text: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.primary; }
+        Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
     }
     if root.variant == 2 : FieldForm {
         width: 420px;
@@ -2939,7 +2941,7 @@ export component FormStory inherits VerticalLayout {
         Field { label: "Email"; error: root.pt ? "Digite um email valido." : "Enter a valid email address.";
             Input { text: "ada@"; invalid: true; leading-icon: Icons.mail; accessible-name: "Email"; }
         }
-        Button { text: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.primary; }
+        Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
     }
 }
 

@@ -5,11 +5,14 @@
 // The org chart draws only the rows that are open (the Rust side lists them). A row's arrow opens and closes it; the name opens
 // the person's profile. "Find person" opens the path to the first match and highlights it.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
@@ -81,21 +84,21 @@ export component TeamsPage inherits Rectangle {
             spacing: Tokens.space-2;
 
             Button {
-                text: "List";
-                accessible-name: "List view";
-                variant: root.view == 0 ? ButtonVariant.primary : ButtonVariant.secondary;
-                clicked => {
+                label: "List";
+                aria-label: "List view";
+                variant: root.view == 0 ? ButtonVariant.solid : ButtonVariant.outline; 
+                color: root.view == 0 ? UiPalette.primary : UiPalette.neutral;
+                click => {
                     root.view = 0;
-                }
-            }
+                }}
             Button {
-                text: "Tree";
-                accessible-name: "Tree view, the org chart";
-                variant: root.view == 1 ? ButtonVariant.primary : ButtonVariant.secondary;
-                clicked => {
+                label: "Tree";
+                aria-label: "Tree view, the org chart";
+                variant: root.view == 1 ? ButtonVariant.solid : ButtonVariant.outline; 
+                color: root.view == 1 ? UiPalette.primary : UiPalette.neutral;
+                click => {
                     root.view = 1;
-                }
-            }
+                }}
         }
 
         if root.state != PageLoadState.loaded : PageState {
@@ -193,9 +196,9 @@ export component TeamsPage inherits Rectangle {
                                 }
                             }
                             if !row.placeholder : Avatar {
-                                name: row.name;
-                                initials: row.initials;
-                                source: row.avatar;
+                                alt: row.name;
+                                text: row.initials;
+                                src: row.avatar;
                             }
                             Rectangle {
                                 horizontal-stretch: 1;

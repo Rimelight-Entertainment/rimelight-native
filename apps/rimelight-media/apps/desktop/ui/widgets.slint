@@ -1,5 +1,5 @@
 // Media's own controls that the shared rimelight_ui components cannot replace without losing behaviour. Everything else
-// (Button, IconButton, Switch, Slider, Card, ToolbarRow, ActionRow, ToolDivider, FileKindTile, RecentList, Dialog) comes
+// (Button, Button, Switch, Slider, Card, ToolbarRow, ActionRow, ToolDivider, FileKindTile, RecentList, Dialog) comes
 // from @rimelight_ui. The kept pieces and why:
 // - Choice: the row struct the track and subtitle lists fill (Rust builds it, ui::Choice).
 // - StageIconButton: the light-on-dark button for the picture and capture stage (the shared Button cannot take a tint).
@@ -11,12 +11,13 @@
 // - BarState: Media's theme and language state for the status bar.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
-import { Tooltip, TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { RecentList, RecentItem, FileKindStyle, FileKindStyles } from "@rimelight_ui/components/recent-list.slint";
 import { StatusButton, StatusLanguage, StatusPin } from "@rimelight_shell/components/status-bar.slint";
@@ -27,13 +28,13 @@ export struct Choice {
     selected: bool,
 }
 
-// The toolbar and status-bar icon button: the shared IconButton, always the ghost variant (no outline), as Media always had.
-export component ToolButton inherits IconButton {
+// The toolbar and status-bar icon button: the shared Button, always the ghost variant (no outline), as Media always had.
+export component ToolButton inherits Button {
     variant: ButtonVariant.ghost;
 }
 
 // An icon button on the dark picture and capture stage: the light icon, with the stage's hover and pressed fills. The
-// shared IconButton's colours cannot be changed, so the stage keeps its own. The tooltip is the shared Tooltip.
+// shared Button's colours cannot be changed, so the stage keeps its own. The tooltip is the shared Tooltip.
 export component StageIconButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
@@ -118,10 +119,10 @@ export component ConfirmDialog inherits Rectangle {
             // Cancel bottom-left; Don't save then Save flush right, with the same gap as Tokens.space-2 elsewhere.
             HorizontalLayout {
                 spacing: Tokens.space-2;
-                Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { root.answer(2); } }
+                Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { root.answer(2); }}
                 Rectangle { horizontal-stretch: 1; }
-                if root.secondary-text != "": Button { text: root.secondary-text; variant: ButtonVariant.secondary; clicked => { root.answer(1); } }
-                Button { text: root.primary-text; variant: ButtonVariant.primary; clicked => { root.answer(0); } }
+                if root.secondary-text != "": Button { label: root.secondary-text; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { root.answer(1); }}
+                Button { label: root.primary-text; variant: ButtonVariant.solid; click => { root.answer(0); }}
             }
         }
     }
@@ -349,17 +350,16 @@ export component EmptyState inherits Rectangle {
                             alignment: center;
                             spacing: Tokens.space-2;
                             Button {
-                                text: root.open-text;
-                                variant: ButtonVariant.primary;
-                                leading-icon: Icons.folder-open;
-                                clicked => { root.open(); }
-                            }
+                                label: root.open-text;
+                                variant: ButtonVariant.solid;
+                                leading-icon: "folder-open";
+                                click => { root.open(); }}
                             if root.new-text != "": Button {
-                                text: root.new-text;
-                                variant: ButtonVariant.secondary;
+                                label: root.new-text;
+                                variant: ButtonVariant.outline;
+                                color: UiPalette.neutral;
                                 leading-icon: root.new-icon;
-                                clicked => { root.new-file(); }
-                            }
+                                click => { root.new-file(); }}
                         }
                     }
                     VerticalLayout {

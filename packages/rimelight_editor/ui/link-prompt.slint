@@ -1,8 +1,9 @@
 // The link prompt (design section 6): a URL for the selected text, an open-in-new-tab switch, Apply, Remove link and
 // Cancel. The block editor opens it (Ctrl+K or the toolbar) and handles the three callbacks.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 
 export component LinkPrompt inherits Rectangle {
@@ -69,27 +70,24 @@ export component LinkPrompt inherits Rectangle {
             spacing: Tokens.space-1;
 
             Button {
-                text: "Remove link";
-                size: ButtonSize.sm;
+                label: "Remove link";
+                size: Size.sm;
                 variant: ButtonVariant.ghost;
-                enabled: root.has-link;
-                clicked => { root.removed(); }
-            }
+                disabled: !(root.has-link);
+                click => { root.removed(); }}
 
             Rectangle { horizontal-stretch: 1; }
 
             Button {
-                text: "Cancel";
-                size: ButtonSize.sm;
-                clicked => { root.dismissed(); }
-            }
+                label: "Cancel";
+                size: Size.sm;
+                click => { root.dismissed(); }}
 
             Button {
-                text: "Apply";
-                size: ButtonSize.sm;
-                variant: ButtonVariant.primary;
-                clicked => { root.submitted(field.text, root.tab); }
-            }
+                label: "Apply";
+                size: Size.sm;
+                variant: ButtonVariant.solid;
+                click => { root.submitted(field.text, root.tab); }}
         }
     }
 }

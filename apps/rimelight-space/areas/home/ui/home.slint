@@ -9,10 +9,11 @@
 // Layout. The cards sit in a GridLayout that fills the page width: two columns from the phone breakpoint, one column below it.
 // The page reports `opened` from its `init`, so both cards load whenever the route becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 
@@ -218,13 +219,12 @@ export component HomePage inherits Rectangle {
                                 horizontal-stretch: 1;
                             }
                             Button {
-                                text: "View all";
-                                accessible-name: "View all canvases";
+                                label: "View all";
+                                aria-label: "View all canvases";
                                 variant: ButtonVariant.ghost;
-                                clicked => {
+                                click => {
                                     HomeState.view-all-canvases();
-                                }
-                            }
+                                }}
                         }
 
                         if HomeState.canvases-state != PageLoadState.loaded : PageState {

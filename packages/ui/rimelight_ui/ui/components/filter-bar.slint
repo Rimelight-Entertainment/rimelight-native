@@ -9,9 +9,10 @@
 // `chip-removed(key)` fires with the key of the chip whose remove button was pressed; the chip is not removed here.
 // `cleared()` fires for "Clear all"; the caller clears the chips and, if it wants, the query.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Search } from "search.slint";
-import { Tag } from "tag.slint";
-import { Button, ButtonVariant, ButtonSize } from "button.slint";
+import { Chip } from "chip.slint";
+import { Button } from "button.slint";
 
 export struct FilterChip {
     // The caller's identifier, returned by `chip-removed`.
@@ -59,18 +60,17 @@ export component FilterBar inherits HorizontalLayout {
         changed(text) => { root.query-changed(text); }
     }
 
-    for chip in root.chips : Tag {
+    for chip in root.chips : Chip {
         label: chip.label;
         removable: true;
         remove-label: "Remove \{chip.label}";
-        removed => { root.chip-removed(chip.key); }
+        remove => { root.chip-removed(chip.key); }
     }
 
     Button {
-        text: root.clear-all-label;
+        label: root.clear-all-label;
         variant: ButtonVariant.ghost;
-        size: ButtonSize.md;
-        enabled: root.chips.length > 0;
-        clicked => { root.cleared(); }
-    }
+        size: Size.md;
+        disabled: !(root.chips.length > 0);
+        click => { root.cleared(); }}
 }

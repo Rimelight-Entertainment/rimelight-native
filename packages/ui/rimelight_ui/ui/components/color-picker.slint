@@ -12,8 +12,9 @@
 // that is not a hex colour (`#RGB` or `#RRGGBB`, the `#` optional) is refused and the fields show the current value again.
 // Text that is not a number in range is refused the same way.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { Button } from "button.slint";
 import { Input } from "input.slint";
 import { Popover } from "popover.slint";
 
@@ -593,17 +594,16 @@ export component ColorField inherits FocusScope {
 
         trig := Button {
             // Fills the row: the row is the field's own width, so a fixed width (admin tables) keeps the button full.
-            full-width: true;
-            text: ColorMath.color-to-hex(root.color);
-            accessible-name: root.accessible-name;
+            block: true;
+            label: ColorMath.color-to-hex(root.color);
+            aria-label: root.accessible-name;
             pointer-pressed => {
                 pop.trigger-pressed();
             }
-            clicked => {
+            click => {
                 trig.focus-me();
                 pop.trigger-clicked();
-            }
-        }
+            }}
     }
 
     pop := Popover {

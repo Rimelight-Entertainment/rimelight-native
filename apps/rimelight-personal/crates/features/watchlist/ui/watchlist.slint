@@ -4,8 +4,9 @@
 // The text the form fields hold is `in-out` here, so Rust reads it when the form is saved and the page keeps what the
 // user typed between views. No colour, size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
@@ -179,40 +180,36 @@ export component WatchlistPage inherits Rectangle {
         }
         for column[index] in root.column-chips : Button {
             visible: index > 0;
-            variant: column.visible ? ButtonVariant.secondary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            text: column.visible ? @tr("Hide {}", column.label) : @tr("Show {}", column.label);
-            accessible-name: column.visible ? @tr("Hide column {}", column.label) : @tr("Show column {}", column.label);
-            clicked => { root.column-toggle-requested(index); }
-        }
+            variant: column.visible ? ButtonVariant.outline : ButtonVariant.ghost; 
+            color: column.visible ? UiPalette.neutral : UiPalette.primary;
+            size: Size.sm;
+            label: column.visible ? @tr("Hide {}", column.label) : @tr("Show {}", column.label);
+            aria-label: column.visible ? @tr("Hide column {}", column.label) : @tr("Show column {}", column.label);
+            click => { root.column-toggle-requested(index); }}
         Button {
-            text: root.categories-label;
-            accessible-name: @tr("Manage categories");
-            clicked => { root.categories-requested(); }
-        }
+            label: root.categories-label;
+            aria-label: @tr("Manage categories");
+            click => { root.categories-requested(); }}
         Button {
-            text: root.archived ? @tr("Hide Archive") : @tr("Archive Bin");
-            accessible-name: @tr("Archive bin");
-            clicked => { root.archive-requested(); }
-        }
+            label: root.archived ? @tr("Hide Archive") : @tr("Archive Bin");
+            aria-label: @tr("Archive bin");
+            click => { root.archive-requested(); }}
         Button {
-            text: @tr("Edit");
-            enabled: root.selected-count == 1;
-            accessible-name: @tr("Edit selected entry");
-            clicked => { root.edit-selected-requested(); }
-        }
+            label: @tr("Edit");
+            disabled: !(root.selected-count == 1);
+            aria-label: @tr("Edit selected entry");
+            click => { root.edit-selected-requested(); }}
         Button {
-            text: @tr("Delete selected");
-            variant: ButtonVariant.danger;
-            enabled: root.selected-count > 0;
-            accessible-name: @tr("Delete selected entries");
-            clicked => { root.delete-selected-requested(); }
-        }
+            label: @tr("Delete selected");
+            variant: ButtonVariant.solid;
+            color: UiPalette.error;
+            disabled: !(root.selected-count > 0);
+            aria-label: @tr("Delete selected entries");
+            click => { root.delete-selected-requested(); }}
         Button {
-            text: @tr("Export CSV");
-            accessible-name: @tr("Export CSV");
-            clicked => { root.export-requested(); }
-        }
+            label: @tr("Export CSV");
+            aria-label: @tr("Export CSV");
+            click => { root.export-requested(); }}
     }
 
     }
@@ -232,11 +229,10 @@ export component WatchlistPage inherits Rectangle {
                 text <=> root.new-category;
             }
             Button {
-                text: @tr("Add");
-                accessible-name: @tr("Add category");
-                variant: ButtonVariant.primary;
-                clicked => { root.category-add-requested(root.new-category); }
-            }
+                label: @tr("Add");
+                aria-label: @tr("Add category");
+                variant: ButtonVariant.solid;
+                click => { root.category-add-requested(root.new-category); }}
         }
         Text {
             text: root.categories-count-label;
@@ -266,21 +262,19 @@ export component WatchlistPage inherits Rectangle {
                 font-weight: Type.body.weight;
             }
             Button {
-                text: @tr("Delete category");
-                accessible-name: @tr("Delete category {}", category.label);
+                label: @tr("Delete category");
+                aria-label: @tr("Delete category {}", category.label);
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.category-delete-requested(category.id); }
-            }
+                size: Size.sm;
+                click => { root.category-delete-requested(category.id); }}
         }
         HorizontalLayout {
             alignment: end;
 
             Button {
-                text: @tr("Done");
-                accessible-name: @tr("Done");
-                clicked => { category-dlg.close(); }
-            }
+                label: @tr("Done");
+                aria-label: @tr("Done");
+                click => { category-dlg.close(); }}
         }
     }
 
@@ -511,17 +505,15 @@ export component WatchlistPage inherits Rectangle {
                 spacing: Tokens.space-2;
 
                 Button {
-                    text: @tr("Cancel");
-                    accessible-name: @tr("Cancel");
-                    clicked => { form-dlg.close(); }
-                }
+                    label: @tr("Cancel");
+                    aria-label: @tr("Cancel");
+                    click => { form-dlg.close(); }}
                 Button {
-                    text: root.form-save-label;
-                    accessible-name: root.form-save-label;
-                    variant: ButtonVariant.primary;
-                    enabled: root.form-can-save && root.draft-title != "";
-                    clicked => { root.form-submit-requested(); }
-                }
+                    label: root.form-save-label;
+                    aria-label: root.form-save-label;
+                    variant: ButtonVariant.solid;
+                    disabled: !(root.form-can-save && root.draft-title != "");
+                    click => { root.form-submit-requested(); }}
             }
         }
     }

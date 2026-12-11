@@ -1,0 +1,86 @@
+// Meter. A value within a known range (native meter semantics). The look comes only from the spec theme (Ui.box, slot
+// "root"): the root box is the track, and the root's `fill` colour draws the filled part. The spec's meter theme has no
+// styles yet (its root base is empty), so until the spec gives it a look the bar draws no colour; see the report.
+//
+// Accessibility: Slint has no meter role, so the bar announces as a progress indicator, as a percentage of the range.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+
+// The utility strings for the theme slot (web `ui` prop). `root` also takes the `class` prop.
+export struct MeterUi {
+    root: string,
+}
+
+// Not a Rectangle: `inherits Rectangle` would reserve the `color` property, and the spec prop is `color`.
+export component Meter {
+    // Current value.
+    in property <float> value: 0;
+    // Lowest value of the range.
+    in property <float> min: 0;
+    // Highest value of the range.
+    in property <float> max: 1;
+    // Palette for the fill.
+    in property <UiPalette> color: UiPalette.primary;
+    // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
+    in property <MeterUi> ui;
+    in property <string> class;
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "color=" + root.palette-name(root.color);
+
+    // A meter takes no pointer or keyboard input, so its state is always the rest state.
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("meter", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+
+    // The value as a fraction of the range, clamped to 0 through 1.
+    property <float> fraction: root.max > root.min ? Math.max(0, Math.min(1, (root.value - root.min) / (root.max - root.min))) : 0;
+
+    accessible-role: progress-indicator;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value: "\{round(root.fraction * 100)} percent";
+
+    // The track is the theme's root box. A width from the class fills the parent otherwise (w-full).
+    min-width: root-style.width > 0px ? root-style.width : 0px;
+    max-width: root-style.width > 0px ? root-style.width : 100000px;
+    horizontal-stretch: root-style.width > 0px ? 0 : 1;
+    min-height: root-style.height;
+    max-height: root-style.height;
+    visible: root-style.visible;
+
+    track := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: root-style.radius-top-left;
+        background: root-style.background;
+        clip: true;
+
+        // The filled part: the root's fill colour, from the theme.
+        fill := Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width * root.fraction;
+            height: parent.height;
+            border-radius: root-style.radius-top-left;
+            background: root-style.fill;
+        }
+    }
+}

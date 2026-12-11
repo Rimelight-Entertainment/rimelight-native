@@ -1,0 +1,33 @@
+// Icon. Spec: packages/design/spec/components/Icon.json (web RLIcon). An icon from the shared collections, drawn at a token
+// size. Decorative: it has no accessible role, so assistive tech skips it. The size and the tint come from the theme
+// ("icon" root, through Ui.box and Ui.text).
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+
+export component Icon {
+    // Icon name, `set:name` or a Rimelight name. Required.
+    in property <string> name;
+    in property <Size> size: Size.md;
+
+    out property <string> variant-key: "size=" + (root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm"
+        : (root.size == Size.lg ? "lg"
+        : (root.size == Size.xl ? "xl" : "md"))));
+
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("icon", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    // The tint: the theme's text colour for the root.
+    property <UiTextStyle> root-text: Ui.text("icon", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+
+    accessible-role: none;
+    width: root-style.width;
+    height: root-style.height;
+
+    icon-image := Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.icon-for(root.name);
+        colorize: root-text.color;
+    }
+}

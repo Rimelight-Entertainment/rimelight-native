@@ -9,9 +9,10 @@
 // a picture (page_data::decode_picture) and wrapping it (page_data::picture) on the UI thread. Until that is ready, leave
 // `thumbnail` empty: the tile then shows the file icon.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "button.slint";
+import { Button } from "button.slint";
 
 // One attachment as the tile shows it. `size` is text (for example "2.4 MB"). `is-image` picks the thumbnail; `thumbnail`
 // is read only then.
@@ -104,14 +105,13 @@ export component AttachmentTile inherits Rectangle {
             }
 
             if root.item.changeable : Button {
-                text: "Delete";
+                label: "Delete";
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                accessible-name: "Delete attachment " + root.item.name;
-                clicked => {
+                size: Size.sm;
+                aria-label: "Delete attachment " + root.item.name;
+                click => {
                     root.delete();
-                }
-            }
+                }}
         }
     }
 }

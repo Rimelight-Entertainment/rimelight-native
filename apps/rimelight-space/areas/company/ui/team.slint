@@ -2,12 +2,14 @@
 // crates/areas/company/src/team.rs, which sets the window's `team-*` properties. The page reports `opened` with its route from its
 // `init` and when the route changes. The lead and each member open their profile.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { EmployeeRow } from "employees.slint";
 
 // The team as the page shows it. Empty strings mean "not set". `members` counts the people in the team.
@@ -88,9 +90,8 @@ export component TeamPage inherits Rectangle {
                         font-weight: Type.body.weight;
                     }
                     Button {
-                        text: "Content";
-                        clicked => { root.open-content(); }
-                    }
+                        label: "Content";
+                        click => { root.open-content(); }}
                     HorizontalLayout {
                         alignment: start;
                         spacing: Tokens.space-3;
@@ -121,10 +122,10 @@ export component TeamPage inherits Rectangle {
                                 alignment: start;
 
                                 Avatar {
-                                    name: root.view.lead-name;
-                                    initials: root.view.lead-initials;
-                                    source: root.view.lead-avatar;
-                                    size: AvatarSize.sm;
+                                    alt: root.view.lead-name;
+                                    text: root.view.lead-initials;
+                                    src: root.view.lead-avatar;
+                                    size: Size.sm;
                                 }
                                 Text {
                                     text: root.view.lead-name;
@@ -186,9 +187,9 @@ export component TeamPage inherits Rectangle {
                             alignment: start;
 
                             Avatar {
-                                name: member.name;
-                                initials: member.initials;
-                                source: member.avatar;
+                                alt: member.name;
+                                text: member.initials;
+                                src: member.avatar;
                             }
                             VerticalLayout {
                                 alignment: center;

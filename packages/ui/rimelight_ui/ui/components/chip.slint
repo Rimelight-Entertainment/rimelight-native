@@ -1,0 +1,160 @@
+// Chip (tier 1; spec packages/design/spec/components/Chip.json; the Slint `Tag` is renamed to Chip). A removable tag: a
+// short label the user can remove, such as a selected filter or an entry in InputTags. A static label is Badge.
+// The look comes from the theme slots "root" (the wrapper), "base" (the tag) and "label" through Ui.box and Ui.text. The
+// utility string `class` applies to the root slot.
+//
+// Keyboard: the remove button is a FocusScope, so Tab reaches it (only when `removable` and not `disabled`). Enter and Space
+// call `remove`. A pointer click calls `remove` too and does not move focus (focus-on-click is false).
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette, Size, ChipVariant } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+
+export component Chip {
+    // Text of the chip.
+    in property <string> label;
+    // Colour of the chip.
+    in property <UiPalette> color: UiPalette.primary;
+    // Visual style.
+    in property <ChipVariant> variant: ChipVariant.soft;
+    // Height and text size.
+    in property <Size> size: Size.md;
+    // Shows a remove button. Activating it fires `remove`; the caller removes the chip.
+    in property <bool> removable: false;
+    // Accessible name of the remove button.
+    in property <string> remove-label: "Remove";
+    // Not removable and not focusable.
+    in property <bool> disabled: false;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+
+    // Fired when the remove button is activated.
+    callback remove();
+
+    pure function variant-name(v: ChipVariant) -> string {
+        if (v == ChipVariant.solid) { return "solid"; }
+        if (v == ChipVariant.outline) { return "outline"; }
+        if (v == ChipVariant.subtle) { return "subtle"; }
+        return "soft";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant key for the theme resolver.
+    out property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " color=" + root.palette-name(root.color)
+        + " size=" + root.size-name(root.size);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("chip", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> base-style: Ui.box("chip", "base", root.variant-key, "", root.rest, root.rest, Ui.env);
+    // Text inherits from the root slot, so the root's class comes first.
+    property <UiTextStyle> label-style: Ui.text("chip", "label", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+
+    // The tag's height is the theme's height, or the shared control height when the theme sets none.
+    width: row.preferred-width;
+    height: root-style.height > 0px ? root-style.height
+        : (base-style.height > 0px ? base-style.height : Tokens.size-control-sm);
+
+    accessible-role: text;
+    accessible-label: root.label;
+
+    tag := Rectangle {
+        visible: base-style.visible;
+        opacity: base-style.opacity;
+        width: parent.width;
+        height: parent.height;
+        background: base-style.background;
+        border-width: base-style.border-width;
+        border-color: base-style.border-color;
+        border-top-left-radius: base-style.radius-top-left;
+        border-top-right-radius: base-style.radius-top-right;
+        border-bottom-left-radius: base-style.radius-bottom-left;
+        border-bottom-right-radius: base-style.radius-bottom-right;
+
+        row := HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: base-style.padding-left;
+            padding-top: base-style.padding-top;
+            padding-right: root.removable ? base-style.padding-right / 2 : base-style.padding-right;
+            padding-bottom: base-style.padding-bottom;
+            spacing: base-style.spacing;
+            alignment: center;
+
+            Text {
+                text: root.label;
+                color: label-style.color;
+                font-family: label-style.font-family;
+                font-size: label-style.font-size;
+                font-weight: label-style.font-weight;
+                vertical-alignment: center;
+            }
+
+            // Always present so the focus scope exists. Zero width when the chip is not removable.
+            rm-box := Rectangle {
+                visible: root.removable;
+                width: root.removable ? Tokens.icon-small * Tokens.text-factor : 0px;
+                height: parent.height;
+
+                accessible-role: button;
+                accessible-label: root.remove-label;
+                accessible-enabled: root.removable && !root.disabled;
+                accessible-action-default => {
+                    if (root.removable && !root.disabled) {
+                        root.remove();
+                    }
+                }
+
+                Image {
+                    source: Icons.icon-for("close");
+                    colorize: label-style.color;
+                    width: Tokens.icon-small * Tokens.text-factor;
+                    height: Tokens.icon-small * Tokens.text-factor;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+
+                rm-ta := TouchArea {
+                    enabled: root.removable && !root.disabled;
+                    clicked => {
+                        root.remove();
+                    }
+                }
+
+                rm-fs := FocusScope {
+                    enabled: root.removable && !root.disabled;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Space || event.text == Key.Return) {
+                            root.remove();
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+            }
+        }
+    }
+}

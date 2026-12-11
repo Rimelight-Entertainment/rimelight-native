@@ -1,9 +1,10 @@
 // The About dialog is shared (packages/ui/rimelight_shell/ui/about.slint). This file keeps the backend update overlay.
 import { Button } from "std-widgets.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
-import { ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+
 
 // The backend update, offered after sign-in when the backend is not the one this app ships with (src/shell.rs runs it).
 // Stages: 0 prompt, 1 busy (`step`: 0 signing in, 1 checking, 2 updating), 2 confirm the deletions, 3 failed, 4 done,
@@ -111,41 +112,35 @@ export component BackendUpdateOverlay inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: end;
                 if (root.stage == 0 || root.stage == 3 || root.stage == 5) && !root.mandatory : Button {
-                    text: @tr("Later");
+                    label: @tr("Later");
                     height: 30px;
-                    clicked => { root.later-clicked(); }
-                }
+                    click => { root.later-clicked(); }}
                 if root.stage == 0 || root.stage == 5 : Button {
-                    text: @tr("Update backend");
+                    label: @tr("Update backend");
                     primary: true;
                     height: 30px;
-                    clicked => { root.update-clicked(); }
-                }
+                    click => { root.update-clicked(); }}
                 if root.stage == 3 : Button {
-                    text: @tr("Try again");
+                    label: @tr("Try again");
                     primary: true;
                     height: 30px;
-                    clicked => { root.retry-clicked(); }
-                }
+                    click => { root.retry-clicked(); }}
                 if root.stage == 2 : Button {
-                    text: @tr("Delete and update");
+                    label: @tr("Delete and update");
                     height: 30px;
-                    clicked => { root.delete-clicked(); }
-                }
+                    click => { root.delete-clicked(); }}
                 if root.stage == 2 : Button {
-                    text: @tr("Cancel");
+                    label: @tr("Cancel");
                     primary: true;
                     height: 30px;
-                    clicked => { root.cancel-clicked(); }
-                }
-                if root.stage == 4 : IconButton {
-                    label: @tr("Close");
+                    click => { root.cancel-clicked(); }}
+                if root.stage == 4 : Button {
+                    aria-label: @tr("Close");
                     tooltip: "Close";
-                    icon: Icons.x;
+                    icon: "x";
                     variant: ButtonVariant.ghost;
                     height: 30px;
-                    clicked => { root.close-clicked(); }
-                }
+                    click => { root.close-clicked(); }}
             }
         }
     }

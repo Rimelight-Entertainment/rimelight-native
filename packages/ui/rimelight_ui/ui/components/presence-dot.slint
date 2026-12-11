@@ -1,5 +1,5 @@
 // PresenceDot (P0.17 batch 1). A dot that shows whether a person is online, away, busy or offline. It uses the same
-// presence states as Avatar (the `Presence` enum in avatar.slint) and the same colours: online is success, away is
+// presence states as Avatar (the `Presence` enum in this file) and the same colours: online is success, away is
 // warning, busy is danger, offline is the strong border colour. `none` draws nothing and takes no space.
 //
 // The colour is never the only signal: set `accessible-name` to the text a screen reader should read, for example
@@ -7,7 +7,8 @@
 //
 // Keyboard: no focus stop and no keys. It is a read-only indicator.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Presence } from "avatar.slint";
+// The presence states of a person. Avatar has no presence; this dot owns the enum.
+export enum Presence { none, online, away, busy, offline }
 
 export component PresenceDot inherits Rectangle {
     in property <Presence> presence: Presence.online;

@@ -20,11 +20,11 @@
 //
 // Load state, empty and error come from `state`, through PageState. The board is drawn only when `state` is loaded.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
@@ -188,19 +188,18 @@ component BoardCardView inherits Rectangle {
                 font-size: Type.code.size;
                 font-weight: Type.code.weight;
             }
-            if root.show-move : ellipsis-btn := IconButton {
+            if root.show-move : ellipsis-btn := Button {
                 width: 24px;
                 height: 24px;
-                icon: Icons.ellipsis;
-                label: root.move-verb + " " + root.who;
+                icon: "ellipsis";
+                aria-label: root.move-verb + " " + root.who;
                 tooltip: root.move-tooltip;
                 variant: ButtonVariant.ghost;
                 pointer-pressed => { move-pop.trigger-pressed(); }
-                clicked => {
+                click => {
                     ellipsis-btn.focus-me();
                     move-pop.trigger-clicked();
-                }
-            }
+                }}
         }
 
         Text {
@@ -301,14 +300,13 @@ component BoardCardView inherits Rectangle {
             }
             for lane[index] in root.lanes : VerticalLayout {
                 if index != root.column : Button {
-                    text: lane.name;
-                    size: ButtonSize.sm;
-                    accessible-name: root.move-verb + " " + root.item.title + " to " + lane.name;
-                    clicked => {
+                    label: lane.name;
+                    size: Size.sm;
+                    aria-label: root.move-verb + " " + root.item.title + " to " + lane.name;
+                    click => {
                         move-pop.close();
                         root.moved(root.item.key, index);
-                    }
-                }
+                    }}
             }
         }
     }
@@ -564,14 +562,13 @@ export component BoardPage inherits Rectangle {
                         }
 
                         if root.add-label != "" : Button {
-                            text: root.add-label;
+                            label: root.add-label;
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            accessible-name: root.add-label + " to " + lane.name;
-                            clicked => {
+                            size: Size.sm;
+                            aria-label: root.add-label + " to " + lane.name;
+                            click => {
                                 root.add-card(index);
-                            }
-                        }
+                            }}
                     }
                 }
             }

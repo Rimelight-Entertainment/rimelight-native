@@ -3,15 +3,17 @@
 // The forms open in the shared Dialog. Choice fields use the shared Select, dates the shared DatePicker. No colour,
 // size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { Dialog, DialogSize, DialogAction } from "@rimelight_ui/components/dialog.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 
 export struct FinanceStat {
     label: string,
@@ -99,17 +101,16 @@ export component FinancesPage inherits VerticalLayout {
         alignment: start;
 
         Button {
-            text: @tr("Refresh");
-            size: ButtonSize.sm;
-            clicked => { root.refresh-requested(); }
-        }
+            label: @tr("Refresh");
+            size: Size.sm;
+            click => { root.refresh-requested(); }}
     }
 
     if root.loading : HorizontalLayout {
         spacing: Tokens.space-2;
         alignment: start;
         Spinner {
-            size: SpinnerSize.sm;
+            size: Size.sm;
         }
         Text {
             text: @tr("Loading…");
@@ -166,12 +167,11 @@ export component FinancesPage inherits VerticalLayout {
                 spacing: Tokens.space-2;
                 alignment: start;
                 for chip in root.chips : Button {
-                    text: chip.label;
-                    variant: chip.group == "new" ? ButtonVariant.secondary : (chip.selected ? ButtonVariant.primary : ButtonVariant.ghost);
-                    size: ButtonSize.sm;
-                    accessible-name: chip.label;
-                    clicked => { root.chip-requested(chip.group, chip.value); }
-                }
+                    label: chip.label;
+                    variant: chip.group == "new" ? ButtonVariant.outline : (chip.selected ? ButtonVariant.solid : ButtonVariant.ghost);
+                    size: Size.sm;
+                    aria-label: chip.label;
+                    click => { root.chip-requested(chip.group, chip.value); }}
             }
 
             if root.tab == "transactions" : Input {
@@ -226,38 +226,33 @@ export component FinancesPage inherits VerticalLayout {
                         font-weight: Type.body.weight;
                     }
                     if row.primary-label != "" : Button {
-                        text: row.primary-label;
-                        size: ButtonSize.sm;
-                        accessible-name: row.primary-label + " " + row.title;
-                        clicked => { root.row-primary-requested(row.id); }
-                    }
+                        label: row.primary-label;
+                        size: Size.sm;
+                        aria-label: row.primary-label + " " + row.title;
+                        click => { root.row-primary-requested(row.id); }}
                     if row.secondary-label != "" : Button {
-                        text: row.secondary-label;
-                        size: ButtonSize.sm;
-                        accessible-name: row.secondary-label + " " + row.title;
-                        clicked => { root.row-secondary-requested(row.id); }
-                    }
+                        label: row.secondary-label;
+                        size: Size.sm;
+                        aria-label: row.secondary-label + " " + row.title;
+                        click => { root.row-secondary-requested(row.id); }}
                     if row.copy-text != "" : Button {
-                        text: @tr("Copy PIX");
+                        label: @tr("Copy PIX");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        accessible-name: @tr("Copy PIX key of {}", row.title);
-                        clicked => { root.copy-requested(row.copy-text); }
-                    }
+                        size: Size.sm;
+                        aria-label: @tr("Copy PIX key of {}", row.title);
+                        click => { root.copy-requested(row.copy-text); }}
                     if row.can-edit : Button {
-                        text: @tr("Edit");
+                        label: @tr("Edit");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        accessible-name: @tr("Edit {}", row.title);
-                        clicked => { root.row-edit-requested(row.id); }
-                    }
+                        size: Size.sm;
+                        aria-label: @tr("Edit {}", row.title);
+                        click => { root.row-edit-requested(row.id); }}
                     if row.can-delete : Button {
-                        text: @tr("Delete");
+                        label: @tr("Delete");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        accessible-name: @tr("Delete {}", row.title);
-                        clicked => { root.row-delete-requested(row.id); }
-                    }
+                        size: Size.sm;
+                        aria-label: @tr("Delete {}", row.title);
+                        click => { root.row-delete-requested(row.id); }}
                 }
             }
         }
@@ -266,7 +261,7 @@ export component FinancesPage inherits VerticalLayout {
     if root.form-open : Dialog {
         title: root.form-title;
         actions: [
-            { text: root.form-submit, variant: ButtonVariant.primary },
+            { text: root.form-submit, variant: ButtonVariant.solid },
             { text: @tr("Cancel"), variant: ButtonVariant.ghost },
         ];
         action-clicked(index) => {

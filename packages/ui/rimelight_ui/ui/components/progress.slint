@@ -1,29 +1,73 @@
-// Progress (S4). A horizontal bar, determinate or indeterminate, in a tone. Own component drawn from the
-// Tokens global, with the tones of the Badge (ToneColours). 
+// Progress. A horizontal bar, determinate or indeterminate, in a palette colour. The look comes only from the spec theme
+// (Ui.box and Ui.text; slots root and indicator): the size sets the track height, the palette sets the fill colour.
 //
-// A determinate value is clamped to 0 through 1 in `fraction`, so an out-of-range value never draws outside the track. The Rust
-// rule (`clamp_progress` in src/slint_ui/display.rs) gives the same result; the test checks it. A neutral tone draws the accent
-// colour, so the bar stays visible on the track.
+// A determinate value is clamped to 0 through `max` as a fraction, so an out-of-range value never draws outside the
+// track. Indeterminate: a fixed segment (30 percent of the track) sweeps across and back, alternating, through an
+// animated level. Under reduced motion it is parked at the start.
 //
-// Indeterminate: a fixed segment (30 percent of the track) sweeps across and back, alternating, through an animated level. Under
-// reduced motion it is parked at the start,. The track is `border.track` (3.43:1 on the dark base).
-//
-// Accessibility: the bar is a progress-indicator. Its value is exposed as the percentage (accessible-value-minimum 0, maximum 100).
+// Accessibility: the bar is a progress-indicator. Its value is exposed as the percentage (0 to 100 of `max`).
+// Not met: the web `shadow-inner` on the track; Slint draws no inset shadow, so the track has none.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { BadgeTone, ToneColours } from "badge.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 
-export component Progress inherits Rectangle {
-    // Fraction 0 to 1. Ignored when `indeterminate` is set.
+// The utility strings for each theme slot (web `ui` prop). `root` also takes the `class` prop.
+export struct ProgressUi {
+    root: string,
+    indicator: string,
+}
+
+// Not a Rectangle: `inherits Rectangle` would reserve the `color` property, and the spec prop is `color`.
+export component Progress {
+    // Current value between 0 and `max`. Ignored when `indeterminate` is set.
     in property <float> value: 0;
+    // Value that means complete.
+    in property <float> max: 100;
+    // Shows an indeterminate animation; `value` is ignored.
     in property <bool> indeterminate: false;
-    in property <BadgeTone> tone: BadgeTone.accent;
-    // Caller-supplied accessible name (for example "Upload").
-    in property <string> accessible-name;
+    // Palette for the fill.
+    in property <UiPalette> color: UiPalette.primary;
+    // Bar thickness token.
+    in property <Size> size: Size.md;
+    // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
+    in property <ProgressUi> ui;
+    in property <string> class;
 
-    // The value clamped to 0 through 1.
-    out property <float> fraction: Math.max(0, Math.min(1, root.value));
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
 
-    property <color> fill-colour: root.tone == BadgeTone.neutral ? Tokens.accent-fill : ToneColours.fill(root.tone);
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "color=" + root.palette-name(root.color) + " size=" + root.size-name(root.size);
+
+    // A progress bar takes no pointer or keyboard input, so its state is always the rest state.
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("progress", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> indicator-style: Ui.box("progress", "indicator", root.variant-key,
+        root.ui.indicator, root.ui-state, root.ui-state, Ui.env);
+
+    // The value as a fraction of `max`, clamped to 0 through 1.
+    property <float> fraction: root.max > 0 ? Math.max(0, Math.min(1, root.value / root.max)) : 0;
 
     // The sweep level for the indeterminate segment, 0 to 1 and back.
     property <float> sweep: 0;
@@ -40,31 +84,45 @@ export component Progress inherits Rectangle {
     }
 
     accessible-role: progress-indicator;
-    accessible-label: root.accessible-name;
     accessible-value-minimum: 0;
     accessible-value-maximum: 100;
     accessible-value: "\{round(root.fraction * 100)} percent";
 
-    height: Tokens.size-progress-height;
-    border-radius: Tokens.radius-pill;
-    background: Tokens.border-track;
-    clip: true;
+    // The track is the theme's root box; its height comes from the size variant. A width from the class fills the
+    // parent otherwise (w-full).
+    min-width: root-style.width > 0px ? root-style.width : 0px;
+    max-width: root-style.width > 0px ? root-style.width : 100000px;
+    horizontal-stretch: root-style.width > 0px ? 0 : 1;
+    min-height: root-style.height;
+    max-height: root-style.height;
+    visible: root-style.visible;
 
-    // Determinate fill.
-    if !root.indeterminate : Rectangle {
+    track := Rectangle {
         x: 0px;
-        width: parent.width * root.fraction;
+        y: 0px;
+        width: parent.width;
         height: parent.height;
-        border-radius: Tokens.radius-pill;
-        background: root.fill-colour;
-    }
+        border-radius: root-style.radius-top-left;
+        background: root-style.background;
+        clip: true;
 
-    // Indeterminate segment.
-    if root.indeterminate : Rectangle {
-        width: parent.width * 0.3;
-        height: parent.height;
-        border-radius: Tokens.radius-pill;
-        background: root.fill-colour;
-        x: Tokens.reduced-motion ? 0px : root.sweep * (parent.width - self.width);
+        // Determinate fill, animated to its new width (the web transition-all duration-300 ease-in-out).
+        if !root.indeterminate : Rectangle {
+            x: 0px;
+            width: parent.width * root.fraction;
+            height: parent.height;
+            border-radius: indicator-style.radius-top-left;
+            background: indicator-style.background;
+            animate width { duration: Tokens.duration-300; easing: ease-in-out; }
+        }
+
+        // Indeterminate segment.
+        if root.indeterminate : Rectangle {
+            width: parent.width * 0.3;
+            height: parent.height;
+            border-radius: indicator-style.radius-top-left;
+            background: indicator-style.background;
+            x: Tokens.reduced-motion ? 0px : root.sweep * (parent.width - self.width);
+        }
     }
 }

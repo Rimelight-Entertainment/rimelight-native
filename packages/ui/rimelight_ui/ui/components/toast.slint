@@ -21,12 +21,12 @@
 // row) comes before the action (bottom row), so Shift+Tab from the action reaches the close control, and Tab from the close
 // control reaches the action. Tab after the action leaves the toast as for any control.
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipBounds } from "tooltip.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "button.slint";
-import { IconButton } from "icon-button.slint";
+import { Button } from "button.slint";
 
 export enum ToastTone { neutral, success, warning, danger, info }
 
@@ -174,16 +174,15 @@ component ToastItem inherits Rectangle {
                 accessible-label: root.entry.title;
             }
 
-            cls := IconButton {
-                icon: Icons.x;
-                label: (root.entry.aria-label != "" ? root.entry.aria-label : UiStrings.toast-close);
+            cls := Button {
+                icon: "x";
+                aria-label: (root.entry.aria-label != "" ? root.entry.aria-label : UiStrings.toast-close);
                 tooltip: (root.entry.aria-label != "" ? root.entry.aria-label : UiStrings.toast-close);
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => {
+                size: Size.sm;
+                click => {
                     root.close-requested(root.entry.id);
-                }
-            }
+                }}
         }
 
         if root.entry.description != "" : Text {
@@ -199,8 +198,8 @@ component ToastItem inherits Rectangle {
             alignment: LayoutAlignment.end;
 
             act := Button {
-                text: root.entry.action-label;
-                size: ButtonSize.sm;
+                label: root.entry.action-label;
+                size: Size.sm;
                 property <int> seen-focus-tick: root.action-focus-tick;
                 changed seen-focus-tick => {
                     act.focus-me();
@@ -211,10 +210,9 @@ component ToastItem inherits Rectangle {
                 changed hovered => {
                     root.action-busy = act.has-focus || act.hovered;
                 }
-                clicked => {
+                click => {
                     root.action-clicked(root.entry.id);
-                }
-            }
+                }}
         }
     }
 }

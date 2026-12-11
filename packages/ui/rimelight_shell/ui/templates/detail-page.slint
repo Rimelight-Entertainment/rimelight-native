@@ -8,10 +8,10 @@
 // The load state comes from `state`, through PageState. "Not found" is the empty state, with `empty-title` and
 // `empty-description`. The body is hidden until the record is loaded.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
@@ -63,15 +63,14 @@ export component DetailPage inherits Rectangle {
         // Header: Back, the title and subtitle, and the primary action.
         HorizontalLayout {
             spacing: Tokens.space-3;
-            if root.show-back : IconButton {
-                icon: Icons.arrow-left;
-                label: root.back-label;
+            if root.show-back : Button {
+                icon: "arrow-left";
+                aria-label: root.back-label;
                 tooltip: root.back-label;
-                accessible-name: root.back-label;
-                clicked => {
+                aria-label: root.back-label;
+                click => {
                     root.back();
-                }
-            }
+                }}
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
@@ -96,13 +95,12 @@ export component DetailPage inherits Rectangle {
                 }
             }
             if root.action-label != "" && root.state == PageLoadState.loaded : Button {
-                text: root.action-label;
-                variant: ButtonVariant.primary;
-                accessible-name: root.action-label;
-                clicked => {
+                label: root.action-label;
+                variant: ButtonVariant.solid;
+                aria-label: root.action-label;
+                click => {
                     root.action();
-                }
-            }
+                }}
         }
 
         // Tab strip, when the record has tabs.

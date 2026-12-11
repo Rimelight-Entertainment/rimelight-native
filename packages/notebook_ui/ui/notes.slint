@@ -3,8 +3,9 @@
 // of this crate) holds the state, and apps/desktop/src/pages/notes.rs wires the two.
 // No colour, size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
@@ -14,7 +15,7 @@ import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Tag } from "@rimelight_ui/components/tag.slint";
+import { Chip } from "@rimelight_ui/components/chip.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 
@@ -155,7 +156,7 @@ component NoteCardItem inherits Rectangle {
                 spacing: Tokens.space-1;
                 alignment: end;
 
-                for tag in root.note.tags : Tag {
+                for tag in root.note.tags : Chip {
                     label: tag;
                 }
             }
@@ -189,37 +190,29 @@ component NoteCardItem inherits Rectangle {
                 alignment: end;
 
                 if root.pinnable : Button {
-                    leading-icon: Icons.pin;
-                    square: true;
-                    accessible-name: (root.note.pinned ? @tr("Unpin ") : @tr("Pin ")) + root.note.title;
+                    leading-icon: "pin";
+                    aria-label: (root.note.pinned ? @tr("Unpin ") : @tr("Pin ")) + root.note.title;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => { root.pin-requested(!root.note.pinned); }
-                }
+                    size: Size.sm;
+                    click => { root.pin-requested(!root.note.pinned); }}
                 if !root.note.trashed : Button {
-                    leading-icon: Icons.archive;
-                    square: true;
-                    accessible-name: (root.note.archived ? @tr("Unarchive ") : @tr("Archive ")) + root.note.title;
+                    leading-icon: "archive";
+                    aria-label: (root.note.archived ? @tr("Unarchive ") : @tr("Archive ")) + root.note.title;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => { root.archive-requested(!root.note.archived); }
-                }
+                    size: Size.sm;
+                    click => { root.archive-requested(!root.note.archived); }}
                 if !root.note.trashed : Button {
-                    leading-icon: Icons.trash;
-                    square: true;
-                    accessible-name: @tr("Trash {}", root.note.title);
+                    leading-icon: "trash";
+                    aria-label: @tr("Trash {}", root.note.title);
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => { root.trash-requested(); }
-                }
+                    size: Size.sm;
+                    click => { root.trash-requested(); }}
                 if root.note.trashed : Button {
-                    leading-icon: Icons.trash;
-                    square: true;
-                    accessible-name: @tr("Delete {}", root.note.title);
+                    leading-icon: "trash";
+                    aria-label: @tr("Delete {}", root.note.title);
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => { root.delete-requested(); }
-                }
+                    size: Size.sm;
+                    click => { root.delete-requested(); }}
             }
         }
     }
@@ -365,11 +358,10 @@ export component NotesPage inherits VerticalLayout {
             changed(value) => { root.search-edited(value); }
         }
         Button {
-            text: @tr("New Note");
-            leading-icon: Icons.plus;
-            variant: ButtonVariant.primary;
-            clicked => { root.new-note-requested(); }
-        }
+            label: @tr("New Note");
+            leading-icon: "plus";
+            variant: ButtonVariant.solid;
+            click => { root.new-note-requested(); }}
     }
 
     // The filter row: Active, Archive or Trash (one segmented control, with its count on each), then the tag filter chips.
@@ -389,18 +381,18 @@ export component NotesPage inherits VerticalLayout {
             picked(index) => { root.tab-requested(index); }
         }
         if root.tags.length > 0 : Button {
-            text: @tr("All Tags");
-            variant: root.tag-filter == "" ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.tag-requested(""); }
-        }
+            label: @tr("All Tags");
+            variant: root.tag-filter == "" ? ButtonVariant.solid : ButtonVariant.ghost; 
+            color: root.tag-filter == "" ? UiPalette.primary : UiPalette.primary;
+            size: Size.sm;
+            click => { root.tag-requested(""); }}
         for tag in root.tags : Button {
-            text: tag;
-            accessible-name: @tr("Filter by {}", tag);
-            variant: tag == root.tag-filter ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.tag-requested(tag); }
-        }
+            label: tag;
+            aria-label: @tr("Filter by {}", tag);
+            variant: tag == root.tag-filter ? ButtonVariant.solid : ButtonVariant.ghost; 
+            color: tag == root.tag-filter ? UiPalette.primary : UiPalette.primary;
+            size: Size.sm;
+            click => { root.tag-requested(tag); }}
     }
 
     if root.selected-count > 0 : HorizontalLayout {
@@ -416,42 +408,36 @@ export component NotesPage inherits VerticalLayout {
             font-weight: Type.body-strong.weight;
         }
         if root.tab == 0 : Button {
-            text: @tr("Archive Selected");
-            size: ButtonSize.sm;
-            clicked => { root.archive-selected-requested(); }
-        }
+            label: @tr("Archive Selected");
+            size: Size.sm;
+            click => { root.archive-selected-requested(); }}
         if root.tab == 0 : Button {
-            text: @tr("Move to Trash");
-            size: ButtonSize.sm;
-            clicked => { root.trash-selected-requested(); }
-        }
+            label: @tr("Move to Trash");
+            size: Size.sm;
+            click => { root.trash-selected-requested(); }}
         if root.tab == 1 : Button {
-            text: @tr("Unarchive Selected");
-            size: ButtonSize.sm;
-            clicked => { root.restore-selected-requested(); }
-        }
+            label: @tr("Unarchive Selected");
+            size: Size.sm;
+            click => { root.restore-selected-requested(); }}
         if root.tab == 1 : Button {
-            text: @tr("Move to Trash");
-            size: ButtonSize.sm;
-            clicked => { root.trash-selected-requested(); }
-        }
+            label: @tr("Move to Trash");
+            size: Size.sm;
+            click => { root.trash-selected-requested(); }}
         if root.tab == 2 : Button {
-            text: @tr("Restore Selected");
-            size: ButtonSize.sm;
-            clicked => { root.restore-selected-requested(); }
-        }
+            label: @tr("Restore Selected");
+            size: Size.sm;
+            click => { root.restore-selected-requested(); }}
         if root.tab == 2 : Button {
-            text: @tr("Delete Permanently");
-            variant: ButtonVariant.danger;
-            size: ButtonSize.sm;
-            clicked => { root.ask-batch-delete-requested(); }
-        }
+            label: @tr("Delete Permanently");
+            variant: ButtonVariant.solid;
+            color: UiPalette.error;
+            size: Size.sm;
+            click => { root.ask-batch-delete-requested(); }}
         Button {
-            text: @tr("Clear");
+            label: @tr("Clear");
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.clear-selection-requested(); }
-        }
+            size: Size.sm;
+            click => { root.clear-selection-requested(); }}
     }
 
     if root.loading && root.no-notes : Text {
@@ -556,11 +542,11 @@ export component NotesPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     alignment: start;
 
-                    for tag[index] in root.editor-tags : Tag {
+                    for tag[index] in root.editor-tags : Chip {
                         label: tag;
                         removable: true;
                         remove-label: @tr("Remove tag {}", tag);
-                        removed => { root.editor-tag-removed(index); }
+                        remove => { root.editor-tag-removed(index); }
                     }
                     Input {
                         size: InputSize.sm;
@@ -576,16 +562,14 @@ export component NotesPage inherits VerticalLayout {
 
                         add-tag-btn := Button {
                             width: Tokens.size-control-sm;
-                            text: "+";
-                            accessible-name: @tr("Pick an existing tag");
-                            size: ButtonSize.sm;
-                            square: true;
+                            label: "+";
+                            aria-label: @tr("Pick an existing tag");
+                            size: Size.sm;
                             pointer-pressed => { tag-pop.trigger-pressed(); }
-                            clicked => {
+                            click => {
                                 add-tag-btn.focus-me();
                                 tag-pop.trigger-clicked();
-                            }
-                        }
+                            }}
                         tag-pop := Popover {
                             accessible-name: @tr("Existing tags");
                             anchor-height: Tokens.size-control-sm;
@@ -599,16 +583,15 @@ export component NotesPage inherits VerticalLayout {
                                 font-weight: Type.body.weight;
                             }
                             for tag in root.tags : Button {
-                                text: tag;
-                                accessible-name: @tr("Add tag {}", tag);
+                                label: tag;
+                                aria-label: @tr("Add tag {}", tag);
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                full-width: true;
-                                clicked => {
+                                size: Size.sm;
+                                block: true;
+                                click => {
                                     root.editor-tag-picked(tag);
                                     tag-pop.close();
-                                }
-                            }
+                                }}
                         }
                     }
                 }
@@ -721,43 +704,37 @@ export component NotesPage inherits VerticalLayout {
 
                         // Pin shows on the Active tab only.
                         if root.tab == 0 : Button {
-                            leading-icon: Icons.pin;
-                            square: true;
-                            accessible-name: root.editor-pinned ? @tr("Unpin note") : @tr("Pin note");
-                            variant: root.editor-pinned ? ButtonVariant.primary : ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.editor-pin-toggled(); }
-                        }
+                            leading-icon: "pin";
+                            aria-label: root.editor-pinned ? @tr("Unpin note") : @tr("Pin note");
+                            variant: root.editor-pinned ? ButtonVariant.solid : ButtonVariant.ghost; 
+                            color: root.editor-pinned ? UiPalette.primary : UiPalette.primary;
+                            size: Size.sm;
+                            click => { root.editor-pin-toggled(); }}
                         Button {
-                            leading-icon: Icons.archive;
-                            square: true;
-                            accessible-name: root.editor-archived ? @tr("Unarchive note") : @tr("Archive note");
-                            variant: root.editor-archived ? ButtonVariant.primary : ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.editor-archive-toggled(); }
-                        }
+                            leading-icon: "archive";
+                            aria-label: root.editor-archived ? @tr("Unarchive note") : @tr("Archive note");
+                            variant: root.editor-archived ? ButtonVariant.solid : ButtonVariant.ghost; 
+                            color: root.editor-archived ? UiPalette.primary : UiPalette.primary;
+                            size: Size.sm;
+                            click => { root.editor-archive-toggled(); }}
                         if root.editor-existing && !root.editor-trashed : Button {
-                            leading-icon: Icons.trash;
-                            square: true;
-                            accessible-name: @tr("Move note to trash");
+                            leading-icon: "trash";
+                            aria-label: @tr("Move note to trash");
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.editor-trash-requested(); }
-                        }
+                            size: Size.sm;
+                            click => { root.editor-trash-requested(); }}
                         if root.editor-existing && root.editor-trashed : Button {
-                            text: @tr("Restore");
-                            accessible-name: @tr("Restore note");
-                            size: ButtonSize.sm;
-                            clicked => { root.editor-restore-requested(); }
-                        }
+                            label: @tr("Restore");
+                            aria-label: @tr("Restore note");
+                            size: Size.sm;
+                            click => { root.editor-restore-requested(); }}
                         if root.editor-existing && root.editor-trashed : Button {
-                            leading-icon: Icons.trash;
-                            square: true;
-                            accessible-name: @tr("Delete note permanently");
-                            variant: ButtonVariant.danger;
-                            size: ButtonSize.sm;
-                            clicked => { root.editor-delete-requested(); }
-                        }
+                            leading-icon: "trash";
+                            aria-label: @tr("Delete note permanently");
+                            variant: ButtonVariant.solid;
+                            color: UiPalette.error;
+                            size: Size.sm;
+                            click => { root.editor-delete-requested(); }}
                     }
                 }
             }
@@ -809,15 +786,13 @@ export component NotesPage inherits VerticalLayout {
 
                     quick-tag-btn := Button {
                         width: Tokens.size-control-md;
-                        text: "+";
-                        accessible-name: @tr("Pick an existing tag");
-                        square: true;
+                        label: "+";
+                        aria-label: @tr("Pick an existing tag");
                         pointer-pressed => { quick-tag-pop.trigger-pressed(); }
-                        clicked => {
+                        click => {
                             quick-tag-btn.focus-me();
                             quick-tag-pop.trigger-clicked();
-                        }
-                    }
+                        }}
                     quick-tag-pop := Popover {
                         accessible-name: @tr("Existing tags");
                         anchor-height: Tokens.size-control-md;
@@ -831,16 +806,15 @@ export component NotesPage inherits VerticalLayout {
                             font-weight: Type.body.weight;
                         }
                         for tag in root.tags : Button {
-                            text: tag;
-                            accessible-name: @tr("Add tag {}", tag);
+                            label: tag;
+                            aria-label: @tr("Add tag {}", tag);
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            full-width: true;
-                            clicked => {
+                            size: Size.sm;
+                            block: true;
+                            click => {
                                 root.quick-tags = root.quick-tags == "" ? tag : root.quick-tags + ", " + tag;
                                 quick-tag-pop.close();
-                            }
-                        }
+                            }}
                     }
                 }
             }
@@ -849,19 +823,18 @@ export component NotesPage inherits VerticalLayout {
                 alignment: start;
 
                 Button {
-                    text: @tr("Cancel");
-                    variant: ButtonVariant.danger-outline;
-                    clicked => { root.quick-cancel-requested(); }
-                }
+                    label: @tr("Cancel");
+                    variant: ButtonVariant.outline;
+                    color: UiPalette.error;
+                    click => { root.quick-cancel-requested(); }}
                 Rectangle {
                     horizontal-stretch: 1;
                 }
                 Button {
-                    text: root.quick-creating ? @tr("Creating...") : @tr("Create Note");
-                    variant: ButtonVariant.primary;
-                    enabled: !root.quick-creating;
-                    clicked => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
-                }
+                    label: root.quick-creating ? @tr("Creating...") : @tr("Create Note");
+                    variant: ButtonVariant.solid;
+                    disabled: !(!root.quick-creating);
+                    click => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }}
             }
     }
     }

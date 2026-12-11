@@ -4,9 +4,9 @@
 // label, required, options). State is ContentCollectionsState (the name is kept from the old route). The dialog's Save and
 // Cancel are its footer actions.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -136,14 +136,13 @@ export component ContentCollectionsPage inherits Rectangle {
             spacing: Tokens.space-3;
             Text { text: "Page types"; font-size: Type.heading.size; color: Tokens.text-primary; horizontal-stretch: 1; vertical-alignment: center; }
             new-btn := Button {
-                text: "New page type";
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "New page type";
+                variant: ButtonVariant.solid;
+                click => {
                     new-btn.focus-me();
                     ContentCollectionsState.new-item();
                     if (ContentCollectionsState.form-open) { form-dlg.open(); }
-                }
-            }
+                }}
         }
         HorizontalLayout {
             SegmentedControl {
@@ -225,7 +224,7 @@ export component ContentCollectionsPage inherits Rectangle {
         size: DialogSize.lg;
         actions: [
             { text: "Cancel", variant: ButtonVariant.ghost },
-            { text: "Save", variant: ButtonVariant.primary },
+            { text: "Save", variant: ButtonVariant.solid },
         ];
         action-clicked(i) => {
             if (i == 0) {
@@ -285,22 +284,20 @@ export component ContentCollectionsPage inherits Rectangle {
                         spacing: Tokens.space-2;
                         alignment: start;
                         if ContentCollectionsState.color == "": Button {
-                            text: "Set colour";
+                            label: "Set colour";
                             variant: ButtonVariant.ghost;
-                            clicked => { ContentCollectionsState.form-field(-1, "color", "#3b82f6"); }
-                        }
+                            click => { ContentCollectionsState.form-field(-1, "color", "#3b82f6"); }}
                         if ContentCollectionsState.color != "": ColorField {
                             color: ColorHex.parse-hex(ContentCollectionsState.color);
                             accessible-name: "Colour";
                             changed(c) => { ContentCollectionsState.form-field(-1, "color", ColorMath.color-to-hex(c)); }
                         }
-                        if ContentCollectionsState.color != "": IconButton {
-                            icon: Icons.x;
-                            label: "Clear colour";
+                        if ContentCollectionsState.color != "": Button {
+                            icon: "x";
+                            aria-label: "Clear colour";
                             tooltip: "Clear colour";
                             variant: ButtonVariant.ghost;
-                            clicked => { ContentCollectionsState.form-field(-1, "color", ""); }
-                        }
+                            click => { ContentCollectionsState.form-field(-1, "color", ""); }}
                     }
                 }
 
@@ -378,15 +375,14 @@ export component ContentCollectionsPage inherits Rectangle {
                                     accessible-name: "Required";
                                     changed(on) => { ContentCollectionsState.form-field(i, "required", on ? "true" : "false"); }
                                 }
-                                IconButton {
-                                    icon: Icons.trash;
-                                    label: "Remove field";
+                                Button {
+                                    icon: "trash";
+                                    aria-label: "Remove field";
                                     tooltip: "Remove field";
                                     variant: ButtonVariant.ghost;
                                     width: Tokens.size-control-md;
                                     height: Tokens.size-control-md;
-                                    clicked => { ContentCollectionsState.field-remove(i); }
-                                }
+                                    click => { ContentCollectionsState.field-remove(i); }}
                             }
                             if field.kind == "select" || field.kind == "multiselect": Field {
                                 label: "Options";
@@ -394,7 +390,7 @@ export component ContentCollectionsPage inherits Rectangle {
                                 Textarea { text: field.options; placeholder: "One option per line"; accessible-name: "Options"; changed(t) => { ContentCollectionsState.form-field(i, "options", t); } }
                             }
                         }
-                        Button { text: "Add field"; variant: ButtonVariant.ghost; clicked => { ContentCollectionsState.field-add(); } }
+                        Button { label: "Add field"; variant: ButtonVariant.ghost; click => { ContentCollectionsState.field-add(); }}
                     }
                 }
 

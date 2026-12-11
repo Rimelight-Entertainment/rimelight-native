@@ -3,10 +3,10 @@
 // (src/lib.rs of this crate) holds the state, and the shell glue wires the two.
 // No colour, size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
@@ -14,7 +14,8 @@ import { Checkbox, CheckboxSize } from "@rimelight_ui/components/checkbox.slint"
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 
@@ -159,14 +160,13 @@ component TodoRowItem inherits Rectangle {
         // Delete: an icon-only ghost button, as the canvas popout's icon buttons.
         VerticalLayout {
             alignment: center;
-            IconButton {
-                label: @tr("Delete task {}", root.task.title);
+            Button {
+                aria-label: @tr("Delete task {}", root.task.title);
                 tooltip: @tr("Delete");
-                icon: Icons.trash;
+                icon: "trash";
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.delete-requested(root.task.id); }
-            }
+                size: Size.sm;
+                click => { root.delete-requested(root.task.id); }}
         }
     }
 }
@@ -260,11 +260,10 @@ export component TodosPage inherits VerticalLayout {
             changed(value) => { root.search-changed(value); }
         }
         Button {
-            text: @tr("New Task");
-            leading-icon: Icons.plus;
-            variant: ButtonVariant.primary;
-            clicked => { root.new-task-requested(); }
-        }
+            label: @tr("New Task");
+            leading-icon: "plus";
+            variant: ButtonVariant.solid;
+            click => { root.new-task-requested(); }}
     }
 
     // Batch toolbar, shown when at least one todo is selected.
@@ -284,22 +283,20 @@ export component TodosPage inherits VerticalLayout {
             }
             Rectangle { horizontal-stretch: 1; }
             Button {
-                text: @tr("Mark Complete");
-                size: ButtonSize.sm;
-                clicked => { root.batch-complete-requested(); }
-            }
+                label: @tr("Mark Complete");
+                size: Size.sm;
+                click => { root.batch-complete-requested(); }}
             Button {
-                text: @tr("Delete Selected");
-                variant: ButtonVariant.danger;
-                size: ButtonSize.sm;
-                clicked => { root.batch-delete-requested(); }
-            }
+                label: @tr("Delete Selected");
+                variant: ButtonVariant.solid;
+                color: UiPalette.error;
+                size: Size.sm;
+                click => { root.batch-delete-requested(); }}
             Button {
-                text: @tr("Cancel");
+                label: @tr("Cancel");
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.batch-cancel-requested(); }
-            }
+                size: Size.sm;
+                click => { root.batch-cancel-requested(); }}
         }
     }
 
@@ -326,7 +323,7 @@ export component TodosPage inherits VerticalLayout {
         spacing: Tokens.space-2;
         alignment: start;
         Spinner {
-            size: SpinnerSize.sm;
+            size: Size.sm;
         }
         Text {
             text: @tr("Loading…");
@@ -452,8 +449,8 @@ export component QuickTodoModal inherits Rectangle {
         title: @tr("New task");
         description: @tr("Add a task to your checklist");
         actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.danger-outline },
-            { text: root.busy ? @tr("Creating...") : @tr("Create Task"), variant: ButtonVariant.primary },
+            { text: @tr("Cancel"), variant: ButtonVariant.outline },
+            { text: root.busy ? @tr("Creating...") : @tr("Create Task"), variant: ButtonVariant.solid },
         ];
 
         action-clicked(index) => {

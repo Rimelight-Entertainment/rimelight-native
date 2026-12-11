@@ -5,14 +5,24 @@
 // The caller passes the time as text, already formatted (for example "11 Nov, 09:40").
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { BadgeTone, ToneColours } from "badge.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 export struct TimelineEvent {
     when: string,
     title: string,
     // Empty hides the body.
     body: string,
-    tone: BadgeTone,
+    tone: UiPalette,
+}
+
+// The dot fill for a tone (status tokens; neutral is the strong border colour).
+pure function tone-fill(p: UiPalette) -> color {
+    return p == UiPalette.neutral ? Tokens.border-strong
+        : p == UiPalette.primary ? Tokens.accent-fill
+        : p == UiPalette.success ? Tokens.status-success
+        : p == UiPalette.warning ? Tokens.status-warning
+        : p == UiPalette.error ? Tokens.status-danger
+        : Tokens.status-info;
 }
 
 // One event: the dot and the line below it (not on the last event), with the text to its right.
@@ -30,7 +40,7 @@ component TimelineRow inherits HorizontalLayout {
             width: Tokens.size-badge-dot;
             height: Tokens.size-badge-dot;
             border-radius: Tokens.radius-pill;
-            background: root.event.tone == BadgeTone.neutral ? Tokens.border-strong : ToneColours.fill(root.event.tone);
+            background: tone-fill(root.event.tone);
         }
         if !root.last : Rectangle {
             width: 2px;

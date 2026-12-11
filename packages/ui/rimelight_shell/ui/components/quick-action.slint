@@ -8,11 +8,13 @@
 // Keyboard. The button takes Tab focus. Enter and Space open the menu. Escape and an outside click close it (Popover).
 // Accessibility. The button is labelled "Quick action" and has a tooltip with the same text.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { Tooltip, TooltipPlacement, TooltipBounds, TooltipHub } from "@rimelight_ui/components/tooltip.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Tooltip, TooltipBounds, TooltipHub } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 
 export struct QuickItem {
     id: string,
@@ -162,20 +164,19 @@ export component QuickAction inherits Rectangle {
 
                 entry := Button {
                     width: parent.width;
-                    text: item.label;
+                    label: item.label;
                     leading-icon: item.icon;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
+                    size: Size.sm;
                     elide: true;
                     elide-gutter: Tokens.space-2;
-                    full-width: true;
-                    enabled: item.enabled;
-                    clicked => {
+                    block: true;
+                    disabled: !(item.enabled);
+                    click => {
                         root.item-picked(item.id);
                         pop.close();
                         fs.focus();
-                    }
-                }
+                    }}
 
                 // A disabled entry shows its hint as a tooltip (it cannot be clicked).
                 if !item.enabled : Rectangle {

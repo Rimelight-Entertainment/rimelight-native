@@ -8,19 +8,19 @@
 // Keyboard: no focus stop and no keys. It is a read-only indicator.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { BadgeTone } from "badge.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 export component StatusDot inherits HorizontalLayout {
-    in property <BadgeTone> tone: BadgeTone.neutral;
+    in property <UiPalette> tone: UiPalette.neutral;
     in property <string> label;
     in property <string> accessible-name;
 
     // The fill of the dot for the tone.
-    out property <color> dot-colour: root.tone == BadgeTone.neutral ? Tokens.border-strong
-        : root.tone == BadgeTone.accent ? Tokens.accent-fill
-        : root.tone == BadgeTone.success ? Tokens.status-success
-        : root.tone == BadgeTone.warning ? Tokens.status-warning
-        : root.tone == BadgeTone.danger ? Tokens.status-danger
+    out property <color> dot-colour: root.tone == UiPalette.neutral ? Tokens.border-strong
+        : root.tone == UiPalette.primary ? Tokens.accent-fill
+        : root.tone == UiPalette.success ? Tokens.status-success
+        : root.tone == UiPalette.warning ? Tokens.status-warning
+        : root.tone == UiPalette.error ? Tokens.status-danger
         : Tokens.status-info;
 
     spacing: Tokens.space-2;

@@ -13,14 +13,14 @@
 // duration, which is 0 under reduced motion, so the slide is instant then. Closing is instant (no slide-out).
 //
 // Dismissal, focus and the close control are the same as Dialog: `dismissible: false` blocks Escape and a scrim click;
-// the close control is an IconButton with a caller-supplied label.
+// the close control is an Button with a caller-supplied label.
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "button.slint";
-import { IconButton } from "icon-button.slint";
+import { Button } from "button.slint";
 import { DialogAction } from "dialog.slint";
 
 export enum SlideoverPlacement { right, left, bottom }
@@ -226,16 +226,15 @@ export component Slideover inherits Rectangle {
                             vertical-alignment: center;
                         }
 
-                        IconButton {
-                            icon: Icons.x;
-                            label: root.aria-label;
+                        Button {
+                            icon: "x";
+                            aria-label: root.aria-label;
                             tooltip: root.aria-label;
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => {
+                            size: Size.sm;
+                            click => {
                                 root.close();
-                            }
-                        }
+                            }}
                     }
 
                     if root.description != "" : Text {
@@ -254,12 +253,11 @@ export component Slideover inherits Rectangle {
                         spacing: Tokens.space-2;
 
                         for action[index] in root.actions : Button {
-                            text: action.text;
+                            label: action.text;
                             variant: action.variant;
-                            clicked => {
+                            click => {
                                 root.action-clicked(index);
-                            }
-                        }
+                            }}
                     }
                 }
             }

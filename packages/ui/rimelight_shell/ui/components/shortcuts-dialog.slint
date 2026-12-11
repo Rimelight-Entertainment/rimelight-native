@@ -12,8 +12,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { Tag } from "@rimelight_ui/components/tag.slint";
-import { BadgeTone } from "@rimelight_ui/components/badge.slint";
+import { Chip } from "@rimelight_ui/components/chip.slint";
 
 // One shortcut: what it does, its keys, and whether it is planned (not built yet). `has-other` and `other-keys` are a second
 // way to do the same action, joined by "or".
@@ -61,12 +60,12 @@ component ShortcutRow inherits HorizontalLayout {
         alignment: end;
         spacing: Tokens.space-3;
 
-        if root.planned : Tag {
+        if root.planned : Chip {
             label: "Planned";
         }
 
-        Kbd {
-            keys: root.keys;
+        for key in root.keys : Kbd {
+            Text { text: key; }
         }
 
         if root.has-other : Text {
@@ -80,8 +79,11 @@ component ShortcutRow inherits HorizontalLayout {
             accessible-label: "or";
         }
 
-        if root.has-other : Kbd {
-            keys: root.other-keys;
+        if root.has-other : HorizontalLayout {
+            spacing: Tokens.space-1;
+            for key in root.other-keys : Kbd {
+                Text { text: key; }
+            }
         }
     }
 }

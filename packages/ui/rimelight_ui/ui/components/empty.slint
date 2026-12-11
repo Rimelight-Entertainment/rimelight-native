@@ -5,9 +5,10 @@
 //
 // The action is shown only when `action-label` is not empty. `action` fires once per activation.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { Button } from "button.slint";
 
 export component Empty inherits VerticalLayout {
     // The icon, drawn in the muted text colour.
@@ -69,9 +70,8 @@ export component Empty inherits VerticalLayout {
     if root.action-label != "" && !root.compact : HorizontalLayout {
         alignment: center;
         Button {
-            text: root.action-label;
-            variant: ButtonVariant.primary;
-            clicked => { root.action(); }
-        }
+            label: root.action-label;
+            variant: ButtonVariant.solid;
+            click => { root.action(); }}
     }
 }

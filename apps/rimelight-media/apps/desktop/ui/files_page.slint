@@ -3,6 +3,7 @@
 // (src/filesctl.rs) fills the `Files` global; every click and key comes back as a callback. Dialogs: 1 new folder,
 // 2 rename, 3 batch rename, 4 new archive, 5 archive password, 6 delete.
 import { LineEdit } from "std-widgets.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -11,8 +12,8 @@ import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolButton, StatusBar, ConfirmDialog } from "widgets.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
@@ -278,24 +279,24 @@ export component FilesPage inherits Rectangle {
     VerticalLayout {
         // The main toolbar, as on every tab (the same colour, height and hairline).
         ToolbarRow {
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.arrow-up; label: "Up"; tooltip: "Up (Backspace)"; enabled: Files.crumbs.length > 1 || Files.recycle-view; clicked => { Files.up(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.rotate-cw; label: "Refresh"; tooltip: "Refresh"; clicked => { Files.refresh(); } }
+            ToolButton {}
+            ToolButton {}
             ToolDivider { }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.folder-plus; label: "New folder"; tooltip: "New folder: makes a folder in the folder you are in"; enabled: !Files.read-only; clicked => { Files.new-folder-start(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.pencil; label: "Rename"; tooltip: "Rename the one selected item (F2)"; enabled: Files.single-selected && !Files.read-only; clicked => { Files.rename-start(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.pin; label: Files.pin-active ? "Unpin" : "Pin"; tooltip: Files.pin-active ? "Unpin this folder from the sidebar" : "Pin this folder to the sidebar"; enabled: Files.can-pin; clicked => { Files.pin-toggle(); } }
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
             ToolDivider { }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.copy; label: "Copy"; tooltip: "Copy the selection (Ctrl+C)"; enabled: Files.has-selection && !Files.read-only; clicked => { Files.copy(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.scissors; label: "Cut"; tooltip: "Cut the selection, to move it on paste (Ctrl+X)"; enabled: Files.has-selection && !Files.read-only; clicked => { Files.cut(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.clipboard-check; label: "Paste"; tooltip: "Paste into this folder (Ctrl+V)"; enabled: Files.can-paste; clicked => { Files.paste(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.trash; label: "Delete"; tooltip: "Delete the selection to the Recycle Bin (Delete)"; enabled: Files.has-selection && !Files.read-only; clicked => { Files.delete-start(); } }
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
             ToolDivider { }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.file-pen-line; label: "Batch rename"; tooltip: "Batch rename the selection with a pattern, with a preview"; enabled: Files.has-selection && !Files.read-only; clicked => { Files.batch-start(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.package; label: "New archive"; tooltip: "New zip archive of the selection (optional password)"; enabled: Files.has-selection && !Files.read-only; clicked => { Files.archive-start(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.arrow-down; label: "Extract"; tooltip: "Extract next to the archive"; enabled: Files.in-archive || Files.has-selection; clicked => { Files.extract-here(); } }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.folder-open; label: "Extract to"; tooltip: "Extract to a folder you choose"; enabled: Files.in-archive || Files.has-selection; clicked => { Files.extract-to(); } }
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
+            ToolButton {}
             ToolDivider { }
-            ToolButton { tooltip-placement: TooltipPlacement.bottom; icon: Icons.undo-2; label: "Undo"; tooltip: "Undo the last rename, move or new folder (Ctrl+Z)"; enabled: Files.can-undo; clicked => { Files.undo(); } }
+            ToolButton {}
         }
 
         // The trail, under the toolbar.
@@ -546,9 +547,9 @@ export component FilesPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { Files.dialog-cancel(); } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { text: "Create"; variant: ButtonVariant.primary; clicked => { Files.new-folder-submit(folder-name.text); } }
+            Button { label: "Create"; variant: ButtonVariant.solid; click => { Files.new-folder-submit(folder-name.text); }}
         }
     }
 
@@ -562,9 +563,9 @@ export component FilesPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { Files.dialog-cancel(); } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { text: "Rename"; variant: ButtonVariant.primary; clicked => { Files.rename-submit(rename-name.text); } }
+            Button { label: "Rename"; variant: ButtonVariant.solid; click => { Files.rename-submit(rename-name.text); }}
         }
     }
 
@@ -629,16 +630,15 @@ export component FilesPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { Files.dialog-cancel(); } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
             Button {
-                text: "Rename";
-                variant: ButtonVariant.primary;
-                enabled: Files.batch-ok;
-                clicked => {
+                label: "Rename";
+                variant: ButtonVariant.solid;
+                disabled: !(Files.batch-ok);
+                click => {
                     Files.batch-apply(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text);
-                }
-            }
+                }}
         }
     }
 
@@ -657,9 +657,9 @@ export component FilesPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { Files.dialog-cancel(); } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { text: "Create"; variant: ButtonVariant.primary; clicked => { Files.archive-submit(archive-name.text, archive-password.text); } }
+            Button { label: "Create"; variant: ButtonVariant.solid; click => { Files.archive-submit(archive-name.text, archive-password.text); }}
         }
     }
 
@@ -674,9 +674,9 @@ export component FilesPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { Files.dialog-cancel(); } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { text: "Continue"; variant: ButtonVariant.primary; clicked => { Files.password-submit(open-password.text); } }
+            Button { label: "Continue"; variant: ButtonVariant.solid; click => { Files.password-submit(open-password.text); }}
         }
     }
 

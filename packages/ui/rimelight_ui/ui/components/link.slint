@@ -1,78 +1,159 @@
-// Link (S3). An inline text link in the accent text colour, or the sidebar link colour on the navy
-// sidebar. It is underlined on hover and focus, and an external link adds the external-link icon after the text.
+// Link. Spec: packages/design/spec/components/Link.json (web RLLink). Text-styled navigation to a URL or a click action; a
+// button-shaped link is Button with `href`.
 //
-// Keyboard: a FocusScope takes Tab focus, and Enter or Space activates it (as a click does). `focus-on-click` is false, so
-// a click does not move focus. Own rendering: the link is drawn by its own code.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+// Paint and text come only from the theme ("link" slots, through Ui.box and Ui.text). Enter and Space click it, and a
+// click does not move focus (focus-on-click is false), so the focus ring shows for keyboard focus only.
+import { Ui, UiState, BoxStyle, UiTextStyle, Router, UiText, UiCursor } from "../ui.slint";
+import { LinkCurrentType } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 
-export component Link inherits Rectangle {
-    in property <string> text;
+export component Link {
+    in property <string> label;
+    in property <string> href;
+    in property <string> target;
     in property <bool> external: false;
-    // Sidebar colour for the navy sidebar.
-    in property <bool> on-sidebar: false;
-    // Forced look for captures: 0 none, 1 hover (underline), 3 focus ring. Real input takes precedence.
-    in property <int> forced-state: 0;
+    in property <string> external-icon: "external-link";
+    in property <string> rel;
+    in property <string> leading-icon;
+    in property <string> trailing-icon;
+    in property <bool> current: false;
+    // The web `aria-current` value. Slint has no aria-current, so it is kept for the spec and not drawn.
+    in property <LinkCurrentType> current-type: LinkCurrentType.page;
+    in property <bool> active: false;
+    in property <bool> disabled: false;
+    in property <string> aria-label;
 
-    callback clicked();
+    callback click();
 
-    // True while the FocusScope holds keyboard focus (or the forced focus state is on).
-    out property <bool> has-focus: fs.has-focus;
+    out property <bool> actionable: !root.disabled;
+    out property <string> variant-key: "active=" + (root.active ? "true" : "false")
+        + " disabled=" + (root.disabled ? "true" : "false");
+    out property <string> external-name: root.external ? root.external-icon : "";
 
-    property <color> fg: root.on-sidebar ? Tokens.sidebar-link : Tokens.accent-text;
-    property <bool> hovered: ta.has-hover || root.forced-state == 1;
-    property <bool> focused: fs.has-focus || root.forced-state == 3;
+    property <UiState> ui-state: {
+        hovered: ta.has-hover && root.actionable,
+        pressed: ta.pressed && root.actionable,
+        focus-visible: fs.has-focus,
+        disabled: root.disabled,
+    };
+
+    property <BoxStyle> root-style: Ui.box("link", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("link", "leading-icon", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("link", "trailing-icon", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    // Text inherits from the root slot (CSS inheritance on the web): the resolver folds the root's classes first.
+    property <UiTextStyle> label-style: Ui.text("link", "label", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+
+    property <length> icon-size: label-style.font-size;
 
     function activate() {
-        root.clicked();
+        if (!root.actionable) {
+            return;
+        }
+        if (root.href != "") {
+            if (root.external) {
+                Platform.open-url(root.href);
+            } else {
+                Router.navigate(root.href);
+            }
+        }
+        root.click();
     }
 
-    // Slint 1.18.1 has no link role (AccessibleRole). `button` is the closest interactive role; recorded in the README.
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.aria-label != "" ? root.aria-label : root.label;
+    accessible-enabled: root.actionable;
+    accessible-checkable: root.current;
+    accessible-checked: root.current;
     accessible-action-default => { root.activate(); }
 
     width: content.preferred-width;
     height: content.preferred-height;
-    border-radius: Tokens.radius-control;
-    border-width: root.focused ? 2px : 0px;
-    border-color: Tokens.focus-ring;
+
+    box := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
 
     content := HorizontalLayout {
-        spacing: Tokens.space-1;
+        spacing: root-style.spacing;
         alignment: start;
 
-        Text {
-            text: root.text;
-            color: root.fg;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
+        leading {}
+
+        if root.label != "" : Text {
+            visible: label-style.visible;
+            text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
+            font-family: label-style.font-family;
+            font-italic: label-style.font-italic;
+            color: label-style.color;
+            font-size: label-style.font-size;
+            line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+            font-weight: label-style.font-weight;
+            letter-spacing: label-style.letter-spacing;
+            wrap: label-style.wrap;
+            overflow: label-style.overflow;
+            horizontal-alignment: label-style.horizontal-alignment;
             vertical-alignment: center;
         }
-        if root.external : Image {
-            source: Icons.external-link;
-            colorize: root.fg;
-            width: Tokens.icon-small;
-            height: Tokens.icon-small;
+
+        trailing {}
+
+        if root.external-name != "" : Image {
+            source: Icons.icon-for(root.external-name);
+            colorize: label-style.color;
+            width: root.icon-size;
+            height: root.icon-size;
+            y: (parent.height - self.height) / 2;
         }
     }
 
-    // The underline sits on the bottom edge of the text.
-    if root.hovered || root.focused : Rectangle {
-        x: 0px;
-        y: root.height - 1px;
-        width: root.width;
-        height: 1px;
-        background: root.fg;
+    // The leading slot: the icon. A caller who fills the slot replaces this default content.
+    slot leading << leading-default := Rectangle {
+        visible: leading-style.visible && root.leading-icon != "";
+        width: self.visible ? root.icon-size : 0px;
+
+        leading-image := Image {
+            source: Icons.icon-for(root.leading-icon);
+            colorize: label-style.color;
+            width: root.icon-size;
+            height: root.icon-size;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    // The trailing slot: the icon. A caller who fills the slot replaces this default content.
+    slot trailing << trailing-default := Rectangle {
+        visible: trailing-style.visible && root.trailing-icon != "";
+        width: self.visible ? root.icon-size : 0px;
+
+        trailing-image := Image {
+            source: Icons.icon-for(root.trailing-icon);
+            colorize: label-style.color;
+            width: root.icon-size;
+            height: root.icon-size;
+            y: (parent.height - self.height) / 2;
+        }
     }
 
     ta := TouchArea {
+        enabled: root.actionable;
+        mouse-cursor: UiCursor.mouse(root-style.cursor);
         clicked => { root.activate(); }
     }
 
     fs := FocusScope {
+        enabled: root.actionable;
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.Space || event.text == Key.Return) {

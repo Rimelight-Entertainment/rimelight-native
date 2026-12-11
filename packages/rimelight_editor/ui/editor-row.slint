@@ -17,9 +17,10 @@
 //
 // Web-only blocks host a WebBlock, which reports its box so the app can put a native web view over it.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { EditorRow, RemoteCaret, KeyOutcome } from "types.slint";
 import { WebBlock } from "web-block.slint";
 import { RadarChart } from "@rimelight_ui/components/chart.slint";
@@ -360,21 +361,19 @@ export component EditorRowView inherits Rectangle {
                             }
 
                             if (!root.read-only) : Button {
-                                text: root.entry.drive-badge == 0 ? "Choose from drive" : "Change";
-                                size: ButtonSize.sm;
-                                clicked => {
+                                label: root.entry.drive-badge == 0 ? "Choose from drive" : "Change";
+                                size: Size.sm;
+                                click => {
                                     root.choose-drive-file(root.row-index);
-                                }
-                            }
+                                }}
 
                             if (!root.read-only && root.entry.drive-badge == 3) : Button {
-                                text: "Make public";
-                                size: ButtonSize.sm;
-                                variant: ButtonVariant.primary;
-                                clicked => {
+                                label: "Make public";
+                                size: Size.sm;
+                                variant: ButtonVariant.solid;
+                                click => {
                                     root.make-drive-public(root.row-index);
-                                }
-                            }
+                                }}
                         }
                     }
 

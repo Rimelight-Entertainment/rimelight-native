@@ -1,0 +1,108 @@
+// AvatarGroup (tier 1; spec packages/design/spec/components/AvatarGroup.json; the Slint `AvatarStack` is renamed to
+// AvatarGroup). A row of overlapping avatars with an overflow count. The look comes from the theme slots "root", "base"
+// (each avatar's overlap) and "more" (the overflow count) through Ui.box and Ui.text. The utility string `class` applies to
+// the root slot.
+//
+// `max` is the number of avatars shown (0 shows all); the overflow count is the `more` slot, placed after them. The web
+// `src` of each item is not drawn: Slint cannot load an image from a runtime string, so the items show their initials.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette, Size } from "@rimelight_design/generated/enums.slint";
+import { AvatarItem } from "@rimelight_design/generated/structs.slint";
+import { Avatar } from "avatar.slint";
+
+export component AvatarGroup {
+    // Avatars to show, in order.
+    in property <[AvatarItem]> items;
+    // Maximum avatars shown before the overflow count. 0 shows all.
+    in property <int> max: 0;
+    // Size of every avatar.
+    in property <Size> size: Size.md;
+    // Default palette for avatars without their own colour.
+    in property <UiPalette> color: UiPalette.primary;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    // The variant key for the theme resolver.
+    out property <string> variant-key: "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.color);
+
+    // Avatars shown: `max` when it limits them, else all of them.
+    out property <int> shown: root.max > 0 ? Math.min(root.max, root.items.length) : root.items.length;
+    // Avatars not shown, counted in the overflow.
+    out property <int> overflow: root.items.length - root.shown;
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("avatar-group", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> base-style: Ui.box("avatar-group", "base", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> more-style: Ui.box("avatar-group", "more", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> more-text-style: Ui.text("avatar-group", "more", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // The avatar diameter is the avatar theme's size for this size, read through the same variant key.
+    property <length> d: Ui.box("avatar", "root", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.color),
+        "", root.rest, root.rest, Ui.env).width;
+    // Each avatar covers the one before it by the overlap the theme gives (a negative right margin).
+    property <length> step: (root.d > 0px ? root.d : Tokens.size-avatar-md) + base-style.margin-right;
+
+    // Slots on the row: the shown avatars and the overflow count.
+    out property <int> slots: root.shown + (root.overflow > 0 ? 1 : 0);
+    width: root.slots > 0 ? root.d + (root.slots - 1) * root.step : 0px;
+    height: root.d > 0px ? root.d : Tokens.size-avatar-md;
+
+    for item[i] in root.items : Avatar {
+        x: i * root.step;
+        visible: i < root.shown;
+        text: item.text;
+        alt: item.alt;
+        size: root.size;
+        color: item.color == UiPalette.none ? root.color : item.color;
+    }
+
+    // The overflow count after the shown avatars. Hidden when everything is shown.
+    slot more << more-default := Rectangle {
+        x: root.shown * root.step;
+        visible: root.overflow > 0;
+        width: root.d;
+        height: root.d;
+        border-radius: self.height / 2;
+        background: more-style.background;
+        border-width: more-style.border-width;
+        border-color: more-style.border-color;
+        accessible-role: text;
+        accessible-label: "+\{root.overflow}";
+
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: "+\{root.overflow}";
+            color: more-text-style.color;
+            font-family: more-text-style.font-family;
+            font-size: more-text-style.font-size;
+            font-weight: more-text-style.font-weight;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

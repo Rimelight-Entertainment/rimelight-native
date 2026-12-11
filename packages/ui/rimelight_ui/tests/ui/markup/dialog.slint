@@ -1,5 +1,6 @@
 // Test markup for tests/ui/dialog.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
@@ -34,23 +35,22 @@ export component DialogForm inherits Window {
         x: 20px;
         y: 300px;
         width: 120px;
-        text: "Behind";
-        accessible-name: "Behind";
-        clicked => { root.behind-clicks += 1; }
-    }
+        label: "Behind";
+        aria-label: "Behind";
+        click => { root.behind-clicks += 1; }}
 
     trig := Button {
         x: 20px;
         y: 20px;
         width: 120px;
-        text: "Open";
-        accessible-name: "Open";
-        variant: ButtonVariant.danger;
-        clicked => {
+        label: "Open";
+        aria-label: "Open";
+        variant: ButtonVariant.solid;
+        color: UiPalette.error;
+        click => {
             trig.focus-me();
             dlg.open();
-        }
-    }
+        }}
 
     dlg := Dialog {
         title: "Delete file?";
@@ -61,22 +61,20 @@ export component DialogForm inherits Window {
         host-height: root.height;
         aria-label: "Close dialog";
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Save", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Save", variant: ButtonVariant.solid },
         ];
         opened => { root.opens += 1; }
         closed => { root.closes += 1; }
         action-clicked(index) => { root.last-action = index; }
 
         Button {
-            text: "First";
-            accessible-name: "First";
-            clicked => { root.first-clicks += 1; }
-        }
+            label: "First";
+            aria-label: "First";
+            click => { root.first-clicks += 1; }}
         Button {
-            text: "Second";
-            accessible-name: "Second";
-        }
+            label: "Second";
+            aria-label: "Second";}
     }
 }
 
@@ -103,7 +101,7 @@ export component DefaultSizeForm inherits Window {
         description: "This cannot be undone.";
         size: DialogSize.md;
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
+            { text: "Cancel", variant: ButtonVariant.outline },
         ];
     }
 }
@@ -121,13 +119,12 @@ export component MenuDialogForm inherits Window {
         x: 20px;
         y: 20px;
         width: 120px;
-        text: "Menu";
-        accessible-name: "Menu";
-        clicked => {
+        label: "Menu";
+        aria-label: "Menu";
+        click => {
             trig.focus-me();
             menu.trigger-clicked();
-        }
-    }
+        }}
 
     menu := Popover {
         x: 20px;
@@ -166,13 +163,12 @@ export component ConfirmForm inherits Window {
         x: 20px;
         y: 20px;
         width: 120px;
-        text: "Open";
-        accessible-name: "Open";
-        clicked => {
+        label: "Open";
+        aria-label: "Open";
+        click => {
             trig.focus-me();
             confirm.open();
-        }
-    }
+        }}
 
     confirm := Confirm {
         title: "Delete file?";
@@ -224,10 +220,9 @@ export component AppMenuDialogForm inherits Window {
                     padding-bottom: 6px;
                     help-btn := Button {
                         width: 36px;
-                        text: "M";
-                        accessible-name: "Menu";
-                        clicked => { help-btn.focus-me(); help-menu.trigger-clicked(); }
-                    }
+                        label: "M";
+                        aria-label: "Menu";
+                        click => { help-btn.focus-me(); help-menu.trigger-clicked(); }}
                 }
                 help-menu := AppMenu {
                     x: parent.width - 8px - 36px - 220px;
@@ -252,7 +247,7 @@ export component AppMenuDialogForm inherits Window {
     about-modal := AboutModal {
         app-name: "Test";
         version: "1";
-        Button { text: "Extra"; }
+        Button { label: "Extra";}
     }
     feedback-dlg := FeedbackDialog { }
 }

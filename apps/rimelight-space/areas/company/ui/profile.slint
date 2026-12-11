@@ -7,14 +7,16 @@
 // The page reports `opened` from its `init` and when its route changes. Personal fields are drawn only when the view says the
 // server returned them.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
-import { Tag } from "@rimelight_ui/components/tag.slint";
+import { Chip } from "@rimelight_ui/components/chip.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { DescriptionList } from "@rimelight_ui/components/description-list.slint";
@@ -179,10 +181,10 @@ export component ProfilePage inherits Rectangle {
                 alignment: start;
 
                 Avatar {
-                    name: root.view.name;
-                    initials: root.view.initials;
-                    source: root.view.avatar;
-                    size: AvatarSize.lg;
+                    alt: root.view.name;
+                    text: root.view.initials;
+                    src: root.view.avatar;
+                    size: Size.lg;
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -223,14 +225,13 @@ export component ProfilePage inherits Rectangle {
                         font-weight: Type.caption.weight;
                     }
                     if root.view.manager-id != "" : Button {
-                        text: "Manager: " + root.view.manager-name;
-                        accessible-name: "Open manager " + root.view.manager-name;
+                        label: "Manager: " + root.view.manager-name;
+                        aria-label: "Open manager " + root.view.manager-name;
                         variant: ButtonVariant.link;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        size: Size.sm;
+                        click => {
                             root.open-person(root.view.manager-id);
-                        }
-                    }
+                        }}
                 }
             }
 
@@ -240,23 +241,21 @@ export component ProfilePage inherits Rectangle {
                 alignment: start;
 
                 if root.edit-button-shown : Button {
-                    text: "Edit";
-                    accessible-name: "Edit profile";
-                    leading-icon: Icons.pen-tool;
-                    clicked => {
+                    label: "Edit";
+                    aria-label: "Edit profile";
+                    leading-icon: "pen-tool";
+                    click => {
                         root.start-edit();
-                    }
-                }
+                    }}
                 if root.photo-button-shown : Button {
-                    text: "Change photo";
-                    accessible-name: "Change photo";
-                    leading-icon: Icons.user-round;
-                    enabled: !root.photo-busy;
+                    label: "Change photo";
+                    aria-label: "Change photo";
+                    leading-icon: "user-round";
+                    disabled: !(!root.photo-busy);
                     loading: root.photo-busy;
-                    clicked => {
+                    click => {
                         root.change-photo();
-                    }
-                }
+                    }}
             }
             if root.own && !root.photo-supported : Text {
                 text: "Photo changes are available in the desktop app.";
@@ -389,12 +388,12 @@ export component ProfilePage inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "Save";
-                        accessible-name: "Save profile";
-                        variant: ButtonVariant.primary;
-                        enabled: !root.saving;
+                        label: "Save";
+                        aria-label: "Save profile";
+                        variant: ButtonVariant.solid;
+                        disabled: !(!root.saving);
                         loading: root.saving;
-                        clicked => {
+                        click => {
                             root.save({
                                 preferred-name: root.d-preferred-name,
                                 pronouns: root.d-pronouns,
@@ -409,16 +408,14 @@ export component ProfilePage inherits Rectangle {
                                 birthday: root.d-birthday,
                                 emergency-contact: root.d-emergency-contact,
                             });
-                        }
-                    }
+                        }}
                     Button {
-                        text: "Cancel";
-                        accessible-name: "Cancel editing";
-                        enabled: !root.saving;
-                        clicked => {
+                        label: "Cancel";
+                        aria-label: "Cancel editing";
+                        disabled: !(!root.saving);
+                        click => {
                             root.cancel-edit();
-                        }
-                    }
+                        }}
                 }
             }
 
@@ -454,14 +451,13 @@ export component ProfilePage inherits Rectangle {
                     font-weight: Type.body.weight;
                 }
                 for person in root.view.chain : Button {
-                    text: person.name + (person.title != "" ? " · " + person.title : "");
-                    accessible-name: "Open " + person.name;
+                    label: person.name + (person.title != "" ? " · " + person.title : "");
+                    aria-label: "Open " + person.name;
                     variant: ButtonVariant.link;
-                    size: ButtonSize.sm;
-                    clicked => {
+                    size: Size.sm;
+                    click => {
                         root.open-person(person.id);
-                    }
-                }
+                    }}
                 Text {
                     text: "Direct reports";
                     color: Tokens.text-muted;
@@ -477,14 +473,13 @@ export component ProfilePage inherits Rectangle {
                     font-weight: Type.body.weight;
                 }
                 for person in root.view.reports : Button {
-                    text: person.name + (person.title != "" ? " · " + person.title : "");
-                    accessible-name: "Open " + person.name;
+                    label: person.name + (person.title != "" ? " · " + person.title : "");
+                    aria-label: "Open " + person.name;
                     variant: ButtonVariant.link;
-                    size: ButtonSize.sm;
-                    clicked => {
+                    size: Size.sm;
+                    click => {
                         root.open-person(person.id);
-                    }
-                }
+                    }}
             }
 
             // Personal: shown only when the server returned the personal fields, and not while editing.
@@ -516,7 +511,7 @@ export component ProfilePage inherits Rectangle {
                 if root.view.skills.length > 0 : HorizontalLayout {
                     spacing: Tokens.space-2;
                     alignment: start;
-                    for skill in root.view.skills : Tag {
+                    for skill in root.view.skills : Chip {
                         label: skill;
                     }
                 }

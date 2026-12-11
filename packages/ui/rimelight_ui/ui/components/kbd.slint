@@ -1,53 +1,61 @@
-// Kbd (S4). A keyboard key cap, one cap per key, joined by "+". Own component, drawn from the Tokens
-// global. which draws one cap per key of a combo.
+// Kbd. Spec: packages/design/spec/components/Kbd.json (web RLKbd). A keyboard key or shortcut: one Kbd per key, the caller
+// passes the key text as its children (`Kbd { Text { text: "Ctrl"; } }`). Not interactive.
 //
-// Slint 1.18.1 has no string split, so the caller passes the keys as a list. The split rule is `parse_combo` in
-// src/slint_ui/display.rs, and the stories use the keys it gives. Not interactive: no keyboard behaviour.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+// Paint and size come only from the theme ("kbd" root, through Ui.box). The children are the caller's own elements, so
+// their text takes no theme style natively.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { KbdVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 
-export component Kbd inherits HorizontalLayout {
-    // The keys, in order: for "Ctrl+Shift+P" this is ["Ctrl", "Shift", "P"].
-    in property <[string]> keys;
+export component Kbd {
+    in property <KbdVariant> variant: KbdVariant.outline;
+    in property <UiPalette> color: UiPalette.primary;
+    in property <Size> size: Size.md;
 
-    spacing: Tokens.space-1;
-    alignment: start;
-    // Takes its own width and no more: a layout beside it (a row's text) must not give it the free space, or the caps sit at
-    // the left of the space instead of against the row's far edge.
+    out property <string> variant-key: "variant=" + (root.variant == KbdVariant.solid ? "solid"
+        : (root.variant == KbdVariant.soft ? "soft"
+        : (root.variant == KbdVariant.subtle ? "subtle" : "outline")))
+        + " color=" + (root.color == UiPalette.neutral ? "neutral"
+        : (root.color == UiPalette.secondary ? "secondary"
+        : (root.color == UiPalette.info ? "info"
+        : (root.color == UiPalette.success ? "success"
+        : (root.color == UiPalette.warning ? "warning"
+        : (root.color == UiPalette.error ? "error" : "primary"))))))
+        + " size=" + (root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm"
+        : (root.size == Size.lg ? "lg"
+        : (root.size == Size.xl ? "xl" : "md"))));
+
+    // A key cap has no interaction state.
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("kbd", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+
+    // Takes its own width and no more: a layout beside it (a row's text) must not give it the free space.
     horizontal-stretch: 0;
+    width: root-style.width > 0px ? root-style.width : content.preferred-width;
+    height: root-style.height > 0px ? root-style.height : content.preferred-height;
 
-    for key[i] in root.keys : HorizontalLayout {
-        spacing: Tokens.space-1;
+    box := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        visible: root-style.visible;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
+
+    content := HorizontalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
         alignment: center;
 
-        if i > 0 : Text {
-            text: "+";
-            color: Tokens.text-muted;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-            vertical-alignment: center;
-        }
-
-        Rectangle {
-            width: Math.max(Tokens.size-kbd-height, cap.preferred-width + Tokens.space-1 * 2);
-            height: Tokens.size-kbd-height;
-            border-radius: Tokens.radius-r4;
-            background: Tokens.surface-raised;
-            border-width: 1px;
-            border-color: Tokens.border-strong;
-
-            cap := Text {
-                width: parent.width;
-                height: parent.height;
-                text: key;
-                color: Tokens.text-primary;
-                font-family: Tokens.type-code-family;
-                font-size: Tokens.type-code-size;
-                font-weight: Tokens.type-code-weight;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
+        @children
     }
 }

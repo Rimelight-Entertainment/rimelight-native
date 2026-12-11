@@ -1,13 +1,15 @@
 // The video and music player: the top trim row, the waveform track and seek bar, one control row, and the shared
 // StatusBar at the bottom (the playlist and details tools and the file facts on the left).
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Choice, StageIconButton, StatusBar, ToolButton } from "widgets.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
-import { Button, ButtonSize, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_ui/components/action-row.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
@@ -104,20 +106,20 @@ component SubtitlePopup inherits PopupWindow {
                 padding: Tokens.space-2;
                 spacing: Tokens.space-1;
                 Text { text: "Delay"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
-                Button { text: "−"; clicked => { Player.sub-delay(-100); } }
+                Button { label: "−"; click => { Player.sub-delay(-100); }}
                 Text { text: Player.sub-delay-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
-                Button { text: "+"; clicked => { Player.sub-delay(100); } }
-                Button { text: "Reset"; variant: ButtonVariant.ghost; clicked => { Player.sub-delay(0); } }
+                Button { label: "+"; click => { Player.sub-delay(100); }}
+                Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-delay(0); }}
             }
             HorizontalLayout {
                 padding: Tokens.space-2;
                 padding-top: 0;
                 spacing: Tokens.space-1;
                 Text { text: "Size"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
-                Button { text: "−"; clicked => { Player.sub-size(-1); } }
+                Button { label: "−"; click => { Player.sub-size(-1); }}
                 Text { text: round(Player.sub-scale * 100) + "%"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
-                Button { text: "+"; clicked => { Player.sub-size(1); } }
-                Button { text: "Reset"; variant: ButtonVariant.ghost; clicked => { Player.sub-size(0); } }
+                Button { label: "+"; click => { Player.sub-size(1); }}
+                Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-size(0); }}
             }
             HorizontalLayout {
                 padding-left: Tokens.space-2;
@@ -447,8 +449,8 @@ export component MediaPage inherits Rectangle {
                 }
             }
             Text { text: Player.trim-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; }
-            Button { text: "Start here"; variant: ButtonVariant.secondary; clicked => { Player.trim-set(true); } }
-            Button { text: "End here"; variant: ButtonVariant.secondary; clicked => { Player.trim-set(false); } }
+            Button { label: "Start here"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { Player.trim-set(true); }}
+            Button { label: "End here"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { Player.trim-set(false); }}
         }
     }
 
@@ -731,21 +733,17 @@ export component MediaPage inherits Rectangle {
                     HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    ToolButton { tooltip-placement: TooltipPlacement.bottom;
-                        size: ButtonSize.sm;
-                        icon: Icons.layers;
-                        label: "Playlist"; tooltip: "Playlist";
-                        selected: Player.playlist-on; ghost-toggle: true;
-                        enabled: Player.playlist.length > 1;
-                        clicked => { Player.toggle-playlist(); }
-                    }
-                    ToolButton { tooltip-placement: TooltipPlacement.bottom;
-                        size: ButtonSize.sm;
-                        icon: Icons.info;
-                        label: "Details (I)"; tooltip: "Details (I)";
-                        selected: Player.show-info; ghost-toggle: true;
-                        clicked => { Player.toggle-info(); }
-                    }
+                    ToolButton {                        size: Size.sm;
+                        icon: "layers";
+                        aria-label: "Playlist"; tooltip: "Playlist";
+                        active: Player.playlist-on; ghost-toggle: true;
+                        disabled: !(Player.playlist.length > 1);
+                        click => { Player.toggle-playlist(); }}
+                    ToolButton {                        size: Size.sm;
+                        icon: "info";
+                        aria-label: "Details (I)"; tooltip: "Details (I)";
+                        active: Player.show-info; ghost-toggle: true;
+                        click => { Player.toggle-info(); }}
                     }
                     Text {
                         horizontal-stretch: 1;

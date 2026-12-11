@@ -10,9 +10,10 @@
 //
 // No colour, size or font literal lives here: every value comes from Tokens or Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
@@ -303,16 +304,14 @@ export component AuditFilterBar inherits VerticalLayout {
         alignment: start;
         spacing: Tokens.space-2;
         Button {
-            text: @tr("Apply");
-            leading-icon: Icons.funnel;
-            variant: ButtonVariant.primary;
-            clicked => { root.apply(); }
-        }
+            label: @tr("Apply");
+            leading-icon: "funnel";
+            variant: ButtonVariant.solid;
+            click => { root.apply(); }}
         Button {
-            text: @tr("Clear");
+            label: @tr("Clear");
             variant: ButtonVariant.ghost;
-            clicked => { root.clear(); }
-        }
+            click => { root.clear(); }}
     }
 }
 
@@ -341,15 +340,13 @@ export component AuditSavedFilters inherits HorizontalLayout {
         accessible-name: @tr("Name for this filter");
     }
     Button {
-        text: @tr("Save filter");
-        clicked => { root.save-requested(root.name); }
-    }
+        label: @tr("Save filter");
+        click => { root.save-requested(root.name); }}
     Button {
-        text: @tr("Delete");
+        label: @tr("Delete");
         variant: ButtonVariant.ghost;
-        enabled: root.picked != "";
-        clicked => { root.delete-requested(root.picked); }
-    }
+        disabled: !(root.picked != "");
+        click => { root.delete-requested(root.picked); }}
 }
 
 // Export: one button per format. The app shows its save dialog and writes the bytes.
@@ -367,25 +364,21 @@ export component AuditExportButtons inherits HorizontalLayout {
         vertical-alignment: center;
     }
     Button {
-        text: @tr("CSV");
-        leading-icon: Icons.download;
-        clicked => { root.picked("csv"); }
-    }
+        label: @tr("CSV");
+        leading-icon: "download";
+        click => { root.picked("csv"); }}
     Button {
-        text: @tr("JSON lines");
-        leading-icon: Icons.download;
-        clicked => { root.picked("jsonl"); }
-    }
+        label: @tr("JSON lines");
+        leading-icon: "download";
+        click => { root.picked("jsonl"); }}
     Button {
-        text: @tr("Excel");
-        leading-icon: Icons.download;
-        clicked => { root.picked("xlsx"); }
-    }
+        label: @tr("Excel");
+        leading-icon: "download";
+        click => { root.picked("xlsx"); }}
     Button {
-        text: @tr("PDF");
-        leading-icon: Icons.download;
-        clicked => { root.picked("pdf"); }
-    }
+        label: @tr("PDF");
+        leading-icon: "download";
+        click => { root.picked("pdf"); }}
 }
 
 // The chain check: the button, then a banner with the result once it has run.
@@ -402,11 +395,10 @@ export component AuditVerifyPanel inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Button {
-            text: @tr("Check the chain");
-            leading-icon: Icons.shield-check;
-            enabled: !root.busy;
-            clicked => { root.verify(); }
-        }
+            label: @tr("Check the chain");
+            leading-icon: "shield-check";
+            disabled: !(!root.busy);
+            click => { root.verify(); }}
     }
     if root.known : Banner {
         tone: root.ok ? BannerTone.success : BannerTone.danger;
@@ -556,10 +548,9 @@ component AuditLogRow inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 Button {
-                    text: @tr("History of this target");
+                    label: @tr("History of this target");
                     variant: ButtonVariant.ghost;
-                    clicked => { root.target-history(root.item.event.target-kind, root.item.event.target-id); }
-                }
+                    click => { root.target-history(root.item.event.target-kind, root.item.event.target-id); }}
             }
         }
     }
@@ -675,10 +666,9 @@ export component AuditLogTable inherits Rectangle {
         }
 
         if root.has-more && !root.loading : Button {
-            text: @tr("Load more");
-            leading-icon: Icons.chevron-down;
-            clicked => { root.load-more(); }
-        }
+            label: @tr("Load more");
+            leading-icon: "chevron-down";
+            click => { root.load-more(); }}
     }
 }
 
@@ -797,9 +787,8 @@ export component AuditRetentionEditor inherits VerticalLayout {
             accessible-name: @tr("Days to keep");
         }
         Button {
-            text: @tr("Save");
-            clicked => { root.set-days(row.area, days-input.text); }
-        }
+            label: @tr("Save");
+            click => { root.set-days(row.area, days-input.text); }}
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
@@ -813,9 +802,8 @@ export component AuditRetentionEditor inherits VerticalLayout {
             accessible-name: @tr("Days to keep");
         }
         Button {
-            text: @tr("Set retention");
-            clicked => { root.set-days(new-area.text, new-days.text); }
-        }
+            label: @tr("Set retention");
+            click => { root.set-days(new-area.text, new-days.text); }}
     }
 }
 
@@ -864,9 +852,9 @@ export component AuditRulesEditor inherits VerticalLayout {
             toggled(on) => { root.toggled(rule.id, on); }
         }
         Button {
-            text: @tr("Edit");
+            label: @tr("Edit");
             variant: ButtonVariant.ghost;
-            clicked => {
+            click => {
                 root.editing-id = rule.id;
                 rule-name.text = rule.name;
                 rule-area.text = rule.area;
@@ -874,13 +862,11 @@ export component AuditRulesEditor inherits VerticalLayout {
                 rule-actor.text = rule.actor;
                 rule-count.text = "\{rule.count}";
                 rule-window.text = "\{rule.window-minutes}";
-            }
-        }
+            }}
         Button {
-            text: @tr("Remove");
+            label: @tr("Remove");
             variant: ButtonVariant.ghost;
-            clicked => { root.removed(rule.id); }
-        }
+            click => { root.removed(rule.id); }}
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
@@ -912,16 +898,15 @@ export component AuditRulesEditor inherits VerticalLayout {
             accessible-name: @tr("Window in minutes");
         }
         Button {
-            text: root.editing-id == "" ? @tr("Add rule") : @tr("Save rule");
-            clicked => {
+            label: root.editing-id == "" ? @tr("Add rule") : @tr("Save rule");
+            click => {
                 root.save(root.editing-id, rule-name.text, rule-area.text, rule-action.text, rule-actor.text, rule-count.text, rule-window.text);
-            }
-        }
+            }}
         Button {
-            text: @tr("Clear");
+            label: @tr("Clear");
             variant: ButtonVariant.ghost;
             visible: root.editing-id != "";
-            clicked => {
+            click => {
                 root.editing-id = "";
                 rule-name.text = "";
                 rule-area.text = "";
@@ -929,8 +914,7 @@ export component AuditRulesEditor inherits VerticalLayout {
                 rule-actor.text = "";
                 rule-count.text = "5";
                 rule-window.text = "10";
-            }
-        }
+            }}
     }
 }
 
@@ -971,22 +955,20 @@ export component AuditSchedulesEditor inherits VerticalLayout {
             toggled(on) => { root.toggled(schedule.id, on); }
         }
         Button {
-            text: @tr("Edit");
+            label: @tr("Edit");
             variant: ButtonVariant.ghost;
-            clicked => {
+            click => {
                 root.editing-id = schedule.id;
                 schedule-name.text = schedule.name;
                 schedule-format.text = schedule.format;
                 schedule-cadence.text = schedule.cadence;
                 schedule-drive.text = schedule.drive-id;
                 schedule-folder.text = schedule.folder-id;
-            }
-        }
+            }}
         Button {
-            text: @tr("Remove");
+            label: @tr("Remove");
             variant: ButtonVariant.ghost;
-            clicked => { root.removed(schedule.id); }
-        }
+            click => { root.removed(schedule.id); }}
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
@@ -1016,24 +998,22 @@ export component AuditSchedulesEditor inherits VerticalLayout {
             accessible-name: @tr("Folder id");
         }
         Button {
-            text: root.editing-id == "" ? @tr("Add schedule") : @tr("Save schedule");
-            clicked => {
+            label: root.editing-id == "" ? @tr("Add schedule") : @tr("Save schedule");
+            click => {
                 root.save(root.editing-id, schedule-name.text, schedule-format.text, schedule-cadence.text, schedule-drive.text, schedule-folder.text);
-            }
-        }
+            }}
         Button {
-            text: @tr("Clear");
+            label: @tr("Clear");
             variant: ButtonVariant.ghost;
             visible: root.editing-id != "";
-            clicked => {
+            click => {
                 root.editing-id = "";
                 schedule-name.text = "";
                 schedule-format.text = "csv";
                 schedule-cadence.text = "weekly";
                 schedule-drive.text = "";
                 schedule-folder.text = "";
-            }
-        }
+            }}
     }
 }
 
@@ -1053,8 +1033,8 @@ export component AuditPurgeRow inherits HorizontalLayout {
         accessible-name: @tr("Days");
     }
     Button {
-        text: @tr("Purge");
-        variant: ButtonVariant.danger;
-        clicked => { root.purge(purge-area.text, purge-days.text); }
-    }
+        label: @tr("Purge");
+        variant: ButtonVariant.solid;
+        color: UiPalette.error;
+        click => { root.purge(purge-area.text, purge-days.text); }}
 }

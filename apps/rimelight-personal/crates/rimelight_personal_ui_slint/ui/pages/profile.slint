@@ -2,9 +2,11 @@
 // the avatar URL (both editable), the email (read-only) and the presence. The Rust glue (src/pages/profile.rs) loads the
 // person from the server and saves the name, the avatar and the presence through the settings API.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
@@ -59,10 +61,10 @@ export component ProfileRoute inherits VerticalLayout {
                 alignment: start;
 
                 Avatar {
-                    name: ProfileState.name;
-                    initials: ProfileState.initials;
-                    source: ProfileState.avatar;
-                    size: AvatarSize.lg;
+                    alt: ProfileState.name;
+                    text: ProfileState.initials;
+                    src: ProfileState.avatar;
+                    size: Size.lg;
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -140,11 +142,10 @@ export component ProfileRoute inherits VerticalLayout {
                     alignment: start;
 
                     Button {
-                        text: @tr("Save");
-                        accessible-name: @tr("Save profile");
-                        variant: ButtonVariant.primary;
-                        clicked => { ProfileState.save-requested(ProfileState.name-draft, ProfileState.avatar-draft); }
-                    }
+                        label: @tr("Save");
+                        aria-label: @tr("Save profile");
+                        variant: ButtonVariant.solid;
+                        click => { ProfileState.save-requested(ProfileState.name-draft, ProfileState.avatar-draft); }}
                 }
             }
 
@@ -156,23 +157,20 @@ export component ProfileRoute inherits VerticalLayout {
                     alignment: start;
 
                     Button {
-                        text: @tr("Online");
-                        accessible-name: @tr("Set presence to online");
-                        selected: ProfileState.presence == 0;
-                        clicked => { ProfileState.presence-picked(0); }
-                    }
+                        label: @tr("Online");
+                        aria-label: @tr("Set presence to online");
+                        active: ProfileState.presence == 0;
+                        click => { ProfileState.presence-picked(0); }}
                     Button {
-                        text: @tr("Away");
-                        accessible-name: @tr("Set presence to away");
-                        selected: ProfileState.presence == 1;
-                        clicked => { ProfileState.presence-picked(1); }
-                    }
+                        label: @tr("Away");
+                        aria-label: @tr("Set presence to away");
+                        active: ProfileState.presence == 1;
+                        click => { ProfileState.presence-picked(1); }}
                     Button {
-                        text: @tr("Busy");
-                        accessible-name: @tr("Set presence to busy");
-                        selected: ProfileState.presence == 2;
-                        clicked => { ProfileState.presence-picked(2); }
-                    }
+                        label: @tr("Busy");
+                        aria-label: @tr("Set presence to busy");
+                        active: ProfileState.presence == 2;
+                        click => { ProfileState.presence-picked(2); }}
                 }
                 HorizontalLayout {
                     spacing: Tokens.space-2;

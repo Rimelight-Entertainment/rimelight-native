@@ -1,4 +1,4 @@
-//! S4 display tests: Badge capping, Tag remove by click, Enter and Space, and the Kbd key split.
+//! S4 display tests: Badge capping, Chip remove by click, Enter and Space, and the Kbd key split.
 //! Real key events (`WindowEvent::KeyPressed` and `KeyReleased` through `Window::dispatch_event`) and real pointer clicks
 //! (the form's `click-remove-design` hook, which fires the tag's own `removed` callback), on the testing backend. The
 //! logic rules are in `rimelight_ui_kit` (`display.rs`); the Slint components must agree with them, and this file checks that
@@ -27,7 +27,7 @@ pub fn display_components_cap_remove_and_split() {
     let ui = DisplayForm::new().expect("create the form");
     ui.show().expect("show the form");
 
-    // Badge capping: the Slint label equals the Rust rule for every value that matters.
+    // Badge capping: the caller formats the overflow with the Rust rule, and the Badge shows the text it is given.
     let cases = [
         (0, 99),
         (7, 99),
@@ -38,9 +38,8 @@ pub fn display_components_cap_remove_and_split() {
         (1000, 999),
     ];
     for (count, max) in cases {
-        ui.set_probe_count(count);
-        ui.set_probe_max(max);
         let expected = display::badge_label(count as u32, max as u32);
+        ui.set_probe_text(expected.clone().into());
         assert_eq!(
             ui.get_probe_label().as_str(),
             expected,
@@ -48,7 +47,7 @@ pub fn display_components_cap_remove_and_split() {
         );
     }
 
-    // Tag remove by pointer: a click on the Design remove button removes it, and only it.
+    // Chip remove by pointer: a click on the Design remove button removes it, and only it.
     ui.invoke_click_remove_design();
     assert_eq!(ui.get_design_removed(), 1, "a click removes the tag");
     assert_eq!(ui.get_urgent_removed(), 0);

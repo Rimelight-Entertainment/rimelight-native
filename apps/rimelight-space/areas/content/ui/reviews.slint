@@ -1,8 +1,10 @@
 // Content > Reviews (CMS.6, /home/reviews): every pending version the caller can review, across the scopes. Open, approve, and
 // reject with a reason (the reason becomes a comment on the draft). State is ContentReviewsState.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -48,9 +50,9 @@ export component ContentReviewsPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         reason-input := Input { placeholder: "Reason, if you reject"; accessible-name: "Reason"; }
-                        Button { text: "Open"; variant: ButtonVariant.ghost; clicked => { ContentReviewsState.open(i); } }
-                        Button { text: "Approve"; variant: ButtonVariant.primary; clicked => { ContentReviewsState.approve(i); } }
-                        Button { text: "Reject"; variant: ButtonVariant.danger; clicked => { ContentReviewsState.reject(i, reason-input.text); } }
+                        Button { label: "Open"; variant: ButtonVariant.ghost; click => { ContentReviewsState.open(i); }}
+                        Button { label: "Approve"; variant: ButtonVariant.solid; click => { ContentReviewsState.approve(i); }}
+                        Button { label: "Reject"; variant: ButtonVariant.solid;  color: UiPalette.error; click => { ContentReviewsState.reject(i, reason-input.text); }}
                     }
                 }
             }

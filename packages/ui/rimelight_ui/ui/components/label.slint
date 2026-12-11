@@ -1,0 +1,40 @@
+// Label. Spec: packages/design/spec/components/Label.json (web RLLabel). A text label. The spec's `for` prop is not declared:
+// `for` is a Slint keyword, so it cannot name a property (reported). The text is the caller's `children`, styled by the
+// theme's "label" root through Ui.box and Ui.text for the size.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+
+export component Label {
+    in property <Size> size: Size.md;
+
+    out property <string> variant-key: "size=" + (root.size == Size.xs ? "xs"
+        : (root.size == Size.sm ? "sm"
+        : (root.size == Size.lg ? "lg"
+        : (root.size == Size.xl ? "xl" : "md"))));
+
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <BoxStyle> root-style: Ui.box("label", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+
+    accessible-role: text;
+    width: content.preferred-width;
+    height: content.preferred-height;
+
+    box := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        visible: root-style.visible;
+        background: root-style.background;
+    }
+
+    content := HorizontalLayout {
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        alignment: start;
+
+        @children
+    }
+}

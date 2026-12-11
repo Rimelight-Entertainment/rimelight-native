@@ -1,21 +1,23 @@
 // Test markup for tests/ui/display.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Badge, BadgeTone } from "@rimelight_ui/components/badge.slint";
-import { Tag } from "@rimelight_ui/components/tag.slint";
-import { AvatarStack, AvatarItem } from "@rimelight_ui/components/avatar.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Chip } from "@rimelight_ui/components/chip.slint";
+import { AvatarGroup } from "@rimelight_ui/components/avatar-group.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 export { Tokens }
 
 export component DisplayForm inherits Window {
     width: 600px;
     height: 300px;
 
-    in-out property <int> probe-count: 0;
-    in-out property <int> probe-max: 99;
-    out property <string> probe-label: probe.shown-label;
+    // The text the badge shows (the caller formats overflow, for example "99+").
+    in-out property <string> probe-text: "";
+    out property <string> probe-label: probe.label;
 
     in-out property <float> probe-value: 0;
-    out property <float> probe-fraction: progress.fraction;
+    // The clamp rule Progress applies to `value` (0 to `max`, here 1), read back for the Rust test.
+    out property <float> probe-fraction: Math.max(0, Math.min(1, root.probe-value));
 
     in-out property <int> stack-max: 4;
     out property <int> stack-shown: stack.shown;
@@ -25,46 +27,45 @@ export component DisplayForm inherits Window {
     out property <int> urgent-removed: 0;
     out property <string> plain-label: plain.label;
 
-    // Test hook: fires the Design tag's own `removed` callback, as its remove button does.
-    public function click-remove-design() { design.removed(); }
+    // Test hook: fires the Design chip's own `remove` callback, as its remove button does.
+    public function click-remove-design() { design.remove(); }
 
     VerticalLayout {
         probe := Badge {
-            count: root.probe-count;
-            max: root.probe-max;
+            label: root.probe-text;
         }
         progress := Progress {
+            max: 1;
             value: root.probe-value;
-            accessible-name: "Upload";
         }
-        stack := AvatarStack {
+        stack := AvatarGroup {
             max: root.stack-max;
-            people: [
-                { name: "Ana Souza", initials: "AS" },
-                { name: "Bruno Lima", initials: "BL" },
-                { name: "Carla Mendes", initials: "CM" },
-                { name: "Dani Reis", initials: "DR" },
-                { name: "Eva Costa", initials: "EC" },
-                { name: "Felipe Dias", initials: "FD" },
+            items: [
+                { src: "", alt: "Ana Souza", text: "AS", color: UiPalette.primary },
+                { src: "", alt: "Bruno Lima", text: "BL", color: UiPalette.primary },
+                { src: "", alt: "Carla Mendes", text: "CM", color: UiPalette.primary },
+                { src: "", alt: "Dani Reis", text: "DR", color: UiPalette.primary },
+                { src: "", alt: "Eva Costa", text: "EC", color: UiPalette.primary },
+                { src: "", alt: "Felipe Dias", text: "FD", color: UiPalette.primary },
             ];
         }
-        design := Tag {
+        design := Chip {
             label: "Design";
-            tone: BadgeTone.accent;
+            color: UiPalette.primary;
             removable: true;
             remove-label: "Remove Design";
-            removed => { root.design-removed += 1; }
+            remove => { root.design-removed += 1; }
         }
-        Tag {
+        Chip {
             label: "Urgent";
-            tone: BadgeTone.danger;
+            color: UiPalette.error;
             removable: true;
             remove-label: "Remove Urgent";
-            removed => { root.urgent-removed += 1; }
+            remove => { root.urgent-removed += 1; }
         }
-        plain := Tag {
+        plain := Chip {
             label: "Plain";
-            tone: BadgeTone.info;
+            color: UiPalette.info;
         }
     }
 }

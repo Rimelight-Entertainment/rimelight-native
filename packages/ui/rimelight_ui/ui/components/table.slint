@@ -35,12 +35,13 @@
 // Limits: no column reordering, no sort on the body, no row grouping, no auto-scroll while dragging. Up on the first row
 // does not move to the header.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
 import { ListView } from "std-widgets.slint";
 import { ScrollThumb } from "scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { IconButton } from "icon-button.slint";
-import { ButtonVariant, ButtonSize } from "button.slint";
+import { Button } from "button.slint";
+
 
 export struct TableColumn {
     title: string,
@@ -508,22 +509,21 @@ export component Table inherits Rectangle {
                         }
 
                         // The trailing ellipsis button. Declared after the row's TouchArea, so it gets its own clicks.
-                        if root.row-menu : IconButton {
+                        if root.row-menu : Button {
                             x: parent.width - Tokens.size-control-md - Tokens.space-3;
                             y: (parent.height - self.height) / 2;
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
-                            icon: Icons.ellipsis-vertical;
-                            label: "More actions";
+                            icon: "ellipsis-vertical";
+                            aria-label: "More actions";
                             tooltip: "More actions";
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => {
+                            size: Size.sm;
+                            click => {
                                 root.row-menu-requested(i,
                                     self.absolute-position.x - root.absolute-position.x,
                                     self.absolute-position.y - root.absolute-position.y + self.height);
-                            }
-                        }
+                            }}
                     }
                 }
 

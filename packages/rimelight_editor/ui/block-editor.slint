@@ -17,10 +17,11 @@
 // Phone (`compact`): the format toolbar sits above the virtual keyboard, the inspector and comment panel are the app's
 // bottom sheets, and the gutter stays visible.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Dialog } from "@rimelight_ui/components/dialog.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
@@ -682,12 +683,11 @@ export component BlockEditor inherits Rectangle {
                     }
 
                     Button {
-                        text: "Close";
-                        size: ButtonSize.sm;
-                        clicked => {
+                        label: "Close";
+                        size: Size.sm;
+                        click => {
                             EditorBridge.picker-closed();
-                        }
-                    }
+                        }}
                 }
 
                 HorizontalLayout {
@@ -695,13 +695,13 @@ export component BlockEditor inherits Rectangle {
                     alignment: start;
 
                     for drive-name[i] in EditorBridge.picker-drives : Button {
-                        text: drive-name;
-                        size: ButtonSize.sm;
-                        variant: i == EditorBridge.picker-drive-index ? ButtonVariant.primary : ButtonVariant.secondary;
-                        clicked => {
+                        label: drive-name;
+                        size: Size.sm;
+                        variant: i == EditorBridge.picker-drive-index ? ButtonVariant.solid : ButtonVariant.outline; 
+                        color: i == EditorBridge.picker-drive-index ? UiPalette.primary : UiPalette.neutral;
+                        click => {
                             EditorBridge.picker-drive-chosen(i);
-                        }
-                    }
+                        }}
                 }
 
                 HorizontalLayout {
@@ -709,13 +709,12 @@ export component BlockEditor inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "Up";
-                        size: ButtonSize.sm;
-                        enabled: EditorBridge.picker-can-up;
-                        clicked => {
+                        label: "Up";
+                        size: Size.sm;
+                        disabled: !(EditorBridge.picker-can-up);
+                        click => {
                             EditorBridge.picker-up();
-                        }
-                    }
+                        }}
 
                     Text {
                         horizontal-stretch: 1;
@@ -728,12 +727,11 @@ export component BlockEditor inherits Rectangle {
                     }
 
                     Button {
-                        text: "Upload image";
-                        size: ButtonSize.sm;
-                        clicked => {
+                        label: "Upload image";
+                        size: Size.sm;
+                        click => {
                             EditorBridge.picker-upload();
-                        }
-                    }
+                        }}
                 }
 
                 if (EditorBridge.picker-error != "") : Text {

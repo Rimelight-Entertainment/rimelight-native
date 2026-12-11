@@ -1,12 +1,13 @@
 // Create project dialog. A small Dialog with the Key, Name and Description fields and Cancel / Create project. The markup
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 // holds no logic: the shell shows it through `show`, and Rust (src/pages/projects/create_project.rs) checks the values and
 // sends the create when `save` fires. The values are passed with `save`, so Rust does not read the properties back.
 //
 // The dialog is a Dialog (components/dialog.slint), so it traps focus, closes on Escape and covers the window.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
@@ -97,12 +98,11 @@ export component CreateProjectDialog inherits Rectangle {
                         vertical-alignment: center;
                     }
                     Button {
-                        text: root.picture-name != "" ? "Change picture" : "Choose picture";
-                        enabled: !root.creating;
-                        clicked => {
+                        label: root.picture-name != "" ? "Change picture" : "Choose picture";
+                        disabled: !(!root.creating);
+                        click => {
                             root.choose-picture();
-                        }
-                    }
+                        }}
                 }
             }
             Input {
@@ -139,21 +139,19 @@ export component CreateProjectDialog inherits Rectangle {
                 spacing: Tokens.space-2;
 
                 Button {
-                    text: "Cancel";
-                    enabled: !root.creating;
-                    clicked => {
+                    label: "Cancel";
+                    disabled: !(!root.creating);
+                    click => {
                         root.cancel();
-                    }
-                }
+                    }}
                 Button {
-                    text: "Create project";
-                    variant: ButtonVariant.primary;
-                    enabled: !root.creating;
+                    label: "Create project";
+                    variant: ButtonVariant.solid;
+                    disabled: !(!root.creating);
                     loading: root.creating;
-                    clicked => {
+                    click => {
                         root.save(root.project-key, root.project-name, root.project-description);
-                    }
-                }
+                    }}
             }
         }
     }

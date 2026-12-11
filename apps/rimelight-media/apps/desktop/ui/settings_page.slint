@@ -1,16 +1,18 @@
 // Settings, as a modal: appearance, background keys, screenshots, screen recording. Install, updates, default apps and About
 // are in the About dialog (the help menu), shared by all three apps.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { ModalDialog } from "@rimelight_shell/about.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ToolButton } from "widgets.slint";
-import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { Settings } from "state.slint";
 
 component Section inherits VerticalLayout {
@@ -53,7 +55,7 @@ component FolderRow inherits HorizontalLayout {
         Text { text: root.label; color: Tokens.text-primary; font-size: Type.body.size; }
         Text { text: root.path; color: Tokens.text-muted; font-size: Type.caption.size; overflow: elide; }
     }
-    Button { text: "Change"; clicked => { root.change(); } }
+    Button { label: "Change"; click => { root.change(); }}
 }
 
 export component SettingsModal inherits ModalDialog {
@@ -128,8 +130,8 @@ export component SettingsModal inherits ModalDialog {
                     spacing: Tokens.space-2;
                     alignment: start;
                     Text { text: "Frames per second"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; }
-                    Button { text: "30"; variant: Settings.rec-fps == 30 ? ButtonVariant.secondary : ButtonVariant.ghost; clicked => { Settings.rec-fps = 30; Settings.changed(); } }
-                    Button { text: "60"; variant: Settings.rec-fps == 60 ? ButtonVariant.secondary : ButtonVariant.ghost; clicked => { Settings.rec-fps = 60; Settings.changed(); } }
+                    Button { label: "30"; variant: Settings.rec-fps == 30 ? ButtonVariant.outline : ButtonVariant.ghost;  color: Settings.rec-fps == 30 ? UiPalette.neutral : UiPalette.primary; click => { Settings.rec-fps = 30; Settings.changed(); }}
+                    Button { label: "60"; variant: Settings.rec-fps == 60 ? ButtonVariant.outline : ButtonVariant.ghost;  color: Settings.rec-fps == 60 ? UiPalette.neutral : UiPalette.primary; click => { Settings.rec-fps = 60; Settings.changed(); }}
                 }
                 FolderRow { label: "Recordings folder"; path: Settings.recording-folder; change => { Settings.pick-folder(false); } }
                 FolderRow { label: "Canvas folder"; path: Settings.canvas-folder; change => { Settings.pick-canvas-folder(); } }

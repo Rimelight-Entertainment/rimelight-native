@@ -2,15 +2,17 @@
 // values read-only. The markup holds no logic: crates/areas/management/src/settings.rs fills the `ProjectSettingsState` global,
 // answers its callbacks and sends the changes.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 
 // The settings page's state. `can-edit` is true for a project admin or a global admin.
 export global ProjectSettingsState {
@@ -109,18 +111,17 @@ export component ProjectSettingsPage inherits Rectangle {
                             accessible-label: "Project icon";
                         }
                         if !ProjectSettingsState.has-image : Avatar {
-                            name: ProjectSettingsState.name;
-                            initials: ProjectSettingsState.initials;
-                            size: AvatarSize.lg;
+                            alt: ProjectSettingsState.name;
+                            text: ProjectSettingsState.initials;
+                            size: Size.lg;
                         }
                         Button {
-                            text: "Change icon";
-                            accessible-name: "Change project icon";
-                            enabled: ProjectSettingsState.can-edit && !ProjectSettingsState.saving;
-                            clicked => {
+                            label: "Change icon";
+                            aria-label: "Change project icon";
+                            disabled: !(ProjectSettingsState.can-edit && !ProjectSettingsState.saving);
+                            click => {
                                 ProjectSettingsState.pick-icon();
-                            }
-                        }
+                            }}
                     }
                 }
                 FormField {
@@ -159,15 +160,14 @@ export component ProjectSettingsPage inherits Rectangle {
                 HorizontalLayout {
                     alignment: end;
                     Button {
-                        text: "Save changes";
-                        accessible-name: "Save changes";
-                        variant: ButtonVariant.primary;
-                        enabled: ProjectSettingsState.can-edit && !ProjectSettingsState.saving;
+                        label: "Save changes";
+                        aria-label: "Save changes";
+                        variant: ButtonVariant.solid;
+                        disabled: !(ProjectSettingsState.can-edit && !ProjectSettingsState.saving);
                         loading: ProjectSettingsState.saving;
-                        clicked => {
+                        click => {
                             ProjectSettingsState.save();
-                        }
-                    }
+                        }}
                 }
             }
         }

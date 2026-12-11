@@ -6,9 +6,10 @@
 // The retry button is shown only when `retry-label` is not empty; the details box only when `details` is not empty.
 // `retry` fires once per activation (click, Enter or Space).
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { Button } from "button.slint";
 
 export component Error inherits VerticalLayout {
     // The icon, drawn in the danger colour. The caller picks it (for example Icons.triangle-alert).
@@ -87,8 +88,7 @@ export component Error inherits VerticalLayout {
     if root.retry-label != "" : HorizontalLayout {
         alignment: center;
         Button {
-            text: root.retry-label;
-            clicked => { root.retry(); }
-        }
+            label: root.retry-label;
+            click => { root.retry(); }}
     }
 }

@@ -8,10 +8,10 @@
 // The document is the shared block editor (`rimelight_editor` BlockEditor), which the app places in the slot
 // (`@children`). The editor's state, the block inspector and the comment panel read the `EditorBridge` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
@@ -161,7 +161,7 @@ export component ContentPageView inherits Rectangle {
             Text { text: ContentPageState.error; color: Tokens.text-muted; wrap: word-wrap; }
             HorizontalLayout {
                 alignment: start;
-                Button { text: "Try again"; clicked => { ContentPageState.retry(); } }
+                Button { label: "Try again"; click => { ContentPageState.retry(); }}
             }
         }
 
@@ -186,15 +186,14 @@ export component ContentPageView inherits Rectangle {
                     padding-right: 12px;
                     spacing: 6px;
 
-                    IconButton {
+                    Button {
                         y: (parent.height - self.height) / 2;
-                        icon: Icons.arrow-left;
-                        label: "Back to \{ContentPageState.header.collection}";
+                        icon: "arrow-left";
+                        aria-label: "Back to \{ContentPageState.header.collection}";
                         tooltip: "Back to \{ContentPageState.header.collection}";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { ContentPageState.leave(); }
-                    }
+                        size: Size.sm;
+                        click => { ContentPageState.leave(); }}
                     Text {
                         text: ContentPageState.header.collection;
                         vertical-alignment: center;
@@ -229,15 +228,14 @@ export component ContentPageView inherits Rectangle {
 
                     if root.editing : HorizontalLayout {
                         spacing: 2px;
-                        IconButton {
+                        Button {
                             y: (parent.height - self.height) / 2;
-                            icon: Icons.plus;
-                            label: "Add block";
+                            icon: "plus";
+                            aria-label: "Add block";
                             tooltip: "Add block";
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { EditorBridge.toolbar("insert"); }
-                        }
+                            size: Size.sm;
+                            click => { EditorBridge.toolbar("insert"); }}
                         ToolbarRule { y: (parent.height - self.height) / 2; }
                         // The format buttons give way first on narrow windows (their shortcuts and the selection toolbar remain).
                         if !root.compact : FormatButton { glyph: "B"; tip: "Bold (Ctrl+B)"; weight: 800; clicked => { EditorBridge.toolbar("bold"); } }
@@ -245,43 +243,39 @@ export component ContentPageView inherits Rectangle {
                         if !root.compact : FormatButton { glyph: "U"; tip: "Underline (Ctrl+U)"; clicked => { EditorBridge.toolbar("underline"); } }
                         if !root.compact : FormatButton { glyph: "S"; tip: "Strikethrough (Ctrl+Shift+X)"; clicked => { EditorBridge.toolbar("strike"); } }
                         if !root.compact : FormatButton { glyph: "</>"; tip: "Code (Ctrl+E)"; weight: 500; clicked => { EditorBridge.toolbar("code"); } }
-                        if !root.compact : IconButton {
+                        if !root.compact : Button {
                             y: (parent.height - self.height) / 2;
-                            icon: Icons.link;
-                            label: "Link";
+                            icon: "link";
+                            aria-label: "Link";
                             tooltip: "Link (Ctrl+K)";
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { EditorBridge.toolbar("link"); }
-                        }
-                        if !root.compact : IconButton {
+                            size: Size.sm;
+                            click => { EditorBridge.toolbar("link"); }}
+                        if !root.compact : Button {
                             y: (parent.height - self.height) / 2;
-                            icon: Icons.at-sign;
-                            label: "Mention";
+                            icon: "at-sign";
+                            aria-label: "Mention";
                             tooltip: "Mention a page (@)";
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { EditorBridge.toolbar("mention"); }
-                        }
+                            size: Size.sm;
+                            click => { EditorBridge.toolbar("mention"); }}
                         if !root.compact : ToolbarRule { y: (parent.height - self.height) / 2; }
-                        IconButton {
+                        Button {
                             y: (parent.height - self.height) / 2;
-                            icon: Icons.undo-2;
-                            label: "Undo";
+                            icon: "undo-2";
+                            aria-label: "Undo";
                             tooltip: "Undo (Ctrl+Z)";
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { EditorBridge.toolbar("undo"); }
-                        }
-                        IconButton {
+                            size: Size.sm;
+                            click => { EditorBridge.toolbar("undo"); }}
+                        Button {
                             y: (parent.height - self.height) / 2;
-                            icon: Icons.redo-2;
-                            label: "Redo";
+                            icon: "redo-2";
+                            aria-label: "Redo";
                             tooltip: "Redo (Ctrl+Shift+Z)";
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { EditorBridge.toolbar("redo"); }
-                        }
+                            size: Size.sm;
+                            click => { EditorBridge.toolbar("redo"); }}
                         ToolbarRule { y: (parent.height - self.height) / 2; }
                     }
 
@@ -303,55 +297,49 @@ export component ContentPageView inherits Rectangle {
                         }
                     }
 
-                    IconButton {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.message-square;
-                        label: "Comments";
-                        tooltip: "Comments";
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => {
-                            ContentPageState.panel-open = true;
-                            ContentPageState.panel-tab = 2;
-                        }
-                    }
-                    IconButton {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.columns-2;
-                        label: "Settings panel";
-                        tooltip: ContentPageState.panel-open ? "Hide the settings panel" : "Show the settings panel";
-                        variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { ContentPageState.panel-open = !ContentPageState.panel-open; }
-                    }
                     Button {
                         y: (parent.height - self.height) / 2;
-                        text: "Share";
+                        icon: "message-square";
+                        aria-label: "Comments";
+                        tooltip: "Comments";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { ContentPageState.share(); }
-                    }
+                        size: Size.sm;
+                        click => {
+                            ContentPageState.panel-open = true;
+                            ContentPageState.panel-tab = 2;
+                        }}
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        icon: "columns-2";
+                        aria-label: "Settings panel";
+                        tooltip: ContentPageState.panel-open ? "Hide the settings panel" : "Show the settings panel";
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => { ContentPageState.panel-open = !ContentPageState.panel-open; }}
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        label: "Share";
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => { ContentPageState.share(); }}
                     if !root.editing && ContentPageState.header.can-edit : Button {
                         y: (parent.height - self.height) / 2;
-                        text: ContentPageState.header.has-draft ? "Continue editing" : "Edit";
-                        variant: ButtonVariant.primary;
-                        size: ButtonSize.sm;
-                        clicked => { ContentPageState.start-edit(); }
-                    }
+                        label: ContentPageState.header.has-draft ? "Continue editing" : "Edit";
+                        variant: ButtonVariant.solid;
+                        size: Size.sm;
+                        click => { ContentPageState.start-edit(); }}
                     if root.editing : Button {
                         y: (parent.height - self.height) / 2;
-                        text: "Discard";
+                        label: "Discard";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { ContentPageState.discard(); }
-                    }
+                        size: Size.sm;
+                        click => { ContentPageState.discard(); }}
                     if root.editing : Button {
                         y: (parent.height - self.height) / 2;
-                        text: "Publish";
-                        variant: ButtonVariant.primary;
-                        size: ButtonSize.sm;
-                        clicked => { ContentPageState.publish(ContentPageState.summary); }
-                    }
+                        label: "Publish";
+                        variant: ButtonVariant.solid;
+                        size: Size.sm;
+                        click => { ContentPageState.publish(ContentPageState.summary); }}
                 }
 
                 Rectangle {
@@ -377,10 +365,9 @@ export component ContentPageView inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                     Button {
                         y: (parent.height - self.height) / 2;
-                        text: "Catch up";
-                        size: ButtonSize.sm;
-                        clicked => { ContentPageState.catch-up(); }
-                    }
+                        label: "Catch up";
+                        size: Size.sm;
+                        click => { ContentPageState.catch-up(); }}
                 }
             }
             if ContentPageState.notice != "" : Rectangle {
@@ -527,11 +514,10 @@ export component ContentPageView inherits Rectangle {
                                         HorizontalLayout {
                                             alignment: start;
                                             Button {
-                                                text: "Cancel";
+                                                label: "Cancel";
                                                 variant: ButtonVariant.ghost;
-                                                size: ButtonSize.sm;
-                                                clicked => { ContentPageState.move-open = false; }
-                                            }
+                                                size: Size.sm;
+                                                click => { ContentPageState.move-open = false; }}
                                         }
                                     }
                                     HorizontalLayout {
@@ -546,10 +532,9 @@ export component ContentPageView inherits Rectangle {
                                             overflow: elide;
                                         }
                                         if ContentPageState.header.can-manage && !ContentPageState.move-open : Button {
-                                            text: "Move…";
-                                            size: ButtonSize.sm;
-                                            clicked => { ContentPageState.move-requested(); }
-                                        }
+                                            label: "Move…";
+                                            size: Size.sm;
+                                            click => { ContentPageState.move-requested(); }}
                                     }
                                 }
 
@@ -575,12 +560,12 @@ export component ContentPageView inherits Rectangle {
                                             spacing: 4px;
                                             alignment: start;
                                             for choice in prop.options : Button {
-                                                text: choice.label;
-                                                variant: choice.value == prop.value ? ButtonVariant.primary : ButtonVariant.secondary;
-                                                size: ButtonSize.sm;
-                                                enabled: root.editing;
-                                                clicked => { ContentPageState.property-changed(prop.key, choice.value); }
-                                            }
+                                                label: choice.label;
+                                                variant: choice.value == prop.value ? ButtonVariant.solid : ButtonVariant.outline; 
+                                                color: choice.value == prop.value ? UiPalette.primary : UiPalette.neutral;
+                                                size: Size.sm;
+                                                disabled: !(root.editing);
+                                                click => { ContentPageState.property-changed(prop.key, choice.value); }}
                                         }
                                         if prop.kind == "textarea" || prop.kind == "richtext" || prop.kind == "json" : Textarea {
                                             text: prop.value;
@@ -619,11 +604,11 @@ export component ContentPageView inherits Rectangle {
                                     HorizontalLayout {
                                         alignment: start;
                                         Button {
-                                            text: "Delete page";
-                                            variant: ButtonVariant.danger;
-                                            size: ButtonSize.sm;
-                                            clicked => { ContentPageState.delete-requested(); }
-                                        }
+                                            label: "Delete page";
+                                            variant: ButtonVariant.solid;
+                                            color: UiPalette.error;
+                                            size: Size.sm;
+                                            click => { ContentPageState.delete-requested(); }}
                                     }
                                 }
                             }

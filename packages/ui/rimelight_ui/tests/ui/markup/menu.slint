@@ -1,5 +1,6 @@
 // Test markup for tests/ui/menu.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Menu, MenuNav } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -42,16 +43,16 @@ export component MenuForm inherits Window {
         x: 20px;
         y: 20px;
         width: 120px;
-        text: "Actions";
-        accessible-name: "Actions";
-        variant: ButtonVariant.secondary;
+        label: "Actions";
+        aria-label: "Actions";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
         down-pressed => { menu.open(); }
         pointer-pressed => { menu.trigger-pressed(); }
-        clicked => {
+        click => {
             trig.focus-me();
             menu.trigger-clicked();
-        }
-    }
+        }}
 
     menu := Menu {
         x: 20px;

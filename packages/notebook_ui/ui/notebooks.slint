@@ -6,9 +6,10 @@
 // form are shared Dialogs; trash and delete ask first with the shared Confirm.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and the shared components.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
@@ -16,7 +17,8 @@ import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.sli
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
@@ -125,11 +127,10 @@ export component NotebooksPage inherits Rectangle {
                 changed(value) => { root.search-requested(value); }
             }
             Button {
-                text: @tr("New Topic");
-                leading-icon: Icons.plus;
-                variant: ButtonVariant.primary;
-                clicked => { root.new-requested(); }
-            }
+                label: @tr("New Topic");
+                leading-icon: "plus";
+                variant: ButtonVariant.solid;
+                click => { root.new-requested(); }}
         }
 
         // The filter: Active, Archive or Trash, each with its count.
@@ -249,53 +250,41 @@ export component NotebooksPage inherits Rectangle {
                                 alignment: end;
 
                                 if root.tab == 0 : Button {
-                                    leading-icon: Icons.pin;
-                                    square: true;
-                                    accessible-name: row.cells[3] == "Pinned" ? @tr("Unpin Topic") : @tr("Pin Topic");
+                                    leading-icon: "pin";
+                                    aria-label: row.cells[3] == "Pinned" ? @tr("Unpin Topic") : @tr("Pin Topic");
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.row-action-requested(i, "pin"); }
-                                }
+                                    size: Size.sm;
+                                    click => { root.row-action-requested(i, "pin"); }}
                                 if root.tab == 0 : Button {
-                                    leading-icon: Icons.archive;
-                                    square: true;
-                                    accessible-name: @tr("Archive Topic");
+                                    leading-icon: "archive";
+                                    aria-label: @tr("Archive Topic");
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.row-action-requested(i, "archive"); }
-                                }
+                                    size: Size.sm;
+                                    click => { root.row-action-requested(i, "archive"); }}
                                 if root.tab == 1 : Button {
-                                    leading-icon: Icons.undo-2;
-                                    square: true;
-                                    accessible-name: @tr("Unarchive Topic");
+                                    leading-icon: "undo-2";
+                                    aria-label: @tr("Unarchive Topic");
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.row-action-requested(i, "unarchive"); }
-                                }
+                                    size: Size.sm;
+                                    click => { root.row-action-requested(i, "unarchive"); }}
                                 if root.tab != 2 : Button {
-                                    leading-icon: Icons.trash;
-                                    square: true;
-                                    accessible-name: @tr("Move to Trash");
+                                    leading-icon: "trash";
+                                    aria-label: @tr("Move to Trash");
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.row-action-requested(i, "trash"); }
-                                }
+                                    size: Size.sm;
+                                    click => { root.row-action-requested(i, "trash"); }}
                                 if root.tab == 2 : Button {
-                                    leading-icon: Icons.undo-2;
-                                    square: true;
-                                    accessible-name: @tr("Restore Topic");
+                                    leading-icon: "undo-2";
+                                    aria-label: @tr("Restore Topic");
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.row-action-requested(i, "restore"); }
-                                }
+                                    size: Size.sm;
+                                    click => { root.row-action-requested(i, "restore"); }}
                                 if root.tab == 2 : Button {
-                                    leading-icon: Icons.trash;
-                                    square: true;
-                                    accessible-name: @tr("Delete Permanently");
+                                    leading-icon: "trash";
+                                    aria-label: @tr("Delete Permanently");
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.row-action-requested(i, "delete"); }
-                                }
+                                    size: Size.sm;
+                                    click => { root.row-action-requested(i, "delete"); }}
                             }
                         }
                     }
@@ -329,34 +318,30 @@ export component NotebooksPage inherits Rectangle {
                 alignment: start;
 
                 if !root.thread-archived && !root.thread-trashed : Button {
-                    text: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
-                    size: ButtonSize.sm;
-                    accessible-name: root.thread-pinned ? @tr("Unpin Topic") : @tr("Pin Topic");
-                    clicked => { root.thread-pin-requested(); }
-                }
+                    label: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
+                    size: Size.sm;
+                    aria-label: root.thread-pinned ? @tr("Unpin Topic") : @tr("Pin Topic");
+                    click => { root.thread-pin-requested(); }}
                 Button {
-                    text: root.thread-archived ? @tr("Unarchive") : @tr("Archive");
-                    size: ButtonSize.sm;
-                    accessible-name: root.thread-archived ? @tr("Unarchive Topic") : @tr("Archive Topic");
-                    clicked => { root.thread-archive-requested(); }
-                }
+                    label: root.thread-archived ? @tr("Unarchive") : @tr("Archive");
+                    size: Size.sm;
+                    aria-label: root.thread-archived ? @tr("Unarchive Topic") : @tr("Archive Topic");
+                    click => { root.thread-archive-requested(); }}
                 if !root.thread-trashed : Button {
-                    text: @tr("Move to Trash");
+                    label: @tr("Move to Trash");
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    clicked => { root.thread-trash-requested(); }
-                }
+                    size: Size.sm;
+                    click => { root.thread-trash-requested(); }}
                 if root.thread-trashed : Button {
-                    text: @tr("Restore");
-                    size: ButtonSize.sm;
-                    clicked => { root.thread-restore-requested(); }
-                }
+                    label: @tr("Restore");
+                    size: Size.sm;
+                    click => { root.thread-restore-requested(); }}
                 if root.thread-trashed : Button {
-                    text: @tr("Delete Permanently");
-                    variant: ButtonVariant.danger;
-                    size: ButtonSize.sm;
-                    clicked => { root.thread-delete-requested(); }
-                }
+                    label: @tr("Delete Permanently");
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
+                    size: Size.sm;
+                    click => { root.thread-delete-requested(); }}
             }
 
             if root.entries-loading : HorizontalLayout {
@@ -364,7 +349,7 @@ export component NotebooksPage inherits Rectangle {
                 alignment: start;
 
                 Spinner {
-                    size: SpinnerSize.sm;
+                    size: Size.sm;
                 }
                 Text {
                     text: @tr("Loading…");
@@ -421,19 +406,17 @@ export component NotebooksPage inherits Rectangle {
                             alignment: start;
 
                             Button {
-                                text: @tr("Edit");
-                                accessible-name: @tr("Edit entry");
+                                label: @tr("Edit");
+                                aria-label: @tr("Edit entry");
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => { root.start-edit-requested(entry.id); }
-                            }
+                                size: Size.sm;
+                                click => { root.start-edit-requested(entry.id); }}
                             Button {
-                                text: @tr("Delete");
-                                accessible-name: @tr("Delete entry");
+                                label: @tr("Delete");
+                                aria-label: @tr("Delete entry");
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => { root.delete-entry-requested(entry.id); }
-                            }
+                                size: Size.sm;
+                                click => { root.delete-entry-requested(entry.id); }}
                         }
                         if entry.editing : Textarea {
                             text <=> root.edit-text;
@@ -448,17 +431,16 @@ export component NotebooksPage inherits Rectangle {
                             alignment: start;
 
                             Button {
-                                text: @tr("Save");
-                                variant: ButtonVariant.primary;
-                                size: ButtonSize.sm;
-                                clicked => { root.edit-save-requested(root.edit-text); }
-                            }
+                                label: @tr("Save");
+                                variant: ButtonVariant.solid;
+                                size: Size.sm;
+                                click => { root.edit-save-requested(root.edit-text); }}
                             Button {
-                                text: @tr("Cancel");
-                                variant: ButtonVariant.danger-outline;
-                                size: ButtonSize.sm;
-                                clicked => { root.edit-cancel-requested(); }
-                            }
+                                label: @tr("Cancel");
+                                variant: ButtonVariant.outline;
+                                color: UiPalette.error;
+                                size: Size.sm;
+                                click => { root.edit-cancel-requested(); }}
                         }
                     }
                 }
@@ -477,11 +459,10 @@ export component NotebooksPage inherits Rectangle {
                 alignment: end;
 
                 Button {
-                    text: root.thread-adding ? @tr("Adding…") : @tr("Add");
-                    variant: ButtonVariant.primary;
-                    enabled: !root.thread-adding;
-                    clicked => { root.thread-draft-add-requested(root.thread-draft); }
-                }
+                    label: root.thread-adding ? @tr("Adding…") : @tr("Add");
+                    variant: ButtonVariant.solid;
+                    disabled: !(!root.thread-adding);
+                    click => { root.thread-draft-add-requested(root.thread-draft); }}
             }
         }
     }
@@ -510,16 +491,15 @@ export component NotebooksPage inherits Rectangle {
                 alignment: space-between;
 
                 Button {
-                    text: @tr("Cancel");
-                    variant: ButtonVariant.danger-outline;
-                    clicked => { root.create-cancel-requested(); }
-                }
+                    label: @tr("Cancel");
+                    variant: ButtonVariant.outline;
+                    color: UiPalette.error;
+                    click => { root.create-cancel-requested(); }}
                 Button {
-                    text: root.creating ? @tr("Creating...") : @tr("Create Topic");
-                    variant: ButtonVariant.primary;
-                    enabled: !root.creating;
-                    clicked => { root.create-requested(); }
-                }
+                    label: root.creating ? @tr("Creating...") : @tr("Create Topic");
+                    variant: ButtonVariant.solid;
+                    disabled: !(!root.creating);
+                    click => { root.create-requested(); }}
             }
         }
     }

@@ -5,10 +5,12 @@
 // The page reports `opened` from its `init` and when its route changes. The query bar reports each change; the Rust side
 // waits 400 ms after the last change before it asks the server, and Enter asks at once.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { ViewSwitcher, ViewOption } from "@rimelight_ui/components/view-switcher.slint";
@@ -159,21 +161,19 @@ export component IssuesPage inherits Rectangle {
                 }
             }
             Button {
-                text: "New sprint";
-                accessible-name: "New sprint";
-                clicked => {
+                label: "New sprint";
+                aria-label: "New sprint";
+                click => {
                     root.new-sprint();
-                }
-            }
+                }}
             if root.can-create : Button {
-                text: "New issue";
-                variant: ButtonVariant.primary;
-                leading-icon: Icons.plus;
-                accessible-name: "New issue";
-                clicked => {
+                label: "New issue";
+                variant: ButtonVariant.solid;
+                leading-icon: "plus";
+                aria-label: "New issue";
+                click => {
                     root.new-issue();
-                }
-            }
+                }}
         }
 
         // The server's message for the query, with the span it is about marked.
@@ -225,14 +225,14 @@ export component IssuesPage inherits Rectangle {
             spacing: Tokens.space-2;
 
             for label[index] in ["Assigned to me", "Unresolved", "Current sprint"] : Button {
-                text: label;
-                size: ButtonSize.sm;
-                variant: root.chip-on[index] ? ButtonVariant.primary : ButtonVariant.secondary;
-                accessible-name: label;
-                clicked => {
+                label: label;
+                size: Size.sm;
+                variant: root.chip-on[index] ? ButtonVariant.solid : ButtonVariant.outline; 
+                color: root.chip-on[index] ? UiPalette.primary : UiPalette.neutral;
+                aria-label: label;
+                click => {
                     root.chip(index);
-                }
-            }
+                }}
             Rectangle {
                 horizontal-stretch: 1;
             }
@@ -475,13 +475,12 @@ export component IssuesPage inherits Rectangle {
                     }
 
                     if root.has-more : Button {
-                        text: "Load more";
-                        enabled: !root.loading-more;
+                        label: "Load more";
+                        disabled: !(!root.loading-more);
                         loading: root.loading-more;
-                        clicked => {
+                        click => {
                             root.load-more();
-                        }
-                    }
+                        }}
                 }
             }
         }

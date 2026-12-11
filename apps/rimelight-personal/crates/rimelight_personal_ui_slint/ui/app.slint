@@ -4,6 +4,7 @@
 // side (src/shell.rs) fills the models and answers the callbacks. Each route's page lives in ui/pages/<page>.slint.
 
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { SidebarItem, SidebarKind, SidebarStatus, SidebarLeading, SidebarSize } from "@rimelight_shell/components/sidebar.slint";
@@ -17,7 +18,8 @@ import { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
 import { TabItem, TabStrip } from "@rimelight_ui/components/tabs.slint";
-import { Tooltip, TooltipBounds, TooltipHub, TooltipPlacement, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
 import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
@@ -30,8 +32,7 @@ import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slin
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
@@ -42,7 +43,8 @@ import { BoardLane, BoardItem } from "@rimelight_shell/templates/board-page.slin
 
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 import { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Session } from "sign-in.slint";
 import { TasksRoute, TodosState, TodoRow, TodoTab } from "pages/todos.slint";
@@ -195,23 +197,21 @@ component WorkspaceSwitchRow inherits Rectangle {
             colorize: Tokens.text-primary;
         }
 
-        more := IconButton {
-            icon: Icons.ellipsis;
-            label: "More actions for \{root.label}";
+        more := Button {
+            icon: "ellipsis";
+            aria-label: "More actions for \{root.label}";
             tooltip: "More";
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.more-requested(more.absolute-position.x / 1px, (more.absolute-position.y + more.height) / 1px); }
-        }
+            size: Size.sm;
+            click => { root.more-requested(more.absolute-position.x / 1px, (more.absolute-position.y + more.height) / 1px); }}
 
-        if !root.pinned : IconButton {
-            icon: Icons.x;
-            label: "Close \{root.label}";
+        if !root.pinned : Button {
+            icon: "x";
+            aria-label: "Close \{root.label}";
             tooltip: "Close";
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.closed(); }
-        }
+            size: Size.sm;
+            click => { root.closed(); }}
     }
 }
 
@@ -1240,8 +1240,8 @@ export component AppWindow inherits Window {
         host-width: root.width;
         host-height: root.height;
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Save", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Save", variant: ButtonVariant.solid },
         ];
 
         action-clicked(index) => {
@@ -1309,21 +1309,19 @@ export component AppWindow inherits Window {
             }
 
             Button {
-                text: "New workspace";
-                variant: ButtonVariant.primary;
-                enabled: root.workspace-can-add;
-                clicked => {
+                label: "New workspace";
+                variant: ButtonVariant.solid;
+                disabled: !(root.workspace-can-add);
+                click => {
                     root.new-workspace-requested();
                     workspace-sheet.close();
-                }
-            }
+                }}
 
             Button {
-                text: "Reopen closed";
+                label: "Reopen closed";
                 variant: ButtonVariant.ghost;
-                enabled: root.workspace-can-reopen;
-                clicked => { root.reopen-workspace-requested(); }
-            }
+                disabled: !(root.workspace-can-reopen);
+                click => { root.reopen-workspace-requested(); }}
         }
     }
 

@@ -1,11 +1,11 @@
 // Canvas overlays (CV.7 to CV.13). Each component reads CanvasState and is placed by the canvas page. The layers without input
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 // (grid, peers, crop) draw only; the avatars, hierarchy, slideshow and dialogs take their own input and call CanvasState.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Dialog } from "@rimelight_ui/components/dialog.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { CanvasState } from "canvas-types.slint";
@@ -333,15 +333,14 @@ export component CanvasHierarchyPanel inherits Rectangle {
                 font-size: Type.heading.size;
                 font-weight: Type.heading.weight;
             }
-            IconButton {
-                label: "Close hierarchy";
+            Button {
+                aria-label: "Close hierarchy";
                 tooltip: "Close";
-                icon: Icons.x;
+                icon: "x";
                 variant: ButtonVariant.ghost;
-                clicked => {
+                click => {
                     CanvasState.hierarchy-close();
-                }
-            }
+                }}
         }
 
         ScrollArea {
@@ -480,41 +479,37 @@ export component CanvasSlideshow inherits Rectangle {
         alignment: center;
         spacing: Tokens.space-2;
 
-        IconButton {
-            label: "Previous image";
-            tooltip: "Previous (Left)";
-            icon: Icons.chevron-left;
-            variant: ButtonVariant.ghost;
-            clicked => {
-                CanvasState.slideshow-step(-1);
-            }
-        }
         Button {
-            text: CanvasState.slideshow-playing ? "Pause" : "Play";
-            accessible-name: CanvasState.slideshow-playing ? "Pause slideshow" : "Play slideshow";
+            aria-label: "Previous image";
+            tooltip: "Previous (Left)";
+            icon: "chevron-left";
             variant: ButtonVariant.ghost;
-            clicked => {
+            click => {
+                CanvasState.slideshow-step(-1);
+            }}
+        Button {
+            label: CanvasState.slideshow-playing ? "Pause" : "Play";
+            aria-label: CanvasState.slideshow-playing ? "Pause slideshow" : "Play slideshow";
+            variant: ButtonVariant.ghost;
+            click => {
                 CanvasState.slideshow-toggle();
-            }
-        }
-        IconButton {
-            label: "Next image";
+            }}
+        Button {
+            aria-label: "Next image";
             tooltip: "Next (Right)";
-            icon: Icons.chevron-right;
+            icon: "chevron-right";
             variant: ButtonVariant.ghost;
-            clicked => {
+            click => {
                 CanvasState.slideshow-step(1);
-            }
-        }
-        IconButton {
-            label: "Close slideshow";
+            }}
+        Button {
+            aria-label: "Close slideshow";
             tooltip: "Close (Escape)";
-            icon: Icons.x;
+            icon: "x";
             variant: ButtonVariant.ghost;
-            clicked => {
+            click => {
                 CanvasState.slideshow-close();
-            }
-        }
+            }}
     }
 }
 
@@ -624,21 +619,19 @@ export component CanvasAssetsDialog inherits Rectangle {
             spacing: Tokens.space-2;
 
             Button {
-                text: "Delete unused images";
-                enabled: !CanvasState.assets-busy;
-                clicked => {
+                label: "Delete unused images";
+                disabled: !(!CanvasState.assets-busy);
+                click => {
                     CanvasState.assets-delete-unused();
-                }
-            }
-            IconButton {
-                label: "Close";
+                }}
+            Button {
+                aria-label: "Close";
                 tooltip: "Close";
-                icon: Icons.x;
+                icon: "x";
                 variant: ButtonVariant.ghost;
-                clicked => {
+                click => {
                     CanvasState.assets-close();
-                }
-            }
+                }}
         }
     }
 }
@@ -716,11 +709,10 @@ export component CanvasWindowPicker inherits Rectangle {
             alignment: end;
 
             Button {
-                text: "Cancel";
-                clicked => {
+                label: "Cancel";
+                click => {
                     CanvasState.windows-close();
-                }
-            }
+                }}
         }
     }
 }
@@ -751,12 +743,11 @@ export component CanvasPoppedOut inherits Rectangle {
             alignment: center;
 
             Button {
-                text: "Bring back";
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "Bring back";
+                variant: ButtonVariant.solid;
+                click => {
                     CanvasState.bring-back();
-                }
-            }
+                }}
         }
     }
 }

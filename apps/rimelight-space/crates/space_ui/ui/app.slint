@@ -11,6 +11,7 @@
 //
 // Draw order. The top bar is drawn after the page area, so its tooltips and popovers draw over the tab strip and the page.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Rail, RailItem, RailBadge } from "@rimelight_shell/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice, SidebarSize } from "@rimelight_shell/components/sidebar.slint";
@@ -30,18 +31,19 @@ import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimeligh
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup } from "@rimelight_shell/app-shell.slint";
-import { Tooltip, TooltipBounds, TooltipHub, TooltipPlacement, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
+import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { QuickAction, QuickCategory } from "@rimelight_shell/components/quick-action.slint";
 import { InputFocus } from "@rimelight_ui/components/input-focus.slint";
 import { ConnectionState } from "@rimelight_shell/components/connection-state.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
 import { ShortcutsDialog, ShortcutSection } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -164,23 +166,21 @@ component WorkspaceSwitchRow inherits Rectangle {
             colorize: Tokens.text-primary;
         }
 
-        more := IconButton {
-            icon: Icons.ellipsis;
-            label: "More actions for \{root.label}";
+        more := Button {
+            icon: "ellipsis";
+            aria-label: "More actions for \{root.label}";
             tooltip: "More";
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.more-requested(more.absolute-position.x / 1px, (more.absolute-position.y + more.height) / 1px); }
-        }
+            size: Size.sm;
+            click => { root.more-requested(more.absolute-position.x / 1px, (more.absolute-position.y + more.height) / 1px); }}
 
-        if !root.pinned : IconButton {
-            icon: Icons.x;
-            label: "Close \{root.label}";
+        if !root.pinned : Button {
+            icon: "x";
+            aria-label: "Close \{root.label}";
             tooltip: "Close";
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.closed(); }
-        }
+            size: Size.sm;
+            click => { root.closed(); }}
     }
 }
 
@@ -803,7 +803,7 @@ export component AppWindow inherits Window {
             Text { text: "Theme"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; }
             HorizontalLayout {
                 alignment: start;
-                Button { text: root.theme-label; leading-icon: root.theme-icon; variant: ButtonVariant.ghost; clicked => { root.theme-clicked(); } }
+                Button { label: root.theme-label; leading-icon: root.theme-icon; variant: ButtonVariant.ghost; click => { root.theme-clicked(); }}
             }
             Text { text: "Keyboard shortcuts"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
             HorizontalLayout {
@@ -2453,8 +2453,8 @@ export component AppWindow inherits Window {
         host-width: root.width;
         host-height: root.height;
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Save", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Save", variant: ButtonVariant.solid },
         ];
 
         action-clicked(index) => {
@@ -2523,22 +2523,20 @@ export component AppWindow inherits Window {
             }
 
             Button {
-                text: "New workspace";
-                variant: ButtonVariant.primary;
-                enabled: root.workspace-can-add;
-                clicked => {
+                label: "New workspace";
+                variant: ButtonVariant.solid;
+                disabled: !(root.workspace-can-add);
+                click => {
                     root.new-workspace-requested();
                     workspace-sheet.close();
-                }
-            }
+                }}
 
             // Reopens the last closed workspace (the desktop menu's Reopen row, here as a footer). Enabled with a closed one.
             Button {
-                text: "Reopen closed";
+                label: "Reopen closed";
                 variant: ButtonVariant.ghost;
-                enabled: root.workspace-can-reopen;
-                clicked => { root.reopen-workspace-requested(); }
-            }
+                disabled: !(root.workspace-can-reopen);
+                click => { root.reopen-workspace-requested(); }}
         }
     }
 

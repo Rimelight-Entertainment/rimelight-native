@@ -26,11 +26,12 @@
 //
 // Elision. Every label is one line (no-wrap) and elides, so a long label ends in an ellipsis and never widens the sidebar.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
-import { ButtonSize, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 
@@ -867,20 +868,19 @@ export component Sidebar inherits Rectangle {
                 create-requested => { root.project-create-requested(); }
             }
 
-            collapse := IconButton {
+            collapse := Button {
                 visible: root.show-collapse;
                 x: parent.width - self.width - Tokens.space-2;
                 y: (parent.height - self.height) / 2;
                 width: Tokens.size-control-sm;
                 height: Tokens.size-control-sm;
-                icon: Icons.panel-left;
-                label: "Collapse sidebar";
+                icon: "panel-left";
+                aria-label: "Collapse sidebar";
                 tooltip: "Collapse sidebar";
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
+                size: Size.sm;
                 on-sidebar: true;
-                clicked => { root.collapse-clicked(); }
-            }
+                click => { root.collapse-clicked(); }}
         }
 
         Rectangle {

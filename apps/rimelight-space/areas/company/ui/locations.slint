@@ -1,12 +1,13 @@
 // Company > Locations. The company's offices, sites and remote hubs as a table (name, kind, city, country, timezone). Everyone
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 // can read the list. Admins also see New and can open a row to edit it, in a form dialog over the page; Delete there asks for
 // a confirmation first. The data and actions come from crates/areas/company/src/locations.rs through the `LocationsState` global.
 // The page reports `opened` from its `init`, so the list loads whenever its route becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
@@ -90,14 +91,13 @@ export component LocationsPage inherits Rectangle {
                 font-weight: Type.subheading.weight;
             }
             if LocationsState.can-manage && (LocationsState.state == PageLoadState.loaded || LocationsState.state == PageLoadState.empty) : Button {
-                text: "New";
-                accessible-name: "New location";
-                leading-icon: Icons.plus;
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "New";
+                aria-label: "New location";
+                leading-icon: "plus";
+                variant: ButtonVariant.solid;
+                click => {
                     LocationsState.new-item();
-                }
-            }
+                }}
         }
 
         if LocationsState.state == PageLoadState.loading || LocationsState.state == PageLoadState.error : PageState {
@@ -231,36 +231,34 @@ export component LocationsPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: LocationsState.selected == "" ? "Create" : "Save";
-                    accessible-name: LocationsState.selected == "" ? "Create" : "Save changes";
-                    variant: ButtonVariant.primary;
-                    clicked => {
+                    label: LocationsState.selected == "" ? "Create" : "Save";
+                    aria-label: LocationsState.selected == "" ? "Create" : "Save changes";
+                    variant: ButtonVariant.solid;
+                    click => {
                         LocationsState.save();
-                    }
-                }
+                    }}
                 if LocationsState.selected != "" && !LocationsState.confirming : Button {
-                    text: "Delete";
-                    accessible-name: "Delete location";
-                    variant: ButtonVariant.danger;
-                    clicked => {
+                    label: "Delete";
+                    aria-label: "Delete location";
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
+                    click => {
                         LocationsState.confirming = true;
-                    }
-                }
+                    }}
                 if LocationsState.selected != "" && LocationsState.confirming : Button {
-                    text: "Confirm delete";
-                    accessible-name: "Confirm delete";
-                    variant: ButtonVariant.danger;
-                    clicked => {
+                    label: "Confirm delete";
+                    aria-label: "Confirm delete";
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
+                    click => {
                         LocationsState.delete-item();
-                    }
-                }
+                    }}
                 if LocationsState.confirming : Button {
-                    text: "Keep";
-                    accessible-name: "Keep location";
-                    clicked => {
+                    label: "Keep";
+                    aria-label: "Keep location";
+                    click => {
                         LocationsState.confirming = false;
-                    }
-                }
+                    }}
             }
         }
     }

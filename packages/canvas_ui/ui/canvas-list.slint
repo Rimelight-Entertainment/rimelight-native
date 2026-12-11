@@ -1,5 +1,6 @@
 // Canvases list (CV.6, CV.11). The canvases of the workspace (or of one project) as a Table: Name, Last updated, Created and Access.
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 // A toolbar above it holds the storage quota (left), the Archived toggle and New canvas (right). A double-click or Enter opens
 // the canvas; a right press on a row, or its ellipsis button, opens its menu (Open, Rename, Archive, Delete, and the entries the app adds). The data and actions come from src/ through `CanvasListState`. The page reports `opened` from its
 // `init`, so the list loads whenever its route becomes active. The page has no heading of its own: the app's page header
@@ -7,7 +8,7 @@ import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
@@ -189,8 +190,8 @@ export component CanvasListPage inherits Rectangle {
 
                     Progress {
                         width: 120px;
+                        max: 1;
                         value: CanvasListState.quota-fraction;
-                        accessible-name: "Storage used";
                     }
                 }
             }
@@ -202,24 +203,22 @@ export component CanvasListPage inherits Rectangle {
                 spacing: Tokens.space-2;
 
                 Button {
-                    text: CanvasListState.show-archived ? "Back to canvases" : "Archived";
-                    accessible-name: CanvasListState.show-archived ? "Back to canvases" : "Archived";
-                    clicked => {
+                    label: CanvasListState.show-archived ? "Back to canvases" : "Archived";
+                    aria-label: CanvasListState.show-archived ? "Back to canvases" : "Archived";
+                    click => {
                         CanvasListState.toggle-archived();
-                    }
-                }
+                    }}
                 if CanvasListState.can-create && !CanvasListState.show-archived : Button {
-                    text: "New canvas";
-                    accessible-name: "New canvas";
-                    leading-icon: Icons.plus;
-                    variant: ButtonVariant.primary;
-                    enabled: !CanvasListState.creating;
+                    label: "New canvas";
+                    aria-label: "New canvas";
+                    leading-icon: "plus";
+                    variant: ButtonVariant.solid;
+                    disabled: !(!CanvasListState.creating);
                     loading: CanvasListState.creating;
-                    clicked => {
+                    click => {
                         CanvasListState.new-title = "";
                         CanvasListState.create-open = true;
-                    }
-                }
+                    }}
             }
         }
 
@@ -310,8 +309,8 @@ export component CanvasListPage inherits Rectangle {
         size: DialogSize.sm;
         aria-label: "Close new canvas";
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Create", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Create", variant: ButtonVariant.solid },
         ];
         // The Dialog focuses its first stop (the name field) when it opens.
         closed => {
@@ -359,8 +358,8 @@ export component CanvasListPage inherits Rectangle {
         size: DialogSize.sm;
         aria-label: "Close rename canvas";
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Rename", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Rename", variant: ButtonVariant.solid },
         ];
         closed => {
             CanvasListState.rename-open = false;
@@ -405,8 +404,8 @@ export component CanvasListPage inherits Rectangle {
         size: DialogSize.sm;
         aria-label: "Close delete canvas";
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Delete", variant: ButtonVariant.danger },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Delete", variant: ButtonVariant.solid },
         ];
         closed => {
             CanvasListState.delete-open = false;
@@ -461,7 +460,7 @@ export component CanvasSharingDialogs inherits Rectangle {
         title: "Share \"" + CanvasListState.share-title + "\"";
         aria-label: "Close share canvas";
         actions: [
-            { text: "Done", variant: ButtonVariant.primary },
+            { text: "Done", variant: ButtonVariant.solid },
         ];
         closed => {
             CanvasListState.share-open = false;
@@ -525,13 +524,12 @@ export component CanvasSharingDialogs inherits Rectangle {
                     }
                 }
                 Button {
-                    text: "Remove";
+                    label: "Remove";
                     variant: ButtonVariant.ghost;
-                    accessible-name: "Remove \{share-row.cells[0]}";
-                    clicked => {
+                    aria-label: "Remove \{share-row.cells[0]}";
+                    click => {
                         CanvasListState.share-remove(si);
-                    }
-                }
+                    }}
             }
 
             Field {
@@ -547,13 +545,12 @@ export component CanvasSharingDialogs inherits Rectangle {
             }
 
             for result[ri] in CanvasListState.share-results : Button {
-                text: result.cells[1] == "" ? result.cells[0] : result.cells[0] + " · " + result.cells[1];
+                label: result.cells[1] == "" ? result.cells[0] : result.cells[0] + " · " + result.cells[1];
                 variant: ButtonVariant.ghost;
-                accessible-name: "Add \{result.cells[0]} as viewer";
-                clicked => {
+                aria-label: "Add \{result.cells[0]} as viewer";
+                click => {
                     CanvasListState.share-add(ri);
-                }
-            }
+                }}
 
             if CanvasListState.share-message != "" : Text {
                 text: CanvasListState.share-message;
@@ -576,8 +573,8 @@ export component CanvasSharingDialogs inherits Rectangle {
         size: DialogSize.sm;
         aria-label: "Close move canvas";
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Move", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Move", variant: ButtonVariant.solid },
         ];
         closed => {
             CanvasListState.move-open = false;

@@ -1,5 +1,6 @@
 // Shell story (S9.1): the rail and the contextual sidebar at desktop size, with their data from the
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 // rimelight_nav manifest. The Rust side (src/slint_ui/shell.rs) fills the rail items and the sidebar rows of the active
 // area, and handles `area-picked` by refilling the sidebar. The gallery (gallery.slint) shows this story as Shell / Rail
 // and sidebar.
@@ -12,7 +13,7 @@ import { SplitPane } from "@rimelight_shell/components/split-pane.slint";
 import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 import { StatusBar, StatusTimer, StatusJobs, StatusButton, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { SignInScreen, SessionPhase } from "@rimelight_shell/components/sign-in-screen.slint";
@@ -237,13 +238,13 @@ component ShortcutsDemo inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: "Keyboard shortcuts";
-        variant: ButtonVariant.secondary;
-        clicked => {
+        label: "Keyboard shortcuts";
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
+        click => {
             trig.focus-me();
             dlg.open();
-        }
-    }
+        }}
 
     dlg := ShortcutsDialog {
         mac-keys: root.mac-keys;
@@ -405,13 +406,11 @@ export component AccountMenuStory inherits VerticalLayout {
             x: parent.width - Tokens.size-control-md;
             width: Tokens.size-control-md;
             height: Tokens.size-control-md;
-            square: true;
             variant: ButtonVariant.ghost;
-            accessible-name: "Account";
-            leading-icon: Icons.user-round;
-            clicked => { profile.trigger-clicked(); }
-            pointer-pressed => { profile.trigger-pressed(); }
-        }
+            aria-label: "Account";
+            leading-icon: "user-round";
+            click => { profile.trigger-clicked(); }
+            pointer-pressed => { profile.trigger-pressed(); }}
 
         profile := ProfileMenu {
             x: parent.width - Tokens.size-control-md;

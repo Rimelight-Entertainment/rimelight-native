@@ -2,9 +2,10 @@
 // added by choosing them in the picker under the list and pressing Add. The server keeps at least one admin (its 409 message is
 // shown). The data and the actions come from src/roles.rs through the `AdminRolesState` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
@@ -115,13 +116,12 @@ component RoleList inherits VerticalLayout {
                         }
                     }
                     Button {
-                        text: "Remove";
-                        accessible-name: "Remove " + member.name + " from " + root.role-name;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        label: "Remove";
+                        aria-label: "Remove " + member.name + " from " + root.role-name;
+                        size: Size.sm;
+                        click => {
                             AdminRolesState.remove(root.role-key, member.id);
-                        }
-                    }
+                        }}
                 }
             }
         }
@@ -135,14 +135,13 @@ component RoleList inherits VerticalLayout {
             accessible-name: "Person to add as " + root.role-name;
         }
         Button {
-            text: "Add";
-            accessible-name: "Add to " + root.role-name;
-            variant: ButtonVariant.primary;
-            enabled: root.pick != "";
-            clicked => {
+            label: "Add";
+            aria-label: "Add to " + root.role-name;
+            variant: ButtonVariant.solid;
+            disabled: !(root.pick != "");
+            click => {
                 AdminRolesState.add(root.role-key);
-            }
-        }
+            }}
     }
 }
 

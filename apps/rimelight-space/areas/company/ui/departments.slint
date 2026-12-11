@@ -5,12 +5,14 @@
 // A row's arrow opens and closes it; selecting the row (anywhere else on it) shows the department below. A team opens its
 // detail page and the head opens their profile.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { TeamRow } from "teams.slint";
 
@@ -112,9 +114,8 @@ export component DepartmentsPage inherits Rectangle {
                     font-weight: Type.subheading.weight;
                 }
                 Button {
-                    text: "Content";
-                    clicked => { root.open-content(root.view.id); }
-                }
+                    label: "Content";
+                    click => { root.open-content(root.view.id); }}
                 Text {
                     text: "\{root.view.members} people";
                     color: Tokens.text-muted;
@@ -149,10 +150,10 @@ export component DepartmentsPage inherits Rectangle {
                         alignment: start;
 
                         Avatar {
-                            name: root.view.head-name;
-                            initials: root.view.head-initials;
-                            source: root.view.head-avatar;
-                            size: AvatarSize.sm;
+                            alt: root.view.head-name;
+                            text: root.view.head-initials;
+                            src: root.view.head-avatar;
+                            size: Size.sm;
                         }
                         Text {
                             text: root.view.head-name;
@@ -166,11 +167,10 @@ export component DepartmentsPage inherits Rectangle {
                     }
                 }
                 if root.view.expandable : Button {
-                    text: root.view.expanded ? "Collapse" : "Expand";
-                    clicked => {
+                    label: root.view.expanded ? "Collapse" : "Expand";
+                    click => {
                         root.toggle(root.view.id);
-                    }
-                }
+                    }}
                 if root.view.head-id == "" : Text {
                     text: "No head set";
                     color: Tokens.text-muted;

@@ -1,9 +1,10 @@
 // New sprint dialog. Opened by the Issues page's New sprint button (src/pages/projects/new_sprint.rs), which fills the
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 // date pickers' grids and answers the callbacks. The markup holds no logic. Create and Cancel are the footer.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
@@ -137,21 +138,19 @@ export component NewSprintDialog inherits Rectangle {
                     horizontal-stretch: 1;
                 }
                 Button {
-                    text: "Cancel";
-                    enabled: !root.creating;
-                    clicked => {
+                    label: "Cancel";
+                    disabled: !(!root.creating);
+                    click => {
                         dlg.close();
-                    }
-                }
+                    }}
                 Button {
-                    text: "Create";
-                    variant: ButtonVariant.primary;
-                    enabled: !root.creating;
+                    label: "Create";
+                    variant: ButtonVariant.solid;
+                    disabled: !(!root.creating);
                     loading: root.creating;
-                    clicked => {
+                    click => {
                         root.create();
-                    }
-                }
+                    }}
             }
         }
     }

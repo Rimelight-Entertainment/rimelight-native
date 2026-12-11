@@ -7,7 +7,8 @@
 //
 // Limits: the caller formats `text` and passes `range-complete`, which closes the popover after an end is picked.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Button } from "button.slint";
 import { Popover } from "popover.slint";
 import { CalendarGrid, CalendarDay } from "calendar-grid.slint";
 
@@ -32,16 +33,16 @@ export component DateRangePicker inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        text: root.text == "" ? root.placeholder : root.text;
-        accessible-name: root.accessible-name;
-        variant: ButtonVariant.secondary;
-        enabled: root.enabled;
+        label: root.text == "" ? root.placeholder : root.text;
+        aria-label: root.accessible-name;
+        variant: ButtonVariant.outline;
+        color: UiPalette.neutral;
+        disabled: !(root.enabled);
         pointer-pressed => { pop.trigger-pressed(); }
-        clicked => {
+        click => {
             trig.focus-me();
             pop.trigger-clicked();
-        }
-    }
+        }}
 
     pop := Popover {
         x: 0px;

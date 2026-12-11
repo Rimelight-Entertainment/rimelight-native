@@ -1,128 +1,214 @@
-﻿// Avatar and AvatarStack (S4). Own components drawn from the Tokens global.
+﻿// Avatar (tier 1; spec packages/design/spec/components/Avatar.json). A user picture, or initials or an icon when there is no
+// picture. The look comes from the theme slots "root", "image", "fallback", "icon", "badge", "wrapper", "text", "title" and
+// "subtitle" through Ui.box and Ui.text. The utility string `class` applies to the root slot.
 //
-// Dark-theme fix: the avatar fill was `surface.sunken`, which is 1.05:1 against the dark surface, so the circle was
-// invisible. The fill here is `border.strong` (component layer): 5.32:1 against the dark surface and 3.74:1 against the
-// light one (non-text, 3:1 required). Initials use `text.on-accent` in dark (5.63:1 on the fill) and `text.primary` in
-// light (5.07:1), so both pass 4.5:1.
-//
-// Initials are passed in: Slint 1.18.1 cannot take the first letter of each word, so `initials` in src/slint_ui/display.rs
-// computes them. Not interactive. The avatar's accessible name is its name.
+// Corner overlays: `badge` marks the top right corner with text; `indicator` shows a short text bubble on a corner. Both
+// draw the theme "badge" slot. Slint cannot load an image from a runtime string, so `src` is an image property.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { UiPalette, Size, AvatarIndicatorPosition } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
 
-export enum AvatarSize { sm, md, lg }
-export enum Presence { none, online, away, busy, offline }
+export component Avatar {
+    // Image URL, loaded by the app (Slint cannot load a runtime string).
+    in property <image> src;
+    // Alternative text for the image. Slint's accessible name; falls back to `text`.
+    in property <string> alt;
+    // Initials used when there is no image.
+    in property <string> text;
+    // Icon used when there is no image and no text.
+    in property <string> icon;
+    // Avatar size.
+    in property <Size> size: Size.md;
+    // Palette for the fallback background.
+    in property <UiPalette> color: UiPalette.primary;
+    // Primary text when the avatar is shown with its wrapper text.
+    in property <string> title;
+    // Secondary text under `title`.
+    in property <string> subtitle;
+    // Badge text on the top right corner of the avatar. Empty hides it.
+    in property <string> badge;
+    // Palette for the badge.
+    in property <UiPalette> badge-color: UiPalette.primary;
+    // Short text bubble on a corner of the avatar, for example a count or a role. Empty shows none.
+    in property <string> indicator;
+    // Corner the indicator sits on.
+    in property <AvatarIndicatorPosition> indicator-position: AvatarIndicatorPosition.top-right;
+    // Colour of the indicator.
+    in property <UiPalette> indicator-color: UiPalette.primary;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
 
-// One person in a stack. A stack shows initials, so an item has no image.
-export struct AvatarItem {
-    name: string,
-    initials: string,
-}
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
 
-export component Avatar inherits Rectangle {
-    in property <string> name;
-    in property <string> initials;
-    // Shown instead of the initials when set (its width is above zero).
-    in property <image> source;
-    in property <AvatarSize> size: AvatarSize.md;
-    in property <Presence> presence: Presence.none;
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
 
-    property <length> d: root.size == AvatarSize.sm ? Tokens.size-avatar-sm
-        : (root.size == AvatarSize.lg ? Tokens.size-avatar-lg : Tokens.size-avatar-md);
-    property <color> ink: Tokens.dark ? Tokens.text-on-accent : Tokens.text-primary;
+    // The variant key for the theme resolver.
+    out property <string> variant-key: "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.color);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("avatar", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> image-style: Ui.box("avatar", "image", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("avatar", "icon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> wrapper-style: Ui.box("avatar", "wrapper", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> badge-style: Ui.box("avatar", "badge", root.variant-key, "", root.rest, root.rest, Ui.env);
+    // Text inherits from the root slot (text-tone of the palette), so the fallback reads the root's colour.
+    property <UiTextStyle> fallback-style: Ui.text("avatar", "fallback", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("avatar", "title", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> subtitle-style: Ui.text("avatar", "subtitle", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> badge-text-style: Ui.text("avatar", "badge", root.variant-key, "", root.rest, root.rest, Ui.env);
+
+    // The avatar's diameter: the theme's size, or the medium token when the theme sets none.
+    property <length> d: root-style.width > 0px ? root-style.width : Tokens.size-avatar-md;
+    // The corner overlay sizes: the bubble is its text plus the theme's padding.
+    property <length> badge-w: badge-text.preferred-width + badge-style.padding-left + badge-style.padding-right;
+    property <length> badge-h: badge-text.preferred-height + badge-style.padding-top + badge-style.padding-bottom;
+    property <length> indicator-w: indicator-text.preferred-width + badge-style.padding-left + badge-style.padding-right;
+    property <length> indicator-h: indicator-text.preferred-height + badge-style.padding-top + badge-style.padding-bottom;
 
     accessible-role: image;
-    accessible-label: root.name;
+    accessible-label: root.alt != "" ? root.alt : root.text;
 
-    // Whole-pixel size and a radius of exactly half the size, so the edge is a true circle.
-    width: round(root.d / 1px) * 1px;
-    height: round(root.d / 1px) * 1px;
-    border-radius: self.height / 2;
-    background: Tokens.border-strong;
-    // Clipping is only needed for a picture (it would otherwise cover the corners of the circle).
-    clip: root.source.width > 0;
+    wrap := HorizontalLayout {
+        spacing: wrapper-style.spacing;
+        alignment: start;
 
-    if root.source.width > 0 : Image {
-        source: root.source;
-        width: parent.width;
-        height: parent.height;
-        image-fit: cover;
-    }
-    if root.source.width <= 0 : Text {
-        width: parent.width;
-        height: parent.height;
-        text: root.initials;
-        color: root.ink;
-        font-family: Type.body-strong.family;
-        font-size: Type.body-strong.size;
-        font-weight: Type.body-strong.weight;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
+        circle := Rectangle {
+            width: root.d;
+            height: root.d;
+            background: transparent;
 
-    // The presence dot sits on the bottom-right edge, with a ring in the raised surface colour.
-    if root.presence != Presence.none : Rectangle {
-        x: root.width - self.width;
-        y: root.height - self.height;
-        width: Tokens.size-presence-dot;
-        height: Tokens.size-presence-dot;
-        border-radius: Tokens.radius-pill;
-        background: root.presence == Presence.online ? Tokens.status-success
-            : (root.presence == Presence.away ? Tokens.status-warning
-            : (root.presence == Presence.busy ? Tokens.status-danger : Tokens.border-strong));
-        border-width: 2px;
-        border-color: Tokens.surface-raised;
-    }
-}
+            disc := Rectangle {
+                width: parent.width;
+                height: parent.height;
+                border-radius: self.height / 2;
+                background: root-style.background;
+                clip: root.src.width > 0px;
 
-// Overlapping avatars. With more people than `max` slots, the last slot is a "+N" chip with the people not shown.
-// `shown` and `overflow` are the same arithmetic as `avatar_overflow` in src/slint_ui/display.rs.
-export component AvatarStack inherits Rectangle {
-    in property <[AvatarItem]> people;
-    in property <int> max: 4;
-    in property <AvatarSize> size: AvatarSize.md;
+                if root.src.width > 0px : Image {
+                    source: root.src;
+                    width: parent.width;
+                    height: parent.height;
+                    image-fit: cover;
+                }
+                fallback-text := Text {
+                    visible: root.src.width <= 0px && root.text != "";
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.text;
+                    color: fallback-style.color;
+                    font-family: fallback-style.font-family;
+                    font-size: fallback-style.font-size;
+                    font-weight: fallback-style.font-weight;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                fallback-icon := Image {
+                    visible: root.src.width <= 0px && root.text == "" && root.icon != "";
+                    source: Icons.icon-for(root.icon);
+                    colorize: fallback-style.color;
+                    width: icon-style.width > 0px ? icon-style.width : root.d / 2;
+                    height: self.width;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
 
-    out property <int> shown: root.people.length <= root.max ? root.people.length : Math.max(root.max - 1, 0);
-    out property <int> overflow: root.people.length - root.shown;
+            // The badge on the top right corner, centred on the corner edge.
+            badge-bubble := Rectangle {
+                visible: root.badge != "";
+                x: root.d - self.width / 2;
+                y: -self.height / 2;
+                width: root.badge-w;
+                height: root.badge-h;
+                border-radius: self.height / 2;
+                background: badge-style.background;
+                accessible-role: none;
 
-    property <length> d: root.size == AvatarSize.sm ? Tokens.size-avatar-sm
-        : (root.size == AvatarSize.lg ? Tokens.size-avatar-lg : Tokens.size-avatar-md);
-    // Each avatar covers all but 8 px of the one before it.
-    property <length> step: root.d - Tokens.space-2;
-    property <int> slots: root.shown + (root.overflow > 0 ? 1 : 0);
+                badge-text := Text {
+                    text: root.badge;
+                    color: badge-text-style.color;
+                    font-family: badge-text-style.font-family;
+                    font-size: badge-text-style.font-size;
+                    font-weight: badge-text-style.font-weight;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+            }
 
-    width: root.slots > 0 ? root.d + (root.slots - 1) * root.step : 0px;
-    height: root.d;
+            // The indicator bubble on the chosen corner, centred on the corner edge.
+            indicator-bubble := Rectangle {
+                visible: root.indicator != "";
+                x: (root.indicator-position == AvatarIndicatorPosition.top-right
+                    || root.indicator-position == AvatarIndicatorPosition.bottom-right)
+                    ? root.d - self.width / 2 : -self.width / 2;
+                y: (root.indicator-position == AvatarIndicatorPosition.top-right
+                    || root.indicator-position == AvatarIndicatorPosition.top-left)
+                    ? -self.height / 2 : root.d - self.height / 2;
+                width: root.indicator-w;
+                height: root.indicator-h;
+                border-radius: self.height / 2;
+                background: badge-style.background;
+                accessible-role: none;
 
-    for person[i] in root.people : Avatar {
-        x: i * root.step;
-        name: person.name;
-        initials: person.initials;
-        size: root.size;
-        visible: i < root.shown;
-    }
+                indicator-text := Text {
+                    text: root.indicator;
+                    color: badge-text-style.color;
+                    font-family: badge-text-style.font-family;
+                    font-size: badge-text-style.font-size;
+                    font-weight: badge-text-style.font-weight;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+            }
+        }
 
-    if root.overflow > 0 : Rectangle {
-        x: root.shown * root.step;
-        width: root.d;
-        height: root.d;
-        border-radius: Tokens.radius-pill;
-        background: Tokens.surface-raised;
-        border-width: 1px;
-        border-color: Tokens.border-strong;
-        accessible-role: text;
-        accessible-label: "+\{root.overflow}";
+        text-column := VerticalLayout {
+            visible: root.title != "" || root.subtitle != "";
+            alignment: center;
 
-        Text {
-            width: parent.width;
-            height: parent.height;
-            text: "+\{root.overflow}";
-            color: Tokens.text-primary;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+            title-text := Text {
+                visible: root.title != "";
+                text: root.title;
+                color: title-style.color;
+                font-family: title-style.font-family;
+                font-size: title-style.font-size;
+                font-weight: title-style.font-weight;
+            }
+            subtitle-text := Text {
+                visible: root.subtitle != "";
+                text: root.subtitle;
+                color: subtitle-style.color;
+                font-family: subtitle-style.font-family;
+                font-size: subtitle-style.font-size;
+                font-weight: subtitle-style.font-weight;
+            }
         }
     }
+
+    width: wrap.preferred-width;
+    height: Math.max(root.d, wrap.preferred-height);
 }

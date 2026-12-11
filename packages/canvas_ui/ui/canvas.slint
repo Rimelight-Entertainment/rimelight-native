@@ -12,12 +12,13 @@
 // The text editor sits above the input layer so its TextInput receives the pointer (the input layer would otherwise cover it).
 // In a pop-out window (embedded: true) the same page draws the canvas; the main window shows only the placeholder while it is open.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { CanvasItem } from "canvas-item.slint";
 import {
     CanvasGridLayer, CanvasPeersLayer, CanvasCropLayer, CanvasAvatars, CanvasHierarchyPanel, CanvasSlideshow,
@@ -82,7 +83,7 @@ component CanvasBusyChip inherits Rectangle {
             width: busy-spinner.preferred-width;
             busy-spinner := Spinner {
                 y: (parent.height - self.height) / 2;
-                size: SpinnerSize.sm;
+                size: Size.sm;
                 ink: Tokens.text-muted;
             }
         }
@@ -98,7 +99,7 @@ component CanvasBusyChip inherits Rectangle {
 }
 
 // A drawing tool button in the toolbar: checkable, selected while the page is in that tool, and a click selects it.
-component CanvasToolButton inherits IconButton {
+component CanvasToolButton inherits Button {
     // The tool name Rust knows ("rect", "ellipse", ...).
     in property <string> tool-name;
     variant: ButtonVariant.ghost;
@@ -588,7 +589,7 @@ export component CanvasPage inherits Rectangle {
 
         // 10. Toolbar, floating at the bottom centre (owner review 2). Tools on the left (the drawing tools only when the canvas can
         // be edited), then add image, then undo and redo, then Pop out (main window only). The write tools are hidden when the
-        // canvas is read-only. Tooltips open above the buttons (the IconButton default, TooltipPlacement.top).
+        // canvas is read-only. Tooltips open above the buttons (the Button default, TooltipPlacement.top).
         Rectangle {
             y: parent.height - self.height - Tokens.space-3;
             x: (parent.width - self.width) / 2;
@@ -610,42 +611,33 @@ export component CanvasPage inherits Rectangle {
                 spacing: Tokens.space-1;
                 alignment: center;
 
-                IconButton {
-                    label: "Select";
+                Button {
+                    aria-label: "Select";
                     tooltip: "Select";
-                    tooltip-shortcut: ["V"];
-                    icon: Icons.mouse-pointer-2;
+                    icon: "mouse-pointer-2";
                     variant: ButtonVariant.ghost;
-                    checkable: true;
-                    selected: CanvasState.tool == "select";
-                    clicked => {
+                    active: CanvasState.tool == "select";
+                    click => {
                         CanvasState.set-tool("select");
-                    }
-                }
-                if !CanvasState.read-only : IconButton {
-                    label: "Text";
+                    }}
+                if !CanvasState.read-only : Button {
+                    aria-label: "Text";
                     tooltip: "Text";
-                    tooltip-shortcut: ["T"];
-                    icon: Icons.type;
+                    icon: "type";
                     variant: ButtonVariant.ghost;
-                    checkable: true;
-                    selected: CanvasState.tool == "text";
-                    clicked => {
+                    active: CanvasState.tool == "text";
+                    click => {
                         CanvasState.set-tool("text");
-                    }
-                }
-                IconButton {
-                    label: "Hand";
+                    }}
+                Button {
+                    aria-label: "Hand";
                     tooltip: "Hand";
-                    tooltip-shortcut: ["H"];
-                    icon: Icons.hand;
+                    icon: "hand";
                     variant: ButtonVariant.ghost;
-                    checkable: true;
-                    selected: CanvasState.tool == "hand";
-                    clicked => {
+                    active: CanvasState.tool == "hand";
+                    click => {
                         CanvasState.set-tool("hand");
-                    }
-                }
+                    }}
                 // Drawing tools (CV.9). Icons: rectangle is app-window, diamond has no icon (star), eraser has no icon (trash).
                 if !CanvasState.read-only : Rectangle {
                     width: 1px;
@@ -713,56 +705,51 @@ export component CanvasPage inherits Rectangle {
                     height: Tokens.icon-large;
                     background: Tokens.border-subtle;
                 }
-                if !CanvasState.read-only : IconButton {
-                    label: "Add image";
+                if !CanvasState.read-only : Button {
+                    aria-label: "Add image";
                     tooltip: "Add image";
-                    icon: Icons.image-plus;
+                    icon: "image-plus";
                     variant: ButtonVariant.ghost;
-                    clicked => {
+                    click => {
                         CanvasState.add-image();
-                    }
-                }
+                    }}
                 if !CanvasState.read-only : Rectangle {
                     width: 1px;
                     height: Tokens.icon-large;
                     background: Tokens.border-subtle;
                 }
-                if !CanvasState.read-only : IconButton {
-                    label: "Undo";
+                if !CanvasState.read-only : Button {
+                    aria-label: "Undo";
                     tooltip: "Undo (Ctrl+Z)";
-                    tooltip-shortcut: ["Ctrl", "Z"];
-                    icon: Icons.undo-2;
+                    icon: "undo-2";
                     variant: ButtonVariant.ghost;
-                    enabled: CanvasState.can-undo;
-                    clicked => {
+                    disabled: !(CanvasState.can-undo);
+                    click => {
                         CanvasState.undo();
-                    }
-                }
-                if !CanvasState.read-only : IconButton {
-                    label: "Redo";
+                    }}
+                if !CanvasState.read-only : Button {
+                    aria-label: "Redo";
                     tooltip: "Redo";
-                    icon: Icons.redo-2;
+                    icon: "redo-2";
                     variant: ButtonVariant.ghost;
-                    enabled: CanvasState.can-redo;
-                    clicked => {
+                    disabled: !(CanvasState.can-redo);
+                    click => {
                         CanvasState.redo();
-                    }
-                }
+                    }}
                 if !root.embedded : Rectangle {
                     width: 1px;
                     height: Tokens.icon-large;
                     background: Tokens.border-subtle;
                 }
                 // Pop out: the canvas opens in its own window (Ctrl+Shift+P). Not shown inside the pop-out window itself.
-                if !root.embedded : IconButton {
-                    label: "Pop out";
+                if !root.embedded : Button {
+                    aria-label: "Pop out";
                     tooltip: "Pop out (Ctrl+Shift+P)";
-                    icon: Icons.external-link;
+                    icon: "external-link";
                     variant: ButtonVariant.ghost;
-                    clicked => {
+                    click => {
                         CanvasState.pop-out();
-                    }
-                }
+                    }}
             }
         }
 
@@ -788,42 +775,37 @@ export component CanvasPage inherits Rectangle {
                 spacing: Tokens.space-1;
                 alignment: center;
 
-                IconButton {
-                    label: "Zoom out";
-                    tooltip: "Zoom out";
-                    icon: Icons.zoom-out;
-                    variant: ButtonVariant.ghost;
-                    clicked => {
-                        CanvasState.zoom-out();
-                    }
-                }
                 Button {
-                    text: CanvasState.zoom-label;
-                    accessible-name: "Reset zoom to 100%";
+                    aria-label: "Zoom out";
+                    tooltip: "Zoom out";
+                    icon: "zoom-out";
                     variant: ButtonVariant.ghost;
-                    clicked => {
+                    click => {
+                        CanvasState.zoom-out();
+                    }}
+                Button {
+                    label: CanvasState.zoom-label;
+                    aria-label: "Reset zoom to 100%";
+                    variant: ButtonVariant.ghost;
+                    click => {
                         CanvasState.zoom-reset();
-                    }
-                }
-                IconButton {
-                    label: "Zoom in";
+                    }}
+                Button {
+                    aria-label: "Zoom in";
                     tooltip: "Zoom in";
-                    icon: Icons.zoom-in;
+                    icon: "zoom-in";
                     variant: ButtonVariant.ghost;
-                    clicked => {
+                    click => {
                         CanvasState.zoom-in();
-                    }
-                }
-                IconButton {
-                    label: "Zoom to fit";
+                    }}
+                Button {
+                    aria-label: "Zoom to fit";
                     tooltip: "Zoom to fit (F)";
-                    tooltip-shortcut: ["F"];
-                    icon: Icons.scan;
+                    icon: "scan";
                     variant: ButtonVariant.ghost;
-                    clicked => {
+                    click => {
                         CanvasState.zoom-fit();
-                    }
-                }
+                    }}
             }
         }
 

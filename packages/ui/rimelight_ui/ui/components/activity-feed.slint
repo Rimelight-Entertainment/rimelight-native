@@ -12,7 +12,8 @@
 // Limits: the caller appends the rows; the feed does not keep a page cursor or track which rows are new.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { Avatar, AvatarSize } from "avatar.slint";
+import { Avatar } from "avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Button } from "button.slint";
 
 export struct ActivityItem {
@@ -33,9 +34,9 @@ component ActivityRow inherits HorizontalLayout {
     alignment: start;
 
     Avatar {
-        name: root.item.actor;
-        initials: root.item.initials;
-        size: AvatarSize.sm;
+        alt: root.item.actor;
+        text: root.item.initials;
+        size: Size.sm;
     }
     VerticalLayout {
         horizontal-stretch: 1;
@@ -77,9 +78,8 @@ export component ActivityFeed inherits VerticalLayout {
         alignment: start;
 
         Button {
-            text: "Load more";
-            accessible-name: "Load more activity";
-            clicked => { root.load-more(); }
-        }
+            label: "Load more";
+            aria-label: "Load more activity";
+            click => { root.load-more(); }}
     }
 }

@@ -2,9 +2,10 @@
 // an admin can pick. An admin adds an area here; the New issue dialog only picks from this list. The data and the actions come from
 // src/types_tags.rs through the `AdminTypesTagsState` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
@@ -88,8 +89,8 @@ export component AdminTypesTagsPage inherits Rectangle {
         host-width: root.width;
         host-height: root.height;
         actions: [
-            { text: "Cancel", variant: ButtonVariant.secondary },
-            { text: "Add", variant: ButtonVariant.primary },
+            { text: "Cancel", variant: ButtonVariant.outline },
+            { text: "Add", variant: ButtonVariant.solid },
         ];
         action-clicked(index) => {
             if index == 1 {
@@ -222,13 +223,12 @@ export component AdminTypesTagsPage inherits Rectangle {
                             horizontal-stretch: 1;
                         }
                         Button {
-                            text: "New area";
-                            variant: ButtonVariant.primary;
-                            accessible-name: "New area";
-                            clicked => {
+                            label: "New area";
+                            variant: ButtonVariant.solid;
+                            aria-label: "New area";
+                            click => {
                                 area-dlg.open();
-                            }
-                        }
+                            }}
                     }
                     Text {
                         text: "The areas an issue can carry. Issues choose from this list.";
@@ -279,13 +279,12 @@ export component AdminTypesTagsPage inherits Rectangle {
                             }
                             Button {
                                 width: 96px;
-                                text: "Remove";
+                                label: "Remove";
                                 variant: ButtonVariant.ghost;
-                                accessible-name: "Remove " + area.name;
-                                clicked => {
+                                aria-label: "Remove " + area.name;
+                                click => {
                                     AdminTypesTagsState.remove(area.id);
-                                }
-                            }
+                                }}
                         }
                         Rectangle {
                             height: 1px;

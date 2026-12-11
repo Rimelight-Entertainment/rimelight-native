@@ -13,10 +13,10 @@
 //
 // Scrolling uses the shared ScrollArea. No colour, size or font literal lives here.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { ScrollArea, ScrollView } from "@rimelight_ui/components/scroll-area.slint";
@@ -24,9 +24,9 @@ import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
 export { TreeRow }
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
-import { BadgeTone } from "@rimelight_ui/components/badge.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Dialog, DialogSize, DialogAction, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
@@ -335,13 +335,12 @@ export component DriveToolbar inherits VerticalLayout {
             }
             // Elide mode with no gutter: the link starts flush at the left edge (a plain button pads its label inward).
             Button {
-                text: crumb.name;
+                label: crumb.name;
                 variant: ButtonVariant.link;
-                size: ButtonSize.sm;
+                size: Size.sm;
                 elide: true;
                 elide-gutter: 0px;
-                clicked => { root.crumb-activated(crumb.id); }
-            }
+                click => { root.crumb-activated(crumb.id); }}
         }
     }
 
@@ -357,24 +356,21 @@ export component DriveToolbar inherits VerticalLayout {
             changed(value) => { root.query-changed(value); }
         }
         Button {
-            text: @tr("New folder");
-            leading-icon: Icons.folder-plus;
-            enabled: root.can-new-folder && !root.trash-view;
-            clicked => { root.new-folder-requested(); }
-        }
+            label: @tr("New folder");
+            leading-icon: "folder-plus";
+            disabled: !(root.can-new-folder && !root.trash-view);
+            click => { root.new-folder-requested(); }}
         Button {
-            text: @tr("Upload folder");
-            leading-icon: Icons.upload;
-            enabled: root.can-upload && root.can-new-folder;
-            clicked => { root.upload-folder-requested(); }
-        }
+            label: @tr("Upload folder");
+            leading-icon: "upload";
+            disabled: !(root.can-upload && root.can-new-folder);
+            click => { root.upload-folder-requested(); }}
         Button {
-            text: @tr("Upload");
-            leading-icon: Icons.upload;
-            variant: ButtonVariant.primary;
-            enabled: root.can-upload;
-            clicked => { root.upload-requested(); }
-        }
+            label: @tr("Upload");
+            leading-icon: "upload";
+            variant: ButtonVariant.solid;
+            disabled: !(root.can-upload);
+            click => { root.upload-requested(); }}
     }
 
     // Row 2: the type tabs on the left, directly under row 1, and Trash on the right.
@@ -386,11 +382,11 @@ export component DriveToolbar inherits VerticalLayout {
             alignment: start;
 
             for label[index] in [@tr("All"), @tr("Images"), @tr("Video"), @tr("Audio"), @tr("Documents"), @tr("Archives"), @tr("Other")] : Button {
-                text: label;
-                variant: root.type-index == index ? ButtonVariant.primary : ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.type-picked(index); }
-            }
+                label: label;
+                variant: root.type-index == index ? ButtonVariant.solid : ButtonVariant.ghost; 
+                color: root.type-index == index ? UiPalette.primary : UiPalette.primary;
+                size: Size.sm;
+                click => { root.type-picked(index); }}
         }
 
         Rectangle {
@@ -398,13 +394,13 @@ export component DriveToolbar inherits VerticalLayout {
         }
 
         Button {
-            text: @tr("Trash");
-            leading-icon: Icons.trash;
-            variant: root.trash-view ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            enabled: root.can-view;
-            clicked => { root.trash-view-requested(); }
-        }
+            label: @tr("Trash");
+            leading-icon: "trash";
+            variant: root.trash-view ? ButtonVariant.solid : ButtonVariant.ghost; 
+            color: root.trash-view ? UiPalette.primary : UiPalette.primary;
+            size: Size.sm;
+            disabled: !(root.can-view);
+            click => { root.trash-view-requested(); }}
     }
 
     // Tag filter, when the drive has tags.
@@ -420,11 +416,11 @@ export component DriveToolbar inherits VerticalLayout {
             font-size: Type.caption.size;
         }
         for tag in root.tags : Button {
-            text: tag.label;
-            variant: tag.selected ? ButtonVariant.primary : ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.tag-picked(tag.value); }
-        }
+            label: tag.label;
+            variant: tag.selected ? ButtonVariant.solid : ButtonVariant.ghost; 
+            color: tag.selected ? UiPalette.primary : UiPalette.primary;
+            size: Size.sm;
+            click => { root.tag-picked(tag.value); }}
     }
 
     // Row 3: sort on the left, the grid or list switch on the right.
@@ -443,12 +439,12 @@ export component DriveToolbar inherits VerticalLayout {
                 font-size: Type.caption.size;
             }
             for label[index] in [@tr("Name"), @tr("Size"), @tr("Date")] : Button {
-                text: label;
-                variant: root.sort-index == index ? ButtonVariant.primary : ButtonVariant.ghost;
-                size: ButtonSize.sm;
+                label: label;
+                variant: root.sort-index == index ? ButtonVariant.solid : ButtonVariant.ghost; 
+                color: root.sort-index == index ? UiPalette.primary : UiPalette.primary;
+                size: Size.sm;
                 trailing-icon: root.sort-index != index ? Icons.chevrons-up-down : root.sort-desc ? Icons.arrow-down : Icons.arrow-up;
-                clicked => { root.sort-picked(index); }
-            }
+                click => { root.sort-picked(index); }}
         }
 
         Rectangle {
@@ -656,7 +652,7 @@ export component DriveGrid inherits VerticalLayout {
                 padding: Tokens.space-6;
 
                 Spinner {
-                    size: SpinnerSize.lg;
+                    size: Size.lg;
                 }
             }
             if !root.loading && root.folders.length == 0 && root.files.length == 0 : Empty {
@@ -982,7 +978,7 @@ export component DriveList inherits VerticalLayout {
         if root.loading && root.folders.length == 0 && root.files.length == 0 : Spinner {
             x: (parent.width - self.width) / 2;
             y: Tokens.size-control-md + Tokens.space-6;
-            size: SpinnerSize.lg;
+            size: Size.lg;
         }
         if !root.loading && root.folders.length == 0 && root.files.length == 0 : Empty {
             x: 0;
@@ -1135,27 +1131,25 @@ export component DriveInspector inherits HorizontalLayout {
                         alignment: start;
 
                         if root.kind == "file" : Button {
-                            text: @tr("Download");
-                            leading-icon: Icons.download;
-                            size: ButtonSize.sm;
-                            enabled: !root.busy && root.can-download;
-                            clicked => { root.download-requested(); }
-                        }
+                            label: @tr("Download");
+                            leading-icon: "download";
+                            size: Size.sm;
+                            disabled: !(!root.busy && root.can-download);
+                            click => { root.download-requested(); }}
                         Button {
-                            text: @tr("Rename");
-                            leading-icon: Icons.pencil;
-                            size: ButtonSize.sm;
-                            enabled: !root.busy && root.can-rename;
-                            clicked => { root.rename-requested(); }
-                        }
+                            label: @tr("Rename");
+                            leading-icon: "pencil";
+                            size: Size.sm;
+                            disabled: !(!root.busy && root.can-rename);
+                            click => { root.rename-requested(); }}
                         Button {
-                            text: @tr("Move to trash");
-                            leading-icon: Icons.trash;
-                            variant: ButtonVariant.danger;
-                            size: ButtonSize.sm;
-                            enabled: !root.busy && root.can-trash;
-                            clicked => { root.trash-requested(); }
-                        }
+                            label: @tr("Move to trash");
+                            leading-icon: "trash";
+                            variant: ButtonVariant.solid;
+                            color: UiPalette.error;
+                            size: Size.sm;
+                            disabled: !(!root.busy && root.can-trash);
+                            click => { root.trash-requested(); }}
                     }
 
                     // Tags.
@@ -1176,11 +1170,10 @@ export component DriveInspector inherits HorizontalLayout {
                             submitted(value) => { root.save-tags-requested(value); }
                         }
                         Button {
-                            text: @tr("Save tags");
-                            size: ButtonSize.sm;
-                            enabled: !root.busy && root.can-tag;
-                            clicked => { root.save-tags-requested(root.tag-draft); }
-                        }
+                            label: @tr("Save tags");
+                            size: Size.sm;
+                            disabled: !(!root.busy && root.can-tag);
+                            click => { root.save-tags-requested(root.tag-draft); }}
                     }
 
                     // Public link.
@@ -1204,11 +1197,10 @@ export component DriveInspector inherits HorizontalLayout {
                             font-size: Type.caption.size;
                         }
                         Button {
-                            text: @tr("Copy link");
-                            leading-icon: Icons.copy;
-                            size: ButtonSize.sm;
-                            clicked => { root.copy-link-requested(); }
-                        }
+                            label: @tr("Copy link");
+                            leading-icon: "copy";
+                            size: Size.sm;
+                            click => { root.copy-link-requested(); }}
                     }
 
                     // References.
@@ -1232,12 +1224,11 @@ export component DriveInspector inherits HorizontalLayout {
                             spacing: Tokens.space-2;
 
                             Button {
-                                text: reference.source-title + "  ·  " + reference.source-kind;
+                                label: reference.source-title + "  ·  " + reference.source-kind;
                                 variant: ButtonVariant.link;
-                                size: ButtonSize.sm;
+                                size: Size.sm;
                                 horizontal-stretch: 1;
-                                clicked => { root.reference-clicked(index); }
-                            }
+                                click => { root.reference-clicked(index); }}
                             Text {
                                 text: reference.created-text;
                                 color: Tokens.text-muted;
@@ -1277,9 +1268,9 @@ export component DriveUsageBar inherits HorizontalLayout {
     }
     Progress {
         horizontal-stretch: 1;
+        max: 1;
         value: root.limit > 0 ? root.usage / root.limit : 0;
-        tone: root.limit > 0 && root.usage / root.limit >= 0.9 ? BadgeTone.warning : BadgeTone.accent;
-        accessible-name: root.label;
+        color: root.limit > 0 && root.usage / root.limit >= 0.9 ? UiPalette.warning : UiPalette.primary;
     }
     Text {
         text: root.limit > 0 ? root.usage-text + " / " + root.limit-text : root.usage-text;
@@ -1340,17 +1331,16 @@ export component DriveUploadsPanel inherits Rectangle {
                     font-size: Type.body.size;
                 }
                 if root.upload-count > 0 : Progress {
+                    max: 1;
                     value: root.progress;
-                    accessible-name: @tr("Overall progress");
                 }
             }
-            IconButton {
+            Button {
                 icon: root.collapsed ? Icons.chevron-up : Icons.chevron-down;
-                label: root.collapsed ? @tr("Show transfers") : @tr("Hide transfers");
+                aria-label: root.collapsed ? @tr("Show transfers") : @tr("Hide transfers");
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.collapsed = !root.collapsed; }
-            }
+                size: Size.sm;
+                click => { root.collapsed = !root.collapsed; }}
         }
 
         if !root.collapsed : ScrollView {
@@ -1386,47 +1376,41 @@ export component DriveUploadsPanel inherits Rectangle {
                         }
                     }
                     Progress {
+                        max: 1;
                         value: item.progress;
-                        accessible-name: item.name;
                     }
                     HorizontalLayout {
                         spacing: Tokens.space-1;
                         alignment: start;
 
                         if item.active && !item.paused : Button {
-                            text: @tr("Pause");
+                            label: @tr("Pause");
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.pause-requested(item.id); }
-                        }
+                            size: Size.sm;
+                            click => { root.pause-requested(item.id); }}
                         if item.paused : Button {
-                            text: @tr("Resume");
+                            label: @tr("Resume");
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.resume-requested(item.id); }
-                        }
+                            size: Size.sm;
+                            click => { root.resume-requested(item.id); }}
                         if item.suggested-name != "" : Button {
-                            text: @tr("Use suggested name: {}", item.suggested-name);
-                            size: ButtonSize.sm;
-                            clicked => { root.accept-name-requested(item.id); }
-                        }
+                            label: @tr("Use suggested name: {}", item.suggested-name);
+                            size: Size.sm;
+                            click => { root.accept-name-requested(item.id); }}
                         if item.failed : Button {
-                            text: @tr("Retry");
-                            size: ButtonSize.sm;
-                            clicked => { root.retry-requested(item.id); }
-                        }
+                            label: @tr("Retry");
+                            size: Size.sm;
+                            click => { root.retry-requested(item.id); }}
                         if item.active : Button {
-                            text: @tr("Cancel");
+                            label: @tr("Cancel");
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.cancel-requested(item.id); }
-                        }
+                            size: Size.sm;
+                            click => { root.cancel-requested(item.id); }}
                         if !item.active && !item.downloading : Button {
-                            text: @tr("Dismiss");
+                            label: @tr("Dismiss");
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.cancel-requested(item.id); }
-                        }
+                            size: Size.sm;
+                            click => { root.cancel-requested(item.id); }}
                     }
                 }
             }
@@ -1499,8 +1483,8 @@ export component DriveDialogs inherits Rectangle {
         init => { self.open(); }
         size: DialogSize.sm;
         actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
-            { text: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create"), variant: ButtonVariant.primary },
+            { text: @tr("Cancel"), variant: ButtonVariant.outline },
+            { text: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create"), variant: ButtonVariant.solid },
         ];
         action-clicked(index) => {
             if (index == 0) {
@@ -1525,8 +1509,8 @@ export component DriveDialogs inherits Rectangle {
         init => { self.open(); }
         size: DialogSize.sm;
         actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
-            { text: @tr("Use this name"), variant: ButtonVariant.primary },
+            { text: @tr("Cancel"), variant: ButtonVariant.outline },
+            { text: @tr("Use this name"), variant: ButtonVariant.solid },
         ];
         action-clicked(index) => {
             if (index == 0) {
@@ -1545,9 +1529,8 @@ export component DriveDialogs inherits Rectangle {
             font-size: Type.body.size;
         }
         if root.suggestion != "" : Button {
-            text: @tr("Use suggested name: {}", root.suggestion);
-            clicked => { root.accept-suggestion-requested(); }
-        }
+            label: @tr("Use suggested name: {}", root.suggestion);
+            click => { root.accept-suggestion-requested(); }}
         Input {
             placeholder: @tr("New name");
             accessible-name: @tr("New name");
@@ -1561,8 +1544,8 @@ export component DriveDialogs inherits Rectangle {
         title: @tr("Still referenced");
         init => { self.open(); }
         actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
-            { text: @tr("Move to trash anyway"), variant: ButtonVariant.danger },
+            { text: @tr("Cancel"), variant: ButtonVariant.outline },
+            { text: @tr("Move to trash anyway"), variant: ButtonVariant.solid },
         ];
         action-clicked(index) => {
             if (index == 0) {
@@ -1614,8 +1597,8 @@ export component DriveDialogs inherits Rectangle {
         title: @tr("Move {} item(s)", root.item-count);
         init => { self.open(); }
         actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
-            { text: @tr("Move here"), variant: ButtonVariant.primary },
+            { text: @tr("Cancel"), variant: ButtonVariant.outline },
+            { text: @tr("Move here"), variant: ButtonVariant.solid },
         ];
         action-clicked(index) => {
             if (index == 0) {
@@ -1640,15 +1623,14 @@ export component DriveDialogs inherits Rectangle {
                     font-size: Type.body.size;
                 }
                 Button {
-                    text: crumb.name;
+                    label: crumb.name;
                     variant: ButtonVariant.link;
-                    size: ButtonSize.sm;
-                    clicked => { root.picker-open-requested(crumb.id); }
-                }
+                    size: Size.sm;
+                    click => { root.picker-open-requested(crumb.id); }}
             }
         }
         if root.picker-loading : Spinner {
-            size: SpinnerSize.sm;
+            size: Size.sm;
         }
         ScrollArea {
             height: Tokens.size-control-xl * 6;
@@ -1659,12 +1641,11 @@ export component DriveDialogs inherits Rectangle {
                 alignment: start;
 
                 for folder in root.picker-folders : Button {
-                    text: folder.name;
+                    label: folder.name;
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    full-width: true;
-                    clicked => { root.picker-open-requested(folder.id); }
-                }
+                    size: Size.sm;
+                    block: true;
+                    click => { root.picker-open-requested(folder.id); }}
                 if root.picker-folders.length == 0 && !root.picker-loading : Text {
                     text: @tr("No folders here.");
                     color: Tokens.text-muted;
@@ -1680,13 +1661,13 @@ export component DriveDialogs inherits Rectangle {
         title: @tr("Copy or move to another drive");
         init => { self.open(); }
         actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.secondary },
+            { text: @tr("Cancel"), variant: ButtonVariant.outline },
         ];
         action-clicked(index) => { root.dismissed(); }
         closed => { root.dismissed(); }
 
         if root.targets-loading : Spinner {
-            size: SpinnerSize.sm;
+            size: Size.sm;
         }
         if !root.targets-loading && root.targets.length == 0 : Text {
             text: @tr("No other drives to copy to.");
@@ -1714,18 +1695,16 @@ export component DriveDialogs inherits Rectangle {
                         font-size: Type.body.size;
                     }
                     Button {
-                        text: @tr("Copy");
-                        size: ButtonSize.sm;
-                        enabled: !root.busy && root.can-copy-out;
-                        clicked => { root.transfer-requested(target.id, false); }
-                    }
+                        label: @tr("Copy");
+                        size: Size.sm;
+                        disabled: !(!root.busy && root.can-copy-out);
+                        click => { root.transfer-requested(target.id, false); }}
                     Button {
-                        text: @tr("Move");
+                        label: @tr("Move");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        enabled: !root.busy && root.can-copy-out && root.can-move;
-                        clicked => { root.transfer-requested(target.id, true); }
-                    }
+                        size: Size.sm;
+                        disabled: !(!root.busy && root.can-copy-out && root.can-move);
+                        click => { root.transfer-requested(target.id, true); }}
                 }
             }
         }

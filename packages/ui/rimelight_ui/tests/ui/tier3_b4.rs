@@ -17,7 +17,7 @@ fn pair(term: &str, value: &str) -> DescriptionItem {
     }
 }
 
-fn event(when: &str, title: &str, body: &str, tone: BadgeTone) -> TimelineEvent {
+fn event(when: &str, title: &str, body: &str, tone: UiPalette) -> TimelineEvent {
     TimelineEvent {
         when: SharedString::from(when),
         title: SharedString::from(title),
@@ -60,15 +60,15 @@ pub fn tier3_batch4_components_draw_and_load_more() {
             "11 Nov, 09:40",
             "Build passed",
             "Release candidate 3 built.",
-            BadgeTone::Success,
+            UiPalette::Success,
         ),
         event(
             "10 Nov, 17:05",
             "Review requested",
             "Waiting on design sign-off.",
-            BadgeTone::Warning,
+            UiPalette::Warning,
         ),
-        event("9 Nov, 08:12", "Project created", "", BadgeTone::Neutral),
+        event("9 Nov, 08:12", "Project created", "", UiPalette::Neutral),
     ])));
     ui.set_feed(ModelRc::new(VecModel::from(vec![
         activity("Ana Ruiz", "AR", "moved DOC-12 to Done", "2 min ago"),

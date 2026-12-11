@@ -4,7 +4,8 @@
 // AuditPanel are filled by the Rust glue (src/pages/admin.rs), and the actions go back out through their callbacks.
 // No colour, size or font literal lives here.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { DriveTagsEditor, DriveTagItem } from "@drive_ui/admin.slint";
@@ -155,10 +156,10 @@ export component AdminAuditRoute inherits VerticalLayout {
         HorizontalLayout {
             alignment: start;
             Button {
-                text: @tr("Refresh");
-                variant: ButtonVariant.secondary;
-                clicked => { AuditPanel.panel-opened("stats"); }
-            }
+                label: @tr("Refresh");
+                variant: ButtonVariant.outline;
+                color: UiPalette.neutral;
+                click => { AuditPanel.panel-opened("stats"); }}
         }
         ScrollArea {
             vertical-stretch: 1;
@@ -182,10 +183,10 @@ export component AdminAuditRoute inherits VerticalLayout {
             padding: Tokens.space-2;
 
             if !AuditPanel.settings-known && !AuditPanel.settings-loading : Button {
-                text: @tr("Load the settings");
-                variant: ButtonVariant.secondary;
-                clicked => { AuditPanel.panel-opened("settings"); }
-            }
+                label: @tr("Load the settings");
+                variant: ButtonVariant.outline;
+                color: UiPalette.neutral;
+                click => { AuditPanel.panel-opened("settings"); }}
             if AuditPanel.notice != "" : Text {
                 text: AuditPanel.notice;
                 color: Tokens.text-muted;

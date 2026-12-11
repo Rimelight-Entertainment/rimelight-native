@@ -14,9 +14,11 @@
 //
 // English only: the strings are properties with English defaults. rimelight_i18n is still a placeholder.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 
 export enum SessionPhase { loading, signed-out, waiting, signed-in, unreachable }
 
@@ -105,14 +107,13 @@ export component SignInScreen inherits Rectangle {
         }
 
         retry-btn := Button {
-            text: root.retry-label;
-            accessible-name: root.retry-label;
-            variant: ButtonVariant.primary;
-            size: ButtonSize.lg;
-            full-width: true;
+            label: root.retry-label;
+            aria-label: root.retry-label;
+            variant: ButtonVariant.solid;
+            size: Size.lg;
+            block: true;
             visible: root.unreachable-shown;
-            clicked => { root.retry-clicked(); }
-        }
+            click => { root.retry-clicked(); }}
 
         if root.loading-shown || root.waiting-shown : Spinner {
         }
@@ -132,15 +133,14 @@ export component SignInScreen inherits Rectangle {
         }
 
         sign-in-btn := Button {
-            text: root.sign-in-label;
-            accessible-name: root.sign-in-label;
-            variant: ButtonVariant.primary;
-            size: ButtonSize.lg;
-            full-width: true;
-            enabled: root.phase == SessionPhase.signed-out;
+            label: root.sign-in-label;
+            aria-label: root.sign-in-label;
+            variant: ButtonVariant.solid;
+            size: Size.lg;
+            block: true;
+            disabled: !(root.phase == SessionPhase.signed-out);
             visible: root.button-shown;
-            clicked => { root.sign-in-clicked(); }
-        }
+            click => { root.sign-in-clicked(); }}
 
         Text {
             text: root.error-text;
@@ -157,11 +157,10 @@ export component SignInScreen inherits Rectangle {
         }
 
         cancel-btn := Button {
-            text: root.cancel-label;
-            accessible-name: root.cancel-label;
-            full-width: true;
+            label: root.cancel-label;
+            aria-label: root.cancel-label;
+            block: true;
             visible: root.waiting-shown;
-            clicked => { root.cancel-clicked(); }
-        }
+            click => { root.cancel-clicked(); }}
     }
 }

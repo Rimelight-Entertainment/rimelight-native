@@ -17,10 +17,10 @@
 // the first. A dialog left open while the window changes page stays open, because it lives at the window root; Rust clears
 // the flag to close it.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
@@ -29,9 +29,10 @@ import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Error } from "@rimelight_ui/components/error.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Badge, BadgeTone } from "@rimelight_ui/components/badge.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size, SeparatorOrientation, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
@@ -384,7 +385,7 @@ export component MailPage inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Spinner {
-                size: SpinnerSize.lg;
+                size: Size.lg;
             }
         }
         Text {
@@ -461,25 +462,23 @@ export component MailPage inherits Rectangle {
                 alignment: start;
 
                 Button {
-                    text: "Compose";
-                    accessible-name: "Compose new message";
-                    variant: ButtonVariant.primary;
-                    full-width: true;
-                    leading-icon: Icons.pencil;
-                    clicked => {
+                    label: "Compose";
+                    aria-label: "Compose new message";
+                    variant: ButtonVariant.solid;
+                    block: true;
+                    leading-icon: "pencil";
+                    click => {
                         MailState.compose-new();
-                    }
-                }
+                    }}
                 Button {
-                    text: "New event";
-                    accessible-name: "New event";
+                    label: "New event";
+                    aria-label: "New event";
                     variant: ButtonVariant.ghost;
-                    full-width: true;
-                    leading-icon: Icons.calendar-plus;
-                    clicked => {
+                    block: true;
+                    leading-icon: "calendar-plus";
+                    click => {
                         MailState.event-requested();
-                    }
-                }
+                    }}
                 HorizontalLayout {
                     spacing: Tokens.space-2;
 
@@ -492,26 +491,24 @@ export component MailPage inherits Rectangle {
                         font-size: Type.caption.size;
                         font-weight: Type.caption.weight;
                     }
-                    IconButton {
-                        icon: Icons.users-round;
-                        label: "Contacts";
+                    Button {
+                        icon: "users-round";
+                        aria-label: "Contacts";
                         tooltip: "Contacts";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        size: Size.sm;
+                        click => {
                             MailState.contacts-requested();
-                        }
-                    }
-                    IconButton {
-                        icon: Icons.settings;
-                        label: "Mail settings";
+                        }}
+                    Button {
+                        icon: "settings";
+                        aria-label: "Mail settings";
                         tooltip: "Mail settings";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        size: Size.sm;
+                        click => {
                             MailState.settings-requested();
-                        }
-                    }
+                        }}
                 }
                 for inbox[index] in MailState.inboxes : Rectangle {
                     height: 52px;
@@ -554,25 +551,23 @@ export component MailPage inherits Rectangle {
                     }
                 }
                 if MailState.can-create : Button {
-                    text: "New inbox";
-                    accessible-name: "New inbox";
+                    label: "New inbox";
+                    aria-label: "New inbox";
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    leading-icon: Icons.plus;
-                    clicked => {
+                    size: Size.sm;
+                    leading-icon: "plus";
+                    click => {
                         MailState.create-new();
-                    }
-                }
+                    }}
                 if MailState.can-create && MailState.selected-inbox-kind == "named" : Button {
-                    text: "Delete inbox";
-                    accessible-name: "Delete the selected inbox";
+                    label: "Delete inbox";
+                    aria-label: "Delete the selected inbox";
                     variant: ButtonVariant.ghost;
-                    size: ButtonSize.sm;
-                    leading-icon: Icons.trash;
-                    clicked => {
+                    size: Size.sm;
+                    leading-icon: "trash";
+                    click => {
                         MailState.delete-inbox();
-                    }
-                }
+                    }}
 
                 Separator {}
 
@@ -674,7 +669,7 @@ export component MailPage inherits Rectangle {
             }
 
             if root.nav-shown : Separator {
-                vertical: true;
+                orientation: SeparatorOrientation.vertical;
             }
 
             // Thread list. In the compact layout the inbox and folder controls sit above it.
@@ -688,25 +683,23 @@ export component MailPage inherits Rectangle {
                     spacing: Tokens.space-2;
 
                     Button {
-                        text: "Compose";
-                        accessible-name: "Compose new message";
-                        variant: ButtonVariant.primary;
-                        full-width: true;
-                        leading-icon: Icons.pencil;
-                        clicked => {
+                        label: "Compose";
+                        aria-label: "Compose new message";
+                        variant: ButtonVariant.solid;
+                        block: true;
+                        leading-icon: "pencil";
+                        click => {
                             MailState.compose-new();
-                        }
-                    }
+                        }}
                     Button {
-                        text: "New event";
-                        accessible-name: "New event";
+                        label: "New event";
+                        aria-label: "New event";
                         variant: ButtonVariant.ghost;
-                        full-width: true;
-                        leading-icon: Icons.calendar-plus;
-                        clicked => {
+                        block: true;
+                        leading-icon: "calendar-plus";
+                        click => {
                             MailState.event-requested();
-                        }
-                    }
+                        }}
                     Flickable {
                         height: 36px;
                         content-width: chips.preferred-width;
@@ -717,66 +710,63 @@ export component MailPage inherits Rectangle {
                             spacing: Tokens.space-2;
 
                             for inbox in MailState.inboxes : Button {
-                                text: inbox.name;
-                                accessible-name: inbox.name;
-                                size: ButtonSize.sm;
+                                label: inbox.name;
+                                aria-label: inbox.name;
+                                size: Size.sm;
                                 elide: true;
-                                variant: inbox.selected ? ButtonVariant.primary : ButtonVariant.secondary;
-                                clicked => {
+                                variant: inbox.selected ? ButtonVariant.solid : ButtonVariant.outline; 
+                                color: inbox.selected ? UiPalette.primary : UiPalette.neutral;
+                                click => {
                                     MailState.inbox-picked(inbox.id);
-                                }
-                            }
+                                }}
                             for folder in MailState.folders : Button {
-                                text: folder.label;
-                                accessible-name: folder.label;
-                                size: ButtonSize.sm;
+                                label: folder.label;
+                                aria-label: folder.label;
+                                size: Size.sm;
                                 elide: true;
                                 leading-icon: MailFolderIcons.icon(folder.icon);
-                                variant: folder.selected ? ButtonVariant.primary : ButtonVariant.ghost;
-                                clicked => {
+                                variant: folder.selected ? ButtonVariant.solid : ButtonVariant.ghost; 
+                                color: folder.selected ? UiPalette.primary : UiPalette.primary;
+                                click => {
                                     MailState.folder-picked(folder.id);
-                                }
-                            }
+                                }}
                             for tag in MailState.labels : Button {
-                                text: tag.name;
-                                accessible-name: "Filter by label " + tag.name;
-                                size: ButtonSize.sm;
+                                label: tag.name;
+                                aria-label: "Filter by label " + tag.name;
+                                size: Size.sm;
                                 elide: true;
-                                variant: tag.selected ? ButtonVariant.primary : ButtonVariant.ghost;
-                                clicked => {
+                                variant: tag.selected ? ButtonVariant.solid : ButtonVariant.ghost; 
+                                color: tag.selected ? UiPalette.primary : UiPalette.primary;
+                                click => {
                                     MailState.label-picked(tag.name);
-                                }
-                            }
-                            IconButton {
-                                icon: Icons.users-round;
-                                label: "Contacts";
+                                }}
+                            Button {
+                                icon: "users-round";
+                                aria-label: "Contacts";
                                 tooltip: "Contacts";
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => {
+                                size: Size.sm;
+                                click => {
                                     MailState.contacts-requested();
-                                }
-                            }
-                            IconButton {
-                                icon: Icons.settings;
-                                label: "Mail settings";
+                                }}
+                            Button {
+                                icon: "settings";
+                                aria-label: "Mail settings";
                                 tooltip: "Mail settings";
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => {
+                                size: Size.sm;
+                                click => {
                                     MailState.settings-requested();
-                                }
-                            }
+                                }}
                             if MailState.can-create : Button {
-                                text: "New inbox";
-                                accessible-name: "New inbox";
-                                size: ButtonSize.sm;
+                                label: "New inbox";
+                                aria-label: "New inbox";
+                                size: Size.sm;
                                 variant: ButtonVariant.ghost;
-                                leading-icon: Icons.plus;
-                                clicked => {
+                                leading-icon: "plus";
+                                click => {
                                     MailState.create-new();
-                                }
-                            }
+                                }}
                         }
                     }
                 }
@@ -784,15 +774,14 @@ export component MailPage inherits Rectangle {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
 
-                    IconButton {
-                        icon: Icons.rotate-cw;
-                        label: "Refresh mail";
+                    Button {
+                        icon: "rotate-cw";
+                        aria-label: "Refresh mail";
                         tooltip: "Refresh";
                         variant: ButtonVariant.ghost;
-                        clicked => {
+                        click => {
                             MailState.refresh();
-                        }
-                    }
+                        }}
                     Search {
                         horizontal-stretch: 1;
                         text <=> MailState.search;
@@ -903,9 +892,8 @@ export component MailPage inherits Rectangle {
                                         font-weight: thread.unread ? Type.body-strong.weight : Type.body.weight;
                                     }
                                     if thread.count > 1 : Badge {
-                                        count: thread.count;
-                                        tone: BadgeTone.neutral;
-                                        accessible-name: "\{thread.count} messages";
+                                        label: thread.count > 99 ? "99+" : "\{thread.count}";
+                                        color: UiPalette.neutral;
                                     }
                                 }
                                 Text {
@@ -924,30 +912,28 @@ export component MailPage inherits Rectangle {
                                 height: 36px;
 
                                 Button {
-                                    text: "Cancel schedule";
-                                    accessible-name: "Cancel schedule for " + thread.subject;
+                                    label: "Cancel schedule";
+                                    aria-label: "Cancel schedule for " + thread.subject;
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => {
+                                    size: Size.sm;
+                                    click => {
                                         MailState.schedule-cancelled(thread.id);
-                                    }
-                                }
+                                    }}
                             }
                         }
                     }
                 }
                 if MailState.has-more : Button {
-                    text: "Load more";
-                    accessible-name: "Load more conversations";
-                    size: ButtonSize.sm;
-                    clicked => {
+                    label: "Load more";
+                    aria-label: "Load more conversations";
+                    size: Size.sm;
+                    click => {
                         MailState.load-more();
-                    }
-                }
+                    }}
             }
 
             if root.list-shown && root.reader-shown : Separator {
-                vertical: true;
+                orientation: SeparatorOrientation.vertical;
             }
 
             // Reader. With no thread open it shows an empty state (two panes and up).
@@ -964,15 +950,14 @@ export component MailPage inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "Back";
-                        accessible-name: "Back to conversations";
+                        label: "Back";
+                        aria-label: "Back to conversations";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        leading-icon: Icons.chevron-left;
-                        clicked => {
+                        size: Size.sm;
+                        leading-icon: "chevron-left";
+                        click => {
                             MailState.thread-closed();
-                        }
-                    }
+                        }}
                 }
 
                 if MailState.thread-id == "" : Empty {
@@ -1000,51 +985,46 @@ export component MailPage inherits Rectangle {
                         alignment: start;
                         spacing: Tokens.space-1;
 
-                        IconButton {
-                            icon: Icons.message-square-reply;
-                            label: "Reply";
+                        Button {
+                            icon: "message-square-reply";
+                            aria-label: "Reply";
                             tooltip: "Reply";
                             variant: ButtonVariant.ghost;
-                            clicked => {
+                            click => {
                                 MailState.reply(false);
-                            }
-                        }
-                        IconButton {
-                            icon: Icons.messages-square;
-                            label: "Reply all";
+                            }}
+                        Button {
+                            icon: "messages-square";
+                            aria-label: "Reply all";
                             tooltip: "Reply all";
                             variant: ButtonVariant.ghost;
-                            clicked => {
+                            click => {
                                 MailState.reply(true);
-                            }
-                        }
-                        IconButton {
-                            icon: Icons.arrow-right;
-                            label: "Forward";
+                            }}
+                        Button {
+                            icon: "arrow-right";
+                            aria-label: "Forward";
                             tooltip: "Forward";
                             variant: ButtonVariant.ghost;
-                            clicked => {
+                            click => {
                                 MailState.forward();
-                            }
-                        }
-                        IconButton {
-                            icon: Icons.boxes;
-                            label: "Archive";
+                            }}
+                        Button {
+                            icon: "boxes";
+                            aria-label: "Archive";
                             tooltip: "Archive";
                             variant: ButtonVariant.ghost;
-                            clicked => {
+                            click => {
                                 MailState.thread-archived();
-                            }
-                        }
-                        IconButton {
-                            icon: Icons.trash;
-                            label: "Move to trash";
+                            }}
+                        Button {
+                            icon: "trash";
+                            aria-label: "Move to trash";
                             tooltip: "Move to trash";
                             variant: ButtonVariant.ghost;
-                            clicked => {
+                            click => {
                                 MailState.thread-trashed();
-                            }
-                        }
+                            }}
                     }
                     Separator {}
 
@@ -1053,15 +1033,14 @@ export component MailPage inherits Rectangle {
                         alignment: start;
 
                         Button {
-                            text: root.labels-menu-open ? "Hide labels" : "Labels";
-                            accessible-name: root.labels-menu-open ? "Hide labels menu" : "Show labels menu";
+                            label: root.labels-menu-open ? "Hide labels" : "Labels";
+                            aria-label: root.labels-menu-open ? "Hide labels menu" : "Show labels menu";
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            leading-icon: Icons.tag;
-                            clicked => {
+                            size: Size.sm;
+                            leading-icon: "tag";
+                            click => {
                                 root.labels-menu-open = !root.labels-menu-open;
-                            }
-                        }
+                            }}
                     }
                     if root.labels-menu-open : VerticalLayout {
                         spacing: Tokens.space-1;
@@ -1076,15 +1055,15 @@ export component MailPage inherits Rectangle {
                             font-weight: Type.caption.weight;
                         }
                         for tag in MailState.labels : Button {
-                            text: tag.name;
-                            accessible-name: (tag.applied ? "Remove label " : "Add label ") + tag.name;
-                            variant: tag.applied ? ButtonVariant.primary : ButtonVariant.secondary;
-                            size: ButtonSize.sm;
-                            leading-icon: Icons.tag;
-                            clicked => {
+                            label: tag.name;
+                            aria-label: (tag.applied ? "Remove label " : "Add label ") + tag.name;
+                            variant: tag.applied ? ButtonVariant.solid : ButtonVariant.outline; 
+                            color: tag.applied ? UiPalette.primary : UiPalette.neutral;
+                            size: Size.sm;
+                            leading-icon: "tag";
+                            click => {
                                 MailState.label-toggled(tag.name);
-                            }
-                        }
+                            }}
                     }
 
                     if MailState.thread-loading : HorizontalLayout {
@@ -1144,15 +1123,14 @@ export component MailPage inherits Rectangle {
                                         font-size: Type.caption.size;
                                         font-weight: Type.caption.weight;
                                     }
-                                    IconButton {
-                                        icon: Icons.star;
-                                        label: message.starred ? "Unstar message" : "Star message";
+                                    Button {
+                                        icon: "star";
+                                        aria-label: message.starred ? "Unstar message" : "Star message";
                                         tooltip: message.starred ? "Unstar" : "Star";
                                         variant: ButtonVariant.ghost;
-                                        clicked => {
+                                        click => {
                                             MailState.star-toggled(message.id, !message.starred);
-                                        }
-                                    }
+                                        }}
                                 }
                                 if MailState.invite.message-id == message.id : Rectangle {
                                     background: Tokens.surface-raised;
@@ -1250,49 +1228,48 @@ export component MailPage inherits Rectangle {
                                             alignment: start;
 
                                             Button {
-                                                text: "Accept";
-                                                accessible-name: "Accept invitation";
-                                                variant: MailState.invite.status == "accepted" ? ButtonVariant.primary : ButtonVariant.secondary;
-                                                size: ButtonSize.sm;
-                                                enabled: MailState.invite.can-reply && !MailState.invite.sending;
-                                                clicked => {
+                                                label: "Accept";
+                                                aria-label: "Accept invitation";
+                                                variant: MailState.invite.status == "accepted" ? ButtonVariant.solid : ButtonVariant.outline; 
+                                                color: MailState.invite.status == "accepted" ? UiPalette.primary : UiPalette.neutral;
+                                                size: Size.sm;
+                                                disabled: !(MailState.invite.can-reply && !MailState.invite.sending);
+                                                click => {
                                                     MailState.invite-replied(MailState.invite.message-id, "accepted");
-                                                }
-                                            }
+                                                }}
                                             Button {
-                                                text: "Maybe";
-                                                accessible-name: "Reply maybe, tentative";
-                                                variant: MailState.invite.status == "tentative" ? ButtonVariant.primary : ButtonVariant.secondary;
-                                                size: ButtonSize.sm;
-                                                enabled: MailState.invite.can-reply && !MailState.invite.sending;
-                                                clicked => {
+                                                label: "Maybe";
+                                                aria-label: "Reply maybe, tentative";
+                                                variant: MailState.invite.status == "tentative" ? ButtonVariant.solid : ButtonVariant.outline; 
+                                                color: MailState.invite.status == "tentative" ? UiPalette.primary : UiPalette.neutral;
+                                                size: Size.sm;
+                                                disabled: !(MailState.invite.can-reply && !MailState.invite.sending);
+                                                click => {
                                                     MailState.invite-replied(MailState.invite.message-id, "tentative");
-                                                }
-                                            }
+                                                }}
                                             Button {
-                                                text: "Decline";
-                                                accessible-name: "Decline invitation";
-                                                variant: MailState.invite.status == "declined" ? ButtonVariant.primary : ButtonVariant.secondary;
-                                                size: ButtonSize.sm;
-                                                enabled: MailState.invite.can-reply && !MailState.invite.sending;
-                                                clicked => {
+                                                label: "Decline";
+                                                aria-label: "Decline invitation";
+                                                variant: MailState.invite.status == "declined" ? ButtonVariant.solid : ButtonVariant.outline; 
+                                                color: MailState.invite.status == "declined" ? UiPalette.primary : UiPalette.neutral;
+                                                size: Size.sm;
+                                                disabled: !(MailState.invite.can-reply && !MailState.invite.sending);
+                                                click => {
                                                     MailState.invite-replied(MailState.invite.message-id, "declined");
-                                                }
-                                            }
+                                                }}
                                         }
                                         HorizontalLayout {
                                             alignment: start;
 
                                             Button {
-                                                text: "Download .ics";
-                                                accessible-name: "Download calendar file for this invitation";
+                                                label: "Download .ics";
+                                                aria-label: "Download calendar file for this invitation";
                                                 variant: ButtonVariant.ghost;
-                                                size: ButtonSize.sm;
-                                                leading-icon: Icons.download;
-                                                clicked => {
+                                                size: Size.sm;
+                                                leading-icon: "download";
+                                                click => {
                                                     MailState.invite-downloaded(MailState.invite.message-id);
-                                                }
-                                            }
+                                                }}
                                         }
                                     }
                                 }
@@ -1309,42 +1286,39 @@ export component MailPage inherits Rectangle {
                                     alignment: start;
 
                                     Button {
-                                        text: "Add to contacts";
-                                        accessible-name: "Add sender of this message to contacts";
+                                        label: "Add to contacts";
+                                        aria-label: "Add sender of this message to contacts";
                                         variant: ButtonVariant.ghost;
-                                        size: ButtonSize.sm;
-                                        leading-icon: Icons.user-plus;
-                                        clicked => {
+                                        size: Size.sm;
+                                        leading-icon: "user-plus";
+                                        click => {
                                             MailState.sender-saved(message.id);
-                                        }
-                                    }
+                                        }}
                                     Button {
-                                        text: "Download original";
-                                        accessible-name: "Download the original email of this message";
+                                        label: "Download original";
+                                        aria-label: "Download the original email of this message";
                                         variant: ButtonVariant.ghost;
-                                        size: ButtonSize.sm;
-                                        leading-icon: Icons.download;
-                                        clicked => {
+                                        size: Size.sm;
+                                        leading-icon: "download";
+                                        click => {
                                             MailState.original-downloaded(message.id);
-                                        }
-                                    }
+                                        }}
                                 }
                                 if MailState.can-create && MailState.selected-inbox-kind == "catchall" : HorizontalLayout {
                                     spacing: Tokens.space-2;
                                     alignment: start;
 
                                     for address in message.delivered-to : Button {
-                                        text: "Make \{address} an inbox";
-                                        accessible-name: "Make " + address + " an inbox";
+                                        label: "Make \{address} an inbox";
+                                        aria-label: "Make " + address + " an inbox";
                                         variant: ButtonVariant.ghost;
-                                        size: ButtonSize.sm;
+                                        size: Size.sm;
                                         elide: true;
                                         max-width: 280px;
-                                        leading-icon: Icons.plus;
-                                        clicked => {
+                                        leading-icon: "plus";
+                                        click => {
                                             MailState.promote-requested(address);
-                                        }
-                                    }
+                                        }}
                                 }
                                 if message.attachments.length > 0 : HorizontalLayout {
                                     spacing: Tokens.space-2;
@@ -1399,25 +1373,23 @@ export component MailPage inherits Rectangle {
                                                 alignment: start;
 
                                                 Button {
-                                                    text: "Preview";
-                                                    accessible-name: "Preview " + attachment.name;
+                                                    label: "Preview";
+                                                    aria-label: "Preview " + attachment.name;
                                                     variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    leading-icon: Icons.eye;
-                                                    clicked => {
+                                                    size: Size.sm;
+                                                    leading-icon: "eye";
+                                                    click => {
                                                         MailState.attachment-previewed(attachment.message-id, attachment.id);
-                                                    }
-                                                }
+                                                    }}
                                                 Button {
-                                                    text: "Save";
-                                                    accessible-name: "Save " + attachment.name;
+                                                    label: "Save";
+                                                    aria-label: "Save " + attachment.name;
                                                     variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    leading-icon: Icons.download;
-                                                    clicked => {
+                                                    size: Size.sm;
+                                                    leading-icon: "download";
+                                                    click => {
                                                         MailState.attachment-opened(attachment.message-id, attachment.id);
-                                                    }
-                                                }
+                                                    }}
                                             }
                                         }
                                     }
@@ -1721,41 +1693,37 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "B";
-                        accessible-name: "Bold";
+                        label: "B";
+                        aria-label: "Bold";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        size: Size.sm;
+                        click => {
                             MailState.compose-format("bold", body-field.anchor-offset, body-field.cursor-offset);
-                        }
-                    }
+                        }}
                     Button {
-                        text: "I";
-                        accessible-name: "Italic";
+                        label: "I";
+                        aria-label: "Italic";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        size: Size.sm;
+                        click => {
                             MailState.compose-format("italic", body-field.anchor-offset, body-field.cursor-offset);
-                        }
-                    }
+                        }}
                     Button {
-                        text: "Link";
-                        accessible-name: "Insert link";
+                        label: "Link";
+                        aria-label: "Insert link";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        size: Size.sm;
+                        click => {
                             MailState.compose-format("link", body-field.anchor-offset, body-field.cursor-offset);
-                        }
-                    }
+                        }}
                     Button {
-                        text: "List";
-                        accessible-name: "Insert list item";
+                        label: "List";
+                        aria-label: "Insert list item";
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => {
+                        size: Size.sm;
+                        click => {
                             MailState.compose-format("list", body-field.anchor-offset, body-field.cursor-offset);
-                        }
-                    }
+                        }}
                 }
                 Field {
                     label: "Message";
@@ -1771,20 +1739,19 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "Attach file";
-                        accessible-name: "Attach file";
-                        size: ButtonSize.sm;
-                        leading-icon: Icons.paperclip;
-                        enabled: !MailState.compose-uploading;
-                        clicked => {
+                        label: "Attach file";
+                        aria-label: "Attach file";
+                        size: Size.sm;
+                        leading-icon: "paperclip";
+                        disabled: !(!MailState.compose-uploading);
+                        click => {
                             MailState.compose-attach();
-                        }
-                    }
+                        }}
                     if MailState.compose-uploading : HorizontalLayout {
                         spacing: Tokens.space-2;
 
                         Spinner {
-                            size: SpinnerSize.sm;
+                            size: Size.sm;
                         }
                         Text {
                             text: "Uploading";
@@ -1822,16 +1789,15 @@ export component MailDialogs inherits Rectangle {
                                 font-size: Type.body.size;
                                 font-weight: Type.body.weight;
                             }
-                            IconButton {
-                                icon: Icons.x;
-                                label: "Remove attachment " + att.name;
+                            Button {
+                                icon: "x";
+                                aria-label: "Remove attachment " + att.name;
                                 tooltip: "Remove";
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => {
+                                size: Size.sm;
+                                click => {
                                     MailState.compose-attachment-removed(att.id);
-                                }
-                            }
+                                }}
                         }
                     }
                 }
@@ -1839,14 +1805,13 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: root.schedule-shown ? "Hide send later" : "Send later";
-                        accessible-name: root.schedule-shown ? "Hide send later" : "Send later";
-                        size: ButtonSize.sm;
-                        enabled: !MailState.compose-uploading && !MailState.compose.sending;
-                        clicked => {
+                        label: root.schedule-shown ? "Hide send later" : "Send later";
+                        aria-label: root.schedule-shown ? "Hide send later" : "Send later";
+                        size: Size.sm;
+                        disabled: !(!MailState.compose-uploading && !MailState.compose.sending);
+                        click => {
                             root.schedule-shown = !root.schedule-shown;
-                        }
-                    }
+                        }}
                 }
                 if root.schedule-shown && MailState.can-send : VerticalLayout {
                     spacing: Tokens.space-2;
@@ -1865,23 +1830,21 @@ export component MailDialogs inherits Rectangle {
                         alignment: start;
 
                         Button {
-                            text: "Tomorrow 09:00";
-                            accessible-name: "Send tomorrow at 09:00";
-                            size: ButtonSize.sm;
-                            enabled: !MailState.compose-uploading && !MailState.compose.sending;
-                            clicked => {
+                            label: "Tomorrow 09:00";
+                            aria-label: "Send tomorrow at 09:00";
+                            size: Size.sm;
+                            disabled: !(!MailState.compose-uploading && !MailState.compose.sending);
+                            click => {
                                 MailState.compose-schedule-preset(0);
-                            }
-                        }
+                            }}
                         Button {
-                            text: "Next Monday 09:00";
-                            accessible-name: "Send next Monday at 09:00";
-                            size: ButtonSize.sm;
-                            enabled: !MailState.compose-uploading && !MailState.compose.sending;
-                            clicked => {
+                            label: "Next Monday 09:00";
+                            aria-label: "Send next Monday at 09:00";
+                            size: Size.sm;
+                            disabled: !(!MailState.compose-uploading && !MailState.compose.sending);
+                            click => {
                                 MailState.compose-schedule-preset(1);
-                            }
-                        }
+                            }}
                     }
                     Field {
                         label: "Send at (YYYY-MM-DD HH:MM, local time)";
@@ -1895,13 +1858,12 @@ export component MailDialogs inherits Rectangle {
                         alignment: start;
 
                         Button {
-                            text: "Schedule send";
-                            accessible-name: "Schedule send";
-                            enabled: !MailState.compose-uploading && !MailState.compose.sending && root.schedule-text != "";
-                            clicked => {
+                            label: "Schedule send";
+                            aria-label: "Schedule send";
+                            disabled: !(!MailState.compose-uploading && !MailState.compose.sending && root.schedule-text != "");
+                            click => {
                                 MailState.compose-schedule(root.schedule-text);
-                            }
-                        }
+                            }}
                     }
                 }
                 // Restores the body's selection after a format button runs. It sits in the popup next to the body and has
@@ -1923,23 +1885,21 @@ export component MailDialogs inherits Rectangle {
             spacing: Tokens.space-2;
 
             Button {
-                text: "Save draft";
-                accessible-name: "Save draft";
-                enabled: !MailState.compose.sending;
-                clicked => {
+                label: "Save draft";
+                aria-label: "Save draft";
+                disabled: !(!MailState.compose.sending);
+                click => {
                     MailState.compose-save();
-                }
-            }
+                }}
             if MailState.can-send : Button {
-                text: "Send";
-                accessible-name: "Send message";
-                variant: ButtonVariant.primary;
-                enabled: !MailState.compose.sending && !MailState.compose-uploading;
+                label: "Send";
+                aria-label: "Send message";
+                variant: ButtonVariant.solid;
+                disabled: !(!MailState.compose.sending && !MailState.compose-uploading);
                 loading: MailState.compose.sending;
-                clicked => {
+                click => {
                     MailState.compose-send();
-                }
-            }
+                }}
         }
     }
 
@@ -1994,15 +1954,14 @@ export component MailDialogs inherits Rectangle {
             alignment: start;
 
             Button {
-                text: "Create inbox";
-                accessible-name: "Create inbox";
-                variant: ButtonVariant.primary;
-                enabled: !MailState.creating;
+                label: "Create inbox";
+                aria-label: "Create inbox";
+                variant: ButtonVariant.solid;
+                disabled: !(!MailState.creating);
                 loading: MailState.creating;
-                clicked => {
+                click => {
                     MailState.create-submit();
-                }
-            }
+                }}
         }
     }
 
@@ -2073,15 +2032,14 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "Save signature";
-                        accessible-name: "Save signature";
-                        variant: ButtonVariant.primary;
-                        enabled: !MailState.settings-saving;
+                        label: "Save signature";
+                        aria-label: "Save signature";
+                        variant: ButtonVariant.solid;
+                        disabled: !(!MailState.settings-saving);
                         loading: MailState.settings-saving;
-                        clicked => {
+                        click => {
                             MailState.signature-saved(MailState.signature-text);
-                        }
-                    }
+                        }}
                 }
 
                 Separator {}
@@ -2113,15 +2071,14 @@ export component MailDialogs inherits Rectangle {
                         font-size: Type.body.size;
                         font-weight: Type.body.weight;
                     }
-                    IconButton {
-                        icon: Icons.trash;
-                        label: "Delete label " + tag.name;
+                    Button {
+                        icon: "trash";
+                        aria-label: "Delete label " + tag.name;
                         tooltip: "Delete label";
                         variant: ButtonVariant.ghost;
-                        clicked => {
+                        click => {
                             MailState.label-deleted(tag.name);
-                        }
-                    }
+                        }}
                 }
                 Field {
                     label: "Label name";
@@ -2163,13 +2120,12 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "Add label";
-                        accessible-name: "Add label";
-                        enabled: !MailState.settings-saving;
-                        clicked => {
+                        label: "Add label";
+                        aria-label: "Add label";
+                        disabled: !(!MailState.settings-saving);
+                        click => {
                             MailState.label-added(root.new-label-name, root.swatch-hex[root.new-label-swatch]);
-                        }
-                    }
+                        }}
                 }
 
                 Separator {}
@@ -2203,15 +2159,14 @@ export component MailDialogs inherits Rectangle {
                         font-size: Type.body.size;
                         font-weight: Type.body.weight;
                     }
-                    IconButton {
-                        icon: Icons.x;
-                        label: "Unblock " + blocked;
+                    Button {
+                        icon: "x";
+                        aria-label: "Unblock " + blocked;
                         tooltip: "Unblock";
                         variant: ButtonVariant.ghost;
-                        clicked => {
+                        click => {
                             MailState.block-deleted(blocked);
-                        }
-                    }
+                        }}
                 }
                 Field {
                     label: "Block";
@@ -2225,13 +2180,12 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     Button {
-                        text: "Block sender";
-                        accessible-name: "Block sender";
-                        enabled: !MailState.settings-saving;
-                        clicked => {
+                        label: "Block sender";
+                        aria-label: "Block sender";
+                        disabled: !(!MailState.settings-saving);
+                        click => {
                             MailState.block-added(root.new-block);
-                        }
-                    }
+                        }}
                 }
             }
         }
@@ -2315,15 +2269,14 @@ export component MailDialogs inherits Rectangle {
                             }
                         }
                     }
-                    IconButton {
-                        icon: Icons.trash;
-                        label: "Delete contact " + contact.address;
+                    Button {
+                        icon: "trash";
+                        aria-label: "Delete contact " + contact.address;
                         tooltip: "Delete contact";
                         variant: ButtonVariant.ghost;
-                        clicked => {
+                        click => {
                             MailState.contact-deleted(contact.address);
-                        }
-                    }
+                        }}
                 }
 
                 Separator {}
@@ -2358,13 +2311,12 @@ export component MailDialogs inherits Rectangle {
             alignment: end;
 
             Button {
-                text: "Save contact";
-                accessible-name: "Save contact";
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "Save contact";
+                aria-label: "Save contact";
+                variant: ButtonVariant.solid;
+                click => {
                     MailState.contact-saved(root.contact-address-draft, root.contact-name-draft);
-                }
-            }
+                }}
         }
     }
 
@@ -2464,15 +2416,14 @@ export component MailDialogs inherits Rectangle {
             alignment: end;
 
             Button {
-                text: "Send invitation";
-                accessible-name: "Send invitation";
-                variant: ButtonVariant.primary;
-                enabled: !MailState.event.sending;
+                label: "Send invitation";
+                aria-label: "Send invitation";
+                variant: ButtonVariant.solid;
+                disabled: !(!MailState.event.sending);
                 loading: MailState.event.sending;
-                clicked => {
+                click => {
                     MailState.event-sent();
-                }
-            }
+                }}
         }
     }
 
@@ -2547,13 +2498,12 @@ export component MailDialogs inherits Rectangle {
                         spacing: Tokens.space-2;
 
                         Button {
-                            text: MailState.preview.playing ? "Pause" : "Play";
-                            accessible-name: MailState.preview.playing ? "Pause" : "Play";
-                            variant: ButtonVariant.primary;
-                            clicked => {
+                            label: MailState.preview.playing ? "Pause" : "Play";
+                            aria-label: MailState.preview.playing ? "Pause" : "Play";
+                            variant: ButtonVariant.solid;
+                            click => {
                                 MailState.preview-play-toggled();
-                            }
-                        }
+                            }}
                         // Controlled: the value follows playback and is never written back. `released` fires only when the
                         // person ends a drag, so playback updates never seek.
                         Slider {
@@ -2599,13 +2549,12 @@ export component MailDialogs inherits Rectangle {
             alignment: end;
 
             Button {
-                text: "Save";
-                accessible-name: "Save attachment";
-                leading-icon: Icons.download;
-                clicked => {
+                label: "Save";
+                aria-label: "Save attachment";
+                leading-icon: "download";
+                click => {
                     MailState.preview-saved();
-                }
-            }
+                }}
         }
     }
 
@@ -2665,15 +2614,14 @@ export component MailDialogs inherits Rectangle {
             alignment: start;
 
             Button {
-                text: "Make inbox";
-                accessible-name: "Make inbox";
-                variant: ButtonVariant.primary;
-                enabled: !MailState.promoting;
+                label: "Make inbox";
+                aria-label: "Make inbox";
+                variant: ButtonVariant.solid;
+                disabled: !(!MailState.promoting);
                 loading: MailState.promoting;
-                clicked => {
+                click => {
                     MailState.promote-submitted();
-                }
-            }
+                }}
         }
     }
 }

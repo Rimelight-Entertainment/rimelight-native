@@ -5,7 +5,9 @@
 // Keyboard: the children and the two buttons are Tab stops in order (each is a Button, with Enter and Space). The row
 // itself takes no focus. Drawn from the Tokens global.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Button } from "button.slint";
 
 export component ActionRow inherits Rectangle {
     in property <bool> show-confirm: false;
@@ -33,13 +35,12 @@ export component ActionRow inherits Rectangle {
         }
         if root.show-confirm: HorizontalLayout {
             spacing: Tokens.space-2;
-            Button { text: root.cancel-text; variant: ButtonVariant.secondary; clicked => { root.cancel(); } }
+            Button { label: root.cancel-text; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { root.cancel(); }}
             Button {
-                text: root.confirm-text;
-                variant: ButtonVariant.primary;
-                enabled: root.confirm-enabled;
-                clicked => { root.confirm(); }
-            }
+                label: root.confirm-text;
+                variant: ButtonVariant.solid;
+                disabled: !(root.confirm-enabled);
+                click => { root.confirm(); }}
         }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border-subtle; }

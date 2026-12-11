@@ -4,15 +4,17 @@
 // shared Confirm, choices use the shared Select and dates the shared DatePicker. No colour, size, font or
 // duration literal here: Tokens and Type only.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 
 export struct HousingStat {
     label: string,
@@ -100,17 +102,16 @@ export component HousingPage inherits VerticalLayout {
         alignment: start;
 
         Button {
-            text: @tr("Refresh");
-            size: ButtonSize.sm;
-            clicked => { root.refresh-requested(); }
-        }
+            label: @tr("Refresh");
+            size: Size.sm;
+            click => { root.refresh-requested(); }}
     }
 
     if root.loading : HorizontalLayout {
         spacing: Tokens.space-2;
         alignment: start;
         Spinner {
-            size: SpinnerSize.sm;
+            size: Size.sm;
         }
         Text {
             text: @tr("Loading…");
@@ -160,12 +161,11 @@ export component HousingPage inherits VerticalLayout {
                 spacing: Tokens.space-2;
                 alignment: start;
                 for chip in root.chips : Button {
-                    text: chip.label;
-                    variant: chip.group == "new" || chip.group == "bulk" ? ButtonVariant.secondary : (chip.selected ? ButtonVariant.primary : ButtonVariant.ghost);
-                    size: ButtonSize.sm;
-                    accessible-name: chip.label;
-                    clicked => { root.chip-requested(chip.group, chip.value); }
-                }
+                    label: chip.label;
+                    variant: chip.group == "new" || chip.group == "bulk" ? ButtonVariant.outline : (chip.selected ? ButtonVariant.solid : ButtonVariant.ghost);
+                    size: Size.sm;
+                    aria-label: chip.label;
+                    click => { root.chip-requested(chip.group, chip.value); }}
             }
 
             if root.tab == "groceries" : Input {
@@ -187,12 +187,11 @@ export component HousingPage inherits VerticalLayout {
                         font-weight: Type.heading.weight;
                     }
                     if section.can-delete : Button {
-                        text: @tr("Delete");
+                        label: @tr("Delete");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        accessible-name: @tr("Delete {}", section.title);
-                        clicked => { root.section-delete-requested(section.id); }
-                    }
+                        size: Size.sm;
+                        aria-label: @tr("Delete {}", section.title);
+                        click => { root.section-delete-requested(section.id); }}
                 }
                 if section.rows.length == 0 : Text {
                     text: section.empty;
@@ -230,31 +229,27 @@ export component HousingPage inherits VerticalLayout {
                         font-size: Type.body.size;
                     }
                     if row.primary-label != "" : Button {
-                        text: row.primary-label;
-                        size: ButtonSize.sm;
-                        accessible-name: row.primary-label + " " + row.title;
-                        clicked => { root.row-primary-requested(row.id); }
-                    }
+                        label: row.primary-label;
+                        size: Size.sm;
+                        aria-label: row.primary-label + " " + row.title;
+                        click => { root.row-primary-requested(row.id); }}
                     if row.secondary-label != "" : Button {
-                        text: row.secondary-label;
-                        size: ButtonSize.sm;
-                        accessible-name: row.secondary-label + " " + row.title;
-                        clicked => { root.row-secondary-requested(row.id); }
-                    }
+                        label: row.secondary-label;
+                        size: Size.sm;
+                        aria-label: row.secondary-label + " " + row.title;
+                        click => { root.row-secondary-requested(row.id); }}
                     if row.can-edit : Button {
-                        text: @tr("Edit");
+                        label: @tr("Edit");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        accessible-name: @tr("Edit {}", row.title);
-                        clicked => { root.row-edit-requested(row.id); }
-                    }
+                        size: Size.sm;
+                        aria-label: @tr("Edit {}", row.title);
+                        click => { root.row-edit-requested(row.id); }}
                     if row.can-delete : Button {
-                        text: @tr("Delete");
+                        label: @tr("Delete");
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        accessible-name: @tr("Delete {}", row.title);
-                        clicked => { root.row-delete-requested(row.id); }
-                    }
+                        size: Size.sm;
+                        aria-label: @tr("Delete {}", row.title);
+                        click => { root.row-delete-requested(row.id); }}
                 }
             }
         }
@@ -263,7 +258,7 @@ export component HousingPage inherits VerticalLayout {
     if root.form-open : Dialog {
         title: root.form-title;
         actions: [
-            { text: root.form-submit, variant: ButtonVariant.primary },
+            { text: root.form-submit, variant: ButtonVariant.solid },
             { text: @tr("Cancel"), variant: ButtonVariant.ghost },
         ];
         action-clicked(index) => {

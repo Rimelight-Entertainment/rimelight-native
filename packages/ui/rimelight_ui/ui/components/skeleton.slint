@@ -1,35 +1,127 @@
-// Skeleton (S4). A placeholder for content that is loading: a text line, a block or a circle.
-// Own component drawn from the Tokens global. 
+// Skeleton. A placeholder for content that is loading. With children it masks them while `loading` is true: the
+// children keep their space, and the placeholder covers it. Without children it is a block, sized by its class.
+// The look comes only from the spec theme (Ui.box; slots root, container, content, overlay, shimmer, highlight).
+// The placeholder pulses in opacity between 0.55 and 1.0 and its highlight sweeps across; under reduced motion both
+// stay still (the placeholder is fully visible and the highlight is parked off the block).
 //
-// The fill is `border.track` (3.43:1 on the dark base, from the component token), not `border.subtle`, which was 1.51:1
-// there and too faint to see. The fill pulses in opacity between 0.55 and 1.0. Under reduced motion the opacity stays at
-// 1.0, so the placeholder is still and visible.
+// Native differences (for the spec owner):
+// - No measured rectangles: the web draws one shimmer block per measured child rect; Slint draws one block over the
+//   whole content box.
+// - Without children the web always shows the block. Slint cannot tell whether children were given, so the block shows
+//   while `loading` is true; with no children and `loading` false, nothing shows.
+// - The web highlight is a gradient (`via-ink/5`). The highlight here uses the theme's highlight background as the
+//   middle stop of a gradient, so a theme that gives no colour for it shows no sweep.
+// - `fallback-border-radius` above 0 sets the corner radius, since Slint has no measured radius.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { SkeletonShape } from "@rimelight_design/generated/enums.slint";
 
-export enum SkeletonShape { line, block, circle }
+// The utility strings for each theme slot (web `ui` prop). `root` also takes the `class` prop.
+export struct SkeletonUi {
+    root: string,
+    container: string,
+    content: string,
+    overlay: string,
+    shimmer: string,
+    highlight: string,
+}
 
-export component Skeleton inherits Rectangle {
-    in property <SkeletonShape> shape: SkeletonShape.line;
-    // false keeps the placeholder still, for callers that show it with no motion at all.
-    in property <bool> pulse: true;
+// Not a Rectangle: the children are the default slot, and the root is sized by the theme and the caller.
+export component Skeleton {
+    // Shows the placeholder over the children while true.
+    in property <bool> loading: true;
+    // Shape of the placeholder.
+    in property <SkeletonShape> shape: SkeletonShape.rounded;
+    // Corner radius in px when the measured radius is not available. 0 uses the theme's radius.
+    in property <length> fallback-border-radius: 0px;
+    // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
+    in property <SkeletonUi> ui;
+    in property <string> class;
 
-    // The pulse level. Starts at 1.0 and is set to 0.55 once shown, so the animation runs between the two.
-    property <float> level: 1.0;
+    pure function shape-name(s: SkeletonShape) -> string {
+        if (s == SkeletonShape.circle) { return "circle"; }
+        if (s == SkeletonShape.rectangle) { return "rectangle"; }
+        return "rounded";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "shape=" + root.shape-name(root.shape);
+
+    // A skeleton takes no pointer or keyboard input, so its state is always the rest state.
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("skeleton", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> container-style: Ui.box("skeleton", "container", root.variant-key,
+        root.ui.container, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> overlay-style: Ui.box("skeleton", "overlay", root.variant-key,
+        root.ui.overlay, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> shimmer-style: Ui.box("skeleton", "shimmer", root.variant-key,
+        root.ui.shimmer, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> highlight-style: Ui.box("skeleton", "highlight", root.variant-key,
+        root.ui.highlight, root.ui-state, root.ui-state, Ui.env);
+
+    // The corner radius of the placeholder: the theme's (by shape), unless a fallback is given.
+    property <length> radius: root.fallback-border-radius > 0px ? root.fallback-border-radius : root-style.radius-top-left;
+
+    // The pulse level: 1.0 when still, 0.55 to 1.0 back and forth when it runs.
+    property <float> pulse-level: 1.0;
+    // The highlight position: 0 parks it off the left edge, 1 is the far right edge; it repeats.
+    property <float> sweep: 0.0;
     init => {
-        if (root.pulse && !Tokens.reduced-motion) {
-            root.level = 0.55;
+        if (!Tokens.reduced-motion) {
+            root.pulse-level = 0.55;
+            root.sweep = 1.0;
         }
     }
-    animate level {
+    animate pulse-level {
         duration: Tokens.motion-loop;
         iteration-count: -1;
         direction: alternate;
         easing: ease-in-out;
     }
+    animate sweep {
+        duration: Tokens.motion-loop;
+        iteration-count: -1;
+    }
 
-    // The caller sets the size: a line is Tokens.size-skeleton-line high, and a circle has equal width and height.
-    border-radius: root.shape == SkeletonShape.line ? Tokens.radius-pill
-        : (root.shape == SkeletonShape.circle ? Tokens.radius-pill : Tokens.radius-surface);
-    background: Tokens.border-track;
-    opacity: (root.pulse && !Tokens.reduced-motion) ? root.level : 1.0;
+    // Size: the class sizes the root; without a width it fills the parent (w-full). Without a height the root is as
+    // tall as its children. Slint does not allow `width` with min/max, so a fixed size is equal min and max.
+    min-width: root-style.width > 0px ? root-style.width : 0px;
+    max-width: root-style.width > 0px ? root-style.width : 100000px;
+    horizontal-stretch: root-style.width > 0px ? 0 : 1;
+    min-height: root-style.height > 0px ? root-style.height : content.preferred-height;
+    max-height: root-style.height > 0px ? root-style.height : 100000px;
+    visible: root-style.visible;
+
+    // The children. Hidden while loading, and still laid out, so the placeholder takes their size.
+    content := VerticalLayout {
+        visible: !root.loading;
+        @children
+    }
+
+    // The placeholder: covers the whole root while loading.
+    overlay := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        visible: root.loading && overlay-style.visible;
+        clip: true;
+
+        block := Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: shimmer-style.background;
+            border-radius: root.radius;
+            opacity: root.pulse-level;
+
+            highlight := Rectangle {
+                width: parent.width;
+                height: parent.height;
+                x: (root.sweep * 2 - 1) * parent.width;
+                background: @linear-gradient(90deg, transparent 0%, highlight-style.background 50%, transparent 100%);
+            }
+        }
+    }
 }

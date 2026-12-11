@@ -2,12 +2,12 @@
 // opens the profile menu (presence picker, Profile, About, Report Issue, Settings, Sign out). The host places and sizes it; the
 // presence is held by the host. Every control is centred vertically in the bar.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
@@ -99,14 +99,13 @@ component NotificationItem inherits Rectangle {
             }
         }
 
-        IconButton {
-            icon: Icons.x;
-            label: @tr("Dismiss notification");
+        Button {
+            icon: "x";
+            aria-label: @tr("Dismiss notification");
             tooltip: @tr("Dismiss");
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.dismissed(root.entry.id); }
-        }
+            size: Size.sm;
+            click => { root.dismissed(root.entry.id); }}
     }
 }
 
@@ -135,12 +134,11 @@ export component ShellNotifications inherits VerticalLayout {
         }
 
         Button {
-            text: @tr("Mark all read");
+            label: @tr("Mark all read");
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            enabled: root.unread > 0;
-            clicked => { root.read-all(); }
-        }
+            size: Size.sm;
+            disabled: !(root.unread > 0);
+            click => { root.read-all(); }}
     }
 
     if root.rows.length == 0 : Text {
@@ -232,15 +230,14 @@ export component ShellTopBar inherits Rectangle {
             width: Tokens.size-control-md;
             height: Tokens.size-control-md;
 
-            IconButton {
+            Button {
                 width: parent.width;
                 height: parent.height;
-                icon: Icons.layers;
-                label: "Workspaces";
+                icon: "layers";
+                aria-label: "Workspaces";
                 tooltip: "Workspaces";
                 variant: ButtonVariant.ghost;
-                clicked => { root.open-workspace-sheet(); }
-            }
+                click => { root.open-workspace-sheet(); }}
 
             Text {
                 x: parent.width - self.width - Tokens.space-1;
@@ -254,13 +251,12 @@ export component ShellTopBar inherits Rectangle {
         }
 
         // Phone: a search button that opens the command palette, the same as Ctrl+K.
-        if root.phone : IconButton {
-            icon: Icons.search;
-            label: "Search";
+        if root.phone : Button {
+            icon: "search";
+            aria-label: "Search";
             tooltip: "Search";
             variant: ButtonVariant.ghost;
-            clicked => { root.palette-requested(); }
-        }
+            click => { root.palette-requested(); }}
 
         // Desktop: the search input, with the Ctrl K hint inside it. Enter opens the command palette.
         if !root.phone : Search {
@@ -274,20 +270,19 @@ export component ShellTopBar inherits Rectangle {
             width: Tokens.size-control-md;
             height: Tokens.size-control-md;
 
-            notify-btn := IconButton {
+            notify-btn := Button {
                 width: parent.width;
                 height: parent.height;
-                icon: Icons.bell;
-                label: "Notifications";
+                icon: "bell";
+                aria-label: "Notifications";
                 tooltip: "Notifications";
                 variant: ButtonVariant.ghost;
                 pointer-pressed => { notif.trigger-pressed(); }
-                clicked => {
+                click => {
                     notify-btn.focus-me();
                     notif.trigger-clicked();
                     root.notifications-clicked();
-                }
-            }
+                }}
 
             if root.notification-count > 0 : Rectangle {
                 x: parent.width - self.width;
@@ -318,21 +313,19 @@ export component ShellTopBar inherits Rectangle {
             avatar-btn := Button {
                 width: 100%;
                 height: 100%;
-                square: true;
                 variant: ButtonVariant.ghost;
-                accessible-name: "Account: \{root.user-name}";
+                aria-label: "Account: \{root.user-name}";
                 pointer-pressed => { profile.trigger-pressed(); }
-                clicked => {
+                click => {
                     avatar-btn.focus-me();
                     profile.trigger-clicked();
-                }
-            }
+                }}
 
             top-avatar := Avatar {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                name: root.user-name;
-                initials: root.user-initials;
+                alt: root.user-name;
+                text: root.user-initials;
             }
 
             PresenceMark {
@@ -448,43 +441,38 @@ export component ShellTabRow inherits Rectangle {
                                 height: 100%;
                                 alignment: start;
 
-                                collapse-btn := IconButton {
+                                collapse-btn := Button {
                                     width: workspace-height;
                                     height: workspace-height;
-                                    icon: Icons.panel-left;
-                                    label: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
+                                    icon: "panel-left";
+                                    aria-label: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
                                     tooltip: sidebar-collapsed ? "Show sidebar" : "Collapse sidebar";
                                     variant: ButtonVariant.ghost;
                                     square-corners: true;
-                                    clicked => { sidebar-collapsed = !sidebar-collapsed; }
-                                }
+                                    click => { sidebar-collapsed = !sidebar-collapsed; }}
 
                                 // Back and forward through the active page tab's history.
-                                IconButton {
+                                Button {
                                     width: workspace-height;
                                     height: workspace-height;
-                                    icon: Icons.arrow-left;
-                                    label: "Back";
+                                    icon: "arrow-left";
+                                    aria-label: "Back";
                                     tooltip: "Back";
-                                    tooltip-shortcut: mac-keys ? ["Cmd", "["] : ["Alt", "Left"];
-                                    enabled: can-back;
+                                    disabled: !(can-back);
                                     variant: ButtonVariant.ghost;
                                     square-corners: true;
-                                    clicked => { back-requested(); }
-                                }
+                                    click => { back-requested(); }}
 
-                                IconButton {
+                                Button {
                                     width: workspace-height;
                                     height: workspace-height;
-                                    icon: Icons.arrow-right;
-                                    label: "Forward";
+                                    icon: "arrow-right";
+                                    aria-label: "Forward";
                                     tooltip: "Forward";
-                                    tooltip-shortcut: mac-keys ? ["Cmd", "]"] : ["Alt", "Right"];
-                                    enabled: can-forward;
+                                    disabled: !(can-forward);
                                     variant: ButtonVariant.ghost;
                                     square-corners: true;
-                                    clicked => { forward-requested(); }
-                                }
+                                    click => { forward-requested(); }}
                             }
                         }
 
@@ -526,19 +514,17 @@ export component ShellTabRow inherits Rectangle {
                             }
                         }
 
-                        ws-plus := IconButton {
+                        ws-plus := Button {
                             visible: show-workspace-strip;
                             width: workspace-height;
                             height: workspace-height;
-                            icon: Icons.plus;
-                            label: "New workspace";
+                            icon: "plus";
+                            aria-label: "New workspace";
                             tooltip: "New workspace";
-                            tooltip-shortcut: mac-keys ? ["Cmd", "Option", "T"] : ["Ctrl", "Alt", "T"];
-                            enabled: workspace-can-add;
+                            disabled: !(workspace-can-add);
                             variant: ButtonVariant.ghost;
                             square-corners: true;
-                            clicked => { new-workspace-requested(); }
-                        }
+                            click => { new-workspace-requested(); }}
 
                         // Takes the rest of the row, so the strip and the "+" button stay at the left.
                         Rectangle {
@@ -686,31 +672,29 @@ export component ShellTileFrame inherits Rectangle {
                                                 }
 
                                                 // Share (OQ20): its menu opens at the button's bottom left (`share-menu`).
-                                                share-btn := IconButton {
-                                                    icon: Icons.share-2;
-                                                    label: "Share";
+                                                share-btn := Button {
+                                                    icon: "share-2";
+                                                    aria-label: "Share";
                                                     tooltip: "Share";
                                                     variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    enabled: group.can-share;
-                                                    clicked => {
+                                                    size: Size.sm;
+                                                    disabled: !(group.can-share);
+                                                    click => {
                                                         root.share-requested(share-btn.absolute-position.x, share-btn.absolute-position.y + share-btn.height);
-                                                    }
-                                                }
+                                                    }}
 
                                                 // The Inspector toggle is hidden until a real inspector exists: no panel reads
                                                 // inspector-open yet. The property (inspector-open, inspector-available) stays.
                                                 // Overflow menu (IA section 6): the page's other actions, opened at the button's bottom left.
-                                                more-btn := IconButton {
-                                                    icon: Icons.ellipsis;
-                                                    label: "More page actions";
+                                                more-btn := Button {
+                                                    icon: "ellipsis";
+                                                    aria-label: "More page actions";
                                                     tooltip: "More page actions";
                                                     variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    clicked => {
+                                                    size: Size.sm;
+                                                    click => {
                                                         root.page-menu-requested(more-btn.absolute-position.x, more-btn.absolute-position.y + more-btn.height);
-                                                    }
-                                                }
+                                                    }}
                                             }
 
                                             // Title row: the back arrow, the page icon, the title, and the primary action.
@@ -720,16 +704,15 @@ export component ShellTileFrame inherits Rectangle {
                                                 height: max(Tokens.icon-medium * Tokens.text-factor, group-title.preferred-height);
 
                                                 // Phone back arrow (IA section 8): one step back in the focused tab's history.
-                                                if root.phone && root.can-back : IconButton {
-                                                    icon: Icons.arrow-left;
-                                                    label: "Back";
+                                                if root.phone && root.can-back : Button {
+                                                    icon: "arrow-left";
+                                                    aria-label: "Back";
                                                     tooltip: "Back";
                                                     variant: ButtonVariant.ghost;
-                                                    size: ButtonSize.sm;
-                                                    clicked => {
+                                                    size: Size.sm;
+                                                    click => {
                                                         root.back-requested();
-                                                    }
-                                                }
+                                                    }}
 
                                                 // The page's icon, left of the title.
                                                 Rectangle {
@@ -758,14 +741,13 @@ export component ShellTileFrame inherits Rectangle {
 
                                                 // Primary action (IA section 6, OQ21): the page's create action, drawn only when the page has one.
                                                 if root.primary-action-label != "" : Button {
-                                                    text: root.primary-action-label;
-                                                    variant: ButtonVariant.primary;
-                                                    size: ButtonSize.sm;
-                                                    accessible-name: root.primary-action-label;
-                                                    clicked => {
+                                                    label: root.primary-action-label;
+                                                    variant: ButtonVariant.solid;
+                                                    size: Size.sm;
+                                                    aria-label: root.primary-action-label;
+                                                    click => {
                                                         root.primary-action-requested();
-                                                    }
-                                                }
+                                                    }}
 
                                             }
                                         }

@@ -1,29 +1,65 @@
-﻿// Spinner (S4). A busy indicator: a faint ring with an arc segment (about a quarter of the ring) that turns round it.
-// Own component, drawn from the Tokens global. three sizes, a tone colour, and no focus.
+﻿// Spinner. A busy indicator: a ring with a gap at the top (the spec's border-current with a transparent top side)
+// that turns round its centre. The look comes only from the spec theme (Ui.box, slot "root"): the size sets the box,
+// the border width sets the ring thickness, and the palette sets the colour.
 //
-// The segment is a Path arc. Its two ends are placed with `Math.sin` and `Math.cos` of an angle `spin`, which is animated
-// 0deg to 360deg, linear, with `iteration-count: -1` (a negative count loops forever in Slint's animation code). The end
-// angle is `spin` plus 90deg, so the arc always covers a quarter of the ring. Reduced motion (Tokens.reduced-motion)
-// keeps the angle at 0deg, so the segment stays in the top-right quarter: a still indicator under the setting.
-// The loop length is Tokens.motion-loop, which is 0 ms under reduced motion.
+// The ring is a Path arc of 270 degrees. Its two ends are placed with `Math.sin` and `Math.cos` of the angle `spin`,
+// animated 0deg to 360deg, linear, with `iteration-count: -1` (a negative count loops forever in Slint's animation
+// code), so the gap turns with it. Reduced motion (Tokens.reduced-motion) keeps the angle at 0deg, a still ring.
+// The loop length is Tokens.motion-loop, which is 0 ms under reduced motion. No focus, no keys.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 
-export enum SpinnerSize { sm, md, lg }
+// The utility strings for the theme slot (web `ui` prop). `root` also takes the `class` prop.
+export struct SpinnerUi {
+    root: string,
+}
 
-export component Spinner inherits Rectangle {
-    in property <SpinnerSize> size: SpinnerSize.md;
-    // The tone of the ring and the segment. Callers pass the text colour of their surface.
-    in property <color> ink: Tokens.text-primary;
-    // false stops the spin (the segment stays at its start position), for callers that show the spinner only sometimes.
-    in property <bool> running: true;
+// Not a Rectangle: `inherits Rectangle` would reserve the `color` property, and the spec prop is `color`.
+export component Spinner {
+    // Size token: sets the box (the theme's size-* on the root).
+    in property <Size> size: Size.md;
+    // Palette for the ring.
+    in property <UiPalette> color: UiPalette.primary;
+    // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
+    in property <SpinnerUi> ui;
+    in property <string> class;
 
-    property <length> d: root.size == SpinnerSize.sm ? Tokens.icon-small * Tokens.text-factor
-        : (root.size == SpinnerSize.md ? Tokens.icon-medium * Tokens.text-factor : Tokens.icon-large * Tokens.text-factor);
-    // Stroke of the faint ring: 2 px for sm and md, 3 px for lg.
-    property <length> stroke: root.size == SpinnerSize.lg ? 3px : 2px;
-    // Radius of the arc's centre line. The faint ring is a border drawn inside the box, so its centre line sits
-    // half a ring stroke in from the edge: (d - stroke) / 2. The arc uses the same radius so it runs along the rail.
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "color=" + root.palette-name(root.color) + " size=" + root.size-name(root.size);
+
+    // A spinner takes no pointer or keyboard input, so its state is always the rest state.
+    property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("spinner", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+
+    // The box: the theme's width is the diameter. Slint does not allow `width` with min/max, so equal min and max.
+    property <length> d: root-style.width;
+    property <length> stroke: root-style.border-width;
+    // Radius of the ring's centre line: the stroke sits centred on it, so it is half a stroke in from the edge.
     property <length> r: (root.d - root.stroke) / 2;
     property <length> c: root.d / 2;
     // Plain numbers for the arc maths (Slint does not mix lengths and floats).
@@ -39,83 +75,81 @@ export component Spinner inherits Rectangle {
         easing: linear;
     }
     init => {
-        root.spin = (root.running && !Tokens.reduced-motion) ? 360deg : 0deg;
+        root.spin = Tokens.reduced-motion ? 0deg : 360deg;
     }
 
-    width: root.d;
-    height: root.d;
+    min-width: root.d;
+    max-width: root.d;
+    min-height: root.d;
+    max-height: root.d;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    visible: root-style.visible;
 
-    // The faint ring the segment turns on.
-    Rectangle {
-        border-radius: Tokens.radius-pill;
-        border-width: root.stroke;
-        border-color: root.ink.transparentize(0.7);
-    }
-
-    // The arc segment: a quarter of the ring, from `spin` to `spin` + 90deg, clockwise.
+    // The ring: a 270 degree arc from `spin` clockwise. Its stroke is the theme's border width and its colour the
+    // theme's border colour.
     Path {
         width: root.d;
         height: root.d;
-        stroke: root.ink;
-        // Same stroke as the rail, so the segment covers the rail exactly instead of bulging past it.
+        stroke: root-style.border-color;
         stroke-width: root.stroke;
         // A fixed viewbox equal to the box. Without one, Slint fits the bounding box of the path commands to the
-        // element, which stretches a quarter arc to fill the whole box (wrong radius, cutting across the centre).
+        // element, which stretches a partial arc to fill the whole box (wrong radius, cutting across the centre).
         viewbox-width: root.d / 1px;
         viewbox-height: root.d / 1px;
 
-        // The arc is drawn as 12 short straight steps along the circle (7.5deg each), in box pixels.
+        // The arc is drawn as 12 short straight steps along the circle (22.5deg each), in box pixels.
         MoveTo {
             x: (root.cf + root.rf * Math.sin(root.spin));
             y: (root.cf - root.rf * Math.cos(root.spin));
-        }
-        LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 7.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 7.5deg));
-        }
-        LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 15deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 15deg));
         }
         LineTo {
             x: (root.cf + root.rf * Math.sin(root.spin + 22.5deg));
             y: (root.cf - root.rf * Math.cos(root.spin + 22.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 30deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 30deg));
-        }
-        LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 37.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 37.5deg));
-        }
-        LineTo {
             x: (root.cf + root.rf * Math.sin(root.spin + 45deg));
             y: (root.cf - root.rf * Math.cos(root.spin + 45deg));
-        }
-        LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 52.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 52.5deg));
-        }
-        LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 60deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 60deg));
         }
         LineTo {
             x: (root.cf + root.rf * Math.sin(root.spin + 67.5deg));
             y: (root.cf - root.rf * Math.cos(root.spin + 67.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 75deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 75deg));
-        }
-        LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 82.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 82.5deg));
-        }
-        LineTo {
             x: (root.cf + root.rf * Math.sin(root.spin + 90deg));
             y: (root.cf - root.rf * Math.cos(root.spin + 90deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 112.5deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 112.5deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 135deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 135deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 157.5deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 157.5deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 180deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 180deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 202.5deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 202.5deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 225deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 225deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 247.5deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 247.5deg));
+        }
+        LineTo {
+            x: (root.cf + root.rf * Math.sin(root.spin + 270deg));
+            y: (root.cf - root.rf * Math.cos(root.spin + 270deg));
         }
     }
 }

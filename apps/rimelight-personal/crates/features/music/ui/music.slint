@@ -4,9 +4,11 @@
 // Text the user types goes out on each change and is kept by the controller, so a rebuilt row shows it again.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and Icons.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
@@ -95,12 +97,11 @@ component MusicBlockCard inherits Card {
                 changed(value) => { root.name-edited(root.block.id, value); }
             }
             Button {
-                text: @tr("Remove Block");
-                accessible-name: @tr("Remove block {}", root.block.name);
+                label: @tr("Remove Block");
+                aria-label: @tr("Remove block {}", root.block.name);
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.remove-requested(root.block.id); }
-            }
+                size: Size.sm;
+                click => { root.remove-requested(root.block.id); }}
         }
         for item in root.block.items : HorizontalLayout {
             spacing: Tokens.space-2;
@@ -133,20 +134,18 @@ component MusicBlockCard inherits Card {
                 }
             }
             Button {
-                leading-icon: Icons.x;
-                accessible-name: @tr("Remove item {}", item.name);
+                leading-icon: "x";
+                aria-label: @tr("Remove item {}", item.name);
                 variant: ButtonVariant.ghost;
-                size: ButtonSize.sm;
-                clicked => { root.item-remove-requested(root.block.id, item.id); }
-            }
+                size: Size.sm;
+                click => { root.item-remove-requested(root.block.id, item.id); }}
         }
         Button {
-            text: @tr("Add item");
-            accessible-name: @tr("Add item to {}", root.block.name);
+            label: @tr("Add item");
+            aria-label: @tr("Add item to {}", root.block.name);
             variant: ButtonVariant.ghost;
-            size: ButtonSize.sm;
-            clicked => { root.item-add-requested(root.block.id); }
-        }
+            size: Size.sm;
+            click => { root.item-add-requested(root.block.id); }}
     }
 }
 
@@ -321,12 +320,11 @@ export component MusicPage inherits VerticalLayout {
                         font-weight: Type.subheading.weight;
                     }
                     Button {
-                        text: @tr("Add Exercise");
-                        accessible-name: @tr("Add Exercise");
-                        variant: ButtonVariant.primary;
-                        leading-icon: Icons.plus;
-                        clicked => { root.music-exercise-add-requested(); }
-                    }
+                        label: @tr("Add Exercise");
+                        aria-label: @tr("Add Exercise");
+                        variant: ButtonVariant.solid;
+                        leading-icon: "plus";
+                        click => { root.music-exercise-add-requested(); }}
                 }
                 if root.exercises.length == 0 : Empty {
                     title: @tr("No exercises added yet");
@@ -344,21 +342,19 @@ export component MusicPage inherits VerticalLayout {
                         changed(checked) => { root.music-exercise-check-changed(row.id, checked); }
                     }
                     Button {
-                        text: "▲";
-                        accessible-name: @tr("Move up {}", row.name);
+                        label: "▲";
+                        aria-label: @tr("Move up {}", row.name);
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        enabled: row.can-up;
-                        clicked => { root.music-exercise-move-requested(row.id, true); }
-                    }
+                        size: Size.sm;
+                        disabled: !(row.can-up);
+                        click => { root.music-exercise-move-requested(row.id, true); }}
                     Button {
-                        text: "▼";
-                        accessible-name: @tr("Move down {}", row.name);
+                        label: "▼";
+                        aria-label: @tr("Move down {}", row.name);
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        enabled: row.can-down;
-                        clicked => { root.music-exercise-move-requested(row.id, false); }
-                    }
+                        size: Size.sm;
+                        disabled: !(row.can-down);
+                        click => { root.music-exercise-move-requested(row.id, false); }}
                     // A done exercise is struck through: the line runs through the editable field.
                     Rectangle {
                         horizontal-stretch: 1;
@@ -413,12 +409,11 @@ export component MusicPage inherits VerticalLayout {
                         changed(value) => { root.music-exercise-target-edited(row.id, value); }
                     }
                     Button {
-                        leading-icon: Icons.x;
-                        accessible-name: @tr("Delete exercise {}", row.name);
+                        leading-icon: "x";
+                        aria-label: @tr("Delete exercise {}", row.name);
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { root.music-exercise-remove-requested(row.id); }
-                    }
+                        size: Size.sm;
+                        click => { root.music-exercise-remove-requested(row.id); }}
                 }
             }
 
@@ -441,12 +436,11 @@ export component MusicPage inherits VerticalLayout {
                         changed(value) => { root.music-filter-picked(value); }
                     }
                     Button {
-                        text: @tr("Add Song / Piece");
-                        accessible-name: @tr("Add Song / Piece");
-                        variant: ButtonVariant.primary;
-                        leading-icon: Icons.plus;
-                        clicked => { root.music-piece-add-requested(); }
-                    }
+                        label: @tr("Add Song / Piece");
+                        aria-label: @tr("Add Song / Piece");
+                        variant: ButtonVariant.solid;
+                        leading-icon: "plus";
+                        click => { root.music-piece-add-requested(); }}
                 }
                 if root.piece-count == 0 : Empty {
                     title: @tr("No repertoire pieces found");
@@ -465,12 +459,11 @@ export component MusicPage inherits VerticalLayout {
                         HorizontalLayout {
                             spacing: Tokens.space-2;
                             Button {
-                                text: piece.expanded ? "▾" : "▸";
-                                accessible-name: @tr("Open {}", piece.title);
+                                label: piece.expanded ? "▾" : "▸";
+                                aria-label: @tr("Open {}", piece.title);
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => { root.music-piece-expand-requested(piece.id); }
-                            }
+                                size: Size.sm;
+                                click => { root.music-piece-expand-requested(piece.id); }}
                             Input {
                                 horizontal-stretch: 2;
                                 placeholder: @tr("Piece Title");
@@ -491,12 +484,11 @@ export component MusicPage inherits VerticalLayout {
                                 changed(value) => { root.music-piece-status-picked(piece.id, value); }
                             }
                             for step in root.difficulty-steps : Button {
-                                text: step <= piece.difficulty ? "★" : "☆";
-                                accessible-name: @tr("Difficulty {} of {}", step, piece.title);
+                                label: step <= piece.difficulty ? "★" : "☆";
+                                aria-label: @tr("Difficulty {} of {}", step, piece.title);
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => { root.music-piece-difficulty-requested(piece.id, step); }
-                            }
+                                size: Size.sm;
+                                click => { root.music-piece-difficulty-requested(piece.id, step); }}
                             Text {
                                 text: piece.attachments.length > 0 ? @tr("{} files", piece.attachments.length) : "";
                                 vertical-alignment: center;
@@ -506,12 +498,11 @@ export component MusicPage inherits VerticalLayout {
                                 font-weight: Type.body.weight;
                             }
                             Button {
-                                leading-icon: Icons.x;
-                                accessible-name: @tr("Delete {}", piece.title);
+                                leading-icon: "x";
+                                aria-label: @tr("Delete {}", piece.title);
                                 variant: ButtonVariant.ghost;
-                                size: ButtonSize.sm;
-                                clicked => { root.music-piece-remove-requested(piece.id); }
-                            }
+                                size: Size.sm;
+                                click => { root.music-piece-remove-requested(piece.id); }}
                         }
 
                         if piece.expanded : VerticalLayout {
@@ -533,11 +524,10 @@ export component MusicPage inherits VerticalLayout {
                             }
                             // File picker: the same upload as a drop, chosen in the system dialog.
                             Button {
-                                text: @tr("Choose file...");
-                                enabled: !piece.uploading;
-                                accessible-name: @tr("Choose attachment file");
-                                clicked => { root.music-attachment-pick-requested(piece.id); }
-                            }
+                                label: @tr("Choose file...");
+                                disabled: !(!piece.uploading);
+                                aria-label: @tr("Choose attachment file");
+                                click => { root.music-attachment-pick-requested(piece.id); }}
                             // The drop zone: files dropped on the window attach to the open piece. It highlights while a
                             // file is dragged over the window.
                             Rectangle {
@@ -599,12 +589,11 @@ export component MusicPage inherits VerticalLayout {
                                     }
                                 }
                                 Button {
-                                    leading-icon: Icons.x;
-                                    accessible-name: @tr("Remove attachment {}", att.name);
+                                    leading-icon: "x";
+                                    aria-label: @tr("Remove attachment {}", att.name);
                                     variant: ButtonVariant.ghost;
-                                    size: ButtonSize.sm;
-                                    clicked => { root.music-attachment-remove-requested(piece.id, att.id); }
-                                }
+                                    size: Size.sm;
+                                    click => { root.music-attachment-remove-requested(piece.id, att.id); }}
                             }
                         }
                     }
@@ -637,12 +626,11 @@ export component MusicPage inherits VerticalLayout {
                         }
                     }
                     Button {
-                        text: @tr("Add Practice Block");
-                        accessible-name: @tr("Add Practice Block");
-                        variant: ButtonVariant.primary;
-                        leading-icon: Icons.plus;
-                        clicked => { root.music-block-add-requested(); }
-                    }
+                        label: @tr("Add Practice Block");
+                        aria-label: @tr("Add Practice Block");
+                        variant: ButtonVariant.solid;
+                        leading-icon: "plus";
+                        click => { root.music-block-add-requested(); }}
                 }
                 // Two equal columns of blocks, as egui's `columns(2)` laid them out: each row is a pair of cells that split the
                 // width. Rust pairs the blocks row by row, and says which right-hand cell is empty.
@@ -698,16 +686,14 @@ export component MusicPage inherits VerticalLayout {
                         spacing: Tokens.space-2;
                         alignment: start;
                         Button {
-                            text: @tr("Tap Tempo");
-                            accessible-name: @tr("Tap Tempo");
-                            clicked => { root.music-metronome-tap-requested(); }
-                        }
+                            label: @tr("Tap Tempo");
+                            aria-label: @tr("Tap Tempo");
+                            click => { root.music-metronome-tap-requested(); }}
                         Button {
-                            text: root.metronome-running ? @tr("Stop") : @tr("Start");
-                            accessible-name: root.metronome-running ? @tr("Stop metronome") : @tr("Start metronome");
-                            variant: ButtonVariant.primary;
-                            clicked => { root.music-metronome-toggle-requested(); }
-                        }
+                            label: root.metronome-running ? @tr("Stop") : @tr("Start");
+                            aria-label: root.metronome-running ? @tr("Stop metronome") : @tr("Start metronome");
+                            variant: ButtonVariant.solid;
+                            click => { root.music-metronome-toggle-requested(); }}
                     }
                     HorizontalLayout {
                         spacing: Tokens.space-2;
@@ -728,12 +714,11 @@ export component MusicPage inherits VerticalLayout {
                             font-weight: Type.code.weight;
                         }
                         Button {
-                            leading-icon: Icons.minus;
-                            accessible-name: @tr("Slower");
+                            leading-icon: "minus";
+                            aria-label: @tr("Slower");
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.music-metronome-step-requested(-1); }
-                        }
+                            size: Size.sm;
+                            click => { root.music-metronome-step-requested(-1); }}
                         Slider {
                             minimum: root.bpm-min;
                             maximum: root.bpm-max;
@@ -742,12 +727,11 @@ export component MusicPage inherits VerticalLayout {
                             changed(value) => { root.music-metronome-bpm-changed(value); }
                         }
                         Button {
-                            leading-icon: Icons.plus;
-                            accessible-name: @tr("Faster");
+                            leading-icon: "plus";
+                            aria-label: @tr("Faster");
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.music-metronome-step-requested(1); }
-                        }
+                            size: Size.sm;
+                            click => { root.music-metronome-step-requested(1); }}
                     }
 
                     HorizontalLayout {
@@ -779,12 +763,12 @@ export component MusicPage inherits VerticalLayout {
                         spacing: Tokens.space-1;
                         alignment: start;
                         for beats in root.beat-options : Button {
-                            text: @tr("{}/4", beats);
-                            accessible-name: @tr("{}/4 time", beats);
-                            variant: beats == root.metronome-beats ? ButtonVariant.primary : ButtonVariant.secondary;
-                            size: ButtonSize.sm;
-                            clicked => { root.music-metronome-beats-picked(beats); }
-                        }
+                            label: @tr("{}/4", beats);
+                            aria-label: @tr("{}/4 time", beats);
+                            variant: beats == root.metronome-beats ? ButtonVariant.solid : ButtonVariant.outline; 
+                            color: beats == root.metronome-beats ? UiPalette.primary : UiPalette.neutral;
+                            size: Size.sm;
+                            click => { root.music-metronome-beats-picked(beats); }}
                     }
 
                     Text {
@@ -798,12 +782,12 @@ export component MusicPage inherits VerticalLayout {
                         spacing: Tokens.space-1;
                         alignment: start;
                         for label[index] in root.subdivision-labels : Button {
-                            text: label;
-                            accessible-name: label;
-                            variant: index == root.metronome-subdivision ? ButtonVariant.primary : ButtonVariant.secondary;
-                            size: ButtonSize.sm;
-                            clicked => { root.music-metronome-subdivision-picked(index); }
-                        }
+                            label: label;
+                            aria-label: label;
+                            variant: index == root.metronome-subdivision ? ButtonVariant.solid : ButtonVariant.outline; 
+                            color: index == root.metronome-subdivision ? UiPalette.primary : UiPalette.neutral;
+                            size: Size.sm;
+                            click => { root.music-metronome-subdivision-picked(index); }}
                     }
 
                     Text {
@@ -820,11 +804,10 @@ export component MusicPage inherits VerticalLayout {
                             spacing: Tokens.space-1;
                             alignment: start;
                             Button {
-                                text: @tr("Beat {}", index + 1);
-                                accessible-name: @tr("Beat {}", index + 1);
-                                variant: cell.kind == 0 ? ButtonVariant.primary : (cell.kind == 2 ? ButtonVariant.ghost : ButtonVariant.secondary);
-                                clicked => { root.music-metronome-beat-cycled(index); }
-                            }
+                                label: @tr("Beat {}", index + 1);
+                                aria-label: @tr("Beat {}", index + 1);
+                                variant: cell.kind == 0 ? ButtonVariant.solid : (cell.kind == 2 ? ButtonVariant.ghost : ButtonVariant.outline);
+                                click => { root.music-metronome-beat-cycled(index); }}
                             // The lit beat while the metronome runs.
                             Rectangle {
                                 height: Tokens.space-1;

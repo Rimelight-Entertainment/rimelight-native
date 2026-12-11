@@ -5,8 +5,9 @@
 // AssetsPage goes in a tile. AssetsDialogs is placed once, at the window root, like MailDialogs: a dialog in a tile
 // would open twice when the page shows in two tiles.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { TableRow } from "@rimelight_ui/components/table.slint";
 import { DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TreeRow } from "@drive_ui/drive.slint";
@@ -484,12 +485,11 @@ export component AdminAssetAccessPage inherits VerticalLayout {
             enabled: AdminPagesState.drive != "";
         }
         Button {
-            text: @tr("Add to drive");
-            leading-icon: Icons.user-plus;
-            variant: ButtonVariant.primary;
-            enabled: AdminPagesState.drive != "";
-            clicked => { AdminPagesState.assignment-add-clicked(); }
-        }
+            label: @tr("Add to drive");
+            leading-icon: "user-plus";
+            variant: ButtonVariant.solid;
+            disabled: !(AdminPagesState.drive != "");
+            click => { AdminPagesState.assignment-add-clicked(); }}
     }
 
     DriveAssignmentsEditor {
@@ -611,9 +611,8 @@ export component AdminAuditPage inherits VerticalLayout {
         HorizontalLayout {
             alignment: start;
             Button {
-                text: @tr("Refresh");
-                clicked => { AuditPanel.panel-opened("stats"); }
-            }
+                label: @tr("Refresh");
+                click => { AuditPanel.panel-opened("stats"); }}
         }
         ScrollArea {
             vertical-stretch: 1;
@@ -636,9 +635,8 @@ export component AdminAuditPage inherits VerticalLayout {
             padding: Tokens.space-2;
 
             if !AuditPanel.settings-known && !AuditPanel.settings-loading : Button {
-                text: @tr("Load the settings");
-                clicked => { AuditPanel.panel-opened("settings"); }
-            }
+                label: @tr("Load the settings");
+                click => { AuditPanel.panel-opened("settings"); }}
             if AuditPanel.notice != "" : Text {
                 text: AuditPanel.notice;
                 color: Tokens.text-muted;

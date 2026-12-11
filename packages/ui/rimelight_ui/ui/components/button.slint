@@ -1,192 +1,344 @@
-// Button (S3). Own component, not the std-widgets Button: the std Button draws Fluent colours,
-// a fixed 32 px minimum and a fixed 4 px radius from its own palette, and none of those follow the Tokens global. The
-// decision and reason are in crates/rimelight_ui/README.md ("Slint port", S3).
+// Button. Spec: packages/design/spec/components/Button.json (web RLButton). An icon-only button is a Button with `icon` and no
+// `label`, which needs `tooltip` (IconButton is folded in, D9). A segmented control is Buttons with `active` inside a
+// FieldGroup (D9).
 //
-// five variants, three sizes, leading and trailing
-// icons, a loading state, disabled, full width, the navy-sidebar colours for ghost and link, forced states for captures,
-// and the grouped (segmented) look used by ButtonGroup.
+// Paint, sizes, radius, padding and text come only from the theme: Ui.box and Ui.text read the "button" slots for the
+// variant selection. The caller's `ui` strings (per slot) and `class` are appended to the matching slots.
 //
-// Keyboard: a FocusScope takes Tab focus. Enter and Space activate it. `focus-on-click` is false, so a pointer click does
-// not move focus, and the focus ring (2 px, Tokens.focus-ring) is drawn only while the keyboard or the caller gives the
-// button focus.
+// Keyboard: a FocusScope takes Tab focus; Enter and Space click it. It does not take focus on a pointer press, so the
+// focus-visible state (and the theme's focus ring) shows for keyboard focus only.
+import { Ui, UiState, BoxStyle, UiTextStyle, Router, UiText, UiCursor } from "../ui.slint";
+import { ButtonVariant, ButtonShape, ButtonJustify, ButtonActiveVariant, ButtonType, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
-import { Spinner, SpinnerSize } from "spinner.slint";
-import { TooltipHub } from "tooltip.slint";
+import { Tooltip, TooltipHub } from "tooltip.slint";
 
-export enum ButtonVariant { primary, secondary, ghost, danger, link, danger-outline }
-export enum ButtonSize { sm, md, lg }
-
-// The colours of one variant at rest, hover and pressed.
-struct Paint {
-    fill: color,
-    fill-hover: color,
-    fill-active: color,
-    text: color,
-    border: color,
+// The web `ui` prop: one utility string per theme slot, appended after the theme's own classes.
+export struct ButtonUi {
+    root: string,
+    label: string,
+    leading-icon: string,
+    trailing-icon: string,
+    external-hint: string,
 }
 
-export component Button inherits Rectangle {
-    in property <string> text;
-    // Caller-supplied accessible name. Empty means the text is the name (icon-only buttons set it).
-    in property <string> accessible-name;
-    in property <ButtonVariant> variant: ButtonVariant.secondary;
-    in property <ButtonSize> size: ButtonSize.md;
-    in property <image> leading-icon;
-    in property <image> trailing-icon;
-    in property <bool> full-width: false;
-    // Square: the width equals the height and the padding is zero (icon-only).
-    in property <bool> square: false;
-    // false draws the disabled look and takes no input.
-    in property <bool> enabled: true;
-    // true replaces the leading icon with a Spinner and takes no input (S4: the spinner turns, still under reduced motion).
+// Not a Rectangle: `inherits Rectangle` would reserve the `color` property, and the spec prop is `color`. The visible
+// root is `box`; the root element takes its size from it.
+export component Button {
+    in property <ButtonVariant> variant: ButtonVariant.solid;
+    in property <UiPalette> color: UiPalette.primary;
+    in property <Size> size: Size.md;
+    in property <ButtonShape> shape: ButtonShape.rounded;
+    in property <ButtonJustify> justify: ButtonJustify.center;
+    in property <bool> block: false;
+    // The text. Empty makes an icon-only button when `icon` is set.
+    in property <string> label;
+    // Icon name (`set:name` or a Rimelight name), shown alone when `label` is empty.
+    in property <string> icon;
+    in property <string> leading-icon;
+    in property <string> trailing-icon;
+    // Image URL before the label. Not drawn natively: Slint cannot load an image from a runtime string.
+    in property <string> avatar;
+    // Hover and focus text. Required for an icon-only button.
+    in property <string> tooltip;
+    // Toggled-on state (toggles and segmented controls). Applies `active-color` and `active-variant`.
+    in property <bool> active: false;
+    in property <UiPalette> active-color: UiPalette.primary;
+    in property <ButtonActiveVariant> active-variant: ButtonActiveVariant.solid;
+    // Shows the loading icon and disables the button.
     in property <bool> loading: false;
-    // Navy sidebar colours for ghost and link, so their text reads on the sidebar.
-    in property <bool> on-sidebar: false;
-    // Forced look for captures: 0 none, 1 hover, 2 pressed, 3 focus ring. Real input takes precedence.
-    in property <int> forced-state: 0;
-    // Segmented look inside a ButtonGroup: square corners, no border unless focused, and an optional divider on the right.
-    in property <bool> grouped: false;
-    // Square corners (radius 0) without the grouped look: the workspace strip's "+" matches its square tabs.
-    in property <bool> square-corners: false;
-    in property <bool> divider: false;
-    // Sidebar rows (SF.4): the label is one line that elides, and the button may shrink to its row's width. Its icon
-    // stays at the left and the label is left-aligned.
-    in property <bool> elide: false;
-    // The gutter at each end of an elided button's content (the sidebar uses space-4). A caller with a tighter list sets less.
-    in property <length> elide-gutter: Tokens.space-4;
-    // The current route or page: the sidebar selected look (selected background and text, distinct from hover).
-    in property <bool> selected: false;
-    // A button that reports a checked state to assistive tech (the selected sidebar row). Reads `selected`.
-    in property <bool> checkable: false;
-    // A ghost toggle (the header's inspector button): a selected toggle is a filled subtle background (the active page tab's
-    // neutral fill), with no outline; a disabled toggle is a dimmed glyph with no fill and no outline. Other buttons are unchanged.
-    in property <bool> ghost-toggle: false;
-    // Bold label (an unread conversation).
-    in property <bool> bold: false;
-    // Space kept free at the right end of an elided label, for a count badge drawn over the button.
-    in property <length> end-inset: 0px;
-    // Space kept free at the left end of an elided label, after the gutter, for a visual drawn over the button (an avatar).
-    in property <length> start-inset: 0px;
+    in property <string> loading-icon: "loader-circle";
+    in property <bool> disabled: false;
+    in property <ButtonType> type: ButtonType.button;
+    // URL to link to. Empty means no link: the button calls `click`.
+    in property <string> href;
+    in property <string> target;
+    // External links open with the platform browser (not Router) and show the external indicator.
+    in property <bool> external: false;
+    in property <string> external-icon: "external-link";
+    in property <string> rel;
+    // Marks the button as the current item (sets the accessible checked state).
+    in property <bool> current: false;
+    in property <string> aria-label;
+    // Per-slot utility strings (web `ui` prop) and extra root classes (web `class` prop).
+    in property <ButtonUi> ui;
+    in property <string> class;
 
-    callback clicked();
-    // Escape while the button has keyboard focus (S7: an IconButton's tooltip dismisses on it). The key is not consumed.
-    callback escape-pressed();
-    // A pointer press on the button, before its click (S7: a Popover trigger records the press, see popover.slint).
-    callback pointer-pressed();
-    // Down arrow while the button has keyboard focus (S7: a Menu trigger opens its menu on it). The key is not consumed.
-    callback down-pressed();
+    callback click();
 
-    // True when a click or Enter reaches `clicked`: enabled and not loading.
-    out property <bool> actionable: root.enabled && !root.loading;
-    // True while the FocusScope holds keyboard focus (or the forced focus state is on).
-    out property <bool> has-focus: fs.has-focus;
-
-    property <Paint> paint: root.variant == ButtonVariant.primary
-        ? { fill: Tokens.button-primary-bg, fill-hover: Tokens.button-primary-bg-hover, fill-active: Tokens.button-primary-bg-active, text: Tokens.button-primary-text, border: Tokens.button-primary-border }
-        : root.variant == ButtonVariant.secondary
-        ? { fill: Tokens.button-secondary-bg, fill-hover: Tokens.button-secondary-bg-hover, fill-active: Tokens.button-secondary-bg-active, text: Tokens.button-secondary-text, border: Tokens.button-secondary-border }
-        : root.variant == ButtonVariant.danger
-        ? { fill: Tokens.button-danger-bg, fill-hover: Tokens.button-danger-bg-hover, fill-active: Tokens.button-danger-bg-active, text: Tokens.button-danger-text, border: Tokens.button-danger-border }
-        : root.variant == ButtonVariant.danger-outline
-        ? { fill: transparent, fill-hover: Tokens.status-danger-surface, fill-active: Tokens.status-danger-surface, text: Tokens.status-danger, border: Tokens.status-danger }
-        : root.variant == ButtonVariant.ghost
-        ? { fill: transparent, fill-hover: root.on-sidebar ? Tokens.sidebar-hover-bg : Tokens.button-ghost-bg-hover, fill-active: root.on-sidebar ? Tokens.sidebar-selected-bg : Tokens.button-ghost-bg-active, text: root.on-sidebar ? Tokens.sidebar-text : Tokens.button-ghost-text, border: transparent }
-        : { fill: transparent, fill-hover: transparent, fill-active: transparent, text: root.on-sidebar ? Tokens.sidebar-link : Tokens.accent-text, border: transparent };
-
-    // Pointer over the button (or forced hover). Read by an IconButton's tooltip (S7).
-    out property <bool> hovered: (ta.has-hover && root.actionable) || root.forced-state == 1;
-    property <bool> pressed: (ta.pressed && root.actionable) || root.forced-state == 2;
-    // Keyboard focus (or forced focus). Read by an IconButton's tooltip (S7).
-    out property <bool> focused: fs.has-focus || root.forced-state == 3;
-    property <color> fg: !root.enabled ? Tokens.disabled-text
-        : (root.selected ? (root.ghost-toggle ? Tokens.text-primary : Tokens.sidebar-selected-text) : root.paint.text);
-    property <length> control-height: root.size == ButtonSize.sm
-        ? Tokens.size-control-sm
-        : (root.size == ButtonSize.lg ? Tokens.size-control-lg : Tokens.size-control-md);
-    property <length> pad: root.size == ButtonSize.sm
-        ? Tokens.space-2
-        : (root.size == ButtonSize.lg ? Tokens.space-4 : Tokens.space-3);
-    property <length> icon-size: root.size == ButtonSize.lg ? Tokens.icon-medium : Tokens.icon-small;
-
-    function activate() {
-        if (root.actionable) {
-            root.clicked();
-        }
+    pure function variant-name(v: ButtonVariant) -> string {
+        if (v == ButtonVariant.solid) { return "solid"; }
+        if (v == ButtonVariant.outline) { return "outline"; }
+        if (v == ButtonVariant.soft) { return "soft"; }
+        if (v == ButtonVariant.subtle) { return "subtle"; }
+        if (v == ButtonVariant.ghost) { return "ghost"; }
+        if (v == ButtonVariant.link) { return "link"; }
+        return "unstyled";
     }
+
+    pure function active-variant-name(v: ButtonActiveVariant) -> string {
+        if (v == ButtonActiveVariant.solid) { return "solid"; }
+        if (v == ButtonActiveVariant.outline) { return "outline"; }
+        if (v == ButtonActiveVariant.soft) { return "soft"; }
+        if (v == ButtonActiveVariant.subtle) { return "subtle"; }
+        if (v == ButtonActiveVariant.ghost) { return "ghost"; }
+        if (v == ButtonActiveVariant.link) { return "link"; }
+        return "unstyled";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.commentary) { return "commentary"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.source) { return "source"; }
+        return "none";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function shape-name(s: ButtonShape) -> string {
+        if (s == ButtonShape.rounded) { return "rounded"; }
+        if (s == ButtonShape.pill) { return "pill"; }
+        if (s == ButtonShape.square) { return "square"; }
+        return "bare";
+    }
+
+    pure function justify-name(j: ButtonJustify) -> string {
+        if (j == ButtonJustify.start) { return "start"; }
+        if (j == ButtonJustify.center) { return "center"; }
+        if (j == ButtonJustify.end) { return "end"; }
+        if (j == ButtonJustify.between) { return "between"; }
+        if (j == ButtonJustify.around) { return "around"; }
+        return "evenly";
+    }
+
+    // Icon-only (no label) draws square, as on the web.
+    out property <bool> icon-only: root.label == "" && root.icon != "";
+    out property <ButtonShape> effective-shape: root.icon-only ? ButtonShape.square : root.shape;
+    // While `active`, the active variant and colour replace the set ones.
+    out property <string> variant-key: "variant=" + (root.active ? root.active-variant-name(root.active-variant) : root.variant-name(root.variant))
+        + " color=" + (root.active ? root.palette-name(root.active-color) : root.palette-name(root.color))
+        + " size=" + root.size-name(root.size)
+        + " shape=" + root.shape-name(root.effective-shape)
+        + " justify=" + root.justify-name(root.justify)
+        + " block=" + (root.block ? "true" : "false");
+
+    out property <bool> actionable: !root.disabled && !root.loading;
+    // The icon the leading slot shows: the loading icon while loading, else `leading-icon`, else `icon` when icon-only.
+    out property <string> leading-name: root.loading ? root.loading-icon
+        : (root.leading-icon != "" ? root.leading-icon : (root.icon-only ? root.icon : ""));
+    out property <string> external-name: root.external ? root.external-icon : "";
+
+    property <UiState> ui-state: {
+        hovered: ta.has-hover && root.actionable,
+        pressed: ta.pressed && root.actionable,
+        focus-visible: fs.has-focus,
+        disabled: !root.actionable,
+    };
+
+    property <BoxStyle> root-style: Ui.box("button", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("button", "leading-icon", root.variant-key,
+        root.ui.leading-icon, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("button", "trailing-icon", root.variant-key,
+        root.ui.trailing-icon, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> external-style: Ui.box("button", "external-hint", root.variant-key,
+        root.ui.external-hint, root.ui-state, root.ui-state, Ui.env);
+    // Text inherits from the root slot (CSS inheritance on the web), so the root's strings come first.
+    property <UiTextStyle> label-style: Ui.text("button", "label", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
+
+    // The theme sets the height (`h-control-*`); a height of 0 is not set.
+    property <length> control-height: root-style.height;
+    // Icon sizes are tokens, not paint: the theme's leading and trailing icon classes set a width when given.
+    property <length> icon-size: leading-style.width > 0px ? leading-style.width
+        : ((root.size == Size.lg || root.size == Size.xl) ? Tokens.icon-medium : Tokens.icon-small);
+    property <length> trailing-icon-size: trailing-style.width > 0px ? trailing-style.width
+        : ((root.size == Size.lg || root.size == Size.xl) ? Tokens.icon-medium : Tokens.icon-small);
+
+    min-height: root.control-height;
+    max-height: root.control-height;
+    min-width: root.effective-shape == ButtonShape.square ? root.control-height
+        : (root-style.width > 0px ? root-style.width
+        : (root-style.min-width > 0px ? root-style.min-width : content.preferred-width));
+    max-width: root.effective-shape == ButtonShape.square ? root.control-height
+        : (root-style.width > 0px ? root-style.width
+        : (root-style.max-width > 0px ? root-style.max-width
+        : (root-style.fill-width ? 100000px : content.preferred-width)));
+    horizontal-stretch: root-style.fill-width ? 1 : 0;
+    vertical-stretch: root-style.fill-height ? 1 : 0;
 
     accessible-role: button;
-    accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
-    accessible-enabled: root.enabled;
-    accessible-checkable: root.checkable;
-    accessible-checked: root.selected;
+    accessible-label: root.aria-label != "" ? root.aria-label : (root.label != "" ? root.label : root.tooltip);
+    accessible-enabled: root.actionable;
+    accessible-checkable: root.current;
+    accessible-checked: root.current;
+
+    function activate() {
+        if (!root.actionable) {
+            return;
+        }
+        if (root.href != "") {
+            if (root.external) {
+                Platform.open-url(root.href);
+            } else {
+                Router.navigate(root.href);
+            }
+        }
+        root.click();
+    }
+
     accessible-action-default => { root.activate(); }
 
-    height: root.control-height;
-    // Width: the content's preferred width, capped so a layout does not stretch it. Full width lets the layout stretch it.
-    // Square is the control height on both sides. An elided button may shrink below its label so the label can elide.
-    horizontal-stretch: root.full-width ? 1 : 0;
-    min-width: root.square ? root.control-height : (root.elide ? 0px : content.preferred-width);
-    max-width: root.square ? root.control-height : (root.full-width ? 100000px : content.preferred-width);
-    border-radius: (root.grouped || root.square-corners) ? 0px : Tokens.radius-control;
-    // A disabled ghost button (and a ghost toggle) draws no fill: only the dimmed glyph shows.
-    background: !root.enabled ? ((root.ghost-toggle || root.variant == ButtonVariant.ghost) ? transparent : Tokens.disabled-surface)
-        : (root.pressed ? root.paint.fill-active
-        : (root.hovered ? root.paint.fill-hover
-        : (root.selected ? (root.ghost-toggle ? Tokens.surface-raised : Tokens.sidebar-selected-bg) : root.paint.fill)));
-    border-width: root.focused ? 2px : (root.grouped ? 0px : 1px);
-    // A ghost toggle draws no outline when disabled or selected (its fill marks the selection).
-    border-color: root.focused ? Tokens.focus-ring
-        : ((root.ghost-toggle || root.variant == ButtonVariant.ghost) && (!root.enabled || root.selected) ? transparent
-        : (root.enabled ? root.paint.border : Tokens.disabled-border));
+    // The leading slot: the icon. A caller who fills the slot replaces this default content.
+    slot leading << leading-default := Rectangle {
+        visible: leading-style.visible && root.leading-name != "";
+        width: self.visible ? root.icon-size : 0px;
 
-    content := HorizontalLayout {
-        // Sidebar rows (elide) use the sidebar gutter (space-4, as the section headings) and start their content at the left.
-        padding-left: root.square ? 0px : (root.elide ? root.elide-gutter + root.start-inset : root.pad);
-        padding-right: root.square ? 0px : (root.elide ? root.elide-gutter + root.end-inset : root.pad);
-        spacing: root.elide ? Tokens.space-3 : Tokens.space-2;
-        alignment: root.elide ? start : center;
-
-        if root.loading : Spinner {
-            y: (parent.height - self.height) / 2;
-            size: root.size == ButtonSize.lg ? SpinnerSize.md : SpinnerSize.sm;
-            ink: root.fg;
-        }
-        if !root.loading && root.leading-icon.width > 0 : Image {
-            y: (parent.height - self.height) / 2;
-            source: root.leading-icon;
-            colorize: root.fg;
+        leading-image := Image {
+            source: Icons.icon-for(root.leading-name);
+            colorize: label-style.color;
             width: root.icon-size;
             height: root.icon-size;
-        }
-        if root.text != "" : Text {
-            text: root.text;
-            color: root.fg;
-            font-family: Type.label.family;
-            font-size: Type.label.size;
-            font-weight: root.bold ? Type.body-strong.weight : Type.label.weight;
-            horizontal-alignment: root.elide ? left : center;
-            vertical-alignment: center;
-            horizontal-stretch: root.elide ? 1 : 0;
-            overflow: root.elide ? TextOverflow.elide : TextOverflow.clip;
-        }
-        if root.trailing-icon.width > 0 : Image {
             y: (parent.height - self.height) / 2;
-            source: root.trailing-icon;
-            colorize: root.fg;
-            width: root.icon-size;
-            height: root.icon-size;
         }
     }
 
-    // The divider of a grouped segment, on its right edge.
-    if root.divider && !root.focused : Rectangle {
-        x: parent.width - 1px;
-        width: 1px;
-        background: Tokens.border-strong;
+    // The trailing slot: the icon. A caller who fills the slot replaces this default content.
+    slot trailing << trailing-default := Rectangle {
+        visible: trailing-style.visible && root.trailing-icon != "";
+        width: self.visible ? root.trailing-icon-size : 0px;
+
+        trailing-image := Image {
+            source: Icons.icon-for(root.trailing-icon);
+            colorize: label-style.color;
+            width: root.trailing-icon-size;
+            height: root.trailing-icon-size;
+            y: (parent.height - self.height) / 2;
+        }
     }
 
-    // Gives the button keyboard focus (S7: a Popover trigger takes focus before it opens, so focus returns here on close).
+    // The root box: paint and the theme's box values.
+    box := Rectangle {
+        x: root-style.translate-x;
+        y: root-style.translate-y;
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        transform-rotation: root-style.rotate * 1deg;
+        transform-scale-x: root-style.scale;
+        transform-scale-y: root-style.scale;
+        transform-origin: { x: self.width * root-style.transform-origin-x, y: self.height * root-style.transform-origin-y };
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        drop-shadow-color: root-style.shadow-color;
+        drop-shadow-blur: root-style.shadow-blur;
+        drop-shadow-offset-y: root-style.shadow-offset-y;
+
+        // The outline (the web ring or outline utilities), drawn outside the box.
+        outline := Rectangle {
+            x: -(root-style.outline-offset + root-style.outline-width);
+            y: -(root-style.outline-offset + root-style.outline-width);
+            width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+            height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+            visible: root-style.outline-width > 0px;
+            border-width: root-style.outline-width;
+            border-color: root-style.outline-color;
+            border-radius: root-style.radius-top-left;
+        }
+
+        content := VerticalLayout {
+            padding-left: root-style.padding-left;
+            padding-top: root-style.padding-top;
+            padding-right: root-style.padding-right;
+            padding-bottom: root-style.padding-bottom;
+            alignment: root-style.cross-alignment;
+
+            row := HorizontalLayout {
+                spacing: root-style.spacing;
+                alignment: root-style.alignment;
+
+                leading {}
+
+                if root.label != "" : label-text := Text {
+                    visible: label-style.visible;
+                    text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
+                    font-family: label-style.font-family;
+                    font-italic: label-style.font-italic;
+                    color: label-style.color;
+                    font-size: label-style.font-size;
+                    line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                    font-weight: label-style.font-weight;
+                    letter-spacing: label-style.letter-spacing;
+                    wrap: label-style.wrap;
+                    overflow: label-style.overflow;
+                    horizontal-alignment: label-style.horizontal-alignment;
+                    vertical-alignment: center;
+                    horizontal-stretch: label-style.overflow == TextOverflow.elide ? 1 : 0;
+                }
+
+                // The default slot: content in place of `label`.
+                @children
+
+                trailing {}
+
+                if root.external-name != "" : external-image := Image {
+                    visible: external-style.visible;
+                    source: Icons.icon-for(root.external-name);
+                    colorize: label-style.color;
+                    width: root.icon-size;
+                    height: root.icon-size;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
+    }
+
+    // Hover and focus text, shown by the Tooltip (tier 1, its own API: `body`).
+    tip := Tooltip {
+        body: root.tooltip;
+    }
+
+    ta := TouchArea {
+        enabled: root.actionable && root-style.pointer-events;
+        mouse-cursor: UiCursor.mouse(root-style.cursor);
+        clicked => { root.activate(); }
+        pointer-event(pe) => {
+            if (pe.kind == PointerEventKind.down) {
+                TooltipHub.pointer-down();
+            }
+        }
+    }
+
+    fs := FocusScope {
+        enabled: root.actionable;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.activate();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // Gives the button keyboard focus (a Popover trigger takes focus before it opens, so focus returns here on close).
     public function focus-me() {
         fs.focus();
     }
@@ -194,35 +346,5 @@ export component Button inherits Rectangle {
     // Test hook: a click on the button, as its pointer area does. Nothing happens when it is disabled or loading.
     public function test-click() {
         root.activate();
-    }
-
-    ta := TouchArea {
-        enabled: root.actionable;
-        mouse-cursor: pointer;
-        clicked => { root.activate(); }
-        pointer-event(pe) => {
-            if (pe.kind == PointerEventKind.down) {
-                TooltipHub.pointer-down();
-                root.pointer-pressed();
-            }
-        }
-    }
-
-    fs := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if (event.text == Key.Space || event.text == Key.Return) {
-                root.activate();
-                return accept;
-            }
-            if (event.text == Key.Escape) {
-                root.escape-pressed();
-            }
-            if (event.text == Key.DownArrow) {
-                root.down-pressed();
-            }
-            return reject;
-        }
     }
 }

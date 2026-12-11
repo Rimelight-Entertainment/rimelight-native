@@ -11,8 +11,9 @@
 // Keyboard: each row is a Tab stop. Enter and Space open the file (`clicked`). The Clear button is a Tab stop of its own.
 // The focus ring is Tokens.focus-ring. Drawn from the Tokens global.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "../typography.slint";
-import { Button, ButtonVariant } from "button.slint";
+import { Button } from "button.slint";
 import { FileKindTile } from "tile.slint";
 
 export struct RecentItem {
@@ -149,10 +150,9 @@ export component RecentList inherits VerticalLayout {
         }
         Rectangle { horizontal-stretch: 1; }
         if root.recents.length > 0: Button {
-            text: root.clear-text;
+            label: root.clear-text;
             variant: ButtonVariant.ghost;
-            clicked => { root.clear-recents(); }
-        }
+            click => { root.clear-recents(); }}
     }
     Rectangle {
         background: Tokens.surface-raised;

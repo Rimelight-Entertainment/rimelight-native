@@ -11,12 +11,13 @@
 //
 // The filter row is the children. A caller that has no filters adds none, and the row takes no space.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
-import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 
 // One action shown at the end of every row (an icon button with its label as tooltip and accessible name). `id` is what
 // the page gets back in `row-action`. `danger` draws it as a destructive action. A toggle (pin) keeps one id: the caller
@@ -106,13 +107,12 @@ export component ListPage inherits Rectangle {
                 accessible-label: root.title;
             }
             if root.action-label != "" : Button {
-                text: root.action-label;
-                variant: ButtonVariant.primary;
-                accessible-name: root.action-label;
-                clicked => {
+                label: root.action-label;
+                variant: ButtonVariant.solid;
+                aria-label: root.action-label;
+                click => {
                     root.action();
-                }
-            }
+                }}
         }
 
         // Search.
@@ -145,12 +145,11 @@ export component ListPage inherits Rectangle {
                 font-weight: Type.body.weight;
             }
             Button {
-                text: root.bulk-label;
-                accessible-name: root.bulk-label;
-                clicked => {
+                label: root.bulk-label;
+                aria-label: root.bulk-label;
+                click => {
                     root.bulk-action();
-                }
-            }
+                }}
         }
 
         // Load state, or the table.
@@ -221,41 +220,39 @@ export component ListPage inherits Rectangle {
 
                         for cell[cell-index] in row.cells : Button {
                             width: root.columns[cell-index].width;
-                            text: cell;
+                            label: cell;
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            accessible-name: cell;
-                            clicked => {
+                            size: Size.sm;
+                            aria-label: cell;
+                            click => {
                                 root.picked(index, false, false);
-                            }
-                        }
+                            }}
                         Rectangle {
                             horizontal-stretch: 1;
                         }
-                        for action in root.row-actions : IconButton {
+                        for action in root.row-actions : Button {
                             width: Tokens.size-control-md;
                             icon: action.icon;
-                            label: action.label;
+                            aria-label: action.label;
                             tooltip: action.label;
-                            variant: action.danger ? ButtonVariant.danger : ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => {
+                            variant: action.danger ? ButtonVariant.solid : ButtonVariant.ghost; 
+                            color: action.danger ? UiPalette.error : UiPalette.primary;
+                            size: Size.sm;
+                            click => {
                                 root.row-action(index, action.id);
-                            }
-                        }
+                            }}
                     }
                 }
             }
         }
 
         if root.state == PageLoadState.loaded && root.has-more : Button {
-            text: "Load more";
-            accessible-name: "Load more";
-            enabled: !root.loading-more;
+            label: "Load more";
+            aria-label: "Load more";
+            disabled: !(!root.loading-more);
             loading: root.loading-more;
-            clicked => {
+            click => {
                 root.load-more();
-            }
-        }
+            }}
     }
 }

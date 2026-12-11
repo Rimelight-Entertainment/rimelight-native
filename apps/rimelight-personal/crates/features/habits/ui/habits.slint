@@ -4,13 +4,16 @@
 // The text of each category's "New habit" field is kept here, in the repeated category row.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and the rimelight_ui components.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
+import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { Confirm } from "@rimelight_ui/components/dialog.slint";
 
 // One year tab. `label` is the year as text.
@@ -96,7 +99,7 @@ export component HabitsPage inherits VerticalLayout {
         alignment: start;
 
         Spinner {
-            size: SpinnerSize.sm;
+            size: Size.sm;
         }
         Text {
             text: @tr("Loading…");
@@ -121,10 +124,10 @@ export component HabitsPage inherits VerticalLayout {
         alignment: start;
 
         for year in root.years : Button {
-            text: year.label;
-            variant: year.selected ? ButtonVariant.primary : ButtonVariant.secondary;
-            clicked => { root.year-requested(year.year); }
-        }
+            label: year.label;
+            variant: year.selected ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: year.selected ? UiPalette.primary : UiPalette.neutral;
+            click => { root.year-requested(year.year); }}
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
@@ -136,9 +139,8 @@ export component HabitsPage inherits VerticalLayout {
             text <=> root.new-year;
         }
         Button {
-            text: @tr("Add year");
-            clicked => { root.add-year-requested(root.new-year); }
-        }
+            label: @tr("Add year");
+            click => { root.add-year-requested(root.new-year); }}
     }
 
     // The view toggle: the calendar, or the streaks and the 52-week grid.
@@ -147,15 +149,15 @@ export component HabitsPage inherits VerticalLayout {
         alignment: start;
 
         Button {
-            text: @tr("Calendar");
-            variant: root.streaks-mode ? ButtonVariant.secondary : ButtonVariant.primary;
-            clicked => { root.streaks-mode-requested(false); }
-        }
+            label: @tr("Calendar");
+            variant: root.streaks-mode ? ButtonVariant.outline : ButtonVariant.solid; 
+            color: root.streaks-mode ? UiPalette.neutral : UiPalette.primary;
+            click => { root.streaks-mode-requested(false); }}
         Button {
-            text: @tr("Streaks & heatmap");
-            variant: root.streaks-mode ? ButtonVariant.primary : ButtonVariant.secondary;
-            clicked => { root.streaks-mode-requested(true); }
-        }
+            label: @tr("Streaks & heatmap");
+            variant: root.streaks-mode ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.streaks-mode ? UiPalette.primary : UiPalette.neutral;
+            click => { root.streaks-mode-requested(true); }}
     }
 
     if !root.has-year : Empty {
@@ -204,12 +206,11 @@ export component HabitsPage inherits VerticalLayout {
                         font-weight: Type.body-strong.weight;
                     }
                     Button {
-                        text: @tr("Delete category");
-                        accessible-name: @tr("Delete category {}", cat.name);
+                        label: @tr("Delete category");
+                        aria-label: @tr("Delete category {}", cat.name);
                         variant: ButtonVariant.ghost;
-                        size: ButtonSize.sm;
-                        clicked => { root.delete-category-requested(cat.id); }
-                    }
+                        size: Size.sm;
+                        click => { root.delete-category-requested(cat.id); }}
                 }
 
                 for habit in cat.habits : VerticalLayout {
@@ -247,12 +248,11 @@ export component HabitsPage inherits VerticalLayout {
                             font-weight: Type.caption.weight;
                         }
                         Button {
-                            text: @tr("Delete");
-                            accessible-name: @tr("Delete {}", habit.name);
+                            label: @tr("Delete");
+                            aria-label: @tr("Delete {}", habit.name);
                             variant: ButtonVariant.ghost;
-                            size: ButtonSize.sm;
-                            clicked => { root.delete-habit-requested(cat.id, habit.id); }
-                        }
+                            size: Size.sm;
+                            click => { root.delete-habit-requested(cat.id, habit.id); }}
                     }
 
                     // Calendar view: the month's day cells.
@@ -264,12 +264,12 @@ export component HabitsPage inherits VerticalLayout {
                             alignment: start;
 
                             for day in week.days : Button {
-                                text: day.label;
-                                accessible-name: day.date;
-                                variant: day.done ? ButtonVariant.primary : ButtonVariant.secondary;
-                                size: ButtonSize.sm;
-                                clicked => { root.toggle-day-requested(cat.id, habit.id, day.date); }
-                            }
+                                label: day.label;
+                                aria-label: day.date;
+                                variant: day.done ? ButtonVariant.solid : ButtonVariant.outline; 
+                                color: day.done ? UiPalette.primary : UiPalette.neutral;
+                                size: Size.sm;
+                                click => { root.toggle-day-requested(cat.id, habit.id, day.date); }}
                         }
                     }
 
@@ -338,15 +338,14 @@ export component HabitsPage inherits VerticalLayout {
                         text <=> habit-draft;
                     }
                     Button {
-                        text: @tr("Add habit");
+                        label: @tr("Add habit");
                         // The draft is cleared on any non-blank click. The controller refuses a whitespace-only name.
-                        clicked => {
+                        click => {
                             if (habit-draft != "") {
                                 root.add-habit-requested(cat.id, habit-draft);
                                 habit-draft = "";
                             }
-                        }
-                    }
+                        }}
                 }
             }
 
@@ -359,9 +358,8 @@ export component HabitsPage inherits VerticalLayout {
                     text <=> root.new-category;
                 }
                 Button {
-                    text: @tr("Add category");
-                    clicked => { root.add-category-requested(root.new-category); }
-                }
+                    label: @tr("Add category");
+                    click => { root.add-category-requested(root.new-category); }}
             }
         }
     }

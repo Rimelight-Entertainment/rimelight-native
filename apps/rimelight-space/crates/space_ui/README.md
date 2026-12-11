@@ -52,7 +52,7 @@ The gaps below that name a moved component (Button, Table, Tabs and so on) are c
 - Tooltip is not drawn for IconButton yet.
 - The Toast stack has no pause on focus; Tab reach into toast buttons is tested, not verified in an app.
 - No keyboard routes for the rail and sidebar yet.
-- Breadcrumb collapse by item count (`max-visible`), not by window width, and the ellipsis is not clickable to expand. The focus ring is 2 px, a literal as in Link and Tag.
+- Breadcrumb collapse by item count (`max-visible`), not by window width, and the ellipsis is not clickable to expand. The focus ring is 2 px, a literal as in Link and Chip.
 - Card and Section have no whole-card click target; the Card does not draw a border.
 - Tabs has no panel and no vertical orientation; a change of `active` from outside does not move the keyboard focus. Tabs wrap at the ends and do not skip disabled tabs (none exist).
 - Accordion has no Home, End or arrow-key moves between headers, and its bodies are plain text, so a body cannot hold controls.

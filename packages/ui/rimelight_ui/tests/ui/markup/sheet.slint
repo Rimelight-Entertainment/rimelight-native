@@ -1,5 +1,6 @@
 // Test markup for tests/ui/sheet.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 
@@ -33,22 +34,20 @@ export component SlideoverDesk inherits Window {
         x: 20px;
         y: 300px;
         width: 120px;
-        text: "Behind";
-        accessible-name: "Behind";
-        clicked => { root.behind-clicks += 1; }
-    }
+        label: "Behind";
+        aria-label: "Behind";
+        click => { root.behind-clicks += 1; }}
 
     trig := Button {
         x: 20px;
         y: 20px;
         width: 120px;
-        text: "Open";
-        accessible-name: "Open";
-        clicked => {
+        label: "Open";
+        aria-label: "Open";
+        click => {
             trig.focus-me();
             sheet.open();
-        }
-    }
+        }}
 
     sheet := Slideover {
         title: "Filters";
@@ -59,14 +58,13 @@ export component SlideoverDesk inherits Window {
         host-width: root.width;
         host-height: root.height;
         aria-label: "Close filters";
-        actions: [{ text: "Apply", variant: ButtonVariant.primary }];
+        actions: [{ text: "Apply", variant: ButtonVariant.solid }];
         opened => { root.opens += 1; }
         closed => { root.closes += 1; }
 
         Button {
-            text: "Only open";
-            accessible-name: "Only open";
-        }
+            label: "Only open";
+            aria-label: "Only open";}
     }
 }
 
@@ -84,13 +82,12 @@ export component SlideoverPhone inherits Window {
         x: 20px;
         y: 20px;
         width: 120px;
-        text: "Open";
-        accessible-name: "Open";
-        clicked => {
+        label: "Open";
+        aria-label: "Open";
+        click => {
             trig.focus-me();
             sheet.open();
-        }
-    }
+        }}
 
     sheet := Slideover {
         title: "Filters";

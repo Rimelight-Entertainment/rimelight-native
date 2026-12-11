@@ -2,10 +2,11 @@
 // the notification preferences. Every value is loaded from and saved to the server through the settings API. The Rust glue
 // (src/pages/settings.rs) fills the option lists and the current values, and saves each pick. Sign out is in the account menu.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
@@ -199,10 +200,9 @@ export component SettingsModal inherits ModalDialog {
                 if SettingsState.show-notification-permission : HorizontalLayout {
                     alignment: start;
                     Button {
-                        text: @tr("Turn on notifications");
-                        accessible-name: @tr("Turn on notifications");
-                        clicked => { SettingsState.notification-permission-requested(); }
-                    }
+                        label: @tr("Turn on notifications");
+                        aria-label: @tr("Turn on notifications");
+                        click => { SettingsState.notification-permission-requested(); }}
                 }
             }
 

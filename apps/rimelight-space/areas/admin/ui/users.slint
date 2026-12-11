@@ -1,12 +1,13 @@
 // Admin > Users (SP.3e). The people list (search, paging, deactivated people included), a form to add a person, and a detail
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 // panel to change position, department, team, manager and start date, to deactivate or reactivate, to grant or revoke the
 // admin and HR roles, and to delete the person. The data and the actions come from src/users.rs through the `AdminUsersState`
 // global. The page reports `opened` from its `init`, so the list loads whenever its route becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
@@ -199,14 +200,13 @@ export component AdminUsersPage inherits Rectangle {
                 }
             }
             Button {
-                text: "Add user";
-                accessible-name: "Add user";
-                leading-icon: Icons.user-plus;
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "Add user";
+                aria-label: "Add user";
+                leading-icon: "user-plus";
+                variant: ButtonVariant.solid;
+                click => {
                     AdminUsersState.add-open = true;
-                }
-            }
+                }}
         }
 
         if !AdminUsersState.denied && AdminUsersState.state != PageLoadState.loaded : PageState {
@@ -363,15 +363,14 @@ export component AdminUsersPage inherits Rectangle {
                     }
                 }
                 if AdminUsersState.has-more : Button {
-                    text: "Load more";
-                    accessible-name: "Load more people";
-                    size: ButtonSize.sm;
-                    enabled: !AdminUsersState.loading-more;
+                    label: "Load more";
+                    aria-label: "Load more people";
+                    size: Size.sm;
+                    disabled: !(!AdminUsersState.loading-more);
                     loading: AdminUsersState.loading-more;
-                    clicked => {
+                    click => {
                         AdminUsersState.load-more();
-                    }
-                }
+                    }}
             }
         }
     }
@@ -469,13 +468,12 @@ export component AdminUsersPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: "Add user";
-                    accessible-name: "Save new user";
-                    variant: ButtonVariant.primary;
-                    clicked => {
+                    label: "Add user";
+                    aria-label: "Save new user";
+                    variant: ButtonVariant.solid;
+                    click => {
                         AdminUsersState.add-submit();
-                    }
-                }
+                    }}
             }
         }
     }
@@ -518,15 +516,14 @@ export component AdminUsersPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: "Done";
-                    accessible-name: "Done";
-                    variant: ButtonVariant.primary;
-                    clicked => {
+                    label: "Done";
+                    aria-label: "Done";
+                    variant: ButtonVariant.solid;
+                    click => {
                         created-dlg.close();
                         AdminUsersState.created-open = false;
                         AdminUsersState.created-password = "";
-                    }
-                }
+                    }}
             }
         }
     }
@@ -616,55 +613,52 @@ export component AdminUsersPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: "Save changes";
-                    accessible-name: "Save changes";
-                    variant: ButtonVariant.primary;
-                    clicked => {
+                    label: "Save changes";
+                    aria-label: "Save changes";
+                    variant: ButtonVariant.solid;
+                    click => {
                         AdminUsersState.save();
-                    }
-                }
+                    }}
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: AdminUsersState.detail-active ? "Deactivate" : "Reactivate";
-                    accessible-name: AdminUsersState.detail-active ? "Deactivate person" : "Reactivate person";
-                    variant: ButtonVariant.danger;
-                    clicked => {
+                    label: AdminUsersState.detail-active ? "Deactivate" : "Reactivate";
+                    aria-label: AdminUsersState.detail-active ? "Deactivate person" : "Reactivate person";
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
+                    click => {
                         AdminUsersState.set-active(!AdminUsersState.detail-active);
-                    }
-                }
+                    }}
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: AdminUsersState.detail-admin ? "Revoke admin" : "Grant admin";
-                    accessible-name: AdminUsersState.detail-admin ? "Revoke admin role" : "Grant admin role";
-                    clicked => {
+                    label: AdminUsersState.detail-admin ? "Revoke admin" : "Grant admin";
+                    aria-label: AdminUsersState.detail-admin ? "Revoke admin role" : "Grant admin role";
+                    click => {
                         AdminUsersState.set-role("admin", !AdminUsersState.detail-admin);
-                    }
-                }
+                    }}
                 Button {
-                    text: AdminUsersState.detail-hr ? "Revoke HR" : "Grant HR";
-                    accessible-name: AdminUsersState.detail-hr ? "Revoke HR role" : "Grant HR role";
-                    clicked => {
+                    label: AdminUsersState.detail-hr ? "Revoke HR" : "Grant HR";
+                    aria-label: AdminUsersState.detail-hr ? "Revoke HR role" : "Grant HR role";
+                    click => {
                         AdminUsersState.set-role("hr", !AdminUsersState.detail-hr);
-                    }
-                }
+                    }}
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 alignment: start;
                 if AdminUsersState.can-delete : Button {
-                    text: "Delete user";
-                    accessible-name: "Delete person";
-                    variant: ButtonVariant.danger;
-                    clicked => {
+                    label: "Delete user";
+                    aria-label: "Delete person";
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
+                    click => {
                         AdminUsersState.delete-request();
-                    }
-                }
+                    }}
             }
         }
     }
@@ -704,12 +698,11 @@ export component AdminUsersPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: "Retry";
-                    accessible-name: "Retry loading mail inboxes";
-                    clicked => {
+                    label: "Retry";
+                    aria-label: "Retry loading mail inboxes";
+                    click => {
                         AdminUsersState.delete-retry();
-                    }
-                }
+                    }}
             }
             if AdminUsersState.delete-no-target : Banner {
                 tone: BannerTone.warning;
@@ -742,24 +735,23 @@ export component AdminUsersPage inherits Rectangle {
                 spacing: Tokens.space-2;
                 alignment: start;
                 Button {
-                    text: "Delete user";
-                    accessible-name: "Delete person";
-                    variant: ButtonVariant.danger;
+                    label: "Delete user";
+                    aria-label: "Delete person";
+                    variant: ButtonVariant.solid;
+                    color: UiPalette.error;
                     enabled: !AdminUsersState.delete-loading
                         && AdminUsersState.delete-load-error == ""
                         && !AdminUsersState.delete-no-target
                         && (!AdminUsersState.delete-needs-forward || AdminUsersState.delete-forward != "");
-                    clicked => {
+                    click => {
                         AdminUsersState.delete(AdminUsersState.delete-forward);
-                    }
-                }
+                    }}
                 Button {
-                    text: "Cancel";
-                    accessible-name: "Cancel delete";
-                    clicked => {
+                    label: "Cancel";
+                    aria-label: "Cancel delete";
+                    click => {
                         delete-dlg.close();
-                    }
-                }
+                    }}
             }
         }
     }

@@ -3,9 +3,10 @@
 // text on the way in and out (the controller converts by the field's kind). Locked fields and a locked page are
 // read-only.
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { InspectorField } from "types.slint";
 
@@ -96,14 +97,14 @@ export component Inspector inherits Rectangle {
                     spacing: Tokens.space-1;
 
                     for option in field.options : Button {
-                        text: option;
-                        size: ButtonSize.sm;
-                        variant: option == field.value ? ButtonVariant.primary : ButtonVariant.secondary;
-                        enabled: !(field.read-only || root.locked);
-                        clicked => {
+                        label: option;
+                        size: Size.sm;
+                        variant: option == field.value ? ButtonVariant.solid : ButtonVariant.outline; 
+                        color: option == field.value ? UiPalette.primary : UiPalette.neutral;
+                        disabled: !(!(field.read-only || root.locked));
+                        click => {
                             root.field-changed(field.key, option);
-                        }
-                    }
+                        }}
                 }
 
                 // A list: one box per row with its item fields (text inputs, and one integer stepper per axis for a
@@ -172,14 +173,14 @@ export component Inspector inherits Rectangle {
                                         }
 
                                         Button {
-                                            text: "-";
-                                            size: ButtonSize.sm;
-                                            variant: ButtonVariant.secondary;
-                                            enabled: !(field.read-only || root.locked) && cell.steps[a] > 0;
-                                            clicked => {
+                                            label: "-";
+                                            size: Size.sm;
+                                            variant: ButtonVariant.outline;
+                                            color: UiPalette.neutral;
+                                            disabled: !(!(field.read-only || root.locked) && cell.steps[a] > 0);
+                                            click => {
                                                 root.list-step(field.key, r, cell.key, a, -1);
-                                            }
-                                        }
+                                            }}
 
                                         Text {
                                             text: "" + cell.steps[a];
@@ -192,14 +193,14 @@ export component Inspector inherits Rectangle {
                                         }
 
                                         Button {
-                                            text: "+";
-                                            size: ButtonSize.sm;
-                                            variant: ButtonVariant.secondary;
-                                            enabled: !(field.read-only || root.locked) && cell.steps[a] < cell.max;
-                                            clicked => {
+                                            label: "+";
+                                            size: Size.sm;
+                                            variant: ButtonVariant.outline;
+                                            color: UiPalette.neutral;
+                                            disabled: !(!(field.read-only || root.locked) && cell.steps[a] < cell.max);
+                                            click => {
                                                 root.list-step(field.key, r, cell.key, a, 1);
-                                            }
-                                        }
+                                            }}
                                     }
                                 }
                             }
@@ -208,47 +209,47 @@ export component Inspector inherits Rectangle {
                                 spacing: Tokens.space-1;
 
                                 Button {
-                                    text: "Up";
-                                    size: ButtonSize.sm;
-                                    variant: ButtonVariant.secondary;
-                                    enabled: !(field.read-only || root.locked) && row.can-up;
-                                    clicked => {
+                                    label: "Up";
+                                    size: Size.sm;
+                                    variant: ButtonVariant.outline;
+                                    color: UiPalette.neutral;
+                                    disabled: !(!(field.read-only || root.locked) && row.can-up);
+                                    click => {
                                         root.list-move(field.key, r, -1);
-                                    }
-                                }
+                                    }}
 
                                 Button {
-                                    text: "Down";
-                                    size: ButtonSize.sm;
-                                    variant: ButtonVariant.secondary;
-                                    enabled: !(field.read-only || root.locked) && row.can-down;
-                                    clicked => {
+                                    label: "Down";
+                                    size: Size.sm;
+                                    variant: ButtonVariant.outline;
+                                    color: UiPalette.neutral;
+                                    disabled: !(!(field.read-only || root.locked) && row.can-down);
+                                    click => {
                                         root.list-move(field.key, r, 1);
-                                    }
-                                }
+                                    }}
 
                                 Button {
-                                    text: "Remove";
-                                    size: ButtonSize.sm;
-                                    variant: ButtonVariant.secondary;
-                                    enabled: !(field.read-only || root.locked) && field.can-remove;
-                                    clicked => {
+                                    label: "Remove";
+                                    size: Size.sm;
+                                    variant: ButtonVariant.outline;
+                                    color: UiPalette.neutral;
+                                    disabled: !(!(field.read-only || root.locked) && field.can-remove);
+                                    click => {
                                         root.list-remove(field.key, r);
-                                    }
-                                }
+                                    }}
                             }
                         }
                     }
 
                     Button {
-                        text: "Add";
-                        size: ButtonSize.sm;
-                        variant: ButtonVariant.secondary;
-                        enabled: !(field.read-only || root.locked) && field.can-add;
-                        clicked => {
+                        label: "Add";
+                        size: Size.sm;
+                        variant: ButtonVariant.outline;
+                        color: UiPalette.neutral;
+                        disabled: !(!(field.read-only || root.locked) && field.can-add);
+                        click => {
                             root.list-add(field.key);
-                        }
-                    }
+                        }}
                 }
 
                 if (field.kind == "boolean") : Switch {

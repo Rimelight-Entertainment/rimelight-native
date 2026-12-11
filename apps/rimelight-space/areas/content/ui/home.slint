@@ -4,8 +4,9 @@
 // adds New subpage, Move under… and Move up/Move down. The data comes from src/home.rs through the ContentHomeState global. The
 // page reports `opened` from its `init`, so its lists load whenever its route becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
@@ -297,13 +298,12 @@ export component ContentHomePage inherits Rectangle {
                 changed(text) => { ContentHomeState.search(text); }
             }
             Button {
-                text: "New page";
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "New page";
+                variant: ButtonVariant.solid;
+                click => {
                     root.new-template = "";
                     ContentHomeState.open-new();
-                }
-            }
+                }}
         }
 
         // Row 2: the page type filter, the Status choice, the page state segments and the List/Tree view. Each takes its
@@ -444,7 +444,7 @@ export component ContentHomePage inherits Rectangle {
         }
         HorizontalLayout {
             alignment: end;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { ContentHomeState.move-page = ""; } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.move-page = ""; }}
         }
     }
 
@@ -478,7 +478,7 @@ export component ContentHomePage inherits Rectangle {
         }
         HorizontalLayout {
             alignment: end;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { ContentHomeState.move-under-page = ""; } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.move-under-page = ""; }}
         }
     }
 
@@ -534,14 +534,13 @@ export component ContentHomePage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
-            Button { text: "Cancel"; variant: ButtonVariant.ghost; clicked => { ContentHomeState.new-cancel(); } }
+            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.new-cancel(); }}
             Button {
-                text: "Create page";
-                variant: ButtonVariant.primary;
-                clicked => {
+                label: "Create page";
+                variant: ButtonVariant.solid;
+                click => {
                     ContentHomeState.new-create(ContentHomeState.new-picked, new-title.text, new-slug.text, root.new-template);
-                }
-            }
+                }}
         }
     }
 

@@ -6,9 +6,8 @@
 // form are shared Dialogs; trash and delete ask first with the shared Confirm.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and the shared components.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
@@ -21,7 +20,7 @@ import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
-import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { NotesRoute } from "notes.slint";
 
 // One entry of the open thread. `editing` shows its edit field in place of the text.
@@ -138,16 +137,38 @@ export component NotebooksPage inherits Rectangle {
             spacing: Tokens.space-2;
             alignment: start;
 
-            SegmentedControl {
-                segments: [
-                    { label: root.tab-labels[0], icon: Icons.inbox, tooltip: @tr("Active topics") },
-                    { label: root.tab-labels[1], icon: Icons.archive, tooltip: @tr("Archived topics") },
-                    { label: root.tab-labels[2], icon: Icons.trash, tooltip: @tr("Trashed topics") },
-                ];
-                selected: root.tab;
-                control-height: Tokens.size-control-sm;
-                accessible-name: @tr("Topic filter");
-                picked(index) => { root.tab-requested(index); }
+            FieldGroup {
+                size: Size.sm;
+                Button {
+                    label: root.tab-labels[0];
+                    icon: "inbox";
+                    tooltip: @tr("Active topics");
+                    size: Size.sm;
+                    variant: ButtonVariant.ghost;
+                    active: root.tab == 0;
+                    active-variant: ButtonActiveVariant.soft;
+                    click => { root.tab-requested(0); }
+                }
+                Button {
+                    label: root.tab-labels[1];
+                    icon: "archive";
+                    tooltip: @tr("Archived topics");
+                    size: Size.sm;
+                    variant: ButtonVariant.ghost;
+                    active: root.tab == 1;
+                    active-variant: ButtonActiveVariant.soft;
+                    click => { root.tab-requested(1); }
+                }
+                Button {
+                    label: root.tab-labels[2];
+                    icon: "trash";
+                    tooltip: @tr("Trashed topics");
+                    size: Size.sm;
+                    variant: ButtonVariant.ghost;
+                    active: root.tab == 2;
+                    active-variant: ButtonActiveVariant.soft;
+                    click => { root.tab-requested(2); }
+                }
             }
         }
 

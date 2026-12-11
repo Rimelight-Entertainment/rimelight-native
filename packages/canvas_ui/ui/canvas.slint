@@ -12,7 +12,7 @@
 // The text editor sits above the input layer so its TextInput receives the pointer (the input layer would otherwise cover it).
 // In a pop-out window (embedded: true) the same page draws the canvas; the main window shows only the placeholder while it is open.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -98,14 +98,14 @@ component CanvasBusyChip inherits Rectangle {
     }
 }
 
-// A drawing tool button in the toolbar: checkable, selected while the page is in that tool, and a click selects it.
+// A drawing tool button in the toolbar: active while the page is in that tool, and a click selects it.
 component CanvasToolButton inherits Button {
     // The tool name Rust knows ("rect", "ellipse", ...).
     in property <string> tool-name;
     variant: ButtonVariant.ghost;
-    checkable: true;
-    selected: CanvasState.tool == root.tool-name;
-    clicked => {
+    active-variant: ButtonActiveVariant.ghost;
+    active: CanvasState.tool == root.tool-name;
+    click => {
         CanvasState.set-tool(root.tool-name);
     }
 }
@@ -647,57 +647,49 @@ export component CanvasPage inherits Rectangle {
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Rectangle";
                     tooltip: "Rectangle";
-                    tooltip-shortcut: ["R"];
-                    icon: Icons.square;
+                    icon: "square";
                     tool-name: "rect";
                 }
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Ellipse";
                     tooltip: "Ellipse";
-                    tooltip-shortcut: ["O"];
-                    icon: Icons.circle;
+                    icon: "circle";
                     tool-name: "ellipse";
                 }
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Diamond";
                     tooltip: "Diamond";
-                    tooltip-shortcut: ["D"];
-                    icon: Icons.diamond;
+                    icon: "diamond";
                     tool-name: "diamond";
                 }
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Line";
                     tooltip: "Line";
-                    tooltip-shortcut: ["L"];
-                    icon: Icons.slash;
+                    icon: "slash";
                     tool-name: "line";
                 }
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Arrow";
                     tooltip: "Arrow";
-                    tooltip-shortcut: ["A"];
-                    icon: Icons.move-up-right;
+                    icon: "move-up-right";
                     tool-name: "arrow";
                 }
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Pen";
                     tooltip: "Pen";
-                    tooltip-shortcut: ["P"];
-                    icon: Icons.pen-tool;
+                    icon: "pen-tool";
                     tool-name: "pen";
                 }
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Eraser";
                     tooltip: "Eraser";
-                    tooltip-shortcut: ["E"];
-                    icon: Icons.eraser;
+                    icon: "eraser";
                     tool-name: "eraser";
                 }
                 if !CanvasState.read-only : CanvasToolButton {
                     label: "Frame";
                     tooltip: "Frame";
-                    tooltip-shortcut: ["M"];
-                    icon: Icons.frame;
+                    icon: "frame";
                     tool-name: "frame";
                 }
                 if !CanvasState.read-only : Rectangle {
@@ -1219,7 +1211,7 @@ export component CanvasPage inherits Rectangle {
 
             PageState {
                 state: CanvasState.state;
-                icon: Icons.presentation;
+                icon: "presentation";
                 loading-text: "Loading canvas...";
                 error-title: "Could not open this canvas";
                 error-description: "The canvas could not be loaded.";

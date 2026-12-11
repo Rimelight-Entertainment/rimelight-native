@@ -1,7 +1,7 @@
 // Test markup for tests/ui/actions.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
-import { ButtonGroup } from "@rimelight_ui/components/button-group.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Link } from "@rimelight_ui/components/link.slint";
 
 export component ActionsForm inherits Window {
@@ -36,16 +36,25 @@ export component ActionsForm inherits Window {
             aria-label: "Close";
             tooltip: "Close";
             click => { root.close-clicks += 1; }}
-        group := ButtonGroup {
-            segments: [
-                { label: "Day", enabled: true },
-                { label: "Week", enabled: true },
-                { label: "Month", enabled: true },
-            ];
-            segment-clicked(index) => {
-                root.group-clicks += 1;
-                root.group-last = index;
-            }
+        group := FieldGroup {
+            day := Button {
+                label: "Day";
+                click => {
+                    root.group-clicks += 1;
+                    root.group-last = 0;
+                }}
+            week := Button {
+                label: "Week";
+                click => {
+                    root.group-clicks += 1;
+                    root.group-last = 1;
+                }}
+            month := Button {
+                label: "Month";
+                click => {
+                    root.group-clicks += 1;
+                    root.group-last = 2;
+                }}
         }
         link := Link {
             label: "Read the notes";
@@ -55,7 +64,7 @@ export component ActionsForm inherits Window {
 
     // Test hooks: fire the Save button's, the Month segment's and the link's own callbacks, as a click does.
     public function click-save() { save.clicked(); }
-    public function click-month() { group.segment-clicked(2); }
+    public function click-month() { month.test-click(); }
     public function click-link() { link.clicked(); }
     // Test hooks: a click on the disabled and the loading button, as their pointer areas run it (no callback fires).
     public function click-disabled() { disabled-btn.test-click(); }

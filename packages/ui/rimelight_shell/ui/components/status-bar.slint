@@ -52,13 +52,12 @@ export component StatusPin inherits StatusButton {
     in-out property <bool> pinned: false;
     callback toggled(bool);
 
-    icon: Icons.pin;
+    icon: "lucide:pin";
     label: root.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
     tooltip: root.label;
-    selected: root.pinned;
-    checkable: true;
+    active: root.pinned;
 
-    clicked => {
+    click => {
         root.pinned = !root.pinned;
         root.toggled(root.pinned);
     }
@@ -80,17 +79,17 @@ export component StatusZoom inherits HorizontalLayout {
     }
 
     StatusButton {
-        icon: Icons.zoom-out;
+        icon: "lucide:zoom-out";
         label: "Zoom out";
         tooltip: "Zoom out";
-        clicked => { root.set-zoom(round(root.zoom-percent) - 10); }
+        click => { root.set-zoom(round(root.zoom-percent) - 10); }
     }
 
     StatusButton {
-        icon: Icons.undo-2;
+        icon: "lucide:undo-2";
         label: "Reset zoom to 100%";
         tooltip: "Reset zoom to 100%";
-        clicked => { root.set-zoom(100); }
+        click => { root.set-zoom(100); }
     }
 
     // 10 percent steps, the same as Ctrl+plus and Ctrl+minus: only 11 zoom levels exist, so each is laid out once.
@@ -122,10 +121,10 @@ export component StatusZoom inherits HorizontalLayout {
     }
 
     StatusButton {
-        icon: Icons.zoom-in;
+        icon: "lucide:zoom-in";
         label: "Zoom in";
         tooltip: "Zoom in";
-        clicked => { root.set-zoom(round(root.zoom-percent) + 10); }
+        click => { root.set-zoom(round(root.zoom-percent) + 10); }
     }
 }
 
@@ -223,7 +222,7 @@ export component StatusLanguage inherits Rectangle {
     lang-btn := StatusButton {
         width: parent.width;
         height: parent.height;
-        icon: Icons.languages;
+        icon: "lucide:languages";
         label: "Language";
         tooltip: "Language";
         pointer-pressed => { lang.trigger-pressed(); }
@@ -341,11 +340,11 @@ export component StatusJobs inherits Rectangle {
         alignment: start;
 
         if root.jobs.length > 0 : jobs-btn := StatusButton {
-            icon: Icons.activity;
+            icon: "lucide:activity";
             label: "Background jobs";
             tooltip: "Background jobs";
             pointer-pressed => { jobs-pop.trigger-pressed(); }
-            clicked => {
+            click => {
                 jobs-btn.focus-me();
                 jobs-pop.trigger-clicked();
                 root.jobs-clicked();

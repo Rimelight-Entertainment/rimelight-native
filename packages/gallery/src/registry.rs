@@ -183,16 +183,20 @@ const ORDER: &[Entry] = &[
     }),
     Entry::Generated("components/button"),
     Entry::Own(Story {
-        id: "components/icon-button",
-        title: "Icon button",
+        id: "components/field-group",
+        title: "Field group",
         section: Section::Components,
-        variants: &[DEFAULT],
-    }),
-    Entry::Own(Story {
-        id: "components/button-group",
-        title: "Button group",
-        section: Section::Components,
-        variants: &[DEFAULT],
+        variants: &[
+            DEFAULT,
+            Variant {
+                name: "icons",
+                after_render: AfterRender::None,
+            },
+            Variant {
+                name: "disabled",
+                after_render: AfterRender::None,
+            },
+        ],
     }),
     Entry::Generated("components/link"),
     Entry::Generated("components/badge"),
@@ -989,22 +993,6 @@ const ORDER: &[Entry] = &[
             },
             Variant {
                 name: "empty",
-                after_render: AfterRender::None,
-            },
-        ],
-    }),
-    Entry::Own(Story {
-        id: "components/segmented-control",
-        title: "Segmented control",
-        section: Section::Components,
-        variants: &[
-            DEFAULT,
-            Variant {
-                name: "icons",
-                after_render: AfterRender::None,
-            },
-            Variant {
-                name: "disabled",
                 after_render: AfterRender::None,
             },
         ],

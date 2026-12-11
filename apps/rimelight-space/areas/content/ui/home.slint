@@ -4,16 +4,15 @@
 // adds New subpage, Move under… and Move up/Move down. The data comes from src/home.rs through the ContentHomeState global. The
 // page reports `opened` from its `init`, so its lists load whenever its route becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
-import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
@@ -332,31 +331,72 @@ export component ContentHomePage inherits Rectangle {
                     ContentHomeState.status-picked(value);
                 }
             }
-            SegmentedControl {
-                segments: [
-                    { label: "Active", icon: Icons.inbox, tooltip: "Active pages" },
-                    { label: "Archived", icon: Icons.archive, tooltip: "Archived pages" },
-                    { label: "Trashed", icon: Icons.trash, tooltip: "Trashed pages" },
-                ];
-                selected: ContentHomeState.page-state-index;
-                enabled: !root.drafts-shown;
-                accessible-name: "Page state";
-                picked(index) => {
-                    ContentHomeState.page-state-index = index;
-                    ContentHomeState.page-state-picked(index);
+            FieldGroup {
+                Button {
+                    label: "Active";
+                    icon: "inbox";
+                    tooltip: "Active pages";
+                    variant: ButtonVariant.ghost;
+                    active: ContentHomeState.page-state-index == 0;
+                    active-variant: ButtonActiveVariant.soft;
+                    disabled: root.drafts-shown;
+                    click => {
+                        ContentHomeState.page-state-index = 0;
+                        ContentHomeState.page-state-picked(0);
+                    }
+                }
+                Button {
+                    label: "Archived";
+                    icon: "archive";
+                    tooltip: "Archived pages";
+                    variant: ButtonVariant.ghost;
+                    active: ContentHomeState.page-state-index == 1;
+                    active-variant: ButtonActiveVariant.soft;
+                    disabled: root.drafts-shown;
+                    click => {
+                        ContentHomeState.page-state-index = 1;
+                        ContentHomeState.page-state-picked(1);
+                    }
+                }
+                Button {
+                    label: "Trashed";
+                    icon: "trash";
+                    tooltip: "Trashed pages";
+                    variant: ButtonVariant.ghost;
+                    active: ContentHomeState.page-state-index == 2;
+                    active-variant: ButtonActiveVariant.soft;
+                    disabled: root.drafts-shown;
+                    click => {
+                        ContentHomeState.page-state-index = 2;
+                        ContentHomeState.page-state-picked(2);
+                    }
                 }
             }
             // The List or Tree view: for the wiki and docs, Published and Active only.
-            if ContentHomeState.tree-available : SegmentedControl {
-                segments: [
-                    { label: "List", icon: Icons.list, tooltip: "List view" },
-                    { label: "Tree", icon: Icons.folder-open, tooltip: "Tree view" },
-                ];
-                selected: ContentHomeState.tree-view ? 1 : 0;
-                accessible-name: "View";
-                picked(index) => {
-                    ContentHomeState.tree-view = index == 1;
-                    ContentHomeState.view-picked(index);
+            if ContentHomeState.tree-available : FieldGroup {
+                Button {
+                    label: "List";
+                    icon: "list";
+                    tooltip: "List view";
+                    variant: ButtonVariant.ghost;
+                    active: !ContentHomeState.tree-view;
+                    active-variant: ButtonActiveVariant.soft;
+                    click => {
+                        ContentHomeState.tree-view = false;
+                        ContentHomeState.view-picked(0);
+                    }
+                }
+                Button {
+                    label: "Tree";
+                    icon: "folder-open";
+                    tooltip: "Tree view";
+                    variant: ButtonVariant.ghost;
+                    active: ContentHomeState.tree-view;
+                    active-variant: ButtonActiveVariant.soft;
+                    click => {
+                        ContentHomeState.tree-view = true;
+                        ContentHomeState.view-picked(1);
+                    }
                 }
             }
         }

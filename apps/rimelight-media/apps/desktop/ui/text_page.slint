@@ -2,7 +2,7 @@
 // collapsible tree. Rust (src/textctl.rs) fills the status line, the preview blocks and the tree.
 import { LineEdit, ComboBox } from "std-widgets.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -10,7 +10,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { StatusBar, EmptyState, ToolButton } from "widgets.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { SegmentedControl, Segment } from "@rimelight_ui/components/segmented-control.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_ui/components/action-row.slint";
 import { Shell, TextDoc, MdBlock, MdCell, JsonRow } from "state.slint";
@@ -307,19 +307,20 @@ export component TextPage inherits Rectangle {
     property <string> find-text;
     property <string> repl-text;
     // Segment lists of the view and font switches. Each segment's index is the value TextDoc holds (view 0, 1, 2; font 0, 1, 2).
-    property <[Segment]> md-views: [
-        { label: "Editor", icon: Icons.md-editor, tooltip: "Editor only" },
-        { label: "Split", icon: Icons.columns-2, tooltip: "Split: editor and preview" },
-        { label: "Preview", icon: Icons.eye, tooltip: "Preview only" },
+    // Each segment: its accessible name, its icon (an icon name) and its tooltip.
+    property <[{ label: string, icon: string, tooltip: string }]> md-views: [
+        { label: "Editor", icon: "md-editor", tooltip: "Editor only" },
+        { label: "Split", icon: "columns-2", tooltip: "Split: editor and preview" },
+        { label: "Preview", icon: "eye", tooltip: "Preview only" },
     ];
-    property <[Segment]> json-views: [
-        { label: "Editor", icon: Icons.file-code, tooltip: "Editor: edit the JSON text" },
-        { label: "Tree", icon: Icons.list-tree, tooltip: "Tree: browse the JSON, folding its objects and arrays" },
+    property <[{ label: string, icon: string, tooltip: string }]> json-views: [
+        { label: "Editor", icon: "file-code", tooltip: "Editor: edit the JSON text" },
+        { label: "Tree", icon: "list-tree", tooltip: "Tree: browse the JSON, folding its objects and arrays" },
     ];
-    property <[Segment]> text-fonts: [
-        { label: "Mono", icon: Icons.type-mono, tooltip: "Monospace font" },
-        { label: "Sans", icon: Icons.type-sans, tooltip: "Sans-serif font" },
-        { label: "Serif", icon: Icons.type-serif, tooltip: "Serif font" },
+    property <[{ label: string, icon: string, tooltip: string }]> text-fonts: [
+        { label: "Mono", icon: "type-mono", tooltip: "Monospace font" },
+        { label: "Sans", icon: "type-sans", tooltip: "Sans-serif font" },
+        { label: "Serif", icon: "type-serif", tooltip: "Serif font" },
     ];
 
     VerticalLayout {
@@ -340,33 +341,44 @@ export component TextPage inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control's
             // selection is TextDoc.view itself (two-way), so Rust's changes (a new file, a kind change) show too.
-            if TextDoc.markdown: SegmentedControl {
-                segments: root.md-views;
-                selected <=> TextDoc.view;
-                show-labels: false;
-                enabled: TextDoc.has-doc;
-                accessible-name: "Markdown view";
-                control-height: Tokens.size-control-md;
+            if TextDoc.markdown: FieldGroup {
+                for seg[i] in root.md-views : Button {
+                    icon: seg.icon;
+                    tooltip: seg.tooltip;
+                    aria-label: seg.label;
+                    variant: ButtonVariant.ghost;
+                    active: TextDoc.view == i;
+                    active-variant: ButtonActiveVariant.soft;
+                    disabled: !TextDoc.has-doc;
+                    click => { TextDoc.view = i; }
+                }
             }
             // JSON views, as the Markdown ones: the text editor, or the collapsible tree.
-            if TextDoc.json: SegmentedControl {
-                segments: root.json-views;
-                selected <=> TextDoc.view;
-                show-labels: false;
-                enabled: TextDoc.has-doc;
-                accessible-name: "JSON view";
-                control-height: Tokens.size-control-md;
+            if TextDoc.json: FieldGroup {
+                for seg[i] in root.json-views : Button {
+                    icon: seg.icon;
+                    tooltip: seg.tooltip;
+                    aria-label: seg.label;
+                    variant: ButtonVariant.ghost;
+                    active: TextDoc.view == i;
+                    active-variant: ButtonActiveVariant.soft;
+                    disabled: !TextDoc.has-doc;
+                    click => { TextDoc.view = i; }
+                }
             }
             if TextDoc.markdown || TextDoc.json: ToolDivider { }
             // The font of plain text (hidden for a code file, which is always mono). Saved as the font preference by set-text-font.
-            if !TextDoc.code-file: SegmentedControl {
-                segments: root.text-fonts;
-                selected <=> TextDoc.text-font;
-                show-labels: false;
-                enabled: TextDoc.has-doc;
-                accessible-name: "Text font";
-                control-height: Tokens.size-control-md;
-                picked(i) => { TextDoc.set-text-font(i); }
+            if !TextDoc.code-file: FieldGroup {
+                for seg[i] in root.text-fonts : Button {
+                    icon: seg.icon;
+                    tooltip: seg.tooltip;
+                    aria-label: seg.label;
+                    variant: ButtonVariant.ghost;
+                    active: TextDoc.text-font == i;
+                    active-variant: ButtonActiveVariant.soft;
+                    disabled: !TextDoc.has-doc;
+                    click => { TextDoc.set-text-font(i); }
+                }
             }
             if !TextDoc.code-file: ToolDivider { }
             ToolButton {}
@@ -451,7 +463,7 @@ export component TextPage inherits Rectangle {
                 formats: ".bat, .cfg, .conf, .css, .csv, .env, .html, .ini, .js, .json, .log, .markdown, .md, .ps1, .rs, .sh, .text, .toml, .ts, .txt, .xml, .yaml, .yml";
                 open-text: "Open a file";
                 new-text: "New text file";
-                new-icon: Icons.file-plus;
+                new-icon: "lucide:file-plus";
                 recents: Shell.recents-text;
                 open => { Shell.open-file(); }
                 new-file => { TextDoc.new-doc(); }

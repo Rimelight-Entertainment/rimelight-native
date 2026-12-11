@@ -1,11 +1,11 @@
-//! S3 action components: Button, IconButton, ButtonGroup and Link, driven by real key events
+//! S3 action components: Button, IconButton, FieldGroup (of Buttons) and Link, driven by real key events
 //! (`WindowEvent::KeyPressed` and `KeyReleased` through `Window::dispatch_event`) and real pointer clicks
 //! (the form's `click-*` hooks, which run the action a pointer click runs), on the testing backend. The same paths as
 //! `tests/ui/keyboard.rs`.
 //!
-//! Checks the interaction rules of the Button, IconButton, ButtonGroup and Link:
+//! Checks the interaction rules of the Button, IconButton, FieldGroup and Link:
 //! click fires; disabled and loading do not; Tab reaches a button and Enter and Space activate it; a disabled button
-//! is skipped by Tab; an icon button exposes its label; a button group segment click and Enter; a link click and Enter.
+//! is skipped by Tab; an icon button exposes its label; a field group button click and Enter; a link click and Enter.
 //!
 //! One test function, because the testing backend can be installed once per process.
 
@@ -95,7 +95,7 @@ pub fn action_components_click_keys_and_labels() {
     press(&ui, Key::Space);
     assert_eq!(ui.get_close_clicks(), 1, "Space activates the icon button");
 
-    // Button group: one tab stop per segment. Enter chooses Day, Tab to Week, Space chooses Week.
+    // Field group of Buttons: one tab stop per button. Enter chooses Day, Tab to Week, Space chooses Week.
     press(&ui, Key::Tab);
     press(&ui, Key::Return);
     assert_eq!(ui.get_group_last(), 0, "Enter on the first segment");

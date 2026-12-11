@@ -50,7 +50,12 @@ export component QuickAction inherits Rectangle {
 
     // The round button. The primary colours of the Button family (rest, hover, pressed), round instead of rounded corners.
     // The radius is exactly half the height (a true circle); the focus ring is a border on this same rectangle.
-    Rectangle {
+    tip := Tooltip {
+        body: "Quick action";
+
+        trigger << Rectangle {
+        width: root.width;
+        height: root.height;
         border-radius: self.height / 2;
         background: ta.pressed ? Tokens.button-primary-bg-active
             : (ta.has-hover ? Tokens.button-primary-bg-hover : Tokens.button-primary-bg);
@@ -67,6 +72,7 @@ export component QuickAction inherits Rectangle {
             y: round((parent.height - self.height) / 2 / 1px) * 1px;
             source: Icons.plus;
             colorize: Tokens.button-primary-text;
+        }
         }
     }
 
@@ -95,14 +101,6 @@ export component QuickAction inherits Rectangle {
                 pop.trigger-pressed();
             }
         }
-    }
-
-    tip := Tooltip {
-        text: "Quick action";
-        anchor-width: root.width;
-        anchor-height: root.height;
-        anchor-focused: fs.has-focus;
-        anchor-hovered: ta.has-hover;
     }
 
     // Closes the menu when it is open (the shell's Back key, gaps D7). True when it was open.
@@ -168,8 +166,6 @@ export component QuickAction inherits Rectangle {
                     leading-icon: item.icon;
                     variant: ButtonVariant.ghost;
                     size: Size.sm;
-                    elide: true;
-                    elide-gutter: Tokens.space-2;
                     block: true;
                     disabled: !(item.enabled);
                     click => {

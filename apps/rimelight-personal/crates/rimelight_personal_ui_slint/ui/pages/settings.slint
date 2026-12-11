@@ -2,12 +2,11 @@
 // the notification preferences. Every value is loaded from and saved to the server through the settings API. The Rust glue
 // (src/pages/settings.rs) fills the option lists and the current values, and saves each pick. Sign out is in the account menu.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
@@ -126,16 +125,33 @@ export component SettingsModal inherits ModalDialog {
 
                 SettingsSubheader { text: @tr("Theme"); }
                 // The theme values are "system", "light" and "dark", in this display order.
-                SegmentedControl {
-                    segments: [
-                        { label: @tr("System"), icon: Icons.monitor, tooltip: @tr("Follow the system theme") },
-                        { label: @tr("Light"), icon: Icons.sun, tooltip: @tr("Light theme") },
-                        { label: @tr("Dark"), icon: Icons.moon, tooltip: @tr("Dark theme") },
-                    ];
-                    selected: SettingsState.theme == "system" ? 0 : (SettingsState.theme == "light" ? 1 : 2);
-                    accessible-name: @tr("Theme");
-                    picked(i) => {
-                        SettingsState.theme-picked(i == 0 ? "system" : (i == 1 ? "light" : "dark"));
+                FieldGroup {
+                    Button {
+                        label: @tr("System");
+                        icon: "monitor";
+                        tooltip: @tr("Follow the system theme");
+                        variant: ButtonVariant.ghost;
+                        active: SettingsState.theme == "system";
+                        active-variant: ButtonActiveVariant.soft;
+                        click => { SettingsState.theme-picked("system"); }
+                    }
+                    Button {
+                        label: @tr("Light");
+                        icon: "sun";
+                        tooltip: @tr("Light theme");
+                        variant: ButtonVariant.ghost;
+                        active: SettingsState.theme == "light";
+                        active-variant: ButtonActiveVariant.soft;
+                        click => { SettingsState.theme-picked("light"); }
+                    }
+                    Button {
+                        label: @tr("Dark");
+                        icon: "moon";
+                        tooltip: @tr("Dark theme");
+                        variant: ButtonVariant.ghost;
+                        active: SettingsState.theme == "dark";
+                        active-variant: ButtonActiveVariant.soft;
+                        click => { SettingsState.theme-picked("dark"); }
                     }
                 }
 

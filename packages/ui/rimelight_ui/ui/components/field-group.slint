@@ -1,0 +1,85 @@
+// FieldGroup. Spec: packages/design/spec/components/FieldGroup.json. It folds ButtonGroup and SegmentedControl (D9).
+// A row of attached controls with one shared border and radius, clipped to the frame. The children are Buttons. Each
+// Button shows the selection with its own `active` prop, and the caller updates its selection in the Button's `click`.
+// The spec has no controlled value, so the group holds no selection state.
+//
+// The look comes from the theme slots "root", "leading" and "trailing" through Ui.box. The web `ui` strings and `class`
+// append to them.
+//
+// Gaps against the spec (not expressible in Slint here): `orientation` is not built, because Slint allows one @children per
+// component and a vertical layout cannot hold the same children; `size` does not reach the children (a component cannot set
+// another's props), so it only selects the theme's sizes for this group; the joined-edge styling of children is not drawn,
+// because a child Button has no input for its position in the group.
+import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+
+// The web `ui` prop: one utility string per theme slot, appended after the theme's own classes.
+export struct FieldGroupUi {
+    root: string,
+    leading: string,
+    trailing: string,
+}
+
+export component FieldGroup inherits Rectangle {
+    // Size of the group's theme variant.
+    in property <Size> size: Size.md;
+    // Per-slot utility strings (web `ui` prop) and extra root classes (web `class` prop).
+    in property <FieldGroupUi> ui;
+    in property <string> class;
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    out property <string> variant-key: "size=" + root.size-name(root.size);
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("field-group", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("field-group", "leading", root.variant-key,
+        root.ui.leading, root.rest, root.rest, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("field-group", "trailing", root.variant-key,
+        root.ui.trailing, root.rest, root.rest, Ui.env);
+
+    // The frame: one border and radius shared by the children, and the children are clipped to it.
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    clip: true;
+    horizontal-stretch: root-style.fill-width ? 1 : 0;
+    min-height: row.preferred-height;
+    max-height: row.preferred-height;
+
+    // The leading slot: content before the group. Empty by default.
+    slot leading << leading-default := Rectangle {
+        width: 0px;
+        background: leading-style.background;
+    }
+
+    // The trailing slot: content after the group. Empty by default.
+    slot trailing << trailing-default := Rectangle {
+        width: 0px;
+        background: trailing-style.background;
+    }
+
+    row := HorizontalLayout {
+        spacing: 0px;
+        alignment: start;
+
+        leading {}
+
+        // The attached controls (Buttons).
+        @children
+
+        trailing {}
+    }
+}

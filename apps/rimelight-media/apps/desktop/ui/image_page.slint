@@ -260,7 +260,7 @@ export component ImagePage inherits Rectangle {
             // The proportions lock: when on, typing one side sets the other.
             ToolButton {                icon: "lock";
                 aria-label: Viewer.resize-keep ? "Proportions locked" : "Proportions free"; tooltip: Viewer.resize-keep ? "Proportions locked" : "Proportions free";
-                active: Viewer.resize-keep; ghost-toggle: true;
+                active: Viewer.resize-keep;
                 click => { Viewer.resize-keep = !Viewer.resize-keep; }}
             ToolDivider { }
             Chip { text: "25%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.25) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.25) + ""; } }
@@ -276,26 +276,26 @@ export component ImagePage inherits Rectangle {
             cancel => { Viewer.set-mode(""); }
             confirm => { Viewer.apply-marks(); }
             // The hand pans the view (drag with the left button; the middle button pans in every tool).
-            ToolButton { icon: "hand"; aria-label: "Hand (H): drag to pan the view"; tooltip: "Hand (H): drag to pan the view"; active: Viewer.tool == 11; ghost-toggle: true; click => { Viewer.set-tool(11); }}
+            ToolButton { icon: "hand"; aria-label: "Hand (H): drag to pan the view"; tooltip: "Hand (H): drag to pan the view"; active: Viewer.tool == 11; click => { Viewer.set-tool(11); }}
             ToolDivider { }
-            ToolButton { icon: "pencil"; aria-label: "Pen (P)"; tooltip: "Pen (P)"; active: Viewer.tool == 0; ghost-toggle: true; click => { Viewer.set-tool(0); }}
-            ToolButton { icon: "highlighter"; aria-label: "Highlighter (Y)"; tooltip: "Highlighter (Y)"; active: Viewer.tool == 1; ghost-toggle: true; click => { Viewer.set-tool(1); }}
-            ToolButton { icon: "move-up-right"; aria-label: "Arrow (A)"; tooltip: "Arrow (A)"; active: Viewer.tool == 2; ghost-toggle: true; click => { Viewer.set-tool(2); }}
-            ToolButton { icon: "square"; aria-label: "Box (R)"; tooltip: "Box (R)"; active: Viewer.tool == 3; ghost-toggle: true; click => { Viewer.set-tool(3); }}
-            ToolButton { icon: "circle"; aria-label: "Ellipse (O)"; tooltip: "Ellipse (O)"; active: Viewer.tool == 6; ghost-toggle: true; click => { Viewer.set-tool(6); }}
-            ToolButton { icon: "minus"; aria-label: "Line (L)"; tooltip: "Line (L)"; active: Viewer.tool == 7; ghost-toggle: true; click => { Viewer.set-tool(7); }}
-            ToolButton { icon: "type"; aria-label: "Text (T)"; tooltip: "Text (T)"; active: Viewer.tool == 4; ghost-toggle: true; click => { Viewer.set-tool(4); }}
-            ToolButton { icon: "eraser"; aria-label: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; active: Viewer.tool == 5; ghost-toggle: true; click => { Viewer.set-tool(5); }}
+            ToolButton { icon: "pencil"; aria-label: "Pen (P)"; tooltip: "Pen (P)"; active: Viewer.tool == 0; click => { Viewer.set-tool(0); }}
+            ToolButton { icon: "highlighter"; aria-label: "Highlighter (Y)"; tooltip: "Highlighter (Y)"; active: Viewer.tool == 1; click => { Viewer.set-tool(1); }}
+            ToolButton { icon: "move-up-right"; aria-label: "Arrow (A)"; tooltip: "Arrow (A)"; active: Viewer.tool == 2; click => { Viewer.set-tool(2); }}
+            ToolButton { icon: "square"; aria-label: "Box (R)"; tooltip: "Box (R)"; active: Viewer.tool == 3; click => { Viewer.set-tool(3); }}
+            ToolButton { icon: "circle"; aria-label: "Ellipse (O)"; tooltip: "Ellipse (O)"; active: Viewer.tool == 6; click => { Viewer.set-tool(6); }}
+            ToolButton { icon: "minus"; aria-label: "Line (L)"; tooltip: "Line (L)"; active: Viewer.tool == 7; click => { Viewer.set-tool(7); }}
+            ToolButton { icon: "type"; aria-label: "Text (T)"; tooltip: "Text (T)"; active: Viewer.tool == 4; click => { Viewer.set-tool(4); }}
+            ToolButton { icon: "eraser"; aria-label: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; active: Viewer.tool == 5; click => { Viewer.set-tool(5); }}
             // The eraser's mode: whole marks, or a pixel eraser that paints out only the ink.
             if Viewer.tool == 5: Button { label: "Object"; variant: Viewer.pixel-eraser ? ButtonVariant.ghost : ButtonVariant.outline;  color: Viewer.pixel-eraser ? UiPalette.primary : UiPalette.neutral; click => { Viewer.pixel-eraser = false; }}
             if Viewer.tool == 5: Button { label: "Pixel"; variant: Viewer.pixel-eraser ? ButtonVariant.outline : ButtonVariant.ghost;  color: Viewer.pixel-eraser ? UiPalette.neutral : UiPalette.primary; click => { Viewer.pixel-eraser = true; }}
             ToolDivider { }
-            ToolButton { icon: "brush"; aria-label: "Fill the box or ellipse with the colour (F)"; tooltip: "Fill the box or ellipse with the colour (F)"; active: Viewer.fill-shape; ghost-toggle: true; disabled: !(Viewer.tool == 3 || Viewer.tool == 6); click => { Viewer.fill-shape = !Viewer.fill-shape; }}
+            ToolButton { icon: "brush"; aria-label: "Fill the box or ellipse with the colour (F)"; tooltip: "Fill the box or ellipse with the colour (F)"; active: Viewer.fill-shape; disabled: !(Viewer.tool == 3 || Viewer.tool == 6); click => { Viewer.fill-shape = !Viewer.fill-shape; }}
             ToolDivider { }
-            ToolButton { icon: "pipette"; aria-label: "Eyedropper (I): take a colour from the picture"; tooltip: "Eyedropper (I): take a colour from the picture"; active: Viewer.tool == 8; ghost-toggle: true; click => { Viewer.set-tool(8); }}
-            ToolButton { icon: "paint-bucket"; aria-label: "Paint bucket (G): fill an area"; tooltip: "Paint bucket (G): fill an area"; active: Viewer.tool == 9; ghost-toggle: true; click => { Viewer.set-tool(9); }}
+            ToolButton { icon: "pipette"; aria-label: "Eyedropper (I): take a colour from the picture"; tooltip: "Eyedropper (I): take a colour from the picture"; active: Viewer.tool == 8; click => { Viewer.set-tool(8); }}
+            ToolButton { icon: "paint-bucket"; aria-label: "Paint bucket (G): fill an area"; tooltip: "Paint bucket (G): fill an area"; active: Viewer.tool == 9; click => { Viewer.set-tool(9); }}
             // The select tool also picks a mark and drags it (what the Move tool did), so moves stay here.
-            ToolButton { icon: "square-dashed"; aria-label: "Select (V): drag out a selection, or drag a mark"; tooltip: "Select (V): drag out a selection, or drag a mark"; active: Viewer.tool == 10; ghost-toggle: true; click => { Viewer.set-tool(10); }}
+            ToolButton { icon: "square-dashed"; aria-label: "Select (V): drag out a selection, or drag a mark"; tooltip: "Select (V): drag out a selection, or drag a mark"; active: Viewer.tool == 10; click => { Viewer.set-tool(10); }}
             ToolDivider { }
             // Thickness, 1 to 40 px: the slider and its label centred on the row, the label hugging its text.
             Rectangle {
@@ -920,7 +920,7 @@ export component ImagePage inherits Rectangle {
                     formats: ".3fr, .arw, .avif, .bmp, .cr2, .cr3, .dng, .erf, .gif, .heic, .heif, .hif, .ico, .iiq, .jfif, .jpeg, .jpg, .kdc, .mrw, .nef, .nrw, .orf, .pef, .png, .raf, .rw2, .rwl, .sr2, .srf, .srw, .svg, .webp, .x3f";
                     open-text: "Open a file";
                     new-text: "New canvas";
-                    new-icon: Icons.brush;
+                    new-icon: "lucide:brush";
                     recents: Shell.recents-image;
                     open => { Shell.open-file(); }
                     new-file => { Shell.new-canvas(1, "", "", false); }

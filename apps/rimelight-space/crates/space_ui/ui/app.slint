@@ -2257,10 +2257,10 @@ export component AppWindow inherits Window {
             Rectangle { horizontal-stretch: 1; }
 
             bar-record := StatusButton {
-                icon: Icons.video;
+                icon: "lucide:video";
                 label: "Record";
                 tooltip: "Record";
-                clicked => { root.record-clicked(); }
+                click => { root.record-clicked(); }
             }
 
             StatusZoom {
@@ -2269,17 +2269,17 @@ export component AppWindow inherits Window {
             }
 
             bar-fullscreen := StatusButton {
-                icon: Icons.maximize;
+                icon: "lucide:maximize";
                 label: "Full screen";
                 tooltip: "Fullscreen (F11)";
-                clicked => { root.fullscreen-clicked(); }
+                click => { root.fullscreen-clicked(); }
             }
 
             bar-shortcuts := StatusButton {
-                icon: Icons.keyboard;
+                icon: "lucide:keyboard";
                 label: "Shortcuts";
                 tooltip: "Shortcuts";
-                clicked => {
+                click => {
                     // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
                     bar-shortcuts.focus-me();
                     root.open-shortcuts();
@@ -2295,7 +2295,7 @@ export component AppWindow inherits Window {
                 icon: root.theme-icon;
                 label: root.theme-label;
                 tooltip: root.theme-label;
-                clicked => { root.theme-clicked(); }
+                click => { root.theme-clicked(); }
             }
 
             if root.pin-supported : bar-pin := StatusPin {
@@ -2317,12 +2317,15 @@ export component AppWindow inherits Window {
             width: 0px;
             height: 0px;
 
+            // Zero-sized: a Tooltip's hover area would take the clicks on the tab under it, so the bubble anchors on the
+            // tab's top left point (the tab's width is not passed to the Tooltip).
             Tooltip {
-                text: root.tip-text;
+                body: root.tip-text;
                 placement: TooltipPlacement.bottom;
-                anchor-width: root.tip-w;
-                anchor-height: root.tip-h;
-                forced-open: root.tip-shown;
+                open: root.tip-shown;
+                width: 0px;
+                height: 0px;
+                trigger << Rectangle { }
             }
         }
     }

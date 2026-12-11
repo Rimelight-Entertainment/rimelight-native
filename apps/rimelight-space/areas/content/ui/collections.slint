@@ -4,14 +4,13 @@
 // label, required, options). State is ContentCollectionsState (the name is kept from the old route). The dialog's Save and
 // Cancel are its footer actions.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { IconOption } from "@rimelight_design/generated/icons.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
@@ -145,19 +144,42 @@ export component ContentCollectionsPage inherits Rectangle {
                 }}
         }
         HorizontalLayout {
-            SegmentedControl {
-                segments: [
-                    { label: "Wiki", icon: Icons.book-open, tooltip: "Wiki page types" },
-                    { label: "Blog", icon: Icons.newspaper, tooltip: "Blog page types" },
-                    { label: "Docs", icon: Icons.file-text, tooltip: "Docs page types" },
-                    { label: "Legal", icon: Icons.shield, tooltip: "Legal page types" },
-                ];
-                selected: ContentCollectionsState.collection == "wiki" ? 0
-                    : (ContentCollectionsState.collection == "blog" ? 1
-                    : (ContentCollectionsState.collection == "docs" ? 2 : 3));
-                accessible-name: "Collection";
-                picked(i) => {
-                    ContentCollectionsState.select-collection(i == 0 ? "wiki" : (i == 1 ? "blog" : (i == 2 ? "docs" : "legal")));
+            FieldGroup {
+                Button {
+                    label: "Wiki";
+                    icon: "book-open";
+                    tooltip: "Wiki page types";
+                    variant: ButtonVariant.ghost;
+                    active: ContentCollectionsState.collection == "wiki";
+                    active-variant: ButtonActiveVariant.soft;
+                    click => { ContentCollectionsState.select-collection("wiki"); }
+                }
+                Button {
+                    label: "Blog";
+                    icon: "newspaper";
+                    tooltip: "Blog page types";
+                    variant: ButtonVariant.ghost;
+                    active: ContentCollectionsState.collection == "blog";
+                    active-variant: ButtonActiveVariant.soft;
+                    click => { ContentCollectionsState.select-collection("blog"); }
+                }
+                Button {
+                    label: "Docs";
+                    icon: "file-text";
+                    tooltip: "Docs page types";
+                    variant: ButtonVariant.ghost;
+                    active: ContentCollectionsState.collection == "docs";
+                    active-variant: ButtonActiveVariant.soft;
+                    click => { ContentCollectionsState.select-collection("docs"); }
+                }
+                Button {
+                    label: "Legal";
+                    icon: "shield";
+                    tooltip: "Legal page types";
+                    variant: ButtonVariant.ghost;
+                    active: ContentCollectionsState.collection == "legal";
+                    active-variant: ButtonActiveVariant.soft;
+                    click => { ContentCollectionsState.select-collection("legal"); }
                 }
             }
         }

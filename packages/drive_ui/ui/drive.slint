@@ -13,7 +13,7 @@
 //
 // Scrolling uses the shared ScrollArea. No colour, size or font literal lives here.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -31,7 +31,7 @@ import { Dialog, DialogSize, DialogAction, Confirm } from "@rimelight_ui/compone
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -285,7 +285,7 @@ component DriveItemMenu inherits Rectangle {
 
 // The toolbar of the asset browser, top to bottom: the breadcrumbs (inside a folder), the action row (search on the left;
 // New folder, Upload folder, Upload on the right), the type tabs (Trash on the right), the tag filter (when there are tags), and the sort (left) with
-// the grid or list SegmentedControl (right). `query` is two-way; the app debounces `query-changed`.
+// the grid or list FieldGroup (right). `query` is two-way; the app debounces `query-changed`.
 //
 // Type index: 0 all, 1 images, 2 video, 3 audio, 4 documents, 5 archives, 6 other.
 // Sort index: 0 name, 1 size, 2 date. `sort-picked` on the active key means "flip the direction" to the app.
@@ -338,8 +338,6 @@ export component DriveToolbar inherits VerticalLayout {
                 label: crumb.name;
                 variant: ButtonVariant.link;
                 size: Size.sm;
-                elide: true;
-                elide-gutter: 0px;
                 click => { root.crumb-activated(crumb.id); }}
         }
     }
@@ -443,7 +441,7 @@ export component DriveToolbar inherits VerticalLayout {
                 variant: root.sort-index == index ? ButtonVariant.solid : ButtonVariant.ghost; 
                 color: root.sort-index == index ? UiPalette.primary : UiPalette.primary;
                 size: Size.sm;
-                trailing-icon: root.sort-index != index ? Icons.chevrons-up-down : root.sort-desc ? Icons.arrow-down : Icons.arrow-up;
+                trailing-icon: root.sort-index != index ? "chevrons-up-down" : root.sort-desc ? "arrow-down" : "arrow-up";
                 click => { root.sort-picked(index); }}
         }
 
@@ -451,15 +449,28 @@ export component DriveToolbar inherits VerticalLayout {
             horizontal-stretch: 1;
         }
 
-        SegmentedControl {
-            segments: [
-                { label: @tr("Grid"), icon: Icons.layout-dashboard, tooltip: @tr("Grid view") },
-                { label: @tr("List"), icon: Icons.list, tooltip: @tr("List view") },
-            ];
-            selected: root.grid-view ? 0 : 1;
-            control-height: Tokens.size-control-sm;
-            accessible-name: @tr("View");
-            picked(index) => { root.grid-view-requested(index == 0); }
+        FieldGroup {
+            size: Size.sm;
+            Button {
+                label: @tr("Grid");
+                icon: "layout-dashboard";
+                tooltip: @tr("Grid view");
+                size: Size.sm;
+                variant: ButtonVariant.ghost;
+                active: root.grid-view;
+                active-variant: ButtonActiveVariant.soft;
+                click => { root.grid-view-requested(true); }
+            }
+            Button {
+                label: @tr("List");
+                icon: "list";
+                tooltip: @tr("List view");
+                size: Size.sm;
+                variant: ButtonVariant.ghost;
+                active: !root.grid-view;
+                active-variant: ButtonActiveVariant.soft;
+                click => { root.grid-view-requested(false); }
+            }
         }
     }
 }

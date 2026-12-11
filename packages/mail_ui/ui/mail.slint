@@ -325,32 +325,32 @@ export global MailState {
 
 // The icon for a folder key (see MailFolderRow.icon).
 export global MailFolderIcons {
-    public pure function icon(name: string) -> image {
+    public pure function icon(name: string) -> string {
         if name == "inbox" {
-            return Icons.inbox;
+            return "inbox";
         }
         if name == "sent" {
-            return Icons.send;
+            return "send";
         }
         if name == "drafts" {
-            return Icons.file-pen;
+            return "lucide:file-pen";
         }
         if name == "starred" {
-            return Icons.star;
+            return "star";
         }
         if name == "archive" {
-            return Icons.archive;
+            return "lucide:archive";
         }
         if name == "trash" {
-            return Icons.trash;
+            return "lucide:trash";
         }
         if name == "scheduled" {
-            return Icons.clock;
+            return "clock";
         }
         if name == "spam" {
-            return Icons.ban;
+            return "lucide:ban";
         }
-        return Icons.folder;
+        return "lucide:folder";
     }
 }
 
@@ -598,7 +598,7 @@ export component MailPage inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
                             Image {
-                                source: MailFolderIcons.icon(folder.icon);
+                                source: Icons.icon-for(MailFolderIcons.icon(folder.icon));
                                 colorize: folder.selected ? Tokens.text-primary : Tokens.text-muted;
                                 width: Tokens.icon-small;
                                 height: Tokens.icon-small;
@@ -713,7 +713,6 @@ export component MailPage inherits Rectangle {
                                 label: inbox.name;
                                 aria-label: inbox.name;
                                 size: Size.sm;
-                                elide: true;
                                 variant: inbox.selected ? ButtonVariant.solid : ButtonVariant.outline; 
                                 color: inbox.selected ? UiPalette.primary : UiPalette.neutral;
                                 click => {
@@ -723,7 +722,6 @@ export component MailPage inherits Rectangle {
                                 label: folder.label;
                                 aria-label: folder.label;
                                 size: Size.sm;
-                                elide: true;
                                 leading-icon: MailFolderIcons.icon(folder.icon);
                                 variant: folder.selected ? ButtonVariant.solid : ButtonVariant.ghost; 
                                 color: folder.selected ? UiPalette.primary : UiPalette.primary;
@@ -734,7 +732,6 @@ export component MailPage inherits Rectangle {
                                 label: tag.name;
                                 aria-label: "Filter by label " + tag.name;
                                 size: Size.sm;
-                                elide: true;
                                 variant: tag.selected ? ButtonVariant.solid : ButtonVariant.ghost; 
                                 color: tag.selected ? UiPalette.primary : UiPalette.primary;
                                 click => {
@@ -1313,7 +1310,6 @@ export component MailPage inherits Rectangle {
                                         aria-label: "Make " + address + " an inbox";
                                         variant: ButtonVariant.ghost;
                                         size: Size.sm;
-                                        elide: true;
                                         max-width: 280px;
                                         leading-icon: "plus";
                                         click => {

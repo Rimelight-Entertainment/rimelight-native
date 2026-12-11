@@ -11,7 +11,7 @@ import { Ui, UiState, BoxStyle, UiTextStyle, Router, UiText, UiCursor } from "..
 import { ButtonVariant, ButtonShape, ButtonJustify, ButtonActiveVariant, ButtonType, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Tooltip, TooltipHub } from "tooltip.slint";
+import { TooltipHub } from "tooltip.slint";
 
 // The web `ui` prop: one utility string per theme slot, appended after the theme's own classes.
 export struct ButtonUi {
@@ -39,7 +39,8 @@ export component Button {
     in property <string> trailing-icon;
     // Image URL before the label. Not drawn natively: Slint cannot load an image from a runtime string.
     in property <string> avatar;
-    // Hover and focus text. Required for an icon-only button.
+    // The text an icon-only button is named by. The visible hover and focus text is a Tooltip around the button
+    // (`Tooltip { body: ...; trigger << Button { ... } }`); Button draws none itself.
     in property <string> tooltip;
     // Toggled-on state (toggles and segmented controls). Applies `active-color` and `active-variant`.
     in property <bool> active: false;
@@ -310,10 +311,10 @@ export component Button {
         }
     }
 
-    // Hover and focus text, shown by the Tooltip (tier 1, its own API: `body`).
-    tip := Tooltip {
-        body: root.tooltip;
-    }
+    // The trigger state a Tooltip reads (the trigger slot's `hovered` and `focused`). Hover is the pointer over the
+    // enabled button; focus is keyboard focus.
+    out property <bool> hovered: ta.has-hover && root.actionable;
+    out property <bool> focused: fs.has-focus;
 
     ta := TouchArea {
         enabled: root.actionable && root-style.pointer-events;

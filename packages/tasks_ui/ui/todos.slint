@@ -3,13 +3,12 @@
 // (src/lib.rs of this crate) holds the state, and the shell glue wires the two.
 // No colour, size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
-import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
+import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Checkbox, CheckboxSize } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
@@ -306,16 +305,38 @@ export component TodosPage inherits VerticalLayout {
         spacing: Tokens.space-2;
         alignment: start;
 
-        SegmentedControl {
-            segments: [
-                { label: root.tab-text(0), icon: Icons.inbox, tooltip: @tr("Pending tasks") },
-                { label: root.tab-text(1), icon: Icons.square-check-big, tooltip: @tr("Completed tasks") },
-                { label: root.tab-text(2), icon: Icons.list-todo, tooltip: @tr("All tasks") },
-            ];
-            selected: root.filter;
-            control-height: Tokens.size-control-sm;
-            accessible-name: @tr("Task filter");
-            picked(index) => { root.filter-requested(index); }
+        FieldGroup {
+            size: Size.sm;
+            Button {
+                label: root.tab-text(0);
+                icon: "inbox";
+                tooltip: @tr("Pending tasks");
+                size: Size.sm;
+                variant: ButtonVariant.ghost;
+                active: root.filter == 0;
+                active-variant: ButtonActiveVariant.soft;
+                click => { root.filter-requested(0); }
+            }
+            Button {
+                label: root.tab-text(1);
+                icon: "square-check-big";
+                tooltip: @tr("Completed tasks");
+                size: Size.sm;
+                variant: ButtonVariant.ghost;
+                active: root.filter == 1;
+                active-variant: ButtonActiveVariant.soft;
+                click => { root.filter-requested(1); }
+            }
+            Button {
+                label: root.tab-text(2);
+                icon: "list-todo";
+                tooltip: @tr("All tasks");
+                size: Size.sm;
+                variant: ButtonVariant.ghost;
+                active: root.filter == 2;
+                active-variant: ButtonActiveVariant.soft;
+                click => { root.filter-requested(2); }
+            }
         }
     }
 

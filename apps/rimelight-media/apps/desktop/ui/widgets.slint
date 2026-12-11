@@ -11,7 +11,7 @@
 // - BarState: Media's theme and language state for the status bar.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -31,6 +31,7 @@ export struct Choice {
 // The toolbar and status-bar icon button: the shared Button, always the ghost variant (no outline), as Media always had.
 export component ToolButton inherits Button {
     variant: ButtonVariant.ghost;
+    active-variant: ButtonActiveVariant.ghost;
 }
 
 // An icon button on the dark picture and capture stage: the light icon, with the stage's hover and pressed fills. The
@@ -47,36 +48,41 @@ export component StageIconButton inherits Rectangle {
 
     width: root.size;
     height: root.size;
-    border-radius: Tokens.radius-control;
-    background: !root.enabled ? transparent
-        : root.active ? #FFFFFF33
-        : ta.pressed ? #FFFFFF2A
-        : ta.has-hover ? Tokens.extension-media-stage-control-hover : transparent;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
-    Image {
-        source: root.icon;
-        width: root.icon-size;
-        height: root.icon-size;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        colorize: root.enabled ? Tokens.extension-media-text-on-stage : Tokens.text-faint;
-    }
-
-    ta := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
+    // The tooltip wraps the stage button (its trigger slot). The paint and the icon are the trigger's.
     tip := Tooltip {
-        text: root.label;
+        body: root.label;
         placement: root.tooltip-placement;
-        anchor-width: root.width;
-        anchor-height: root.height;
-        anchor-hovered: ta.has-hover && root.enabled;
+        width: root.size;
+        height: root.size;
+
+        trigger << Rectangle {
+            width: root.size;
+            height: root.size;
+            border-radius: Tokens.radius-control;
+            background: !root.enabled ? transparent
+                : root.active ? #FFFFFF33
+                : ta.pressed ? #FFFFFF2A
+                : ta.has-hover ? Tokens.extension-media-stage-control-hover : transparent;
+
+            Image {
+                source: root.icon;
+                width: root.icon-size;
+                height: root.icon-size;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                colorize: root.enabled ? Tokens.extension-media-text-on-stage : Tokens.text-faint;
+            }
+
+            ta := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                clicked => { root.clicked(); }
+            }
+        }
     }
 }
 
@@ -173,17 +179,17 @@ export component StatusBar inherits Rectangle {
         }
 
         StatusButton {
-            icon: Icons.maximize;
+            icon: "lucide:maximize";
             label: "Fullscreen";
             tooltip: "Fullscreen (F11)";
-            clicked => { BarState.fullscreen-clicked(); }
+            click => { BarState.fullscreen-clicked(); }
         }
 
         StatusButton {
-            icon: Icons.keyboard;
+            icon: "lucide:keyboard";
             label: "Shortcuts";
             tooltip: "Shortcuts";
-            clicked => { ShortcutsCtl.open = true; }
+            click => { ShortcutsCtl.open = true; }
         }
 
         StatusLanguage {
@@ -191,10 +197,10 @@ export component StatusBar inherits Rectangle {
         }
 
         StatusButton {
-            icon: BarState.theme == 0 ? Icons.sun : (BarState.theme == 1 ? Icons.moon : Icons.monitor);
+            icon: BarState.theme == 0 ? "lucide:sun" : (BarState.theme == 1 ? "lucide:moon" : "lucide:monitor");
             label: BarState.theme == 0 ? "Theme: light" : (BarState.theme == 1 ? "Theme: dark" : "Theme: system");
             tooltip: self.label;
-            clicked => { BarState.theme-clicked(); }
+            click => { BarState.theme-clicked(); }
         }
 
         // Shared by every status bar (BarState.pinned); a click reaches the window through pin-toggled. Last of the group.
@@ -273,7 +279,7 @@ export component EmptyState inherits Rectangle {
     in property <string> open-text: "Open a file";
     // Empty: no new-file button (audio, for example).
     in property <string> new-text: "";
-    in property <image> new-icon;
+    in property <string> new-icon;
     in property <[RecentItem]> recents;
     in property <bool> on-stage: false;
     callback open();

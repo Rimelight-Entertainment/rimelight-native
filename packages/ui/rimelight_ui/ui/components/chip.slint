@@ -1,6 +1,6 @@
 // Chip (tier 1; spec packages/design/spec/components/Chip.json; the Slint `Tag` is renamed to Chip). A removable tag: a
 // short label the user can remove, such as a selected filter or an entry in InputTags. A static label is Badge.
-// The look comes from the theme slots "root" (the wrapper), "base" (the tag) and "label" through Ui.box and Ui.text. The
+// The look comes from the theme slots "root" (the tag), "label", "remove" and "removeIcon" through Ui.box and Ui.text. The
 // utility string `class` applies to the root slot.
 //
 // Keyboard: the remove button is a FocusScope, so Tab reaches it (only when `removable` and not `disabled`). Enter and Space
@@ -68,39 +68,39 @@ export component Chip {
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
     property <BoxStyle> root-style: Ui.box("chip", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <BoxStyle> base-style: Ui.box("chip", "base", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> remove-style: Ui.box("chip", "remove", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> remove-icon-style: Ui.box("chip", "removeIcon", root.variant-key, "", root.rest, root.rest, Ui.env);
     // Text inherits from the root slot, so the root's class comes first.
     property <UiTextStyle> label-style: Ui.text("chip", "label", root.variant-key, root.class, root.rest, root.rest, Ui.env);
 
     // The tag's height is the theme's height, or the shared control height when the theme sets none.
     width: row.preferred-width;
-    height: root-style.height > 0px ? root-style.height
-        : (base-style.height > 0px ? base-style.height : Tokens.size-control-sm);
+    height: root-style.height > 0px ? root-style.height : Tokens.size-control-sm;
 
     accessible-role: text;
     accessible-label: root.label;
 
     tag := Rectangle {
-        visible: base-style.visible;
-        opacity: base-style.opacity;
+        visible: root-style.visible;
+        opacity: root-style.opacity;
         width: parent.width;
         height: parent.height;
-        background: base-style.background;
-        border-width: base-style.border-width;
-        border-color: base-style.border-color;
-        border-top-left-radius: base-style.radius-top-left;
-        border-top-right-radius: base-style.radius-top-right;
-        border-bottom-left-radius: base-style.radius-bottom-left;
-        border-bottom-right-radius: base-style.radius-bottom-right;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
 
         row := HorizontalLayout {
             width: parent.width;
             height: parent.height;
-            padding-left: base-style.padding-left;
-            padding-top: base-style.padding-top;
-            padding-right: root.removable ? base-style.padding-right / 2 : base-style.padding-right;
-            padding-bottom: base-style.padding-bottom;
-            spacing: base-style.spacing;
+            padding-left: root-style.padding-left;
+            padding-top: root-style.padding-top;
+            padding-right: root.removable ? root-style.padding-right / 2 : root-style.padding-right;
+            padding-bottom: root-style.padding-bottom;
+            spacing: root-style.spacing;
             alignment: center;
 
             Text {
@@ -117,6 +117,7 @@ export component Chip {
                 visible: root.removable;
                 width: root.removable ? Tokens.icon-small * Tokens.text-factor : 0px;
                 height: parent.height;
+                opacity: remove-style.opacity;
 
                 accessible-role: button;
                 accessible-label: root.remove-label;
@@ -130,8 +131,8 @@ export component Chip {
                 Image {
                     source: Icons.icon-for("close");
                     colorize: label-style.color;
-                    width: Tokens.icon-small * Tokens.text-factor;
-                    height: Tokens.icon-small * Tokens.text-factor;
+                    width: remove-icon-style.width > 0px ? remove-icon-style.width : Tokens.icon-small * Tokens.text-factor;
+                    height: self.width;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }

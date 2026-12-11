@@ -1,9 +1,9 @@
 ﻿// Avatar (tier 1; spec packages/design/spec/components/Avatar.json). A user picture, or initials or an icon when there is no
-// picture. The look comes from the theme slots "root", "image", "fallback", "icon", "badge", "wrapper", "text", "title" and
-// "subtitle" through Ui.box and Ui.text. The utility string `class` applies to the root slot.
+// picture. The look comes from the theme slots "root", "image", "fallback", "icon", "badge", "wrapper", "text", "title", "subtitle" and
+// "indicator" through Ui.box and Ui.text. The utility string `class` applies to the root slot.
 //
 // Corner overlays: `badge` marks the top right corner with text; `indicator` shows a short text bubble on a corner. Both
-// draw the theme "badge" slot. Slint cannot load an image from a runtime string, so `src` is an image property.
+// draw the theme "badge" and "indicator" slots. Slint cannot load an image from a runtime string, so `src` is an image property.
 import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { UiPalette, Size, AvatarIndicatorPosition } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -70,20 +70,22 @@ export component Avatar {
     property <BoxStyle> image-style: Ui.box("avatar", "image", root.variant-key, "", root.rest, root.rest, Ui.env);
     property <BoxStyle> icon-style: Ui.box("avatar", "icon", root.variant-key, "", root.rest, root.rest, Ui.env);
     property <BoxStyle> wrapper-style: Ui.box("avatar", "wrapper", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> badge-style: Ui.box("avatar", "badge", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> badge-style: Ui.box("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> indicator-style: Ui.box("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), "", root.rest, root.rest, Ui.env);
     // Text inherits from the root slot (text-tone of the palette), so the fallback reads the root's colour.
     property <UiTextStyle> fallback-style: Ui.text("avatar", "fallback", root.variant-key, root.class, root.rest, root.rest, Ui.env);
     property <UiTextStyle> title-style: Ui.text("avatar", "title", root.variant-key, root.class, root.rest, root.rest, Ui.env);
     property <UiTextStyle> subtitle-style: Ui.text("avatar", "subtitle", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <UiTextStyle> badge-text-style: Ui.text("avatar", "badge", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> badge-text-style: Ui.text("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> indicator-text-style: Ui.text("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), "", root.rest, root.rest, Ui.env);
 
     // The avatar's diameter: the theme's size, or the medium token when the theme sets none.
     property <length> d: root-style.width > 0px ? root-style.width : Tokens.size-avatar-md;
     // The corner overlay sizes: the bubble is its text plus the theme's padding.
     property <length> badge-w: badge-text.preferred-width + badge-style.padding-left + badge-style.padding-right;
     property <length> badge-h: badge-text.preferred-height + badge-style.padding-top + badge-style.padding-bottom;
-    property <length> indicator-w: indicator-text.preferred-width + badge-style.padding-left + badge-style.padding-right;
-    property <length> indicator-h: indicator-text.preferred-height + badge-style.padding-top + badge-style.padding-bottom;
+    property <length> indicator-w: indicator-text.preferred-width + indicator-style.padding-left + indicator-style.padding-right;
+    property <length> indicator-h: indicator-text.preferred-height + indicator-style.padding-top + indicator-style.padding-bottom;
 
     accessible-role: image;
     accessible-label: root.alt != "" ? root.alt : root.text;
@@ -169,15 +171,15 @@ export component Avatar {
                 width: root.indicator-w;
                 height: root.indicator-h;
                 border-radius: self.height / 2;
-                background: badge-style.background;
+                background: indicator-style.background;
                 accessible-role: none;
 
                 indicator-text := Text {
                     text: root.indicator;
-                    color: badge-text-style.color;
-                    font-family: badge-text-style.font-family;
-                    font-size: badge-text-style.font-size;
-                    font-weight: badge-text-style.font-weight;
+                    color: indicator-text-style.color;
+                    font-family: indicator-text-style.font-family;
+                    font-size: indicator-text-style.font-size;
+                    font-weight: indicator-text-style.font-weight;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     width: parent.width;

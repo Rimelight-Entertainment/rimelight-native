@@ -125,6 +125,9 @@ fn slint_files(dir: &Path, out: &mut Vec<PathBuf>) {
     children.sort();
     for path in children {
         if path.is_dir() {
+            if path.file_name().is_some_and(|n| n == "tests") {
+                continue;
+            }
             slint_files(&path, out);
         } else if path.extension().is_some_and(|x| x == "slint") {
             out.push(path);
@@ -365,8 +368,7 @@ fn import_path(file: &Path) -> Option<String> {
 /// so the definition is the real component, not a copy.
 fn load(import: &str, name: &str) -> Result<ComponentDefinition, String> {
     let source = format!("import {{ {name} }} from \"{import}\";\nexport {{ {name} }}\n");
-    let file = Path::new(harness::UI_DIR).join("conformance-probe.slint");
-    let compiled = harness::compile_source(source, file)?;
+    let compiled = harness::compile_source(&source, &format!("probe-{}", kebab(name)))?;
     compiled
         .component(name)
         .ok_or_else(|| format!("{name} is not exported"))

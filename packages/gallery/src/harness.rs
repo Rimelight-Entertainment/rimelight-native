@@ -151,12 +151,22 @@ pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
     check_errors(result)
 }
 
-/// Compiles `source` as if it were the file `file` (used for its relative imports), with the same library paths as
-/// [`compile`]. The conformance test uses it to import one component at a time.
-pub fn compile_source(source: String, file: PathBuf) -> Result<CompilationResult, String> {
+/// Compiles `source` as a project of its own, with the same library paths as [`compile`] and the experimental features
+/// of the crate's project file (a plain `build_from_source` ignores project files). The source and its project file are
+/// written to `target/tmp/probe/<name>`. The conformance test uses it to import one component at a time.
+pub fn compile_source(source: &str, name: &str) -> Result<CompilationResult, String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/probe").join(name);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    let main = dir.join(format!("{name}.slint"));
+    let project = dir.join("slint-project.json");
+    std::fs::write(&main, source).map_err(|e| format!("write {}: {e}", main.display()))?;
+    let json = format!(
+        "{{\"edition\": \"1.19\", \"main\": \"{name}.slint\", \"experimental-features\": [\"named-slots\", \"interfaces\"]}}"
+    );
+    std::fs::write(&project, json).map_err(|e| format!("write {}: {e}", project.display()))?;
     let mut compiler = Compiler::default();
     compiler.set_library_paths(library_paths(Path::new(UI_DIR).join(NO_APP_STORIES)));
-    let result = block_on(compiler.build_from_source(source, file));
+    let result = block_on(compiler.build_from_path(project));
     check_errors(result)
 }
 

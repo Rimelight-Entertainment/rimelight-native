@@ -90,9 +90,6 @@ export component Tooltip inherits Rectangle {
     // The utility string for the root slot (the web `class` prop).
     in property <string> class;
 
-    // The caller's trigger.
-    slot trigger;
-
     pure function placement-name(p: TooltipPlacement) -> string {
         if (p == TooltipPlacement.top) { return "top"; }
         if (p == TooltipPlacement.bottom) { return "bottom"; }
@@ -195,10 +192,13 @@ export component Tooltip inherits Rectangle {
         }
     }
 
+    // The caller's trigger.
+    slot trigger;
+
     row := HorizontalLayout {
         width: parent.width;
         height: parent.height;
-        slot trigger;
+        trigger {}
     }
 }
 

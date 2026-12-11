@@ -104,16 +104,16 @@ export component Avatar {
                 height: parent.height;
                 border-radius: self.height / 2;
                 background: root-style.background;
-                clip: root.src.width > 0px;
+                clip: root.src.width > 0;
 
-                if root.src.width > 0px : Image {
+                if root.src.width > 0 : Image {
                     source: root.src;
                     width: parent.width;
                     height: parent.height;
                     image-fit: cover;
                 }
                 fallback-text := Text {
-                    visible: root.src.width <= 0px && root.text != "";
+                    visible: root.src.width <= 0 && root.text != "";
                     width: parent.width;
                     height: parent.height;
                     text: root.text;
@@ -125,7 +125,7 @@ export component Avatar {
                     vertical-alignment: center;
                 }
                 fallback-icon := Image {
-                    visible: root.src.width <= 0px && root.text == "" && root.icon != "";
+                    visible: root.src.width <= 0 && root.text == "" && root.icon != "";
                     source: Icons.icon-for(root.icon);
                     colorize: fallback-style.color;
                     width: icon-style.width > 0px ? icon-style.width : root.d / 2;

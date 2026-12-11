@@ -15,20 +15,20 @@ export struct TimelineEvent {
     tone: UiPalette,
 }
 
-// The dot fill for a tone (status tokens; neutral is the strong border colour).
-pure function tone-fill(p: UiPalette) -> color {
-    return p == UiPalette.neutral ? Tokens.border-strong
-        : p == UiPalette.primary ? Tokens.accent-fill
-        : p == UiPalette.success ? Tokens.status-success
-        : p == UiPalette.warning ? Tokens.status-warning
-        : p == UiPalette.error ? Tokens.status-danger
-        : Tokens.status-info;
-}
-
 // One event: the dot and the line below it (not on the last event), with the text to its right.
 component TimelineRow inherits HorizontalLayout {
     in property <TimelineEvent> event;
     in property <bool> last: false;
+
+    // The dot fill for a tone (status tokens; neutral is the strong border colour).
+    pure function tone-fill(p: UiPalette) -> color {
+        return p == UiPalette.neutral ? Tokens.border-strong
+            : p == UiPalette.primary ? Tokens.accent-fill
+            : p == UiPalette.success ? Tokens.status-success
+            : p == UiPalette.warning ? Tokens.status-warning
+            : p == UiPalette.error ? Tokens.status-danger
+            : Tokens.status-info;
+    }
 
     spacing: Tokens.space-3;
     alignment: start;

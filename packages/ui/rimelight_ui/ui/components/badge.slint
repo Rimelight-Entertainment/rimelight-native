@@ -90,6 +90,40 @@ export component Badge {
     width: Math.max(root-style.min-width, row.preferred-width);
     height: Math.max(root-style.min-height, row.preferred-height);
 
+    slot leading << leading-default := Rectangle {
+        visible: leading-slot-style.visible && (root.avatar.width > 0 || root.leading-icon != "");
+        width: self.visible ? root.leading-size : 0px;
+        height: root.leading-size;
+
+        leading-avatar := Image {
+            visible: root.avatar.width > 0;
+            source: root.avatar;
+            width: root.leading-size;
+            height: root.leading-size;
+            image-fit: cover;
+        }
+        leading-image := Image {
+            visible: root.avatar.width <= 0 && root.leading-icon != "";
+            source: Icons.icon-for(root.leading-icon);
+            colorize: label-style.color;
+            width: root.leading-size;
+            height: root.leading-size;
+        }
+    }
+
+    slot trailing << trailing-default := Rectangle {
+        visible: trailing-slot-style.visible && root.trailing-icon != "";
+        width: self.visible ? root.trailing-size : 0px;
+        height: root.trailing-size;
+
+        trailing-image := Image {
+            source: Icons.icon-for(root.trailing-icon);
+            colorize: label-style.color;
+            width: root.trailing-size;
+            height: root.trailing-size;
+        }
+    }
+
     box := Rectangle {
         visible: root-style.visible;
         opacity: root-style.opacity;
@@ -114,26 +148,7 @@ export component Badge {
             alignment: root-style.alignment;
 
             // Custom content before the label. The default is the avatar, else the leading icon.
-            slot leading << leading-default := Rectangle {
-                visible: leading-slot-style.visible && (root.avatar.width > 0px || root.leading-icon != "");
-                width: self.visible ? root.leading-size : 0px;
-                height: root.leading-size;
-
-                leading-avatar := Image {
-                    visible: root.avatar.width > 0px;
-                    source: root.avatar;
-                    width: root.leading-size;
-                    height: root.leading-size;
-                    image-fit: cover;
-                }
-                leading-image := Image {
-                    visible: root.avatar.width <= 0px && root.leading-icon != "";
-                    source: Icons.icon-for(root.leading-icon);
-                    colorize: label-style.color;
-                    width: root.leading-size;
-                    height: root.leading-size;
-                }
-            }
+            leading {}
 
             if root.label != "" : label-text := Text {
                 visible: label-style.visible;
@@ -151,18 +166,7 @@ export component Badge {
             }
 
             // Custom content after the label. The default is the trailing icon.
-            slot trailing << trailing-default := Rectangle {
-                visible: trailing-slot-style.visible && root.trailing-icon != "";
-                width: self.visible ? root.trailing-size : 0px;
-                height: root.trailing-size;
-
-                trailing-image := Image {
-                    source: Icons.icon-for(root.trailing-icon);
-                    colorize: label-style.color;
-                    width: root.trailing-size;
-                    height: root.trailing-size;
-                }
-            }
+            trailing {}
         }
     }
 }

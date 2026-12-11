@@ -287,13 +287,15 @@ export component Button {
         }
     }
 
-    // Pointer and keyboard. The tooltip is the web Tooltip: it opens on hover and keyboard focus, and closes on Escape.
+    // Pointer. The tooltip is the shared Tooltip: it opens on hover (keyboard focus does not show it, see tooltip.slint).
     tip := Tooltip {
-        text: root.tooltip;
-        anchor-width: root.width;
-        anchor-height: root.height;
-        anchor-focused: fs.has-focus;
-        anchor-hovered: ta.has-hover;
+        body: root.tooltip;
+        width: root.width;
+        height: root.height;
+        trigger << Rectangle {
+            width: root.width;
+            height: root.height;
+        }
     }
 
     ta := TouchArea {

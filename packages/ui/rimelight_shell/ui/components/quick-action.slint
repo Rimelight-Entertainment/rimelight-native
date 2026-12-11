@@ -7,11 +7,14 @@
 //
 // Keyboard. The button takes Tab focus. Enter and Space open the menu. Escape and an outside click close it (Popover).
 // Accessibility. The button is labelled "Quick action" and has a tooltip with the same text.
+//
+// Layout. The key scope wraps the tooltip and the popover. The tooltip sits under the popover's trigger, so the trigger
+// takes the press and the tooltip still sees the hover.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Tooltip, TooltipBounds, TooltipHub } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -43,40 +46,21 @@ export component QuickAction inherits Rectangle {
     out property <bool> tooltip-shown: tip.is-shown;
     // True while the menu is open (its items are in the tree then; read by tests).
     out property <bool> menu-open: pop.is-open;
+    // The trigger's state, read from the PopoverTrigger: the primary button's look and focus ring.
+    property <bool> btn-pressed: false;
+    property <bool> btn-hovered: false;
+    property <bool> btn-focused: false;
 
     // Whole-pixel size, so the circle's edge lands on the pixel grid.
     width: round(Tokens.size-control-lg / 1px) * 1px;
     height: round(Tokens.size-control-lg / 1px) * 1px;
 
-    // The round button. The primary colours of the Button family (rest, hover, pressed), round instead of rounded corners.
-    // The radius is exactly half the height (a true circle); the focus ring is a border on this same rectangle.
-    tip := Tooltip {
-        body: "Quick action";
-
-        trigger << Rectangle {
+    // The key scope: Enter and Space open the menu while the button has focus.
+    keys := FocusScope {
         width: root.width;
         height: root.height;
-        border-radius: self.height / 2;
-        background: ta.pressed ? Tokens.button-primary-bg-active
-            : (ta.has-hover ? Tokens.button-primary-bg-hover : Tokens.button-primary-bg);
-        border-width: fs.has-focus ? 2px : 0px;
-        border-color: Tokens.focus-ring;
-        drop-shadow-color: Tokens.shadow-overlay;
-        drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
-        drop-shadow-blur: Tokens.shadow-overlay-blur;
+        focus-on-click: false;
 
-        Image {
-            width: Tokens.icon-medium * Tokens.text-factor;
-            height: Tokens.icon-medium * Tokens.text-factor;
-            x: round((parent.width - self.width) / 2 / 1px) * 1px;
-            y: round((parent.height - self.height) / 2 / 1px) * 1px;
-            source: Icons.plus;
-            colorize: Tokens.button-primary-text;
-        }
-        }
-    }
-
-    fs := FocusScope {
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
                 pop.toggle();
@@ -84,21 +68,108 @@ export component QuickAction inherits Rectangle {
             }
             return reject;
         }
-    }
 
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        accessible-role: button;
-        accessible-label: "Quick action";
-        accessible-enabled: true;
-        clicked => {
-            fs.focus();
-            pop.trigger-clicked();
+        // The hover tooltip, under the trigger (see the header).
+        tip := Tooltip {
+            body: "Quick action";
+            width: root.width;
+            height: root.height;
+
+            trigger << Rectangle {
+                width: root.width;
+                height: root.height;
+            }
         }
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) {
-                TooltipHub.pointer-down();
-                pop.trigger-pressed();
+
+        // The menu. It owns the round button (the trigger), so the panel opens above the button, right-aligned to it, and
+        // stays inside the window. `bottom-limit` is the button's bottom edge, so the panel never opens below the button.
+        pop := Popover {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            accessible-name: "Quick action menu";
+            align-end: true;
+            bounds-width: TooltipBounds.width;
+            bottom-limit: root.absolute-position.y + root.height;
+            panel-width: 240px;
+            content-padding: Tokens.space-2;
+            content-spacing: Tokens.space-3;
+
+            // The round button. The primary colours of the Button family (rest, hover, pressed), round instead of rounded
+            // corners. The radius is exactly half the height (a true circle); the focus ring is a border on this rectangle.
+            trigger << PopoverTrigger {
+                changed pressed => {
+                    root.btn-pressed = self.pressed;
+                    if (self.pressed) {
+                        TooltipHub.pointer-down();
+                    }
+                }
+                changed hovered => { root.btn-hovered = self.hovered; }
+                changed focused => { root.btn-focused = self.focused; }
+
+                Rectangle {
+                    width: root.width;
+                    height: root.height;
+                    border-radius: self.height / 2;
+                    background: root.btn-pressed ? Tokens.button-primary-bg-active
+                        : (root.btn-hovered ? Tokens.button-primary-bg-hover : Tokens.button-primary-bg);
+                    border-width: root.btn-focused ? 2px : 0px;
+                    border-color: Tokens.focus-ring;
+                    drop-shadow-color: Tokens.shadow-overlay;
+                    drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
+                    drop-shadow-blur: Tokens.shadow-overlay-blur;
+
+                    Image {
+                        width: Tokens.icon-medium * Tokens.text-factor;
+                        height: Tokens.icon-medium * Tokens.text-factor;
+                        x: round((parent.width - self.width) / 2 / 1px) * 1px;
+                        y: round((parent.height - self.height) / 2 / 1px) * 1px;
+                        source: Icons.plus;
+                        colorize: Tokens.button-primary-text;
+                    }
+                }
+            }
+
+            for category in root.categories : VerticalLayout {
+                spacing: Tokens.space-2;
+
+                Text {
+                    text: category.title;
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                    vertical-alignment: center;
+                    height: 20px;
+                }
+
+                for item in category.items : Rectangle {
+                    height: entry.preferred-height;
+
+                    entry := Button {
+                        width: parent.width;
+                        label: item.label;
+                        leading-icon: item.icon;
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        block: true;
+                        disabled: !(item.enabled);
+                        click => {
+                            root.item-picked(item.id);
+                            pop.close();
+                            keys.focus();
+                        }}
+
+                    // A disabled entry shows its hint as a tooltip (it cannot be clicked).
+                    if !item.enabled : Tooltip {
+                        body: item.hint;
+                        width: parent.width;
+                        height: parent.height;
+
+                        trigger << Rectangle { }
+                    }
+                }
             }
         }
     }
@@ -118,74 +189,16 @@ export component QuickAction inherits Rectangle {
     out property <length> test-w: root.width;
     out property <length> test-h: root.height;
 
-    // Test hook: a tap on the button, as its touch area's clicked handler does (focus, then open the menu).
+    // Test hook: a tap on the button, as its trigger does (focus, then open the menu).
     public function test-tap() {
-        fs.focus();
-        pop.trigger-clicked();
+        keys.focus();
+        pop.open();
     }
 
-    // Test hook: a click on the item `id`, as the item's clicked handler does (fire the pick, close, focus the button).
+    // Test hook: a click on the item `id`, as the item's click handler does (fire the pick, close, focus the button).
     public function test-pick-item(id: string) {
         root.item-picked(id);
         pop.close();
-        fs.focus();
-    }
-
-    // The menu. Zero-sized at the button's top left; the panel opens above the button, right-aligned to it, and stays
-    // inside the window. `bottom-limit` is the button's bottom edge, so the panel never opens below the button.
-    pop := Popover {
-        accessible-name: "Quick action menu";
-        anchor-width: root.width;
-        anchor-height: root.height;
-        align-end: true;
-        bounds-width: TooltipBounds.width;
-        bottom-limit: root.absolute-position.y + root.height;
-        panel-width: 240px;
-        content-padding: Tokens.space-2;
-        content-spacing: Tokens.space-3;
-
-        for category in root.categories : VerticalLayout {
-            spacing: Tokens.space-2;
-
-            Text {
-                text: category.title;
-                color: Tokens.text-muted;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
-                vertical-alignment: center;
-                height: 20px;
-            }
-
-            for item in category.items : Rectangle {
-                height: entry.preferred-height;
-
-                entry := Button {
-                    width: parent.width;
-                    label: item.label;
-                    leading-icon: item.icon;
-                    variant: ButtonVariant.ghost;
-                    size: Size.sm;
-                    block: true;
-                    disabled: !(item.enabled);
-                    click => {
-                        root.item-picked(item.id);
-                        pop.close();
-                        fs.focus();
-                    }}
-
-                // A disabled entry shows its hint as a tooltip (it cannot be clicked).
-                if !item.enabled : Rectangle {
-                    entry-touch := TouchArea {
-                    }
-                    entry-tip := Tooltip {
-                        text: item.hint;
-                        anchor-width: parent.width;
-                        anchor-height: parent.height;
-                        anchor-hovered: entry-touch.has-hover;
-                    }
-                }
-            }
-        }
+        keys.focus();
     }
 }

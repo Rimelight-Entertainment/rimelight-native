@@ -32,7 +32,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 
-import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 
 // What a row is. A heading is a collapsible section title (the top level of an area or a Chat section). A pinned or group
@@ -531,12 +531,42 @@ component ProjectSwitch inherits Rectangle {
     // "Create New Project" in the list: opens the create dialog (the shell owns it).
     callback create-requested();
 
+    // Closes the project list when it is open (the shell's Back key, gaps D7). True when it was open.
+    public function close-menu() -> bool {
+        if (pop.is-open) {
+            pop.close();
+            return true;
+        }
+        return false;
+    }
 
-    trigger := Rectangle {
+    // True while the project list is open (read by tests).
+    out property <bool> menu-open: pop.is-open;
+
+    // Test hook: a click on the switcher's name, as its trigger does.
+    public function test-open-menu() {
+        pop.toggle();
+    }
+
+    // The trigger's hover state, read from the PopoverTrigger.
+    property <bool> switch-hover: false;
+
+    // The popover owns the trigger (the name and its chevron) and the list under it.
+    pop := Popover {
         x: 0px;
         y: 0px;
-        background: ta.has-hover ? Tokens.sidebar-hover-bg : transparent;
-        border-radius: Tokens.radius-r6;
+        width: root.width;
+        height: root.height;
+        accessible-name: root.list-label;
+        panel-width: root.sidebar-width;
+        content-padding: Tokens.space-2;
+
+        trigger << PopoverTrigger {
+            accessible-role: button;
+            accessible-label: "\{root.switch-label}, \{root.name}";
+            changed hovered => { root.switch-hover = self.hovered; }
+            background: root.switch-hover ? Tokens.sidebar-hover-bg : transparent;
+            border-radius: Tokens.radius-r6;
 
         HorizontalLayout {
             padding-left: SidebarSize.pad-x;
@@ -591,40 +621,7 @@ component ProjectSwitch inherits Rectangle {
             }
         }
 
-        ta := TouchArea {
-            accessible-role: button;
-            accessible-label: "\{root.switch-label}, \{root.name}";
-            pointer-event(event) => {
-                if (event.kind == PointerEventKind.down) {
-                    pop.trigger-pressed();
-                }
-            }
-            clicked => { pop.trigger-clicked(); }
         }
-    }
-
-    // Closes the project list when it is open (the shell's Back key, gaps D7). True when it was open.
-    public function close-menu() -> bool {
-        if (pop.is-open) {
-            pop.close();
-            return true;
-        }
-        return false;
-    }
-
-    // True while the project list is open (read by tests).
-    out property <bool> menu-open: pop.is-open;
-
-    // Test hook: a click on the switcher's name, as its touch area's clicked handler does.
-    public function test-open-menu() {
-        pop.trigger-clicked();
-    }
-
-    pop := Popover {
-        accessible-name: root.list-label;
-        anchor-height: SidebarSize.header-height;
-        panel-width: root.sidebar-width;
-        content-padding: Tokens.space-2;
 
         VerticalLayout {
             spacing: Tokens.space-2;

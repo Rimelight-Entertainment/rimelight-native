@@ -1156,24 +1156,21 @@ component PopoverDemo inherits Rectangle {
     height: Tokens.size-control-md;
     width: 160px;
 
-    trig := Button {
+    pop := Popover {
         x: 0px;
         y: 0px;
         width: parent.width;
-        label: root.pt ? "Renomear" : "Rename";
-        variant: ButtonVariant.outline;
-        color: UiPalette.neutral;
-        pointer-pressed => { pop.trigger-pressed(); }
-        click => {
-            trig.focus-me();
-            pop.trigger-clicked();
-        }}
-
-    pop := Popover {
+        height: parent.height;
         accessible-name: root.pt ? "Renomear" : "Rename";
-        anchor-height: trig.height;
         panel-width: 280px;
-        bottom-limit: root.flip ? root.absolute-position.y + trig.height : 0px;
+        bottom-limit: root.flip ? root.absolute-position.y + root.height : 0px;
+
+        trigger << Button {
+            width: parent.width;
+            label: root.pt ? "Renomear" : "Rename";
+            variant: ButtonVariant.outline;
+            color: UiPalette.neutral;
+        }
 
         VerticalLayout {
             spacing: Tokens.space-3;
@@ -1263,26 +1260,17 @@ component MenuDemo inherits Rectangle {
     width: 240px;
     height: Tokens.size-control-md;
 
-    trig := Button {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        label: root.pt ? "Ações" : "Actions";
-        variant: ButtonVariant.outline;
-        color: UiPalette.neutral;
-        down-pressed => { menu.open(); }
-        pointer-pressed => { menu.trigger-pressed(); }
-        click => {
-            trig.focus-me();
-            menu.trigger-clicked();
-        }}
-
     menu := Menu {
         accessible-name: root.pt ? "Ações" : "Actions";
-        anchor-height: trig.height;
         menu-width: 240px;
         items: root.items;
         expanded-id: root.variant == 2 ? "more" : "";
+
+        trigger << Button {
+            label: root.pt ? "Ações" : "Actions";
+            variant: ButtonVariant.outline;
+            color: UiPalette.neutral;
+        }
     }
 }
 

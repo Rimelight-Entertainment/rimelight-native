@@ -27,7 +27,7 @@ export component DialogForm inherits Window {
     public function open-dlg() { dlg.open(); }
     public function close-dlg() { dlg.close(); }
     // Test hooks: fire the same callbacks as the page's own controls.
-    public function click-open() { trig.clicked(); }
+    public function click-open() { trig.click(); }
     public function click-save() { dlg.action-clicked(1); }
 
     // The page behind the dialog. It must never take focus or a click while the dialog is open.
@@ -115,23 +115,19 @@ export component MenuDialogForm inherits Window {
     out property <bool> menu-open: menu.is-open;
     out property <int> row-clicks: 0;
 
-    trig := Button {
-        x: 20px;
-        y: 20px;
-        width: 120px;
-        label: "Menu";
-        aria-label: "Menu";
-        click => {
-            trig.focus-me();
-            menu.trigger-clicked();
-        }}
-
+    // The popover owns the trigger: its press opens the panel.
     menu := Popover {
         x: 20px;
         y: 20px;
         accessible-name: "Menu";
-        anchor-height: 40px;
         panel-width: 200px;
+
+        trigger << Button {
+            width: 120px;
+            label: "Menu";
+            aria-label: "Menu";
+        }
+
         Rectangle {
             height: 40px;
             TouchArea {
@@ -183,7 +179,7 @@ export component ConfirmForm inherits Window {
     }
 
     // Test hook: fires the open button's own clicked callback.
-    public function click-open() { trig.clicked(); }
+    public function click-open() { trig.click(); }
     // Test hooks: footer choices of the confirm dialog, as its Cancel and Confirm buttons run them (0 Cancel, 1 Confirm).
     public function click-confirm() { confirm.test-choose(1); }
     public function click-cancel() { confirm.test-choose(0); }
@@ -218,20 +214,19 @@ export component AppMenuDialogForm inherits Window {
                     width: self.preferred-width;
                     padding-top: 6px;
                     padding-bottom: 6px;
-                    help-btn := Button {
-                        width: 36px;
-                        label: "M";
-                        aria-label: "Menu";
-                        click => { help-btn.focus-me(); help-menu.trigger-clicked(); }}
-                }
-                help-menu := AppMenu {
-                    x: parent.width - 8px - 36px - 220px;
-                    y: 0px;
-                    anchor-height: parent.height;
-                    opened => { root.menu-open = true; }
-                    closed => { root.menu-open = false; }
-                    about-clicked => { help-menu.close(); about-modal.open(); }
-                    submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
+                    // The help menu owns the "M" button (the trigger).
+                    help-menu := AppMenu {
+                        opened => { root.menu-open = true; }
+                        closed => { root.menu-open = false; }
+                        about-clicked => { help-menu.close(); about-modal.open(); }
+                        submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
+
+                        trigger << Button {
+                            width: 36px;
+                            label: "M";
+                            aria-label: "Menu";
+                        }
+                    }
                 }
             }
             Rectangle { vertical-stretch: 1; }

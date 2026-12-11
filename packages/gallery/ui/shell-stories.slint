@@ -402,24 +402,21 @@ export component AccountMenuStory inherits VerticalLayout {
         width: 300px;
         height: Tokens.size-control-md;
 
-        Button {
-            x: parent.width - Tokens.size-control-md;
-            width: Tokens.size-control-md;
-            height: Tokens.size-control-md;
-            variant: ButtonVariant.ghost;
-            aria-label: "Account";
-            leading-icon: "user-round";
-            click => { profile.trigger-clicked(); }
-            pointer-pressed => { profile.trigger-pressed(); }}
-
         profile := ProfileMenu {
             x: parent.width - Tokens.size-control-md;
-            anchor-height: parent.height;
             bounds-width: parent.width;
             user-name: "Ada Lovelace";
             user-initials: "AL";
             user-email: "ada@rimelight.example";
             presence: root.variant == 1 ? UserPresence.away : (root.variant == 2 ? UserPresence.busy : UserPresence.online);
+
+            trigger << Button {
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                variant: ButtonVariant.ghost;
+                aria-label: "Account";
+                leading-icon: "user-round";
+            }
         }
     }
 }

@@ -24,7 +24,6 @@ import { SettingsModal } from "settings_page.slint";
 import { TextPage } from "text_page.slint";
 import { AboutModal, CreditEntry, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
-import { Popover } from "@rimelight_ui/components/popover.slint";
 
 import { Button } from "@rimelight_ui/components/button.slint";
 
@@ -256,18 +255,17 @@ export component AppWindow inherits Window {
                     ToolButton {}
                     cast-btn := ToolButton {}
                     ToolButton {}
-                    help-btn := ToolButton {}
                 }
                 // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
+                // The menu owns the hamburger button (the trigger).
                 help-menu := AppMenu {
-                    x: parent.width - Tokens.space-2 - Tokens.size-control-md - 220px;
-                    y: 0px;
-                    anchor-height: parent.height;
                     about-clicked => { help-menu.close(); about-modal.open(); }
                     submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
                     report-issue-clicked => { help-menu.close(); report-dlg.open(); }
                     settings-clicked => { help-menu.close(); settings-modal.open(); root.settings-opened(); }
                     quit-clicked => { help-menu.close(); root.quit-clicked(); }
+
+                    trigger << ToolButton {}
                 }
                 // Centred on the window; only as wide as the space both groups leave free on each side.
                 // Click the file name to rename it: Enter renames the file, Escape or leaving the box cancels.

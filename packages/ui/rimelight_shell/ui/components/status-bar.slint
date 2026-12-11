@@ -212,32 +212,29 @@ export component StatusLanguage inherits Rectangle {
         lang.close();
     }
 
-    // Test hook: a click on the button, as its handlers run it.
+    // Test hook: a click on the button, as its press opens the menu.
     public function test-click() {
-        lang.trigger-pressed();
-        lang-btn.focus-me();
-        lang.trigger-clicked();
+        lang.toggle();
     }
 
-    lang-btn := StatusButton {
-        width: parent.width;
-        height: parent.height;
-        icon: "lucide:languages";
-        label: "Language";
-        tooltip: "Language";
-        pointer-pressed => { lang.trigger-pressed(); }
-        clicked => {
-            lang-btn.focus-me();
-            lang.trigger-clicked();
-        }
-    }
-
+    // The popover owns the Language button (the trigger); the panel is right-aligned to it.
     lang := Popover {
-        x: root.width - 180px;
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
         accessible-name: "Language";
-        anchor-height: root.height;
+        align-end: true;
         panel-width: 180px;
         bottom-limit: TooltipBounds.height;
+
+        trigger << StatusButton {
+            width: parent.width;
+            height: parent.height;
+            icon: "lucide:languages";
+            label: "Language";
+            tooltip: "Language";
+        }
 
         LanguageMenu {
             width: 100%;
@@ -330,7 +327,7 @@ export component StatusJobs inherits Rectangle {
     // Test hook: a click on the indicator, as its button runs it. Does nothing while there are no jobs.
     public function click() {
         if (root.jobs.length > 0) {
-            jobs-pop.trigger-clicked();
+            jobs-pop.toggle();
             root.jobs-clicked();
         }
     }
@@ -339,15 +336,26 @@ export component StatusJobs inherits Rectangle {
         spacing: Tokens.space-1;
         alignment: start;
 
-        if root.jobs.length > 0 : jobs-btn := StatusButton {
-            icon: "lucide:activity";
-            label: "Background jobs";
-            tooltip: "Background jobs";
-            pointer-pressed => { jobs-pop.trigger-pressed(); }
-            click => {
-                jobs-btn.focus-me();
-                jobs-pop.trigger-clicked();
-                root.jobs-clicked();
+        // The popover owns the jobs button (the trigger). It has no width while there are no jobs, so nothing is drawn.
+        jobs-pop := Popover {
+            width: root.jobs.length > 0 ? Tokens.size-control-sm : 0px;
+            height: root.height;
+            accessible-name: "Background jobs";
+            bottom-limit: TooltipBounds.height;
+
+            trigger << StatusButton {
+                width: parent.width;
+                height: parent.height;
+                visible: root.jobs.length > 0;
+                icon: "lucide:activity";
+                label: "Background jobs";
+                tooltip: "Background jobs";
+                click => { root.jobs-clicked(); }
+            }
+
+            JobsMenu {
+                width: 100%;
+                jobs: root.jobs;
             }
         }
 
@@ -361,18 +369,6 @@ export component StatusJobs inherits Rectangle {
             vertical-alignment: center;
             accessible-role: text;
             accessible-label: root.jobs-label;
-        }
-    }
-
-    // The popover opens upward from the indicator.
-    jobs-pop := Popover {
-        accessible-name: "Background jobs";
-        anchor-height: root.height;
-        bottom-limit: TooltipBounds.height;
-
-        JobsMenu {
-            width: 100%;
-            jobs: root.jobs;
         }
     }
 }

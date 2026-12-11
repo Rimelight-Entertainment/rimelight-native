@@ -15,7 +15,7 @@ import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Chip } from "@rimelight_ui/components/chip.slint";
-import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 
 // One card of the list. `tags` are shown as #tag chips; `date` is the day of the last update.
@@ -581,20 +581,16 @@ export component NotesPage inherits VerticalLayout {
                         width: Tokens.size-control-sm;
                         height: Tokens.size-control-sm;
 
-                        add-tag-btn := Button {
-                            width: Tokens.size-control-sm;
-                            label: "+";
-                            aria-label: @tr("Pick an existing tag");
-                            size: Size.sm;
-                            pointer-pressed => { tag-pop.trigger-pressed(); }
-                            click => {
-                                add-tag-btn.focus-me();
-                                tag-pop.trigger-clicked();
-                            }}
                         tag-pop := Popover {
+                            width: Tokens.size-control-sm;
                             accessible-name: @tr("Existing tags");
-                            anchor-height: Tokens.size-control-sm;
-                            anchor-width: Tokens.size-control-sm;
+
+                            trigger << Button {
+                                width: Tokens.size-control-sm;
+                                label: "+";
+                                aria-label: @tr("Pick an existing tag");
+                                size: Size.sm;
+                            }
 
                             if root.tags.length == 0 : Text {
                                 text: @tr("No tags yet");
@@ -643,30 +639,25 @@ export component NotesPage inherits VerticalLayout {
                             border-color: Tokens.border-subtle;
                             border-width: 1px;
 
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                accessible-role: button;
-                                accessible-label: @tr("Change colour");
-                                pointer-event(event) => {
-                                    if (event.kind == PointerEventKind.down) {
-                                        color-pop.trigger-pressed();
+                            color-pop := Popover {
+                                width: 28px;
+                                height: 28px;
+                                accessible-name: @tr("Note colour");
+                                panel-width: 180px;
+
+                                trigger << PopoverTrigger {
+                                    accessible-role: button;
+                                    accessible-label: @tr("Change colour");
+
+                                    Rectangle {
+                                        width: 14px;
+                                        height: 14px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        border-radius: 7px;
+                                        background: NotePalette.dot(root.editor-color);
                                     }
                                 }
-                                clicked => { color-pop.trigger-clicked(); }
-                            }
-                            Rectangle {
-                                width: 14px;
-                                height: 14px;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 7px;
-                                background: NotePalette.dot(root.editor-color);
-                            }
-                            color-pop := Popover {
-                                accessible-name: @tr("Note colour");
-                                anchor-height: 28px;
-                                anchor-width: 28px;
-                                panel-width: 180px;
 
                                 for name in root.color-options : Rectangle {
                                     height: Tokens.size-control-sm;
@@ -805,19 +796,17 @@ export component NotesPage inherits VerticalLayout {
                     width: Tokens.size-control-md;
                     height: Tokens.size-control-md;
 
-                    quick-tag-btn := Button {
-                        width: Tokens.size-control-md;
-                        label: "+";
-                        aria-label: @tr("Pick an existing tag");
-                        pointer-pressed => { quick-tag-pop.trigger-pressed(); }
-                        click => {
-                            quick-tag-btn.focus-me();
-                            quick-tag-pop.trigger-clicked();
-                        }}
                     quick-tag-pop := Popover {
+                        width: Tokens.size-control-md;
+                        height: Tokens.size-control-md;
                         accessible-name: @tr("Existing tags");
-                        anchor-height: Tokens.size-control-md;
-                        anchor-width: Tokens.size-control-md;
+
+                        trigger << Button {
+                            width: parent.width;
+                            height: parent.height;
+                            label: "+";
+                            aria-label: @tr("Pick an existing tag");
+                        }
 
                         if root.tags.length == 0 : Text {
                             text: @tr("No tags yet");

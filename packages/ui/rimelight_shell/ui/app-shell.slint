@@ -180,8 +180,8 @@ export component ShellTopBar inherits Rectangle {
     out property <bool> profile-open: profile.menu-open;
     out property <bool> notifications-open: notif.is-open;
     out property <string> avatar-initials: top-avatar.initials;
-    out property <bool> has-notifications: notify-btn.visible;
-    out property <bool> has-avatar: avatar-btn.visible;
+    out property <bool> has-notifications: notif.visible;
+    out property <bool> has-avatar: profile.visible;
 
     callback open-workspace-sheet();
     callback palette-requested();
@@ -206,7 +206,7 @@ export component ShellTopBar inherits Rectangle {
     }
 
     public function trigger-profile() {
-        profile.trigger-clicked();
+        profile.toggle();
     }
 
     background: Tokens.surface-raised;
@@ -270,19 +270,39 @@ export component ShellTopBar inherits Rectangle {
             width: Tokens.size-control-md;
             height: Tokens.size-control-md;
 
-            notify-btn := Button {
+            // The notifications panel, under the bell. The popover owns the bell (the trigger); the panel's right edge is the
+            // bell's right edge (the bell sits left of the avatar slot).
+            notif := Popover {
+                x: 0px;
+                y: 0px;
                 width: parent.width;
                 height: parent.height;
-                icon: "bell";
-                aria-label: "Notifications";
-                tooltip: "Notifications";
-                variant: ButtonVariant.ghost;
-                pointer-pressed => { notif.trigger-pressed(); }
-                click => {
-                    notify-btn.focus-me();
-                    notif.trigger-clicked();
-                    root.notifications-clicked();
-                }}
+                accessible-name: @tr("Notifications");
+                align-end: true;
+                bounds-width: root.width;
+                panel-width: 360px;
+
+                trigger << Button {
+                    width: parent.width;
+                    height: parent.height;
+                    icon: "bell";
+                    aria-label: "Notifications";
+                    tooltip: "Notifications";
+                    variant: ButtonVariant.ghost;
+                    click => { root.notifications-clicked(); }
+                }
+
+                ShellNotifications {
+                    rows: root.notifications;
+                    unread: root.notification-count;
+                    opened(id, route) => {
+                        notif.close();
+                        root.notification-opened(id, route);
+                    }
+                    dismissed(id) => { root.notification-dismissed(id); }
+                    read-all => { root.notifications-read-all(); }
+                }
+            }
 
             if root.notification-count > 0 : Rectangle {
                 x: parent.width - self.width;
@@ -310,16 +330,30 @@ export component ShellTopBar inherits Rectangle {
             width: Tokens.size-control-md;
             height: Tokens.size-control-md;
 
-            avatar-btn := Button {
-                width: 100%;
-                height: 100%;
-                variant: ButtonVariant.ghost;
-                aria-label: "Account: \{root.user-name}";
-                pointer-pressed => { profile.trigger-pressed(); }
-                click => {
-                    avatar-btn.focus-me();
-                    profile.trigger-clicked();
-                }}
+            // The profile menu, opened by the avatar. The avatar's button is its trigger; the panel is right-aligned under it
+            // and opens below the bar.
+            profile := ProfileMenu {
+                menu-width: root.profile-width;
+                bounds-width: root.width;
+                user-name: root.user-name;
+                user-email: root.user-email;
+                user-initials: root.user-initials;
+                presence <=> root.presence;
+                profile-clicked => { root.profile-clicked(); }
+                about-clicked => { root.about-clicked(); }
+                submit-feedback-clicked => { root.submit-feedback-clicked(); }
+                report-issue-clicked => { root.report-issue-clicked(); }
+                settings-clicked => { root.settings-clicked(); }
+                sign-out-clicked => { root.sign-out-clicked(); }
+                quit-clicked => { root.quit-clicked(); }
+
+                trigger << Button {
+                    width: Tokens.size-control-md;
+                    height: Tokens.size-control-md;
+                    variant: ButtonVariant.ghost;
+                    aria-label: "Account: \{root.user-name}";
+                }
+            }
 
             top-avatar := Avatar {
                 x: (parent.width - self.width) / 2;
@@ -334,49 +368,6 @@ export component ShellTopBar inherits Rectangle {
                 presence: root.presence;
             }
         }
-    }
-
-    // The notifications panel, under the bell. Its right edge is the bell's right edge (the bell sits left of the avatar slot).
-    notif := Popover {
-        x: root.width - Tokens.space-3 - Tokens.space-2 - Tokens.size-control-md * 2;
-        accessible-name: @tr("Notifications");
-        anchor-height: root.height;
-        anchor-width: Tokens.size-control-md;
-        align-end: true;
-        bounds-width: root.width;
-        panel-width: 360px;
-
-        ShellNotifications {
-            rows: root.notifications;
-            unread: root.notification-count;
-            opened(id, route) => {
-                notif.close();
-                root.notification-opened(id, route);
-            }
-            dismissed(id) => { root.notification-dismissed(id); }
-            read-all => { root.notifications-read-all(); }
-        }
-    }
-
-    // The profile menu, opened by the avatar. Right-aligned under it (its panel opens below the bar).
-    profile := ProfileMenu {
-        // At the avatar (the bar's last control): the panel is right-aligned to it and opens below the bar.
-        x: root.width - Tokens.space-3 - Tokens.size-control-md;
-        y: 0px;
-        menu-width: root.profile-width;
-        anchor-height: root.height;
-        bounds-width: root.width;
-        user-name: root.user-name;
-        user-email: root.user-email;
-        user-initials: root.user-initials;
-        presence <=> root.presence;
-        profile-clicked => { root.profile-clicked(); }
-        about-clicked => { root.about-clicked(); }
-        submit-feedback-clicked => { root.submit-feedback-clicked(); }
-        report-issue-clicked => { root.report-issue-clicked(); }
-        settings-clicked => { root.settings-clicked(); }
-        sign-out-clicked => { root.sign-out-clicked(); }
-        quit-clicked => { root.quit-clicked(); }
     }
 
 }

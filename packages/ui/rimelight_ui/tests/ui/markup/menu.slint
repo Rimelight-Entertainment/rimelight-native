@@ -30,40 +30,35 @@ export component MenuForm inherits Window {
     out property <bool> open: menu.menu-open;
     out property <int> highlight: menu.highlight;
     out property <string> expanded: menu.expanded-id;
-    out property <bool> trigger-focused: trig.has-focus;
+    property <bool> trig-focused: false;
+    out property <bool> trigger-focused: root.trig-focused;
 
     public function open-menu() { menu.open(); }
 
-    // Test hook: presses and clicks the trigger, as a click on it does (its press, then its click).
-    public function click-trigger() { trig.pointer-pressed(); trig.clicked(); }
+    // Test hook: a click on the trigger, as a press and a click on it do: an open menu closes, a closed one opens.
+    public function click-trigger() { menu.toggle(); }
     // Test hook: a click on item `index` of the menu, as its row does (a disabled item takes no click).
     public function click-item(index: int) { menu.test-click-item(index); }
 
-    trig := Button {
-        x: 20px;
-        y: 20px;
-        width: 120px;
-        label: "Actions";
-        aria-label: "Actions";
-        variant: ButtonVariant.outline;
-        color: UiPalette.neutral;
-        down-pressed => { menu.open(); }
-        pointer-pressed => { menu.trigger-pressed(); }
-        click => {
-            trig.focus-me();
-            menu.trigger-clicked();
-        }}
-
+    // The menu owns the trigger: its press (and Down) opens the menu.
     menu := Menu {
         x: 20px;
         y: 20px;
         accessible-name: "Menu actions";
-        anchor-height: trig.height;
         menu-width: 220px;
         items: root.items;
         selected(id) => {
             root.fired += 1;
             root.last-id = id;
+        }
+
+        trigger << Button {
+            width: 120px;
+            label: "Actions";
+            aria-label: "Actions";
+            variant: ButtonVariant.outline;
+            color: UiPalette.neutral;
+            changed focused => { root.trig-focused = self.focused; }
         }
     }
 }

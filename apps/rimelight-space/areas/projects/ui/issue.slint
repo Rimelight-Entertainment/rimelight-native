@@ -447,25 +447,23 @@ export component IssueDetailPage inherits Rectangle {
                                 width: Tokens.size-control-sm;
                                 height: Tokens.size-control-sm;
 
-                                more-btn := Button {
-                                    icon: "ellipsis";
-                                    aria-label: "More actions";
-                                    tooltip: "More";
-                                    variant: more-pop.is-open ? ButtonVariant.solid : ButtonVariant.ghost; 
-                                    color: more-pop.is-open ? UiPalette.primary : UiPalette.primary;
-                                    size: Size.sm;
-                                    pointer-pressed => { more-pop.trigger-pressed(); }
-                                    click => {
-                                        more-btn.focus-me();
-                                        more-pop.trigger-clicked();
-                                    }}
-
                                 more-pop := Popover {
+                                    width: parent.width;
+                                    height: parent.height;
                                     accessible-name: "More actions";
-                                    anchor-width: more-btn.width;
-                                    anchor-height: more-btn.height;
                                     align-end: true;
                                     panel-width: 240px;
+
+                                    trigger << Button {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        icon: "ellipsis";
+                                        aria-label: "More actions";
+                                        tooltip: "More";
+                                        variant: more-pop.is-open ? ButtonVariant.solid : ButtonVariant.ghost;
+                                        color: UiPalette.primary;
+                                        size: Size.sm;
+                                    }
 
                                     if !root.confirm-delete : Button {
                                         label: "Delete issue";

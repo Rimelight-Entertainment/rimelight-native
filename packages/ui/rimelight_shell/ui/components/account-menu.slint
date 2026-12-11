@@ -3,7 +3,7 @@
 //                Away, Busy; a person sets these only), Profile, the help rows (About, Give Feedback, Report Issue, Settings),
 //                then Sign out and Quit.
 //   AppMenu:     the help menu (the hamburger): About, Give Feedback, Report Issue, Settings, then Quit.
-// The caller places each one; both are zero-sized and open their panel from their own position.
+// Each one owns its trigger (the `trigger` slot, filled by the caller); the panel opens from it.
 //
 // Offline is not in the picker. Others see it when a person is not connected; a person never sets it (a work app).
 //
@@ -16,6 +16,7 @@ import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Menu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
 
 export enum UserPresence { online, away, busy, offline }
 
@@ -32,9 +33,9 @@ export component PresenceMark inherits Rectangle {
         : Tokens.border-strong));
 }
 
-// The profile menu, opened from the avatar. The caller sets `width` of the panel through `menu-width` (the top bar's profile
-// width), places the component where the avatar is, and passes `anchor-height` (the bar's height, so the panel opens below
-// it) and `bounds-width` (the bar's width, so the panel stays in the window). It is right-aligned under the avatar.
+// The profile menu, opened from the avatar. The caller fills the `trigger` slot with the avatar button and sets the panel
+// width through `menu-width` (the top bar's profile width) and `bounds-width` (the bar's width, so the panel stays in the
+// window). It is right-aligned under the avatar and sized to it.
 export component ProfileMenu inherits Rectangle {
     // The signed-in person (a placeholder name until sign-in exists).
     in property <string> user-name: "You";
@@ -46,8 +47,6 @@ export component ProfileMenu inherits Rectangle {
     in-out property <UserPresence> presence: UserPresence.online;
     // The panel width (the top bar's profile width).
     in property <length> menu-width: 264px;
-    // The trigger's height (the top bar's height), so the panel opens below the bar.
-    in property <length> anchor-height: Tokens.size-control-md;
     // The window's width, so the panel is clamped inside the window (see Menu.bounds-width).
     in property <length> bounds-width: 0px;
 
@@ -59,10 +58,12 @@ export component ProfileMenu inherits Rectangle {
     callback sign-out-clicked();
     callback quit-clicked();
 
-    // Opens and closes the panel (the avatar button forwards its press and click, as Menu's trigger does).
+    // The avatar button (the caller fills it; the menu opens from its press).
+    slot <PopoverTriggerContext> trigger;
+
+    // Opens and closes the panel.
     out property <bool> menu-open: pop-menu.menu-open;
-    public function trigger-pressed() { pop-menu.trigger-pressed(); }
-    public function trigger-clicked() { pop-menu.trigger-clicked(); }
+    public function toggle() { pop-menu.toggle(); }
     public function close() { pop-menu.close(); }
 
     // Test hooks: a click on the presence row `value` (sets the presence, as its row does), the labels of the presence rows and
@@ -78,18 +79,17 @@ export component ProfileMenu inherits Rectangle {
         pop-menu.test-click-item(12);
     }
 
-    width: 0px;
-    height: 0px;
+    width: pop-menu.width;
+    height: pop-menu.height;
 
     // The profile menu's items: the status heading and presence choices, Profile, the help rows, then Sign out and Quit.
     pop-menu := Menu {
         accessible-name: "Profile";
         menu-width: root.menu-width;
         menu-max-width: root.menu-width;
-        anchor-height: root.anchor-height;
         align-end: true;
-        anchor-width: Tokens.size-control-md;
         bounds-width: root.bounds-width;
+        trigger << trigger;
         items: [
             { id: "status", kind: MenuItemKind.group, label: "Status", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
             { id: "online", kind: MenuItemKind.action, label: "Online", icon: "", mark: UiPalette.success, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.presence == UserPresence.online ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
@@ -191,13 +191,11 @@ export component ProfileMenu inherits Rectangle {
 }
 
 // The help menu (the hamburger button): About, Give Feedback, Report Issue and Settings, then Quit (which ends the app
-// completely; it does not go to the tray). The caller places it, and drives it with trigger-clicked, close and is-open as
-// it does a Popover. `opened` and `closed` follow the panel.
+// completely; it does not go to the tray). The caller fills the `trigger` slot with the hamburger button and drives it with
+// toggle, close and is-open as it does a Popover. `opened` and `closed` follow the panel.
 export component AppMenu inherits Rectangle {
     // The panel width. The help menu is 220px in every app.
     in property <length> menu-width: 220px;
-    // The trigger's height, so the panel opens below it.
-    in property <length> anchor-height: Tokens.size-control-md;
 
     callback about-clicked();
     callback submit-feedback-clicked();
@@ -207,19 +205,22 @@ export component AppMenu inherits Rectangle {
     callback opened();
     callback closed();
 
+    // The hamburger button (the caller fills it; the menu opens from its press).
+    slot <PopoverTriggerContext> trigger;
+
     out property <bool> is-open: help-menu.menu-open;
-    public function trigger-pressed() { help-menu.trigger-pressed(); }
-    public function trigger-clicked() { help-menu.trigger-clicked(); }
+    public function toggle() { help-menu.toggle(); }
     public function close() { help-menu.close(); }
 
-    width: 0px;
-    height: 0px;
+    width: help-menu.width;
+    height: help-menu.height;
 
     help-menu := Menu {
         accessible-name: "Menu";
         menu-width: root.menu-width;
         menu-max-width: root.menu-width;
-        anchor-height: root.anchor-height;
+        align-end: true;
+        trigger << trigger;
         opened => { root.opened(); }
         closed => { root.closed(); }
         items: [

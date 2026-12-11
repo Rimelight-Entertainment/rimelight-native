@@ -188,18 +188,11 @@ component BoardCardView inherits Rectangle {
                 font-size: Type.code.size;
                 font-weight: Type.code.weight;
             }
-            if root.show-move : ellipsis-btn := Button {
+            // Space for the "Move to" button, which move-pop (below) draws at this place.
+            if root.show-move : Rectangle {
                 width: 24px;
                 height: 24px;
-                icon: "ellipsis";
-                aria-label: root.move-verb + " " + root.who;
-                tooltip: root.move-tooltip;
-                variant: ButtonVariant.ghost;
-                pointer-pressed => { move-pop.trigger-pressed(); }
-                click => {
-                    ellipsis-btn.focus-me();
-                    move-pop.trigger-clicked();
-                }}
+            }
         }
 
         Text {
@@ -281,13 +274,23 @@ component BoardCardView inherits Rectangle {
     move-pop := Popover {
         x: root.width - 24px - Tokens.space-2;
         y: Tokens.space-2;
+        width: 24px;
+        height: 24px;
         accessible-name: root.move-verb + " " + root.who + " to";
-        anchor-height: 24px;
-        anchor-width: 24px;
         align-end: true;
         panel-width: 200px;
         bounds-width: TooltipBounds.width;
         bottom-limit: TooltipBounds.height;
+
+        trigger << Button {
+            width: parent.width;
+            height: parent.height;
+            visible: root.show-move;
+            icon: "ellipsis";
+            aria-label: root.move-verb + " " + root.who;
+            tooltip: root.move-tooltip;
+            variant: ButtonVariant.ghost;
+        }
 
         VerticalLayout {
             spacing: Tokens.space-1;

@@ -13,34 +13,30 @@ export component PopoverForm inherits Window {
     out property <int> closes: 0;
     out property <int> saves: 0;
     out property <bool> open: pop.is-open;
-    out property <bool> trigger-focused: trig.has-focus;
+    property <bool> trig-focused: false;
+    out property <bool> trigger-focused: root.trig-focused;
 
     public function open-pop() { pop.open(); }
     public function close-pop() { pop.close(); }
     public function toggle-pop() { pop.toggle(); }
 
-    trig := Button {
-        x: 20px;
-        y: 20px;
-        width: 120px;
-        label: "Rename";
-        aria-label: "Rename";
-        variant: ButtonVariant.outline;
-        color: UiPalette.neutral;
-        pointer-pressed => { pop.trigger-pressed(); }
-        click => {
-            trig.focus-me();
-            pop.trigger-clicked();
-        }}
-
+    // The popover owns the trigger: its press opens the panel.
     pop := Popover {
         x: 20px;
         y: 20px;
         accessible-name: "Rename";
-        anchor-height: trig.height;
         panel-width: 280px;
         opened => { root.opens += 1; }
         closed => { root.closes += 1; }
+
+        trigger << Button {
+            width: 120px;
+            label: "Rename";
+            aria-label: "Rename";
+            variant: ButtonVariant.outline;
+            color: UiPalette.neutral;
+            changed focused => { root.trig-focused = self.focused; }
+        }
 
         VerticalLayout {
             spacing: 12px;
@@ -66,8 +62,7 @@ export component PopoverForm inherits Window {
         }
     }
 
-    // Test hook: a click on the trigger. The press reaches the trigger first (it records whether the panel was open),
-    // then the core closes an open panel on a press outside it, then the trigger's click runs.
-    public function click-trigger() { trig.pointer-pressed(); pop.close(); trig.clicked(); }
+    // Test hook: a click on the trigger. An open panel closes, a closed one opens (the trigger's press does the same).
+    public function click-trigger() { pop.toggle(); }
     public function click-save() { root.saves += 1; }
 }

@@ -6,6 +6,11 @@ license.workspace = true
 publish = false
 description = "Component gallery for the Rimelight design system on the Slint interpreter: stories from rimelight_ui, rimelight_shell and rimelight_design, plus an app's own stories from a folder. Not shipped."
 
+# The library is a cdylib too, so wasm-bindgen can build the web bundle (`cargo xtask gallery-wasm`). The native build
+# also links it, which is the price of one crate for both targets.
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [[bin]]
 name = "rimelight_gallery"
 path = "src/main.rs"
@@ -24,9 +29,30 @@ rimelight_shell = { path = "../ui/rimelight_shell" }
 rimelight_ui_kit = { path = "../ui/rimelight_ui_kit" }
 slint = { workspace = true }
 slint-interpreter = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # The headless platform for captures and the interpreter tests (software renderer, no native window).
 i-slint-backend-testing = { workspace = true, features = ["renderer-software"] }
 image = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The web build sets the experimental features from the project file: the interpreter's compiler configuration is
+# behind its `internal` feature, and the token that opens it is in i-slint-core.
+slint-interpreter = { workspace = true, features = ["internal"] }
+i-slint-core = { workspace = true }
+# The web backend's canvas: `start(canvas_id)` attaches the window to that canvas (winit 0.30 hook, see lib.rs `web`).
+slint = { workspace = true, features = ["unstable-winit-030"] }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlCanvasElement", "console"] }
+console_error_panic_hook = { workspace = true }
+
+[build-dependencies]
+# build.rs embeds the three libraries' markup folders for the wasm build (their `UI_DIR` constants).
+rimelight_design = { workspace = true }
+rimelight_ui = { path = "../ui/rimelight_ui" }
+rimelight_shell = { path = "../ui/rimelight_shell" }
 
 [dev-dependencies]
 # The catalogue test parses the component specs (`spec/components/*.json`).

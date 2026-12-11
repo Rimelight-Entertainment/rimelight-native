@@ -107,7 +107,41 @@ Add a variant or a story to `STORIES` in `src/registry.rs`, add its component to
 `ui/component-stories.slint`), and add its `if root.story == N` branch to `ui/gallery.slint` in the same order, then set
 `builtin-count` in `ui/gallery.slint` to the new count. The registry test checks the branch count.
 
+## Web build (wasm)
+
+`cargo xtask gallery-wasm [--out <dir>]` builds the gallery for `wasm32-unknown-unknown` and writes the wasm-bindgen output
+(`rimelight_gallery.js`, `rimelight_gallery_bg.wasm`) and `slint-frame.js` into the web gallery's static folder. The default
+is `../rimelight-parity/apps/gallery/public/slint`. It needs the target and `wasm-bindgen-cli` 0.2.130.
+
+The web build has no file system. `build.rs` bundles the `.slint` sources of `ui/` and of the three libraries (`rimelight_ui`,
+`rimelight_shell`, `rimelight_design`), and the file loader reads them from that table. The edition and experimental features come
+from the bundled `slint-project.json`. There is no hot reload, capture, command line or app story folder on the web.
+Fonts and images are not bundled: the markup's font imports and `@image-url` files must be served next to the page (not yet
+verified; see the xtask output).
+
+The page needs `<canvas id="slint-gallery">` and `<script type="module" src="slint/slint-frame.js">`. The canvas is the
+window; its size comes from the page. `slint-frame.js` calls `start` and the setters below; a `wasm-bindgen` export keeps
+the same names in JavaScript (`start(canvasId)`, `set_story(id)`, `set_variant(name)`, `set_theme(light|dark|system)`,
+`set_locale(en|pt)`, `set_viewport(w, h)`, `set_text_scale(percent)`, `set_reduced_motion(bool)`, `set_chrome(bool)`,
+`get_state()`, `set_on_change(fn)`).
+
+### postMessage protocol (Parity view)
+
+The gallery's frame is an iframe on the Parity page. Both directions use `type: "rl-gallery"`.
+
+- **Parent to gallery:** `iframe.contentWindow.postMessage({ type: "rl-gallery", ...fields }, "*")`, where `fields` is any subset
+  of `story` (`components/button`), `variant` (`loading`), `theme` (`light` | `dark` | `system`), `locale` (`en` | `pt`),
+  `textScale` (100 | 125 | 150 | 200), `reducedMotion` (bool), `chrome` (bool) and `width` + `height` (the window size). The
+  gallery applies `story` before `variant`. It ignores messages whose source is not the parent window.
+- **Gallery to parent:** `window.parent.postMessage(state, "*")`, where `state` is `{ type: "rl-gallery", story, variant, theme,
+  locale, device, textScale, reducedMotion, chrome, width, height, event }`. `device` is `desktop`, `tablet` or `phone` and is
+  read-only (the protocol has no setter for it yet). `event` is `ready` once the bundle has started (send the first change
+  after it), `change` after each change, from a message or from a click in the canvas, and `error` with a `message` when a
+  message fails. The state is the same JSON that `get_state()` returns.
+
+The target origin is `"*"`: the state holds no secrets, so a fixed origin is not enforced yet.
+
 ## Not built yet
 
-- Android and web gallery builds.
+- Android gallery build.
 - Visual regression comparison. Check a change by looking at the new capture.

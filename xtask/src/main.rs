@@ -3,6 +3,7 @@ mod ffmpeg;
 mod gate;
 mod pack;
 
+use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "\
@@ -15,7 +16,153 @@ commands:
   gate targets    cargo check for installed targets: host, wasm32, android (cargo-ndk)
   ffmpeg          fetch the pinned FFmpeg build the apps link against into ffmpeg/current (Windows, once per machine)
   test            cargo nextest run --workspace; args after `--` go to nextest (see `cargo xtask test`)
-  pack            build and package an app: space | media | personal (see `cargo xtask pack`)";
+  pack            build and package an app: space | media | personal (see `cargo xtask pack`)
+  gallery-wasm    build the Slint gallery for the web (wasm + JS glue + slint-frame.js) into the web gallery's static folder";
+
+const GALLERY_WASM_USAGE: &str = "\
+usage: cargo xtask gallery-wasm [--out <dir>]
+
+  Builds rimelight_gallery for wasm32-unknown-unknown (release), runs wasm-bindgen --target web into <dir>, and writes
+  slint-frame.js there: the page script that starts the gallery in a canvas (id slint-gallery) and speaks the rl-gallery
+  postMessage protocol (packages/gallery/README.md).
+  The default <dir> is ../rimelight-parity/apps/gallery/public/slint, next to this checkout.
+  Needs the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130 (cargo install wasm-bindgen-cli --version 0.2.130).";
+
+/// The page script the bundle needs. It is written next to the generated JS, so the two always match.
+const FRAME_JS: &str = r##"// slint-frame.js: starts the Slint gallery (rimelight_gallery.wasm) in the page's canvas and speaks the rl-gallery
+// postMessage protocol with the parent page. Written by `cargo xtask gallery-wasm`; see packages/gallery/README.md.
+//
+// The page needs <canvas id="slint-gallery"> and <script type="module" src="slint/slint-frame.js">.
+import init, {
+  start,
+  get_state,
+  set_on_change,
+  set_story,
+  set_variant,
+  set_theme,
+  set_locale,
+  set_viewport,
+  set_text_scale,
+  set_reduced_motion,
+  set_chrome,
+} from "./rimelight_gallery.js";
+
+const CHANNEL = "rl-gallery";
+const CANVAS_ID = "slint-gallery";
+
+function reply(event, extra = {}) {
+  window.parent.postMessage({ ...extra, type: CHANNEL, event }, "*");
+}
+
+function state() {
+  return JSON.parse(get_state());
+}
+
+// Applies the fields of an inbound message. The story comes before the variant, which belongs to it.
+function apply(message) {
+  if ("story" in message) set_story(message.story);
+  if ("variant" in message) set_variant(message.variant);
+  if ("theme" in message) set_theme(message.theme);
+  if ("locale" in message) set_locale(message.locale);
+  if ("textScale" in message) set_text_scale(message.textScale);
+  if ("reducedMotion" in message) set_reduced_motion(message.reducedMotion);
+  if ("chrome" in message) set_chrome(message.chrome);
+  if ("width" in message && "height" in message) set_viewport(message.width, message.height);
+}
+
+async function boot() {
+  try {
+    await init();
+    start(CANVAS_ID);
+    set_on_change((json) => {
+      window.parent.postMessage({ ...JSON.parse(json), event: "change" }, "*");
+    });
+    window.addEventListener("message", (event) => {
+      const message = event.data;
+      if (!message || message.type !== CHANNEL || event.source !== window.parent) return;
+      try {
+        apply(message);
+      } catch (error) {
+        reply("error", { message: String(error) });
+      }
+    });
+    reply("ready", state());
+  } catch (error) {
+    reply("error", { message: String(error) });
+  }
+}
+
+boot();
+"##;
+
+fn gallery_wasm(args: &[&str]) -> ExitCode {
+    let root = crate::ffmpeg::workspace_root();
+    let out = match args {
+        [] => root.join("../rimelight-parity/apps/gallery/public/slint"),
+        ["--out", dir] => PathBuf::from(dir),
+        _ => {
+            eprintln!("{GALLERY_WASM_USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let built = run_step(
+        "cargo build rimelight_gallery (wasm32, release)",
+        "cargo",
+        &[
+            "build",
+            "-p",
+            "rimelight_gallery",
+            "--lib",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+        ],
+    );
+    if built != ExitCode::SUCCESS {
+        return built;
+    }
+
+    if let Err(err) = std::fs::create_dir_all(&out) {
+        eprintln!("FAILED: cannot create {}: {err}", out.display());
+        return ExitCode::FAILURE;
+    }
+    let wasm = root
+        .join("target")
+        .join("wasm32-unknown-unknown")
+        .join("release")
+        .join("rimelight_gallery.wasm");
+    let out_dir = out.to_string_lossy().into_owned();
+    let wasm_file = wasm.to_string_lossy().into_owned();
+    let bindgen = run_step(
+        "wasm-bindgen (--target web)",
+        "wasm-bindgen",
+        &[
+            "--target",
+            "web",
+            "--out-dir",
+            out_dir.as_str(),
+            "--out-name",
+            "rimelight_gallery",
+            wasm_file.as_str(),
+        ],
+    );
+    if bindgen != ExitCode::SUCCESS {
+        return bindgen;
+    }
+
+    let frame = out.join("slint-frame.js");
+    match std::fs::write(&frame, FRAME_JS) {
+        Ok(()) => {
+            println!("==> wrote {}", frame.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("FAILED: cannot write {}: {err}", frame.display());
+            ExitCode::FAILURE
+        }
+    }
+}
 
 const TEST_USAGE: &str = "\
 usage: cargo xtask test [--doc] [--exclude <crate>]... [-- <cargo-nextest-run-args...>]
@@ -33,6 +180,7 @@ fn main() -> ExitCode {
         ["ffmpeg", rest @ ..] => ffmpeg::run(rest),
         ["test", rest @ ..] => run_test(rest),
         ["pack", rest @ ..] => pack::run(rest),
+        ["gallery-wasm", rest @ ..] => gallery_wasm(rest),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)

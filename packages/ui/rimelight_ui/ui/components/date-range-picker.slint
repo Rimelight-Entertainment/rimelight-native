@@ -29,27 +29,21 @@ export component DateRangePicker inherits Rectangle {
 
     height: Tokens.size-control-md;
 
-    trig := Button {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        label: root.text == "" ? root.placeholder : root.text;
-        aria-label: root.accessible-name;
-        variant: ButtonVariant.outline;
-        color: UiPalette.neutral;
-        disabled: !(root.enabled);
-        pointer-pressed => { pop.trigger-pressed(); }
-        click => {
-            trig.focus-me();
-            pop.trigger-clicked();
-        }}
-
     pop := Popover {
         x: 0px;
         y: 0px;
+        width: root.width;
         accessible-name: root.accessible-name;
-        anchor-height: trig.height;
         panel-width: 320px;
+
+        trigger << Button {
+            width: parent.width;
+            label: root.text == "" ? root.placeholder : root.text;
+            aria-label: root.accessible-name;
+            variant: ButtonVariant.outline;
+            color: UiPalette.neutral;
+            disabled: !(root.enabled);
+        }
 
         CalendarGrid {
             width: 100%;

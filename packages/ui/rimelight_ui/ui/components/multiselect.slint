@@ -59,31 +59,20 @@ export component MultiSelect inherits Rectangle {
     height: Tokens.size-control-md;
     // The trigger hugs the picked names (or the placeholder) and is never narrower than a Select's trigger (160px).
     min-width: 160px;
-    preferred-width: max(160px, row.preferred-width);
+    preferred-width: max(160px, pop.width);
 
-    row := HorizontalLayout {
+    pop := Popover {
         x: 0px;
         y: 0px;
-        width: parent.width;
-        height: parent.height;
-        alignment: start;
+        accessible-name: root.accessible-name;
 
-        trig := Button {
-            // Fills the row (at least the 160px minimum above); the content sets the width otherwise.
+        // Fills the popover (at least the 160px minimum above); the content sets the width otherwise.
+        trigger << Button {
             block: true;
             label: root.summary == "" ? root.placeholder : root.summary;
             aria-label: root.accessible-name;
             disabled: !(root.enabled);
-            pointer-pressed => { pop.trigger-pressed(); }
-            click => {
-                trig.focus-me();
-                pop.trigger-clicked();
-            }}
-    }
-
-    pop := Popover {
-        accessible-name: root.accessible-name;
-        anchor-height: trig.height;
+        }
 
         VerticalLayout {
             spacing: Tokens.space-2;

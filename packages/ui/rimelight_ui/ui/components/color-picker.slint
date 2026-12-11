@@ -592,33 +592,24 @@ export component ColorField inherits FocusScope {
             }
         }
 
-        trig := Button {
-            // Fills the row: the row is the field's own width, so a fixed width (admin tables) keeps the button full.
-            block: true;
-            label: ColorMath.color-to-hex(root.color);
-            aria-label: root.accessible-name;
-            pointer-pressed => {
-                pop.trigger-pressed();
-            }
-            click => {
-                trig.focus-me();
-                pop.trigger-clicked();
-            }}
-    }
-
-    pop := Popover {
-        x: trig.x;
-        y: trig.y;
-        accessible-name: root.accessible-name;
-        anchor-height: trig.height;
-        panel-width: 256px;
-
-        ColorPicker {
-            color <=> root.color;
-            presets: root.presets;
+        pop := Popover {
             accessible-name: root.accessible-name;
-            changed(c) => {
-                root.changed(c);
+            panel-width: 256px;
+
+            // Fills the row: the row is the field's own width, so a fixed width (admin tables) keeps the button full.
+            trigger << Button {
+                block: true;
+                label: ColorMath.color-to-hex(root.color);
+                aria-label: root.accessible-name;
+            }
+
+            ColorPicker {
+                color <=> root.color;
+                presets: root.presets;
+                accessible-name: root.accessible-name;
+                changed(c) => {
+                    root.changed(c);
+                }
             }
         }
     }

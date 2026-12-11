@@ -13,8 +13,8 @@
 //   highlights the submenu row; Left on an open submenu row closes it. Enter and Space activate the highlighted row: a
 //   submenu toggles, an item fires `activated` once and the menu closes. Escape closes an open submenu first, and
 //   otherwise closes the menu. Tab closes the menu and lets the focus move on.
-//   The trigger (a Button, see Menu.trigger-clicked) opens the menu on Enter, Space and Down. On close the focus returns
-//   to the trigger (the core restores it; the trigger gives itself focus first, as in Popover).
+//   The trigger (the Menu's `trigger` slot) opens the menu on its press edge and on Down. Enter and Space on a Button
+//   trigger do not open it (the Button's activation is a click, which the trigger state does not expose).
 //
 // Highlight. The row chosen on open is the first selectable row, so a disabled first item is not highlighted.
 //
@@ -25,14 +25,16 @@
 // caller puts its own header here (a user header with an avatar and two text lines, a divider), so every menu with a
 // header shares this one panel. The header takes the panel's width; its rows are not part of the keyboard model.
 //
-// Anchoring (Menu). `align-end` right-aligns the panel to the trigger's right edge (`anchor-width` is the trigger's width),
-// as Popover does, and `bounds-width` keeps the panel inside the window on that side. A caller that sets `menu-width` and
+// Anchoring (Menu). `align-end` right-aligns the panel to the trigger's right edge, as Popover does, and `bounds-width`
+// keeps the panel inside the window on that side. A caller that sets `menu-width` and
 // `menu-max-width` to the same value gets a fixed panel width.
 import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Popover } from "popover.slint";
+// Typed trigger slot context (generated from the web spec). Pin bump needed: not in the current pin.
+import { PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 
@@ -391,13 +393,12 @@ export component MenuList inherits Rectangle {
     }
 }
 
-// A menu opened from a trigger. The owner places a trigger (a Button) next to it and forwards the trigger's presses
-// (see Menu.trigger-pressed, Menu.trigger-clicked and Menu.open), as Popover does.
+// A menu opened from a trigger. The trigger is the `trigger` slot (typed read-only state, PopoverTriggerContext); the menu
+// opens on its press edge and on Down (see Popover). The menu sizes to the trigger.
 export component Menu inherits Rectangle {
     in property <[MenuItem]> items;
     // Accessible name of the menu panel.
     in property <string> accessible-name;
-    in property <length> anchor-height: Tokens.size-control-md;
     // The minimum width of the panel. The panel grows to fit its widest row, up to menu-max-width.
     in property <length> menu-width: 220px;
     in property <length> menu-max-width: 360px;
@@ -407,23 +408,29 @@ export component Menu inherits Rectangle {
         2 * Tokens.space-2 + 2 * Tokens.space-1 + 2px + Tokens.space-2, Tokens.space-4)));
     // Window y the panel must stay above: the menu opens upward when there is no room below. 0 disables the flip.
     in property <length> bottom-limit: 0px;
-    // Right-aligns the panel to the trigger's right edge (Popover.align-end). `anchor-width` is the trigger's width.
+    // Right-aligns the panel to the trigger's right edge (Popover.align-end).
     in property <bool> align-end: false;
-    in property <length> anchor-width: Tokens.size-control-md;
     // The panel is kept inside [0, bounds-width] on the window's x axis when set (Popover.bounds-width). 0 disables it.
     in property <length> bounds-width: 0px;
     // The submenu that is open, or empty. Two-way with the list.
     in-out property <string> expanded-id: "";
     out property <bool> menu-open: pop.is-open;
-    changed menu-open => { TooltipHub.popup-event(); }
+    // However the menu opens (press edge, Down, or open()), it highlights its first selectable row and takes the focus.
+    changed menu-open => {
+        TooltipHub.popup-event();
+        if (root.menu-open) {
+            root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
+            root.focus-request += 1;
+        }
+    }
 
     // The chosen item's id. Fires once per choice; a disabled item never fires it.
     callback selected(id: string);
     callback opened();
     callback closed();
 
-    // True while the trigger's press was on a trigger whose menu was open (see trigger-pressed).
-    property <bool> press-was-open: false;
+    // The trigger, forwarded to the popover (see Popover). The caller fills it.
+    slot <PopoverTriggerContext> trigger;
     // The highlighted row. The state lives here, not in the list: Slint does not let the markup read into a popup's children.
     in-out property <int> highlight: -1;
     // Moves the keyboard focus into the list when it changes (incremented on each open, as ContextMenu).
@@ -433,17 +440,16 @@ export component Menu inherits Rectangle {
     out property <length> content-height: MenuNav.list-height(root.items, root.rows,
         Tokens.size-menu-row-height, Tokens.space-2 * 2 + 1px);
 
+    // The menu is the size of its trigger (the popover inside it).
     x: 0px;
     y: 0px;
-    width: 0px;
-    height: 0px;
+    width: pop.width;
+    height: pop.height;
 
     // Opens the menu with the first selectable row highlighted. Does nothing when it is open or has no items.
     public function open() {
         if (!pop.is-open && root.items.length > 0) {
-            root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
             pop.open();
-            root.focus-request += 1;
         }
     }
 
@@ -468,26 +474,12 @@ export component Menu inherits Rectangle {
         }
     }
 
-    // Called by the trigger on press, before its click. Records whether the menu is open at that moment.
-    public function trigger-pressed() {
-        root.press-was-open = pop.is-open;
-    }
-
-    // Called by the trigger on click. A click whose press closed the menu does not reopen it (as Popover).
-    public function trigger-clicked() {
-        if (root.press-was-open) {
-            root.press-was-open = false;
-        } else {
-            root.toggle();
-        }
-    }
-
     accessible-role: none;
 
     pop := Popover {
         accessible-name: root.accessible-name;
-        anchor-height: root.anchor-height;
-        anchor-width: root.anchor-width;
+        open-on-down: true;
+        trigger << trigger;
         align-end: root.align-end;
         bounds-width: root.bounds-width;
         panel-width: root.panel-width;

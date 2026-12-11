@@ -42,7 +42,7 @@ use tasks_ui::{QuickTodoController, QuickTodoView};
 
 use crate::CanvasListState;
 use crate::generated::{
-    AppWindow, FocusState, Icons, MenuChecked, MenuItem, MenuKind, MenuNav, NotebookRouteState,
+    AppWindow, FocusState, Icons, CheckState, MenuItem, MenuItemKind, UiPalette, MenuNav, NotebookRouteState,
     NotificationRow, OverviewState, PaletteRow, QuickCategory, QuickItem, RailItem, Session,
     SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState,
     TrayAction,
@@ -281,18 +281,26 @@ fn tab_menu_items(rows: &[TabMenuRow]) -> ModelRc<MenuItem> {
         .map(|row| MenuItem {
             id: row.id.into(),
             kind: if row.separator {
-                MenuKind::Separator
+                MenuItemKind::Separator
             } else {
-                MenuKind::Item
+                MenuItemKind::Action
             },
             label: row.label.as_str().into(),
             icon: Default::default(),
+            mark: UiPalette::None,
             shortcut: row.shortcut.as_str().into(),
+            kbds: Default::default(),
+            value: Default::default(),
+            group: Default::default(),
+            description: Default::default(),
+            open: false,
+            color: UiPalette::None,
+            checked: CheckState::Unchecked,
             disabled: !row.enabled,
-            danger: false,
-            checked: MenuChecked::None,
-            mark: ::slint::Color::default(),
+            slot: Default::default(),
             parent: Default::default(),
+            href: Default::default(),
+            target: Default::default(),
         })
         .collect();
     ModelRc::new(VecModel::from(items))
@@ -1759,7 +1767,7 @@ fn toast_entry(record: &Record) -> ToastEntry {
         description: record.description.as_str().into(),
         icon_name: record.icon.as_deref().unwrap_or_default().into(),
         action_label: record.action_label.as_deref().unwrap_or_default().into(),
-        close_label: record.close_label.as_str().into(),
+        aria_label: record.close_label.as_str().into(),
         closing: record.closing,
     }
 }
@@ -1776,9 +1784,9 @@ fn toast_tone(tone: Tone) -> ToastTone {
 
 /// The menu glue: answers the `MenuNav` callbacks that the ContextMenus read their rows through (as Rimelight Space does).
 pub(crate) mod menu_glue {
-    use crate::generated::{MenuChecked, MenuItem, MenuKind, MenuNav, MenuRow};
+    use crate::generated::{CheckState, MenuItem, MenuItemKind, UiPalette, MenuNav, MenuRow};
 
-    rimelight_ui_kit::wire_menu!(MenuItem, MenuRow, MenuNav, MenuKind, MenuChecked);
+    rimelight_ui_kit::wire_menu!(MenuItem, MenuRow, MenuNav, MenuItemKind, CheckState, UiPalette);
 }
 
 /// Applies the interface language: `pt` is the Portuguese translation (translations/pt-BR), anything else English. The status bar's
@@ -1787,6 +1795,7 @@ pub fn apply_language(ui: &AppWindow, code: &str) {
     let portuguese = code == "pt";
     // The bundled translation is picked by its locale; "" is the source language (English).
     let _ = slint::select_bundled_translation(if portuguese { "pt-BR" } else { "" });
+    crate::theme::style::install_ui_strings(ui, portuguese);
     ui.set_language_index(if portuguese { 1 } else { 0 });
 }
 

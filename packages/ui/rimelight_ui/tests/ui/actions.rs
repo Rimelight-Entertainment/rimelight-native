@@ -54,7 +54,7 @@ pub fn action_components_click_keys_and_labels() {
     // Icon button: exposes its label and its role to accessibility.
     // The label is read from the property (the accessibility role is not readable without the element lookup).
     assert_eq!(
-        ui.get_close_label().as_str(),
+        ui.get_aria_label().as_str(),
         "Close",
         "the icon button exposes its label"
     );

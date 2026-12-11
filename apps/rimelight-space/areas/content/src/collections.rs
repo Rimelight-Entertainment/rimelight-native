@@ -434,7 +434,7 @@ pub fn rows(page_types: &[PageType]) -> Vec<CollectionRow> {
         .collect()
 }
 
-/// Every icon name the Slint `Icons.icon-for` maps (packages/ui/rimelight_ui/ui/icons.slint). The picker offers these.
+/// Every icon name the Slint `Icons.icon-for` maps (rimelight_design generated/icons.slint). The picker offers these.
 pub const ICON_NAMES: &[&str] = &[
     "activity",
     "app-window",
@@ -461,7 +461,7 @@ pub const ICON_NAMES: &[&str] = &[
     "bring-to-front",
     "bug",
     "building",
-    "building-2",
+    "building-complex",
     "calendar",
     "calendar-check",
     "calendar-days",
@@ -503,7 +503,6 @@ pub const ICON_NAMES: &[&str] = &[
     "file-check",
     "file-pen",
     "file-pen-line",
-    "file-signature",
     "file-spreadsheet",
     "file-text",
     "flag",
@@ -516,7 +515,7 @@ pub const ICON_NAMES: &[&str] = &[
     "frame",
     "funnel",
     "gamepad-2",
-    "gantt-chart",
+    "chart-no-axes-gantt",
     "gauge",
     "git-branch",
     "git-merge",
@@ -528,7 +527,7 @@ pub const ICON_NAMES: &[&str] = &[
     "hash",
     "headset",
     "heart-handshake",
-    "history",
+    "rotate-ccw-clock",
     "house",
     "id-card",
     "image",
@@ -572,7 +571,7 @@ pub const ICON_NAMES: &[&str] = &[
     "notebook-pen",
     "package",
     "package-check",
-    "palm-tree",
+    "tree-palm",
     "panel-left",
     "paperclip",
     "pause",
@@ -699,7 +698,7 @@ pub const ICON_NAMES: &[&str] = &[
     "square-dashed",
     "square-stop",
     "sticky-note",
-    "subtitles",
+    "captions",
     "text-scan",
     "text-wrap",
     "tv",

@@ -1,6 +1,7 @@
 // The help menu's dialogs and Settings, the same in all three apps: About (the version, the updates, the licensing), Give
 // Feedback and Report Issue (forms that open a new GitHub issue in the browser). They are the shared Dialog (rimelight_ui),
 // so they open and close like every other dialog. Drawn from the Tokens global only, so it follows light and dark.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -37,7 +38,7 @@ export global FormOptions {
 export component ModalDialog inherits Rectangle {
     in property <string> title;
     in property <DialogSize> size: DialogSize.lg;
-    in property <string> close-label: "Close";
+    in property <string> aria-label: UiStrings.modal-close;
     out property <bool> is-open: dlg.is-open;
     callback closed();
 
@@ -58,7 +59,7 @@ export component ModalDialog inherits Rectangle {
     dlg := Dialog {
         title: root.title;
         size: root.size;
-        close-label: root.close-label;
+        aria-label: root.aria-label;
         closed => { root.closed(); }
 
         @children
@@ -146,7 +147,7 @@ export component AboutModal inherits ModalDialog {
     callback open-link(string);
 
     title: "About";
-    close-label: "Close About";
+    aria-label: "Close About";
 
     ScrollView {
         height: min(620px, TooltipBounds.height - 200px);
@@ -216,7 +217,7 @@ export component FeedbackDialog inherits ModalDialog {
     callback submit(string, string);
 
     title: @tr("Give Feedback");
-    close-label: @tr("Close Give Feedback");
+    aria-label: @tr("Close Give Feedback");
 
     VerticalLayout {
         spacing: Tokens.space-4;
@@ -280,7 +281,7 @@ export component ReportDialog inherits ModalDialog {
     callback submit(string, string);
 
     title: @tr("Report Issue");
-    close-label: @tr("Close Report Issue");
+    aria-label: @tr("Close Report Issue");
 
     VerticalLayout {
         spacing: Tokens.space-4;

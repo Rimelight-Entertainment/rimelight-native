@@ -13,10 +13,11 @@
 // Open state. `is-open` is two-way: set it to true to show the viewer, read it back to see whether it is shown. (The
 // name is not `visible`, which every Element already has.) `current-index` is two-way too; `index-changed` fires when the
 // user moves to another image, and `closed` and `opened` fire on each change of `is-open`.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ButtonVariant, ButtonSize } from "button.slint";
 import { IconButton } from "icon-button.slint";
 
@@ -33,7 +34,7 @@ export component ImageViewer inherits Rectangle {
     // true shows the viewer; false closes it.
     in-out property <bool> is-open: false;
     // Accessible names of the controls (they show icons).
-    in property <string> close-label: "Close";
+    in property <string> aria-label: UiStrings.image-viewer-close;
     in property <string> previous-label: "Previous image";
     in property <string> next-label: "Next image";
     // Size of the window the viewer covers. The popup is clipped to the window (see dialog.slint). Defaults to the window
@@ -210,8 +211,8 @@ export component ImageViewer inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     icon: Icons.x;
-                    label: root.close-label;
-                    tooltip: root.close-label;
+                    label: root.aria-label;
+                    tooltip: root.aria-label;
                     variant: ButtonVariant.ghost;
                     size: ButtonSize.sm;
                     clicked => {

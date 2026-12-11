@@ -22,12 +22,14 @@ import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
-import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Avatar, AvatarSize } from "@rimelight_ui/components/avatar.slint";
@@ -147,16 +149,16 @@ component WorkspaceSwitchRow inherits Rectangle {
         }
 
         if root.pinned : Image {
-            width: Icons.small-size;
-            height: Icons.small-size;
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
             y: (parent.height - self.height) / 2;
             source: Icons.pin;
             colorize: Tokens.text-muted;
         }
 
         if root.active : Image {
-            width: Icons.small-size;
-            height: Icons.small-size;
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
             y: (parent.height - self.height) / 2;
             source: Icons.check;
             colorize: Tokens.text-primary;
@@ -429,7 +431,6 @@ export component AppWindow inherits Window {
     // Assets: the routes of the shared drive page (`/home/assets`, `/p/{KEY}/assets`, `/company/assets`). Answered by Rust.
     pure callback is-assets-route(string) -> bool;
     // An empty image: the canvas list's menu items have no icon.
-    property <image> canvas-no-icon;
     // Home > Notebook routes (`/home/notebook` and `/home/notebook/:id`), the shared Notes and Notebooks page.
     pure callback is-notebook-route(string) -> bool;
     callback canvas-open-route(string);
@@ -794,7 +795,7 @@ export component AppWindow inherits Window {
     // Settings: the app's own settings sheet. Appearance is the one control so far: the theme, as in the status bar.
     settings-modal := ModalDialog {
         title: "Settings";
-        close-label: "Close Settings";
+        aria-label: "Close Settings";
         closed => { root.settings-open = false; }
         VerticalLayout {
             spacing: Tokens.space-2;
@@ -2083,15 +2084,15 @@ export component AppWindow inherits Window {
                                             host-height: root.height;
                                             // Space's row menu: the shared entries, and Share and Move to project (the sharing dialogs below answer them).
                                             row-menu-items: [
-                                                { id: "open", kind: MenuKind.item, label: "Open", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: "rename", kind: MenuKind.item, label: "Rename", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: CanvasListState.selected-archived ? "unarchive" : "archive", kind: MenuKind.item, label: CanvasListState.selected-archived ? "Unarchive" : "Archive", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: "share", kind: MenuKind.item, label: "Share…", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-share, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: "move", kind: MenuKind.item, label: "Move to project…", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-move, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: "sep-3", kind: MenuKind.separator, label: "", icon: root.canvas-no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-                                                { id: "delete", kind: MenuKind.item, label: "Delete…", icon: root.canvas-no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: true, checked: MenuChecked.none, parent: "" },
+                                                { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                                                { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                                                { id: "rename", kind: MenuItemKind.action, label: "Rename", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
+                                                { id: CanvasListState.selected-archived ? "unarchive" : "archive", kind: MenuItemKind.action, label: CanvasListState.selected-archived ? "Unarchive" : "Archive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
+                                                { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                                                { id: "share", kind: MenuItemKind.action, label: "Share…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-share, slot: "", parent: "", href: "", target: "" },
+                                                { id: "move", kind: MenuItemKind.action, label: "Move to project…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-move, slot: "", parent: "", href: "", target: "" },
+                                                { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+                                                { id: "delete", kind: MenuItemKind.action, label: "Delete…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
                                             ];
                                             menu-selected(id) => {
                                                 if id == "share" {
@@ -2487,7 +2488,7 @@ export component AppWindow inherits Window {
         description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
         placement: SlideoverPlacement.bottom;
         size: SlideoverSize.lg;
-        close-label: "Close workspaces";
+        aria-label: "Close workspaces";
         host-width: root.width;
         host-height: root.height;
         child-open: workspace-menu.menu-open;

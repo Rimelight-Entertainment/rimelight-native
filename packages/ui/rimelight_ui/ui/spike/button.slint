@@ -8,8 +8,9 @@
 // Icon-only (no label) buttons use the "square" shape, as on the web. `icon` is the web `icon` prop: it is the leading
 // icon unless `leading-icon` is set.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Ui, UiState, BoxStyle, UiTextStyle, Palette, Size, Router, UiText, UiCursor } from "../ui.slint";
-import { Icons } from "../icons.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, Size, Router, UiText, UiCursor } from "../ui.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Spinner, SpinnerSize } from "../components/spinner.slint";
 import { Tooltip, TooltipHub } from "../components/tooltip.slint";
 
@@ -39,7 +40,7 @@ export component Button {
     // Hover and focus text. Also the accessible name of an icon-only button when `label` is empty.
     in property <string> tooltip;
     in property <ButtonVariant> variant: ButtonVariant.solid;
-    in property <Palette> color: Palette.primary;
+    in property <UiPalette> color: UiPalette.primary;
     in property <Size> size: Size.md;
     in property <ButtonShape> shape: ButtonShape.rounded;
     in property <bool> block: false;
@@ -68,16 +69,17 @@ export component Button {
         return "link";
     }
 
-    pure function palette-name(p: Palette) -> string {
-        if (p == Palette.primary) { return "primary"; }
-        if (p == Palette.secondary) { return "secondary"; }
-        if (p == Palette.success) { return "success"; }
-        if (p == Palette.info) { return "info"; }
-        if (p == Palette.warning) { return "warning"; }
-        if (p == Palette.error) { return "error"; }
-        if (p == Palette.neutral) { return "neutral"; }
-        if (p == Palette.source) { return "source"; }
-        if (p == Palette.ideation) { return "ideation"; }
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
         return "commentary";
     }
 

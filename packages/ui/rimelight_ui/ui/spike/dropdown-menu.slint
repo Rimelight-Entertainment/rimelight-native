@@ -29,13 +29,15 @@
 // outside that closes the menu, followed later by a trigger click, is swallowed once. Popover avoids both with a
 // `trigger-pressed` hook; the typed interface has no press hook (it would need `callback pressed();`).
 //
-// Enum fields. A partial struct literal gives an enum its first member, so `color` defaults to Palette.primary. Items
-// that have no colour set `color: Palette.neutral` (neutral is the default text colour; the web is `color: undefined`).
+// Enum fields. A partial struct literal gives an enum its first member, so `color` defaults to UiPalette.primary. Items
+// that have no colour set `color: UiPalette.neutral` (neutral is the default text colour; the web is `color: undefined`).
 //
 // Not in this spike: web `align`, `side`, `shortcut`, `avatar`, `href`, `children` (nested menus), `label`/`icon` on the
 // trigger (the caller's trigger element draws its own), and the arrow.
-import { Ui, UiState, BoxStyle, Palette, Size, UiText } from "../ui.slint";
-import { Icons } from "../icons.slint";
+import { Ui, UiState, BoxStyle, Size, UiText } from "../ui.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
 
 // The members a trigger element must have (typed slot `trigger`).
 export interface DropdownMenuTriggerCtx {
@@ -49,7 +51,7 @@ export struct DropdownMenuItem {
     label: string,
     icon: string,
     kbds: [string],
-    color: Palette,
+    color: UiPalette,
     checked: bool,
     disabled: bool,
     value: string,
@@ -78,16 +80,17 @@ export struct DropdownMenuContext {
 
 // The utility variant names of the enums (`color=error`, `size=md`). Functions live on a global: Slint has no free functions.
 export global DropdownMenuNames {
-    public pure function palette(color: Palette) -> string {
-        if (color == Palette.primary) { return "primary"; }
-        if (color == Palette.secondary) { return "secondary"; }
-        if (color == Palette.success) { return "success"; }
-        if (color == Palette.info) { return "info"; }
-        if (color == Palette.warning) { return "warning"; }
-        if (color == Palette.error) { return "error"; }
-        if (color == Palette.source) { return "source"; }
-        if (color == Palette.ideation) { return "ideation"; }
-        if (color == Palette.commentary) { return "commentary"; }
+    public pure function palette(color: UiPalette) -> string {
+        if (color == UiPalette.primary) { return "primary"; }
+        if (color == UiPalette.secondary) { return "secondary"; }
+        if (color == UiPalette.success) { return "success"; }
+        if (color == UiPalette.info) { return "info"; }
+        if (color == UiPalette.warning) { return "warning"; }
+        if (color == UiPalette.error) { return "error"; }
+        if (color == UiPalette.source) { return "source"; }
+        if (color == UiPalette.ideation) { return "ideation"; }
+        if (color == UiPalette.commentary) { return "commentary"; }
+        if (color == UiPalette.none) { return "none"; }
         return "neutral";
     }
 
@@ -176,8 +179,8 @@ export component DropdownMenuItemRow inherits Rectangle {
             spacing: root.item-style.spacing;
 
             if root.item.icon != "" : Image {
-                width: Icons.small-size;
-                height: Icons.small-size;
+                width: Tokens.icon-small * Tokens.text-factor;
+                height: Tokens.icon-small * Tokens.text-factor;
                 source: Icons.icon-for(root.item.icon);
                 colorize: Ui.text("dropdown-menu", "item-leading-icon", root.variants, root.context.ui.item-leading-icon, root.row-state, { }, Ui.env).color;
             }
@@ -214,7 +217,7 @@ export component DropdownMenuItemRow inherits Rectangle {
             }
 
             if root.is-checkbox : Rectangle {
-                width: Icons.small-size + 2 * Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).padding-left;
+                width: Tokens.icon-small * Tokens.text-factor + 2 * Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).padding-left;
                 height: self.width;
                 background: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).background;
                 border-color: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).border-color;
@@ -222,8 +225,8 @@ export component DropdownMenuItemRow inherits Rectangle {
                 border-radius: Ui.box("dropdown-menu", "item-indicator", root.variants, root.context.ui.item-indicator, root.row-state, { }, Ui.env).radius-top-left;
 
                 Image {
-                    width: Icons.small-size;
-                    height: Icons.small-size;
+                    width: Tokens.icon-small * Tokens.text-factor;
+                    height: Tokens.icon-small * Tokens.text-factor;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     source: Icons.check;

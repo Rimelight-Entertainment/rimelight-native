@@ -21,13 +21,15 @@
 // (modal.theme.ts). `ui` carries one utility string per slot; `class` is added to the panel (`content`). The web root
 // (`root`) has no paint here: the full-window layer is the theme's `root` slot.
 //
-// Built-in strings. The close control's accessible name is `close-label` (a string prop for now; the shared locale
+// Built-in strings. The close control's accessible name is `aria-label` (a string prop for now; the shared locale
 // table of section 4.7 replaces the default later).
 //
 // Names. The prop that shows the close control is `show-close`: a prop named `close` would clash with the builtin
 // `close()` of PopupWindow (the compiler: "Cannot declare property 'close' when a function with the same name exists").
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Ui, UiState, BoxStyle, UiText } from "../ui.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipBounds } from "../components/tooltip.slint";
 
 // One utility string per theme slot (web `ui` prop). Empty strings are the default.
@@ -51,7 +53,7 @@ export component Modal inherits PopupWindow {
     // Shows the close control in the default header.
     in property <bool> show-close: true;
     // Accessible name of the close control (it shows an icon, not text).
-    in property <string> close-label: "Close";
+    in property <string> aria-label: UiStrings.modal-close;
     // false blocks Escape, Android Back and a scrim press. The close control still closes.
     in property <bool> dismissible: true;
     // The panel fills the window.
@@ -105,18 +107,18 @@ export component Modal inherits PopupWindow {
                 }
             }
             if root.show-close : close-control := Rectangle {
-                width: Icons.medium-size + 2 * Ui.box("modal", "close", root.variants, root.ui.close, { }, { }, Ui.env).padding-left;
+                width: Tokens.icon-medium * Tokens.text-factor + 2 * Ui.box("modal", "close", root.variants, root.ui.close, { }, { }, Ui.env).padding-left;
                 height: self.width;
                 background: Ui.box("modal", "close", root.variants, root.ui.close, { }, { }, Ui.env).background;
                 border-radius: Ui.box("modal", "close", root.variants, root.ui.close, { }, { }, Ui.env).radius-top-left;
                 accessible-role: button;
-                accessible-label: root.close-label;
+                accessible-label: root.aria-label;
                 accessible-action-default => {
                     root.request-close(true);
                 }
                 Image {
-                    width: Icons.medium-size;
-                    height: Icons.medium-size;
+                    width: Tokens.icon-medium * Tokens.text-factor;
+                    height: Tokens.icon-medium * Tokens.text-factor;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     source: Icons.x;

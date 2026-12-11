@@ -24,4 +24,5 @@ pub mod style {
         Router,
         CursorKind
     );
+    rimelight_ui_kit::wire_ui_strings!(UiStrings);
 }

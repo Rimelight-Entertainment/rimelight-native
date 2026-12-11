@@ -18,11 +18,12 @@
 // never closes it on its own). The close control always closes.
 //
 // Accessibility. Slint 1.18.1 has no dialog role. The panel is `region` labelled with the title (the closest landmark,
-// as Popover). The close control is an IconButton with a caller-supplied label (`close-label`, not text).
+// as Popover). The close control is an IconButton with a caller-supplied label (`aria-label`, not text).
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "button.slint";
 import { IconButton } from "icon-button.slint";
 
@@ -45,7 +46,7 @@ export component Dialog inherits Rectangle {
     // same key opens). Empty means none.
     in property <string> toggle-key: "";
     // Accessible name of the close control. Required: the control shows an icon, not text.
-    in property <string> close-label: "Close";
+    in property <string> aria-label: UiStrings.modal-close;
     // Footer actions, drawn right-aligned in order. Empty draws no footer.
     in property <[DialogAction]> actions: [];
     // Size of the window the dialog covers. The popup is clipped to the window, so a size at least as large as the window
@@ -252,8 +253,8 @@ export component Dialog inherits Rectangle {
 
                         IconButton {
                             icon: Icons.x;
-                            label: root.close-label;
-                            tooltip: root.close-label;
+                            label: root.aria-label;
+                            tooltip: root.aria-label;
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => {

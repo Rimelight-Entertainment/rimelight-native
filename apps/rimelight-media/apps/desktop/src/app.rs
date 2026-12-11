@@ -76,6 +76,7 @@ pub fn post(f: impl FnOnce(&Rc<App>) + Send + 'static) {
 pub fn build(background: bool) -> Result<Rc<App>, slint::PlatformError> {
     let ui = ui::AppWindow::new()?;
     // Media has no routes, so `Router.navigate` is a no-op. It logs once, so a markup link that reaches it is visible.
+    ui::style::install_ui_strings(&ui, false);
     ui::style::install_ui(&ui, |href| {
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| {
@@ -503,7 +504,7 @@ fn toast_entry(record: &Record) -> ToastEntry {
         description: record.description.as_str().into(),
         icon_name: record.icon.as_deref().unwrap_or_default().into(),
         action_label: record.action_label.as_deref().unwrap_or_default().into(),
-        close_label: record.close_label.as_str().into(),
+        aria_label: record.close_label.as_str().into(),
         closing: record.closing,
     }
 }

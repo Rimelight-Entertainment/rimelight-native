@@ -11,7 +11,7 @@ use slint::{ComponentHandle, Model as _, SharedString};
 use space_nav::{Area, pages_in};
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
-use space_ui::slint_ui::{AppWindow, MenuKind};
+use space_ui::slint_ui::{AppWindow, MenuItemKind};
 use space_ui::theme::ThemeMode;
 
 /// The start route. Its tab is the first one.
@@ -115,7 +115,7 @@ fn selectable_rows(ui: &AppWindow) -> Vec<(usize, String)> {
         .iter()
         .enumerate()
         .filter(|(_, item)| {
-            !item.disabled && !matches!(item.kind, MenuKind::Separator | MenuKind::Heading)
+            !item.disabled && !matches!(item.kind, MenuItemKind::Separator | MenuItemKind::Group)
         })
         .map(|(at, item)| (at, item.label.to_string()))
         .collect()

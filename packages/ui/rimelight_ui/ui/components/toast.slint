@@ -20,16 +20,17 @@
 // action button, or to its close control when it has no action. Focus order follows the markup: the close control (title
 // row) comes before the action (bottom row), so Shift+Tab from the action reaches the close control, and Tab from the close
 // control reaches the action. Tab after the action leaves the toast as for any control.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipBounds } from "tooltip.slint";
 import { Type } from "../typography.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "button.slint";
 import { IconButton } from "icon-button.slint";
 
 export enum ToastTone { neutral, success, warning, danger, info }
 
-// One toast. `action-label` "" means no action. `close-label` is the accessible name of the close control (caller strings).
+// One toast. `action-label` "" means no action. `aria-label` is the accessible name of the close control (caller strings; "" uses UiStrings.toast-close).
 // `icon` replaces the tone's icon when it is set; an empty image (width 0) keeps the tone icon.
 export struct ToastEntry {
     id: int,
@@ -39,7 +40,7 @@ export struct ToastEntry {
     // The name of an icon (Icons.icon-for) drawn instead of the tone's; "" draws the tone's.
     icon-name: string,
     action-label: string,
-    close-label: string,
+    aria-label: string,
     closing: bool,
 }
 
@@ -175,8 +176,8 @@ component ToastItem inherits Rectangle {
 
             cls := IconButton {
                 icon: Icons.x;
-                label: root.entry.close-label;
-                tooltip: root.entry.close-label;
+                label: (root.entry.aria-label != "" ? root.entry.aria-label : UiStrings.toast-close);
+                tooltip: (root.entry.aria-label != "" ? root.entry.aria-label : UiStrings.toast-close);
                 variant: ButtonVariant.ghost;
                 size: ButtonSize.sm;
                 clicked => {

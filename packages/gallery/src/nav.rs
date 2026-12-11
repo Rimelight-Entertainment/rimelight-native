@@ -299,25 +299,66 @@ pub fn wire_ui(ui: &ComponentInstance, viewport_width: f32) {
     }
 }
 
+/// A dotted key of the locale table as its Slint name (`chat-messages.label` is `chat-messages-label`, the generator's rule).
+fn ui_string_name(key: &str) -> String {
+    key.split('.')
+        .map(|part| {
+            let mut out = String::new();
+            let mut prev: Option<char> = None;
+            for c in part.chars() {
+                if c.is_ascii_uppercase() && prev.is_some_and(|p| p.is_ascii_lowercase() || p.is_ascii_digit()) {
+                    out.push('-');
+                }
+                out.push(c.to_ascii_lowercase());
+                prev = Some(c);
+            }
+            out
+        })
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// The `UiStrings` global: every built-in string of `rimelight_design::ui_data::UI_STRINGS`, in English or Portuguese.
+pub fn wire_ui_strings(ui: &ComponentInstance, portuguese: bool) {
+    for (key, en, pt) in rimelight_design::ui_data::UI_STRINGS {
+        let name = ui_string_name(key);
+        let text = if portuguese { *pt } else { *en };
+        if let Err(e) = ui.set_global_property("UiStrings", &name, Value::String(text.into())) {
+            panic!("UiStrings.{name}: {e}");
+        }
+    }
+}
+
 // Menu and ContextMenu (S7).
 
-/// The kind of a menu item value (the markup's `MenuKind` variant name). Anything else is an item.
-fn menu_kind(name: &str) -> menu::Kind {
-    match name {
+/// The kind of a Slint item as the rules see it: a `separator` or a `group` (a heading), and otherwise an action, which
+/// is a submenu when another item names its id as `parent`. `all` is every item of the list.
+fn menu_kind_of(item: &Value, all: &[Value]) -> menu::Kind {
+    match variant_name(field(item, "kind")).as_str() {
         "separator" => menu::Kind::Separator,
-        "heading" => menu::Kind::Heading,
-        "submenu" => menu::Kind::Submenu,
-        _ => menu::Kind::Item,
+        "group" => menu::Kind::Heading,
+        _ => {
+            let id = text(field(item, "id")).to_string();
+            if !id.is_empty()
+                && all
+                    .iter()
+                    .any(|other| text(field(other, "parent")).as_str() == id)
+            {
+                menu::Kind::Submenu
+            } else {
+                menu::Kind::Item
+            }
+        }
     }
 }
 
 /// The Slint items (the markup's `MenuItem` values) as the rules see them.
 fn menu_entries(value: &Value) -> Vec<menu::Entry> {
-    rows(value)
-        .iter()
+    let all = rows(value);
+    all.iter()
         .map(|item| menu::Entry {
             id: text(field(item, "id")).to_string(),
-            kind: menu_kind(&variant_name(field(item, "kind"))),
+            kind: menu_kind_of(item, &all),
             disabled: flag(field(item, "disabled")),
             parent: text(field(item, "parent")).to_string(),
         })
@@ -326,10 +367,10 @@ fn menu_entries(value: &Value) -> Vec<menu::Entry> {
 
 /// The Slint items as the width estimate sees them.
 fn width_entries(value: &Value) -> Vec<menu::WidthEntry> {
-    rows(value)
-        .iter()
+    let all = rows(value);
+    all.iter()
         .map(|item| menu::WidthEntry {
-            kind: menu_kind(&variant_name(field(item, "kind"))),
+            kind: menu_kind_of(item, &all),
             label_chars: text(field(item, "label")).chars().count(),
             child: !text(field(item, "parent")).is_empty(),
             shortcut_chars: text(field(item, "shortcut")).chars().count(),
@@ -345,6 +386,7 @@ fn menu_rows(value: &Value) -> Vec<menu::Row> {
             index: int(field(row, "index")),
             depth: int(field(row, "depth")),
             expanded: flag(field(row, "expanded")),
+            submenu: flag(field(row, "submenu")),
         })
         .collect()
 }
@@ -355,15 +397,16 @@ fn menu_row_value(row: menu::Row) -> Value {
         ("index", Value::Number(row.index.into())),
         ("depth", Value::Number(row.depth.into())),
         ("expanded", Value::Bool(row.expanded)),
+        ("submenu", Value::Bool(row.submenu)),
     ])
 }
 
 /// True when some item has an icon or a check mark, so the list keeps one leading column for all its rows.
 fn has_leading(items: &Value) -> bool {
     rows(items).iter().any(|item| {
-        image(field(item, "icon")).size().width > 0
-            || matches!(field(item, "mark"), Value::Brush(b) if b.color().alpha() > 0)
-            || matches!(variant_name(field(item, "checked")).as_str(), "on" | "off")
+        !text(field(item, "icon")).is_empty()
+            || variant_name(field(item, "mark")) != "none"
+            || variant_name(field(item, "checked")) == "checked"
     })
 }
 
@@ -403,6 +446,16 @@ pub fn wire_menu(ui: &ComponentInstance) {
         let height =
             menu::list_height(&items, &visible, length(arg(args, 2)), length(arg(args, 3)));
         Value::Number(height.into())
+    });
+    on_global(ui, NAV, "is-submenu", |args| {
+        let all = menu_entries(&arg(args, 0));
+        let index = int(arg(args, 1));
+        Value::Bool(
+            usize::try_from(index)
+                .ok()
+                .and_then(|at| all.get(at))
+                .is_some_and(|entry| entry.kind == menu::Kind::Submenu),
+        )
     });
     on_global(ui, NAV, "has-leading", |args| {
         Value::Bool(has_leading(&arg(args, 0)))

@@ -20,13 +20,14 @@ pub struct Entry {
     pub parent: String,
 }
 
-/// One visible row: the index of its entry, its depth (0 top level, 1 a child of an expanded submenu) and whether it is an
-/// expanded submenu.
+/// One visible row: the index of its entry, its depth (0 top level, 1 a child of an expanded submenu), whether it is an
+/// expanded submenu and whether it is a submenu at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Row {
     pub index: i32,
     pub depth: i32,
     pub expanded: bool,
+    pub submenu: bool,
 }
 
 /// Whether a row can be highlighted and chosen: an item or a submenu that is not disabled.
@@ -46,6 +47,7 @@ pub fn flatten(items: &[Entry], expanded: &str) -> Vec<Row> {
             index: index as i32,
             depth: 0,
             expanded: is_open,
+            submenu: entry.kind == Kind::Submenu,
         });
         if is_open {
             for (child, item) in items.iter().enumerate() {
@@ -54,6 +56,7 @@ pub fn flatten(items: &[Entry], expanded: &str) -> Vec<Row> {
                         index: child as i32,
                         depth: 1,
                         expanded: false,
+                        submenu: false,
                     });
                 }
             }
@@ -172,17 +175,20 @@ pub fn fit_width(
 /// Emits, in the calling module, the Slint side of the Menu rules: `to_slint_row`, `slint_rows`, `entries`, `has_leading`,
 /// `fit_width` and `wire_nav`, which answers the `MenuNav` callbacks with the rules above. The arguments are the app's
 /// generated types: the item struct (fields `id`, `kind`, `disabled`, `parent`, `label`, `shortcut`, `icon`, `checked`),
-/// the row struct (fields `index`, `depth`, `expanded`), the `MenuNav` global, the `MenuKind` enum and the `MenuChecked`
-/// enum. Expand it in the app crate, then call `wire_nav` once per window that shows a Menu or ContextMenu.
+/// the row struct (fields `index`, `depth`, `expanded`, `submenu`), the `MenuNav` global, the generated `MenuItemKind` enum
+/// (`action`, `separator`, `group`), the generated `CheckState` enum and the generated `UiPalette` enum (`none` is no mark).
+/// A submenu is an `action` item that another item names as its `parent`. Expand it in the app crate, then call `wire_nav`
+/// once per window that shows a Menu or ContextMenu.
 #[macro_export]
 macro_rules! wire_menu {
-    ($item:path, $row:path, $nav:path, $kind:path, $checked:path $(,)?) => {
+    ($item:path, $row:path, $nav:path, $kind:path, $checked:path, $palette:path $(,)?) => {
         /// One plain row as the Slint row.
         pub fn to_slint_row(row: $crate::menu::Row) -> $row {
             $row {
                 index: row.index,
                 depth: row.depth,
                 expanded: row.expanded,
+                submenu: row.submenu,
             }
         }
 
@@ -194,29 +200,38 @@ macro_rules! wire_menu {
                     index: row.index,
                     depth: row.depth,
                     expanded: row.expanded,
+                    submenu: row.submenu,
                 })
                 .collect()
         }
 
-        /// The Slint kind as the rules see it.
-        fn kind_of(kind: $kind) -> $crate::menu::Kind {
+        /// The kind of each Slint item as the rules see it. An action that another item names as its parent is a submenu.
+        fn entry_kinds(items: &::slint::ModelRc<$item>) -> ::std::vec::Vec<$crate::menu::Kind> {
+            use ::slint::Model as _;
             use $kind as __Kind;
-            match kind {
-                __Kind::Item => $crate::menu::Kind::Item,
-                __Kind::Separator => $crate::menu::Kind::Separator,
-                __Kind::Heading => $crate::menu::Kind::Heading,
-                __Kind::Submenu => $crate::menu::Kind::Submenu,
-            }
+            let list: ::std::vec::Vec<$item> = items.iter().collect();
+            list.iter()
+                .map(|item| match item.kind {
+                    __Kind::Separator => $crate::menu::Kind::Separator,
+                    __Kind::Group => $crate::menu::Kind::Heading,
+                    _ if !item.id.is_empty() && list.iter().any(|other| other.parent == item.id) => {
+                        $crate::menu::Kind::Submenu
+                    }
+                    _ => $crate::menu::Kind::Item,
+                })
+                .collect()
         }
 
         /// The Slint items as the rules see them.
         pub fn entries(items: &::slint::ModelRc<$item>) -> ::std::vec::Vec<$crate::menu::Entry> {
             use ::slint::Model as _;
+            let kinds = entry_kinds(items);
             items
                 .iter()
-                .map(|item| $crate::menu::Entry {
+                .zip(kinds)
+                .map(|(item, kind)| $crate::menu::Entry {
                     id: item.id.to_string(),
-                    kind: kind_of(item.kind),
+                    kind,
                     disabled: item.disabled,
                     parent: item.parent.to_string(),
                 })
@@ -227,10 +242,11 @@ macro_rules! wire_menu {
         pub fn has_leading(items: &::slint::ModelRc<$item>) -> bool {
             use ::slint::Model as _;
             use $checked as __Checked;
+            use $palette as __Palette;
             items.iter().any(|item| {
-                item.icon.size().width > 0
-                    || item.mark.alpha() > 0
-                    || item.checked != __Checked::None
+                !item.icon.is_empty()
+                    || item.mark != __Palette::None
+                    || item.checked == __Checked::Checked
             })
         }
 
@@ -245,10 +261,12 @@ macro_rules! wire_menu {
             indent: f32,
         ) -> f32 {
             use ::slint::Model as _;
+            let kinds = entry_kinds(items);
             let widths: ::std::vec::Vec<$crate::menu::WidthEntry> = items
                 .iter()
-                .map(|item| $crate::menu::WidthEntry {
-                    kind: kind_of(item.kind),
+                .zip(kinds)
+                .map(|(item, kind)| $crate::menu::WidthEntry {
+                    kind,
                     label_chars: item.label.chars().count(),
                     child: !item.parent.is_empty(),
                     shortcut_chars: item.shortcut.chars().count(),
@@ -305,6 +323,11 @@ macro_rules! wire_menu {
                     item_height,
                     rule_height,
                 )
+            });
+            nav.on_is_submenu(|items, index| {
+                entries(&items)
+                    .get(index as usize)
+                    .is_some_and(|entry| entry.kind == $crate::menu::Kind::Submenu)
             });
         }
     };

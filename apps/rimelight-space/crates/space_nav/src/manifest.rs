@@ -350,7 +350,7 @@ const PROJECT_PAGES: &[Row] = &[
         "Timeline",
         &[T::Timeline],
         5,
-        "gantt-chart",
+        "chart-no-axes-gantt",
     ),
     (
         "/p/:key/calendar",
@@ -468,7 +468,7 @@ const COMPANY_ORG: &[Row] = &[
         "Departments",
         &[T::Tree],
         8,
-        "building-2",
+        "building-complex",
     ),
     ("/company/teams", "Teams", &[T::List, T::Tree], 8, "users"),
     ("/company/teams/:team", "Team", &[T::Detail], 8, "users"),
@@ -580,7 +580,7 @@ const PEOPLE_OVERVIEW: &[Row] = &[
 ];
 
 const PEOPLE_TIME: &[Row] = &[
-    ("/people/time-off", "Time off", &[T::List], 8, "palm-tree"),
+    ("/people/time-off", "Time off", &[T::List], 8, "tree-palm"),
     (
         "/people/time-off/calendar",
         "Leave calendar",
@@ -971,7 +971,7 @@ const CUSTOMERS_SALES: &[Row] = &[
         "Contracts and subscriptions",
         &[T::List],
         11,
-        "file-signature",
+        "file-pen-line",
     ),
 ];
 
@@ -1110,7 +1110,7 @@ const OPS_AUTOMATION: &[Row] = &[
         "Run history",
         &[T::List],
         9,
-        "history",
+        "rotate-ccw-clock",
     ),
     (
         "/ops/automations/webhooks",
@@ -1166,7 +1166,7 @@ const ADMIN_ORG: &[Row] = &[
         "Organisation",
         &[T::Form],
         1,
-        "building-2",
+        "building-complex",
     ),
     (
         "/admin/users",

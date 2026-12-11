@@ -14,10 +14,11 @@
 //
 // Dismissal, focus and the close control are the same as Dialog: `dismissible: false` blocks Escape and a scrim click;
 // the close control is an IconButton with a caller-supplied label.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { TooltipHub, TooltipBounds } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "button.slint";
 import { IconButton } from "icon-button.slint";
 import { DialogAction } from "dialog.slint";
@@ -33,7 +34,7 @@ export component Slideover inherits Rectangle {
     // false blocks Escape and a scrim click. The close control still closes.
     in property <bool> dismissible: true;
     // Accessible name of the close control (it shows an icon).
-    in property <string> close-label: "Close";
+    in property <string> aria-label: UiStrings.slideover-close;
     in property <[DialogAction]> actions: [];
     // Size of the window the sheet covers. The popup is clipped to the window (see dialog.slint). Defaults to the window
     // size from TooltipBounds, which the window root MUST set. Pass host-width and host-height to override it.
@@ -227,8 +228,8 @@ export component Slideover inherits Rectangle {
 
                         IconButton {
                             icon: Icons.x;
-                            label: root.close-label;
-                            tooltip: root.close-label;
+                            label: root.aria-label;
+                            tooltip: root.aria-label;
                             variant: ButtonVariant.ghost;
                             size: ButtonSize.sm;
                             clicked => {

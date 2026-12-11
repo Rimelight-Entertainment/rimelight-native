@@ -36,7 +36,7 @@ use crate::slint_ui::tiles::{
 use crate::slint_ui::webviews::WebHost;
 use crate::slint_ui::workspace::{MemoryStore, Saver, Store, Workspaces, startup};
 use crate::slint_ui::{
-    AppWindow, HomeState, Icons, MenuChecked, MenuItem, MenuKind, PaletteRow, ProjectChoice,
+    AppWindow, HomeState, Icons, CheckState, MenuItem, MenuItemKind, UiPalette, PaletteRow, ProjectChoice,
     QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone,
     TrayAction,
 };
@@ -179,18 +179,26 @@ fn tab_menu_items(rows: &[TabMenuRow]) -> ModelRc<MenuItem> {
         .map(|row| MenuItem {
             id: row.id.into(),
             kind: if row.separator {
-                MenuKind::Separator
+                MenuItemKind::Separator
             } else {
-                MenuKind::Item
+                MenuItemKind::Action
             },
             label: row.label.as_str().into(),
             icon: Default::default(),
+            mark: UiPalette::None,
             shortcut: row.shortcut.as_str().into(),
+            kbds: Default::default(),
+            value: Default::default(),
+            group: Default::default(),
+            description: Default::default(),
+            open: false,
+            color: UiPalette::None,
+            checked: CheckState::Unchecked,
             disabled: !row.enabled,
-            danger: false,
-            checked: MenuChecked::None,
-            mark: ::slint::Color::default(),
+            slot: Default::default(),
             parent: Default::default(),
+            href: Default::default(),
+            target: Default::default(),
         })
         .collect();
     ModelRc::new(VecModel::from(items))
@@ -1341,6 +1349,7 @@ pub fn build_with_store(
     // The utility language (`Ui`, `Router`), once per window. A Router link opens in the active page tab, as a sidebar pick does.
     let weak = ui.as_weak();
     let router_tabs = open.clone();
+    super::glue::style::install_ui_strings(&ui, false);
     super::glue::style::install_ui(&ui, move |href| {
         if let Some(ui) = weak.upgrade() {
             navigate_to(&ui, &router_tabs, href);
@@ -3120,7 +3129,7 @@ fn toast_entry(record: &Record) -> ToastEntry {
         description: record.description.as_str().into(),
         icon_name: record.icon.as_deref().unwrap_or_default().into(),
         action_label: record.action_label.as_deref().unwrap_or_default().into(),
-        close_label: record.close_label.as_str().into(),
+        aria_label: record.close_label.as_str().into(),
         closing: record.closing,
     }
 }

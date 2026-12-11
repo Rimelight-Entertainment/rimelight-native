@@ -10,10 +10,12 @@
 // Presence is local UI state: the caller binds `presence` (two-way) and nothing here talks to a server. The presence mark
 // is drawn in the header only; the picker rows carry the word and a check on the current one.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
-import { Menu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { Menu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 
 export enum UserPresence { online, away, busy, offline }
 
@@ -89,20 +91,20 @@ export component ProfileMenu inherits Rectangle {
         anchor-width: Tokens.size-control-md;
         bounds-width: root.bounds-width;
         items: [
-            { id: "status", kind: MenuKind.heading, label: "Status", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "online", kind: MenuKind.item, label: "Online", icon: root.no-icon, mark: Tokens.status-success, shortcut: "", disabled: false, danger: false, checked: root.presence == UserPresence.online ? MenuChecked.on : MenuChecked.off, parent: "" },
-            { id: "away", kind: MenuKind.item, label: "Away", icon: root.no-icon, mark: Tokens.status-warning, shortcut: "", disabled: false, danger: false, checked: root.presence == UserPresence.away ? MenuChecked.on : MenuChecked.off, parent: "" },
-            { id: "busy", kind: MenuKind.item, label: "Busy", icon: root.no-icon, mark: Tokens.status-danger, shortcut: "", disabled: false, danger: false, checked: root.presence == UserPresence.busy ? MenuChecked.on : MenuChecked.off, parent: "" },
-            { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "profile", kind: MenuKind.item, label: "Profile", icon: Icons.user-round, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "about", kind: MenuKind.item, label: "About", icon: Icons.circle-question-mark, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "feedback", kind: MenuKind.item, label: "Give Feedback", icon: Icons.message-circle, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "report-issue", kind: MenuKind.item, label: "Report Issue", icon: Icons.bug, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "settings", kind: MenuKind.item, label: "Settings", icon: Icons.settings, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "sep-3", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "sign-out", kind: MenuKind.item, label: "Sign out", icon: Icons.log-out, shortcut: "", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
-            { id: "quit", kind: MenuKind.item, label: "Quit", icon: Icons.power, shortcut: "", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+            { id: "status", kind: MenuItemKind.group, label: "Status", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "online", kind: MenuItemKind.action, label: "Online", icon: "", mark: UiPalette.success, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.presence == UserPresence.online ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "away", kind: MenuItemKind.action, label: "Away", icon: "", mark: UiPalette.warning, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.presence == UserPresence.away ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "busy", kind: MenuItemKind.action, label: "Busy", icon: "", mark: UiPalette.error, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.presence == UserPresence.busy ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "profile", kind: MenuItemKind.action, label: "Profile", icon: "lucide:user-round", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "about", kind: MenuItemKind.action, label: "About", icon: "lucide:circle-question-mark", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "feedback", kind: MenuItemKind.action, label: "Give Feedback", icon: "lucide:message-circle", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "report-issue", kind: MenuItemKind.action, label: "Report Issue", icon: "lucide:bug", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "settings", kind: MenuItemKind.action, label: "Settings", icon: "lucide:settings", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "sign-out", kind: MenuItemKind.action, label: "Sign out", icon: "lucide:log-out", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "quit", kind: MenuItemKind.action, label: "Quit", icon: "lucide:power", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
         ];
 
         selected(id) => {
@@ -186,7 +188,6 @@ export component ProfileMenu inherits Rectangle {
         }
     }
 
-    property <image> no-icon;
 }
 
 // The help menu (the hamburger button): About, Give Feedback, Report Issue and Settings, then Quit (which ends the app
@@ -213,7 +214,6 @@ export component AppMenu inherits Rectangle {
 
     width: 0px;
     height: 0px;
-    property <image> no-icon;
 
     help-menu := Menu {
         accessible-name: "Menu";
@@ -223,12 +223,12 @@ export component AppMenu inherits Rectangle {
         opened => { root.opened(); }
         closed => { root.closed(); }
         items: [
-            { id: "about", kind: MenuKind.item, label: "About", icon: Icons.circle-question-mark, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "feedback", kind: MenuKind.item, label: "Give Feedback", icon: Icons.message-circle, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "report-issue", kind: MenuKind.item, label: "Report Issue", icon: Icons.bug, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "settings", kind: MenuKind.item, label: "Settings", icon: Icons.settings, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-            { id: "quit", kind: MenuKind.item, label: "Quit", icon: Icons.power, shortcut: "", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+            { id: "about", kind: MenuItemKind.action, label: "About", icon: "lucide:circle-question-mark", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "feedback", kind: MenuItemKind.action, label: "Give Feedback", icon: "lucide:message-circle", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "report-issue", kind: MenuItemKind.action, label: "Report Issue", icon: "lucide:bug", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "settings", kind: MenuItemKind.action, label: "Settings", icon: "lucide:settings", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "quit", kind: MenuItemKind.action, label: "Quit", icon: "lucide:power", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
         ];
 
         selected(id) => {

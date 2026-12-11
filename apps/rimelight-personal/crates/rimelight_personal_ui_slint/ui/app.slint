@@ -5,13 +5,14 @@
 
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
+export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { SidebarItem, SidebarKind, SidebarStatus, SidebarLeading, SidebarSize } from "@rimelight_shell/components/sidebar.slint";
 import { RailItem } from "@rimelight_shell/components/rail.slint";
 import { QuickCategory, QuickItem } from "@rimelight_shell/components/quick-action.slint";
 import { UserPresence } from "@rimelight_shell/components/account-menu.slint";
 import { AppShell, ShellTileFrame, TileGroup, NotificationRow } from "@rimelight_shell/app-shell.slint";
 import { StatusBar, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
@@ -23,7 +24,9 @@ import { ShortcutsDialog } from "@rimelight_shell/components/shortcuts-dialog.sl
 import { QuickTodoModal } from "@tasks_ui/todos.slint";
 import { BackendUpdateOverlay } from "about.slint";
 import { AboutModal, CreditEntry } from "@rimelight_shell/about.slint";
-import { ContextMenu, MenuItem, MenuKind, MenuChecked, MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu, MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
@@ -66,8 +69,8 @@ import { CanvasListPage } from "@canvas_ui/canvas-list.slint";
 import { ProfileState, ProfileRoute } from "pages/profile.slint";
 import { SettingsState, SettingsModal } from "pages/settings.slint";
 import { FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
-export { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+export { Icons } from "@rimelight_design/generated/icons.slint";
 // The Canvas types and globals (packages/canvas_ui) that the canvas window glue (src/lib.rs, `wire_canvas!`) names.
 export { CanvasItemView, CanvasGuide, CanvasPalette, CanvasState, CanvasMenuPanel, CanvasMenuRow } from "@canvas_ui/canvas.slint";
 export { CanvasPeer, CanvasPeerBox, CanvasHierarchyRow, CanvasAssetRow, CanvasWindowItem, CanvasVideoControl } from "@canvas_ui/canvas-types.slint";
@@ -82,7 +85,9 @@ export { RailItem } from "@rimelight_shell/components/rail.slint";
 export { QuickCategory, QuickItem } from "@rimelight_shell/components/quick-action.slint";
 export { TabItem } from "@rimelight_ui/components/tabs.slint";
 export { TileGroup } from "@rimelight_shell/app-shell.slint";
-export { MenuItem, MenuKind, MenuChecked, MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
+export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
+export { MenuItem } from "@rimelight_design/generated/structs.slint";
+export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 export { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 export { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
 export { SelectOption } from "@rimelight_ui/components/select.slint";
@@ -175,16 +180,16 @@ component WorkspaceSwitchRow inherits Rectangle {
         }
 
         if root.pinned : Image {
-            width: Icons.small-size;
-            height: Icons.small-size;
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
             y: (parent.height - self.height) / 2;
             source: Icons.pin;
             colorize: Tokens.text-muted;
         }
 
         if root.active : Image {
-            width: Icons.small-size;
-            height: Icons.small-size;
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
             y: (parent.height - self.height) / 2;
             source: Icons.check;
             colorize: Tokens.text-primary;
@@ -1269,7 +1274,7 @@ export component AppWindow inherits Window {
         description: "Pick a workspace to switch to it. Pinned workspaces stay until you unpin them.";
         placement: SlideoverPlacement.bottom;
         size: SlideoverSize.lg;
-        close-label: "Close workspaces";
+        aria-label: "Close workspaces";
         host-width: root.width;
         host-height: root.height;
         child-open: workspace-menu.menu-open;

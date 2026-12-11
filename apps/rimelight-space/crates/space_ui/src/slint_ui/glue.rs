@@ -11,10 +11,10 @@ pub mod select {
     rimelight_ui_kit::wire_select!(SelectOption, SelectNav);
 }
 
-/// The Menu and ContextMenu rules on the generated `MenuItem`, `MenuRow`, `MenuNav`, `MenuKind` and `MenuChecked`.
+/// The Menu and ContextMenu rules on the generated `MenuItem`, `MenuRow`, `MenuNav`, `MenuItemKind`, `CheckState` and `UiPalette`.
 pub mod menu {
-    use crate::slint_ui::{MenuChecked, MenuItem, MenuKind, MenuNav, MenuRow};
-    rimelight_ui_kit::wire_menu!(MenuItem, MenuRow, MenuNav, MenuKind, MenuChecked);
+    use crate::slint_ui::{CheckState, MenuItem, MenuItemKind, UiPalette, MenuNav, MenuRow};
+    rimelight_ui_kit::wire_menu!(MenuItem, MenuRow, MenuNav, MenuItemKind, CheckState, UiPalette);
 }
 
 /// The ColorPicker's Hex field on the generated `ColorHex` global: `wire_hex`.
@@ -32,7 +32,7 @@ pub mod theme {
 
 /// The utility-language resolver on the generated `Ui` and `Router` globals: `install_ui`, called once per window.
 pub mod style {
-    use crate::slint_ui::{BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiTextStyle};
+    use crate::slint_ui::{BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiStrings, UiTextStyle};
     rimelight_ui_kit::wire_ui!(
         Ui,
         UiState,
@@ -42,6 +42,7 @@ pub mod style {
         Router,
         CursorKind
     );
+    rimelight_ui_kit::wire_ui_strings!(UiStrings);
 }
 
 impl From<crate::theme::ThemeMode> for rimelight_ui_kit::theme::Mode {

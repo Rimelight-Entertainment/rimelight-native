@@ -1,7 +1,9 @@
 // Test markup for tests/ui/context_menu.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { ContextMenu, MenuItem, MenuKind, MenuChecked, MenuNav } from "@rimelight_ui/components/menu.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
-export { MenuNav, MenuItem }
+import { ContextMenu, MenuNav } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+export { MenuNav, MenuItem, MenuItemKind }
 
 export component ContextForm inherits Window {
     width: 480px;
@@ -9,13 +11,13 @@ export component ContextForm inherits Window {
 
     // Rows, by index: 0 Cut, 1 Copy, 2 Paste (disabled), 3 rule, 4 Pin to top (checked), 5 rule, 6 Delete (danger).
     property <[MenuItem]> items: [
-        { id: "cut", kind: MenuKind.item, label: "Cut", icon: Icons.x, shortcut: "Ctrl+X", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "copy", kind: MenuKind.item, label: "Copy", icon: Icons.x, shortcut: "Ctrl+C", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "paste", kind: MenuKind.item, label: "Paste", icon: Icons.x, shortcut: "Ctrl+V", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep1", kind: MenuKind.separator, label: "", icon: Icons.x, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "pin", kind: MenuKind.item, label: "Pin to top", icon: Icons.x, shortcut: "", disabled: false, danger: false, checked: MenuChecked.on, parent: "" },
-        { id: "sep2", kind: MenuKind.separator, label: "", icon: Icons.x, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "delete", kind: MenuKind.item, label: "Delete", icon: Icons.x, shortcut: "Del", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "cut", kind: MenuItemKind.action, label: "Cut", icon: "lucide:x", mark: UiPalette.none, shortcut: "Ctrl+X", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "copy", kind: MenuItemKind.action, label: "Copy", icon: "lucide:x", mark: UiPalette.none, shortcut: "Ctrl+C", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "paste", kind: MenuItemKind.action, label: "Paste", icon: "lucide:x", mark: UiPalette.none, shortcut: "Ctrl+V", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "sep1", kind: MenuItemKind.separator, label: "", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "pin", kind: MenuItemKind.action, label: "Pin to top", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.checked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep2", kind: MenuItemKind.separator, label: "", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "lucide:x", mark: UiPalette.none, shortcut: "Del", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
 
     out property <int> fired: 0;

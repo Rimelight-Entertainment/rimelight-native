@@ -1,8 +1,10 @@
 // Test markup for tests/ui/menu.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { Menu, MenuItem, MenuKind, MenuChecked, MenuNav } from "@rimelight_ui/components/menu.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
-export { MenuNav, MenuItem }
+import { Menu, MenuNav } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+export { MenuNav, MenuItem, MenuItemKind }
 
 export component MenuForm inherits Window {
     width: 420px;
@@ -11,15 +13,15 @@ export component MenuForm inherits Window {
     // Rows, by index: 0 Undo (disabled), 1 New, 2 rule, 3 heading View, 4 Wrap (checked), 5 More (submenu),
     // 6 Duplicate (child of More), 7 Print (child, disabled), 8 Delete (danger).
     property <[MenuItem]> items: [
-        { id: "undo", kind: MenuKind.item, label: "Undo", icon: Icons.x, shortcut: "Ctrl+Z", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "new", kind: MenuKind.item, label: "New file", icon: Icons.plus, shortcut: "Ctrl+N", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep", kind: MenuKind.separator, label: "", icon: Icons.x, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "h", kind: MenuKind.heading, label: "View", icon: Icons.x, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "wrap", kind: MenuKind.item, label: "Word wrap", icon: Icons.x, shortcut: "", disabled: false, danger: false, checked: MenuChecked.on, parent: "" },
-        { id: "more", kind: MenuKind.submenu, label: "More", icon: Icons.x, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "dup", kind: MenuKind.item, label: "Duplicate", icon: Icons.x, shortcut: "Ctrl+D", disabled: false, danger: false, checked: MenuChecked.none, parent: "more" },
-        { id: "print", kind: MenuKind.item, label: "Print", icon: Icons.x, shortcut: "", disabled: true, danger: false, checked: MenuChecked.none, parent: "more" },
-        { id: "delete", kind: MenuKind.item, label: "Delete", icon: Icons.x, shortcut: "Del", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "undo", kind: MenuItemKind.action, label: "Undo", icon: "lucide:x", mark: UiPalette.none, shortcut: "Ctrl+Z", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "new", kind: MenuItemKind.action, label: "New file", icon: "lucide:plus", mark: UiPalette.none, shortcut: "Ctrl+N", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep", kind: MenuItemKind.separator, label: "", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "h", kind: MenuItemKind.group, label: "View", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "wrap", kind: MenuItemKind.action, label: "Word wrap", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.checked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "more", kind: MenuItemKind.action, label: "More", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "dup", kind: MenuItemKind.action, label: "Duplicate", icon: "lucide:x", mark: UiPalette.none, shortcut: "Ctrl+D", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "more", href: "", target: "" },
+        { id: "print", kind: MenuItemKind.action, label: "Print", icon: "lucide:x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "more", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "lucide:x", mark: UiPalette.none, shortcut: "Del", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
 
     out property <int> fired: 0;

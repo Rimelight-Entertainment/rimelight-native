@@ -6,7 +6,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -14,7 +14,9 @@ import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
-import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Confirm } from "@rimelight_ui/components/dialog.slint";
 import { ChoiceItem, ListRowItem } from "types.slint";
@@ -163,63 +165,63 @@ export component ContentHomePage inherits Rectangle {
     // The ⋯ menu. A draft row offers Open draft. A page row offers what its state segment lists, with the actions the person
     // may not take shown disabled (the Manage and Edit permissions, as the server checks them).
     property <[MenuItem]> menu-draft-items: [
-        { id: "edit", kind: MenuKind.item, label: "Open draft", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
+        { id: "edit", kind: MenuItemKind.action, label: "Open draft", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
     property <[MenuItem]> menu-active-items: [
-        { id: "open", kind: MenuKind.item, label: "Open", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "edit", kind: MenuKind.item, label: "Edit", icon: root.no-icon, shortcut: "", disabled: !root.menu-edit, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move", kind: MenuKind.item, label: "Move to scope…", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "visibility", kind: MenuKind.submenu, label: "Visibility", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "visibility-public", kind: MenuKind.item, label: "Public", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: root.menu-public ? MenuChecked.on : MenuChecked.off, parent: "visibility" },
-        { id: "visibility-internal", kind: MenuKind.item, label: "Internal", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: root.menu-public ? MenuChecked.off : MenuChecked.on, parent: "visibility" },
-        { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "archive", kind: MenuKind.item, label: "Archive", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "trash", kind: MenuKind.item, label: "Move to trash", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "edit", kind: MenuItemKind.action, label: "Edit", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-edit, slot: "", parent: "", href: "", target: "" },
+        { id: "move", kind: MenuItemKind.action, label: "Move to scope…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "visibility", kind: MenuItemKind.action, label: "Visibility", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "visibility-public", kind: MenuItemKind.action, label: "Public", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.menu-public ? CheckState.checked : CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "visibility", href: "", target: "" },
+        { id: "visibility-internal", kind: MenuItemKind.action, label: "Internal", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.menu-public ? CheckState.unchecked : CheckState.checked, disabled: !root.menu-manage, slot: "", parent: "visibility", href: "", target: "" },
+        { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "archive", kind: MenuItemKind.action, label: "Archive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "trash", kind: MenuItemKind.action, label: "Move to trash", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
     ];
     // A Published, Active page of the wiki or docs: the subpage action joins the list. In the Tree view the ordering actions
     // join it too (menu-tree-items).
     property <[MenuItem]> menu-list-hier-items: [
-        { id: "open", kind: MenuKind.item, label: "Open", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "edit", kind: MenuKind.item, label: "Edit", icon: root.no-icon, shortcut: "", disabled: !root.menu-edit, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "new-subpage", kind: MenuKind.item, label: "New subpage", icon: root.no-icon, shortcut: "", disabled: !root.menu-edit, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move-under", kind: MenuKind.item, label: "Move under…", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move", kind: MenuKind.item, label: "Move to scope…", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "visibility", kind: MenuKind.submenu, label: "Visibility", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "visibility-public", kind: MenuKind.item, label: "Public", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: root.menu-public ? MenuChecked.on : MenuChecked.off, parent: "visibility" },
-        { id: "visibility-internal", kind: MenuKind.item, label: "Internal", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: root.menu-public ? MenuChecked.off : MenuChecked.on, parent: "visibility" },
-        { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "archive", kind: MenuKind.item, label: "Archive", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-3", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "trash", kind: MenuKind.item, label: "Move to trash", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "edit", kind: MenuItemKind.action, label: "Edit", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-edit, slot: "", parent: "", href: "", target: "" },
+        { id: "new-subpage", kind: MenuItemKind.action, label: "New subpage", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-edit, slot: "", parent: "", href: "", target: "" },
+        { id: "move-under", kind: MenuItemKind.action, label: "Move under…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "move", kind: MenuItemKind.action, label: "Move to scope…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "visibility", kind: MenuItemKind.action, label: "Visibility", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "visibility-public", kind: MenuItemKind.action, label: "Public", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.menu-public ? CheckState.checked : CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "visibility", href: "", target: "" },
+        { id: "visibility-internal", kind: MenuItemKind.action, label: "Internal", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.menu-public ? CheckState.unchecked : CheckState.checked, disabled: !root.menu-manage, slot: "", parent: "visibility", href: "", target: "" },
+        { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "archive", kind: MenuItemKind.action, label: "Archive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "trash", kind: MenuItemKind.action, label: "Move to trash", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
     ];
     property <[MenuItem]> menu-tree-items: [
-        { id: "open", kind: MenuKind.item, label: "Open", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "edit", kind: MenuKind.item, label: "Edit", icon: root.no-icon, shortcut: "", disabled: !root.menu-edit, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "new-subpage", kind: MenuKind.item, label: "New subpage", icon: root.no-icon, shortcut: "", disabled: !root.menu-edit, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move-under", kind: MenuKind.item, label: "Move under…", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move-up", kind: MenuKind.item, label: "Move up", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage || !root.menu-item.can-up, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move-down", kind: MenuKind.item, label: "Move down", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage || !root.menu-item.can-down, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move", kind: MenuKind.item, label: "Move to scope…", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "visibility", kind: MenuKind.submenu, label: "Visibility", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "visibility-public", kind: MenuKind.item, label: "Public", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: root.menu-public ? MenuChecked.on : MenuChecked.off, parent: "visibility" },
-        { id: "visibility-internal", kind: MenuKind.item, label: "Internal", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: root.menu-public ? MenuChecked.off : MenuChecked.on, parent: "visibility" },
-        { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "archive", kind: MenuKind.item, label: "Archive", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-3", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "trash", kind: MenuKind.item, label: "Move to trash", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "edit", kind: MenuItemKind.action, label: "Edit", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-edit, slot: "", parent: "", href: "", target: "" },
+        { id: "new-subpage", kind: MenuItemKind.action, label: "New subpage", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-edit, slot: "", parent: "", href: "", target: "" },
+        { id: "move-under", kind: MenuItemKind.action, label: "Move under…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "move-up", kind: MenuItemKind.action, label: "Move up", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage || !root.menu-item.can-up, slot: "", parent: "", href: "", target: "" },
+        { id: "move-down", kind: MenuItemKind.action, label: "Move down", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage || !root.menu-item.can-down, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "move", kind: MenuItemKind.action, label: "Move to scope…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "visibility", kind: MenuItemKind.action, label: "Visibility", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "visibility-public", kind: MenuItemKind.action, label: "Public", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.menu-public ? CheckState.checked : CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "visibility", href: "", target: "" },
+        { id: "visibility-internal", kind: MenuItemKind.action, label: "Internal", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.menu-public ? CheckState.unchecked : CheckState.checked, disabled: !root.menu-manage, slot: "", parent: "visibility", href: "", target: "" },
+        { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "archive", kind: MenuItemKind.action, label: "Archive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "trash", kind: MenuItemKind.action, label: "Move to trash", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
     ];
     property <[MenuItem]> menu-archived-items: [
-        { id: "open", kind: MenuKind.item, label: "Open", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "unarchive", kind: MenuKind.item, label: "Unarchive", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "trash", kind: MenuKind.item, label: "Move to trash", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "unarchive", kind: MenuItemKind.action, label: "Unarchive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "trash", kind: MenuItemKind.action, label: "Move to trash", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
     ];
     property <[MenuItem]> menu-trashed-items: [
-        { id: "restore", kind: MenuKind.item, label: "Restore", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "delete", kind: MenuKind.item, label: "Delete permanently…", icon: root.no-icon, shortcut: "", disabled: !root.menu-manage, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "restore", kind: MenuItemKind.action, label: "Restore", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete permanently…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.menu-manage, slot: "", parent: "", href: "", target: "" },
     ];
     property <[MenuItem]> menu-items: root.drafts-shown ? root.menu-draft-items
         : ContentHomeState.page-state-index == 0 ? (ContentHomeState.tree-available ? (ContentHomeState.tree-view ? root.menu-tree-items : root.menu-list-hier-items) : root.menu-active-items)

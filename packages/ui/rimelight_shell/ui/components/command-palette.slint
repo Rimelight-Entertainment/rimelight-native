@@ -13,7 +13,7 @@
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 
 // One row. `icon` is drawn before the title when it has a size (an empty image draws nothing and takes no room).
 // `subtitle` is a second line under the title, and `category` a caption above the route. Each is drawn only when
@@ -138,13 +138,13 @@ export component CommandPalette inherits Rectangle {
                         background: i == root.highlight ? Tokens.accent-fill : transparent;
 
                         // The row's icon, when it has one, then the title with the subtitle under it when the row has one.
-                        property <length> icon-slot: row.icon.width > 0 ? Icons.small-size + Tokens.space-2 : 0px;
+                        property <length> icon-slot: row.icon.width > 0 ? Tokens.icon-small * Tokens.text-factor + Tokens.space-2 : 0px;
 
                         if row.icon.width > 0 : Image {
                             x: Tokens.space-3;
                             y: (parent.height - self.height) / 2;
-                            width: Icons.small-size;
-                            height: Icons.small-size;
+                            width: Tokens.icon-small * Tokens.text-factor;
+                            height: Tokens.icon-small * Tokens.text-factor;
                             source: row.icon;
                             colorize: i == root.highlight ? Tokens.text-on-accent : Tokens.text-muted;
                         }

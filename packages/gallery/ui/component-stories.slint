@@ -5,7 +5,7 @@ import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // capture shows them without a pointer.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { ButtonGroup, GroupSegment } from "@rimelight_ui/components/button-group.slint";
@@ -15,13 +15,15 @@ import { Tag } from "@rimelight_ui/components/tag.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { TooltipPlacement } from "@rimelight_ui/components/tooltip.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { Menu, ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { Menu, ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { InputNumber } from "@rimelight_ui/components/input-number.slint";
 import { Field, Form as FieldForm } from "@rimelight_ui/components/field.slint";
-import { Checkbox, CheckState, CheckboxSize } from "@rimelight_ui/components/checkbox.slint";
+import { Checkbox, CheckboxSize } from "@rimelight_ui/components/checkbox.slint";
 import { RadioGroup, RadioOrientation } from "@rimelight_ui/components/radio-group.slint";
 import { Switch, SwitchRow, SwitchSize, SwitchLabelSide } from "@rimelight_ui/components/switch.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
@@ -1687,19 +1689,19 @@ component MenuDemo inherits Rectangle {
     in property <int> variant: 0;
 
     property <[MenuItem]> items: [
-        { id: "undo", kind: MenuKind.item, label: "Undo", shortcut: "Ctrl+Z", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "new", kind: MenuKind.item, label: "New file", icon: Icons.plus, shortcut: "Ctrl+N", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep1", kind: MenuKind.separator, label: "", shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "h-view", kind: MenuKind.heading, label: "View", shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "wrap", kind: MenuKind.item, label: "Word wrap", shortcut: "", disabled: false, danger: false, checked: MenuChecked.on, parent: "" },
-        { id: "minimap", kind: MenuKind.item, label: "Minimap", shortcut: "", disabled: false, danger: false, checked: MenuChecked.off, parent: "" },
-        { id: "hidden", kind: MenuKind.item, label: "Hidden files", shortcut: "", disabled: true, danger: false, checked: MenuChecked.off, parent: "" },
-        { id: "sep2", kind: MenuKind.separator, label: "", shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "more", kind: MenuKind.submenu, label: "More", shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "duplicate", kind: MenuKind.item, label: "Duplicate", shortcut: "Ctrl+D", disabled: false, danger: false, checked: MenuChecked.none, parent: "more" },
-        { id: "export", kind: MenuKind.item, label: "Export", shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "more" },
-        { id: "print", kind: MenuKind.item, label: "Print", shortcut: "Ctrl+P", disabled: true, danger: false, checked: MenuChecked.none, parent: "more" },
-        { id: "delete", kind: MenuKind.item, label: "Delete", shortcut: "Del", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "undo", kind: MenuItemKind.action, label: "Undo", icon: "", mark: UiPalette.none, shortcut: "Ctrl+Z", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "new", kind: MenuItemKind.action, label: "New file", icon: "lucide:plus", mark: UiPalette.none, shortcut: "Ctrl+N", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "h-view", kind: MenuItemKind.group, label: "View", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "wrap", kind: MenuItemKind.action, label: "Word wrap", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.checked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "minimap", kind: MenuItemKind.action, label: "Minimap", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "hidden", kind: MenuItemKind.action, label: "Hidden files", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "sep2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "more", kind: MenuItemKind.action, label: "More", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "duplicate", kind: MenuItemKind.action, label: "Duplicate", icon: "", mark: UiPalette.none, shortcut: "Ctrl+D", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "more", href: "", target: "" },
+        { id: "export", kind: MenuItemKind.action, label: "Export", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "more", href: "", target: "" },
+        { id: "print", kind: MenuItemKind.action, label: "Print", icon: "", mark: UiPalette.none, shortcut: "Ctrl+P", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "more", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "", mark: UiPalette.none, shortcut: "Del", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
 
     changed open-tick => {
@@ -1774,13 +1776,13 @@ component ContextMenuDemo inherits Rectangle {
     in property <int> open-tick: 0;
 
     property <[MenuItem]> items: [
-        { id: "cut", kind: MenuKind.item, label: "Cut", shortcut: "Ctrl+X", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "copy", kind: MenuKind.item, label: "Copy", shortcut: "Ctrl+C", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "paste", kind: MenuKind.item, label: "Paste", shortcut: "Ctrl+V", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep1", kind: MenuKind.separator, label: "", shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "pin", kind: MenuKind.item, label: "Pin to top", shortcut: "", disabled: false, danger: false, checked: MenuChecked.on, parent: "" },
-        { id: "sep2", kind: MenuKind.separator, label: "", shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "delete", kind: MenuKind.item, label: "Delete", shortcut: "Del", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "cut", kind: MenuItemKind.action, label: "Cut", icon: "", mark: UiPalette.none, shortcut: "Ctrl+X", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "copy", kind: MenuItemKind.action, label: "Copy", icon: "", mark: UiPalette.none, shortcut: "Ctrl+C", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "paste", kind: MenuItemKind.action, label: "Paste", icon: "", mark: UiPalette.none, shortcut: "Ctrl+V", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "sep1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "pin", kind: MenuItemKind.action, label: "Pin to top", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.checked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "", mark: UiPalette.none, shortcut: "Del", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
 
     changed open-tick => {
@@ -2091,11 +2093,11 @@ export component ToastStory inherits VerticalLayout {
         SectionCaption { text: "Every tone"; }
         ToastStack {
             toasts: [
-                { id: 1, tone: ToastTone.neutral, title: "Sync started", description: "", action-label: "", close-label: "Dismiss sync", icon-name: "", closing: false },
-                { id: 2, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", close-label: "Dismiss saved", icon-name: "", closing: false },
-                { id: 3, tone: ToastTone.warning, title: "Storage almost full", description: "About 90 percent of your quota is used.", action-label: "", close-label: "Dismiss storage", icon-name: "", closing: false },
-                { id: 4, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "", close-label: "Dismiss upload", icon-name: "", closing: false },
-                { id: 5, tone: ToastTone.info, title: "New version available", description: "", action-label: "", close-label: "Dismiss update", icon-name: "", closing: false },
+                { id: 1, tone: ToastTone.neutral, title: "Sync started", description: "", action-label: "", aria-label: "Dismiss sync", icon-name: "", closing: false },
+                { id: 2, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon-name: "", closing: false },
+                { id: 3, tone: ToastTone.warning, title: "Storage almost full", description: "About 90 percent of your quota is used.", action-label: "", aria-label: "Dismiss storage", icon-name: "", closing: false },
+                { id: 4, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "", aria-label: "Dismiss upload", icon-name: "", closing: false },
+                { id: 5, tone: ToastTone.info, title: "New version available", description: "", action-label: "", aria-label: "Dismiss update", icon-name: "", closing: false },
             ];
             host-width: root.width + 2 * Tokens.space-4;
             label: "Notifications";
@@ -2109,9 +2111,9 @@ export component ToastStory inherits VerticalLayout {
         SectionCaption { text: "Stack of three, newest first; danger has an action"; }
         ToastStack {
             toasts: [
-                { id: 1, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "Retry", close-label: "Dismiss upload", icon-name: "", closing: false },
-                { id: 2, tone: ToastTone.warning, title: "Storage almost full", description: "", action-label: "Manage storage", close-label: "Dismiss storage", icon-name: "", closing: false },
-                { id: 3, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", close-label: "Dismiss saved", icon-name: "", closing: false },
+                { id: 1, tone: ToastTone.danger, title: "Upload failed", description: "The file was not saved.", action-label: "Retry", aria-label: "Dismiss upload", icon-name: "", closing: false },
+                { id: 2, tone: ToastTone.warning, title: "Storage almost full", description: "", action-label: "Manage storage", aria-label: "Dismiss storage", icon-name: "", closing: false },
+                { id: 3, tone: ToastTone.success, title: "Saved", description: "Your changes are in.", action-label: "", aria-label: "Dismiss saved", icon-name: "", closing: false },
             ];
             host-width: root.width + 2 * Tokens.space-4;
             label: "Notifications";

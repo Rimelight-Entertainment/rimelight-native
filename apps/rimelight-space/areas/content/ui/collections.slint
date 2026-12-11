@@ -11,18 +11,21 @@ import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
-import { Icons, IconOption } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { IconOption } from "@rimelight_design/generated/icons.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
-import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { IconPicker } from "@rimelight_ui/components/popover.slint";
 import { ColorField, ColorMath, ColorHex } from "@rimelight_ui/components/color-picker.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
-import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { CollectionRowItem, FieldRowItem } from "types.slint";
 
 export global ContentCollectionsState {
@@ -91,11 +94,10 @@ export component ContentCollectionsPage inherits Rectangle {
     ];
 
     // The ⋮ menu of the row it was opened on (an index into the rows), and its items.
-    property <image> no-icon;
     property <int> menu-row: -1;
     property <[MenuItem]> menu-items: [
-        { id: "edit", kind: MenuKind.item, label: "Edit", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "delete", kind: MenuKind.item, label: "Delete", icon: root.no-icon, shortcut: "", disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "edit", kind: MenuItemKind.action, label: "Edit", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
 
     // Opens the ⋮ menu of row `index` at (x, y), in the table's coordinates.

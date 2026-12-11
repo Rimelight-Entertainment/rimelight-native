@@ -7,7 +7,7 @@
 // keeps the angle at 0deg, so the segment stays in the top-right quarter: a still indicator under the setting.
 // The loop length is Tokens.motion-loop, which is 0 ms under reduced motion.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 
 export enum SpinnerSize { sm, md, lg }
 
@@ -18,8 +18,8 @@ export component Spinner inherits Rectangle {
     // false stops the spin (the segment stays at its start position), for callers that show the spinner only sometimes.
     in property <bool> running: true;
 
-    property <length> d: root.size == SpinnerSize.sm ? Icons.small-size
-        : (root.size == SpinnerSize.md ? Icons.medium-size : Icons.large-size);
+    property <length> d: root.size == SpinnerSize.sm ? Tokens.icon-small * Tokens.text-factor
+        : (root.size == SpinnerSize.md ? Tokens.icon-medium * Tokens.text-factor : Tokens.icon-large * Tokens.text-factor);
     // Stroke of the faint ring: 2 px for sm and md, 3 px for lg.
     property <length> stroke: root.size == SpinnerSize.lg ? 3px : 2px;
     // Radius of the arc's centre line. The faint ring is a border drawn inside the box, so its centre line sits

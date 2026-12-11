@@ -5,12 +5,13 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Checkbox, CheckState } from "@rimelight_ui/components/checkbox.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
+import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Tag } from "@rimelight_ui/components/tag.slint";
@@ -535,7 +536,7 @@ export component NotesPage inherits VerticalLayout {
     editor-dialog := Dialog {
         title: @tr("Note");
         size: DialogSize.lg;
-        close-label: @tr("Close note");
+        aria-label: @tr("Close note");
         closed => { root.editor-dismissed(); }
 
         editor-body := VerticalLayout {
@@ -766,7 +767,6 @@ export component NotesPage inherits VerticalLayout {
     // The quick-create form.
     quick-dialog := Dialog {
         title: @tr("Create Note");
-        close-label: @tr("Close");
         closed => { root.quick-cancel-requested(); }
 
         VerticalLayout {

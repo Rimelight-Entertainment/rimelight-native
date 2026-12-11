@@ -6,13 +6,15 @@ import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 // shows the title.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button, ButtonVariant } from "@rimelight_ui/components/button.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
-import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
@@ -106,18 +108,17 @@ export component CanvasListPage inherits Rectangle {
     callback menu-selected(string);
 
     // An empty image: the menu items have no icon.
-    property <image> no-icon;
     // The menu of a row: Open, the editing actions (disabled unless the person can manage the selected canvas), and Delete.
     // The app places the entries it adds (Rimelight Space's Share and Move to project) by setting this list, with its own
     // entries in place. The ids other than the ones below go to `menu-selected`, with the selected canvas in
     // `CanvasListState.selected-id`.
     in property <[MenuItem]> row-menu-items: [
-        { id: "open", kind: MenuKind.item, label: "Open", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "rename", kind: MenuKind.item, label: "Rename", icon: root.no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: CanvasListState.selected-archived ? "unarchive" : "archive", kind: MenuKind.item, label: CanvasListState.selected-archived ? "Unarchive" : "Archive", icon: root.no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "delete", kind: MenuKind.item, label: "Delete…", icon: root.no-icon, shortcut: "", disabled: !CanvasListState.selected-can-manage, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "open", kind: MenuItemKind.action, label: "Open", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "rename", kind: MenuItemKind.action, label: "Rename", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
+        { id: CanvasListState.selected-archived ? "unarchive" : "archive", kind: MenuItemKind.action, label: CanvasListState.selected-archived ? "Unarchive" : "Archive", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete…", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !CanvasListState.selected-can-manage, slot: "", parent: "", href: "", target: "" },
     ];
 
     vertical-stretch: 1;
@@ -307,7 +308,7 @@ export component CanvasListPage inherits Rectangle {
         host-height: root.host-height;
         title: "New canvas";
         size: DialogSize.sm;
-        close-label: "Close new canvas";
+        aria-label: "Close new canvas";
         actions: [
             { text: "Cancel", variant: ButtonVariant.secondary },
             { text: "Create", variant: ButtonVariant.primary },
@@ -356,7 +357,7 @@ export component CanvasListPage inherits Rectangle {
         host-height: root.host-height;
         title: "Rename canvas";
         size: DialogSize.sm;
-        close-label: "Close rename canvas";
+        aria-label: "Close rename canvas";
         actions: [
             { text: "Cancel", variant: ButtonVariant.secondary },
             { text: "Rename", variant: ButtonVariant.primary },
@@ -402,7 +403,7 @@ export component CanvasListPage inherits Rectangle {
         title: "Delete canvas?";
         description: "\"" + CanvasListState.delete-title + "\" and all its images will be deleted for good. This cannot be undone. Archive it instead to keep it.";
         size: DialogSize.sm;
-        close-label: "Close delete canvas";
+        aria-label: "Close delete canvas";
         actions: [
             { text: "Cancel", variant: ButtonVariant.secondary },
             { text: "Delete", variant: ButtonVariant.danger },
@@ -458,7 +459,7 @@ export component CanvasSharingDialogs inherits Rectangle {
         host-width: root.host-width;
         host-height: root.host-height;
         title: "Share \"" + CanvasListState.share-title + "\"";
-        close-label: "Close share canvas";
+        aria-label: "Close share canvas";
         actions: [
             { text: "Done", variant: ButtonVariant.primary },
         ];
@@ -573,7 +574,7 @@ export component CanvasSharingDialogs inherits Rectangle {
         title: "Move to project";
         description: "\"" + CanvasListState.move-title + "\" moves into the project you pick and leaves your personal canvases.";
         size: DialogSize.sm;
-        close-label: "Close move canvas";
+        aria-label: "Close move canvas";
         actions: [
             { text: "Cancel", variant: ButtonVariant.secondary },
             { text: "Move", variant: ButtonVariant.primary },

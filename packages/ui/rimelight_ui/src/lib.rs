@@ -6,7 +6,7 @@
 //!
 //! What is in the crate:
 //! - `ui/components/`: 81 exported components (buttons, inputs, menus, dialogs, toasts, tables and more).
-//! - `ui/typography.slint` (the `Type` global) and `ui/icons.slint` (the `Icons` global, Lucide icons from `assets/icons`).
+//! - `ui/typography.slint` (the `Type` global). The `Icons` global is generated in rimelight_design (`generated/icons.slint`).
 //! - `ui/fonts/`: Noto Sans and JetBrains Mono (SIL OFL 1.1). `typography.slint` registers them, so any app that uses
 //!   the library gets the faces without importing them itself.
 //!
@@ -152,39 +152,14 @@ pub mod fonts {
     }
 }
 
-/// The icon pair (ST2.7): `ui/icons.slint` and the Lucide files in `assets/icons`. These tests read the folder relative to
-/// this crate, so they run from any checkout. The Rust side of the icon names (`IconName`) is in space_ui and checks
-/// against `ui/icons.slint` there.
+/// The icon files kept in `assets/icons` (the ones native code still loads by path, and the ISC licence). The `Icons`
+/// global itself is generated in rimelight_design (`generated/icons.slint`), which owns the icon files it names.
 #[cfg(test)]
 mod icon_files {
-    use std::collections::BTreeSet;
     use std::path::PathBuf;
 
     fn icons_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/icons")
-    }
-
-    /// Every `@image-url("../assets/icons/<stem>.svg")` in `ui/icons.slint`, as file stems (`house`, `chart-column`, ...).
-    fn icon_stems_in_markup() -> BTreeSet<String> {
-        let text = std::fs::read_to_string(PathBuf::from(super::UI_DIR).join("icons.slint"))
-            .expect("read ui/icons.slint");
-        text.split("@image-url(\"../assets/icons/")
-            .skip(1)
-            .map(|rest| {
-                let end = rest.find(".svg\")").expect("icon path ends in .svg\")");
-                rest[..end].to_string()
-            })
-            .collect()
-    }
-
-    #[test]
-    fn every_icon_named_by_the_markup_has_a_file() {
-        let stems = icon_stems_in_markup();
-        assert!(!stems.is_empty(), "ui/icons.slint names no icons");
-        for stem in stems {
-            let path = icons_dir().join(format!("{stem}.svg"));
-            assert!(path.is_file(), "{stem} has no file at {}", path.display());
-        }
     }
 
     #[test]

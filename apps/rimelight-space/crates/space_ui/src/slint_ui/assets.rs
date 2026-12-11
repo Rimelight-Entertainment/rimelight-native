@@ -1,5 +1,5 @@
-//! Checks that the shared `icons.slint` names exactly the icons the Rust lists map (decision 0007, S1). The files behind
-//! those names are checked in rimelight-rs (`crates/rimelight_ui/src/lib.rs`), where the icon folder lives.
+//! Checks that the generated `Icons` global (rimelight_design, `generated/icons.slint`) names exactly the icons the Rust
+//! lists map (decision 0007, S1). The icon files behind those names are generated with the markup in rimelight_design.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -7,12 +7,11 @@ use std::path::PathBuf;
 use crate::icon::IconName;
 
 #[cfg(test)]
-/// Every `@image-url("...")` path named in the shared `icons.slint` (rimelight-rs), as file stems (`house`, `chart-column`, ...).
+/// Every `@image-url("...")` path named in the generated `icons.slint` (rimelight_design), as file stems (`house`, `chart-column`, ...).
 fn icon_stems_in_markup() -> BTreeSet<String> {
-    // The icon markup is in the shared library now (ST2.3): `rimelight_ui::UI_DIR/icons.slint`.
-    let text = std::fs::read_to_string(PathBuf::from(rimelight_ui::UI_DIR).join("icons.slint"))
-        .expect("read the shared icons.slint");
-    text.split("@image-url(\"../assets/icons/")
+    let text = std::fs::read_to_string(PathBuf::from(rimelight_design::UI_DIR).join("generated/icons.slint"))
+        .expect("read the generated icons.slint");
+    text.split("@image-url(\"icons/")
         .skip(1)
         .map(|rest| {
             let end = rest.find(".svg\")").expect("icon path ends in .svg\")");
@@ -41,7 +40,7 @@ const SIDEBAR_ICONS: [&str; 126] = [
     "briefcase",
     "briefcase-business",
     "building",
-    "building-2",
+    "building-complex",
     "calendar-check",
     "calendar-days",
     "calendar-range",
@@ -62,7 +61,6 @@ const SIDEBAR_ICONS: [&str; 126] = [
     "file-check",
     "file-pen",
     "file-pen-line",
-    "file-signature",
     "file-spreadsheet",
     "file-text",
     "flag",
@@ -70,7 +68,7 @@ const SIDEBAR_ICONS: [&str; 126] = [
     "folders",
     "funnel",
     "gamepad-2",
-    "gantt-chart",
+    "chart-no-axes-gantt",
     "gauge",
     "git-branch",
     "git-merge",
@@ -81,7 +79,7 @@ const SIDEBAR_ICONS: [&str; 126] = [
     "hash",
     "headset",
     "heart-handshake",
-    "history",
+    "rotate-ccw-clock",
     "id-card",
     "kanban",
     "key-round",
@@ -108,7 +106,7 @@ const SIDEBAR_ICONS: [&str; 126] = [
     "notebook-pen",
     "package",
     "package-check",
-    "palm-tree",
+    "tree-palm",
     "pen-tool",
     "percent",
     "phone-call",
@@ -252,6 +250,6 @@ fn the_icon_markup_declares_every_mapped_icon() {
     let missing: Vec<&String> = mapped.difference(&markup).collect();
     assert!(
         missing.is_empty(),
-        "the shared icons.slint must declare every mapped icon; missing: {missing:?}"
+        "the generated icons.slint must declare every mapped icon; missing: {missing:?}"
     );
 }

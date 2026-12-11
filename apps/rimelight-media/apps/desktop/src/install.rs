@@ -28,33 +28,14 @@ static CATEGORIES: [(&str, &[&str]); 4] = [
     ("music", AUDIO_EXTS),
     ("text", TEXT_EXTS),
 ];
-/// The glyph of each category (the same icons as the home page's file-type tiles, ui/home.slint), its SVG and the two
+/// The glyph of each category (the same icons as the home page's file-type tiles, ui/home.slint), its generated icon name
+/// (resolved with `rimelight_design::icon_svg`) and the two
 /// colours of the tile (the shared extension-file-kind-* tokens in rimelight_design: picture, video, music, text).
 const KIND_ICONS: [(&str, &str, &str, &str); 4] = [
-    (
-        "picture",
-        include_str!("../../../../../packages/ui/rimelight_ui/assets/icons/image.svg"),
-        "#7DD3FC",
-        "#0284C7",
-    ),
-    (
-        "video",
-        include_str!("../../../../../packages/ui/rimelight_ui/assets/icons/video.svg"),
-        "#C4B5FD",
-        "#7C3AED",
-    ),
-    (
-        "music",
-        include_str!("../../../../../packages/ui/rimelight_ui/assets/icons/music.svg"),
-        "#FDA4AF",
-        "#E11D48",
-    ),
-    (
-        "text",
-        include_str!("../../../../../packages/ui/rimelight_ui/assets/icons/type.svg"),
-        "#86EFAC",
-        "#16A34A",
-    ),
+    ("picture", "image", "#7DD3FC", "#0284C7"),
+    ("video", "video", "#C4B5FD", "#7C3AED"),
+    ("music", "music", "#FDA4AF", "#E11D48"),
+    ("text", "type", "#86EFAC", "#16A34A"),
 ];
 
 /// Every extension the app opens, in category order.
@@ -445,7 +426,8 @@ pub fn register_file_types(kinds: [bool; 4]) -> Result<(), String> {
     write_icon(&icon);
     // Each category's glyph in white on its colour, at the sizes Explorer uses (16, 32, 48 and 256 px).
     for (kind, glyph, top, bottom) in KIND_ICONS {
-        let svg = kind_icon_svg(glyph, top, bottom);
+        let glyph_svg = rimelight_design::icon_svg(glyph).ok_or_else(|| format!("missing icon {glyph}"))?;
+        let svg = kind_icon_svg(glyph_svg, top, bottom);
         let frames: Vec<(u32, Vec<u8>)> = [16u32, 32, 48, 256]
             .into_iter()
             .filter_map(|size| render_png(&svg, size).map(|png| (size, png)))

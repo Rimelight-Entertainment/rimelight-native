@@ -18,11 +18,13 @@
 // bottom sheets, and the gutter stays visible.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { Dialog } from "@rimelight_ui/components/dialog.slint";
-import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { EditorRowView } from "editor-row.slint";
 import { AddBlockPicker } from "insert-menu.slint";
 import { MentionPicker } from "mention-picker.slint";
@@ -181,22 +183,21 @@ export component BlockEditor inherits Rectangle {
 
     // The block menu's entries, in groups (a divider between them). Move up and down are disabled at the ends. Add block
     // opens the add-block dialog above or below the block; duplicate copies it above or below. Delete is the danger entry.
-    property <image> no-icon;
     // The shortcut column shows the keys of the keymap's editor scope (rimelight_keymap; set by Rust, see EditorBridge).
     property <[MenuItem]> block-menu-items: [
-        { id: "select", kind: MenuKind.item, label: "Select", icon: Icons.mouse-pointer-2, shortcut: EditorBridge.shortcut-select, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "comment", kind: MenuKind.item, label: "Comment", icon: Icons.message-square, shortcut: EditorBridge.shortcut-comment, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-1", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move-up", kind: MenuKind.item, label: "Move up", icon: Icons.arrow-up, shortcut: EditorBridge.shortcut-move-up, disabled: !EditorBridge.block-menu-can-up, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move-down", kind: MenuKind.item, label: "Move down", icon: Icons.arrow-down, shortcut: EditorBridge.shortcut-move-down, disabled: !EditorBridge.block-menu-can-down, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-2", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "add-above", kind: MenuKind.item, label: "Add block above", icon: Icons.block-add-above, shortcut: EditorBridge.shortcut-add-above, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "add-below", kind: MenuKind.item, label: "Add block below", icon: Icons.block-add-below, shortcut: EditorBridge.shortcut-add-below, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-3", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "duplicate-above", kind: MenuKind.item, label: "Duplicate block above", icon: Icons.block-duplicate-above, shortcut: EditorBridge.shortcut-duplicate-above, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "duplicate-below", kind: MenuKind.item, label: "Duplicate block below", icon: Icons.block-duplicate-below, shortcut: EditorBridge.shortcut-duplicate-below, disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-4", kind: MenuKind.separator, label: "", icon: root.no-icon, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "delete", kind: MenuKind.item, label: "Delete", icon: Icons.trash, shortcut: EditorBridge.shortcut-delete, disabled: false, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "select", kind: MenuItemKind.action, label: "Select", icon: "lucide:mouse-pointer-2", mark: UiPalette.none, shortcut: EditorBridge.shortcut-select, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "comment", kind: MenuItemKind.action, label: "Comment", icon: "lucide:message-square", mark: UiPalette.none, shortcut: EditorBridge.shortcut-comment, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-1", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "move-up", kind: MenuItemKind.action, label: "Move up", icon: "lucide:arrow-up", mark: UiPalette.none, shortcut: EditorBridge.shortcut-move-up, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !EditorBridge.block-menu-can-up, slot: "", parent: "", href: "", target: "" },
+        { id: "move-down", kind: MenuItemKind.action, label: "Move down", icon: "lucide:arrow-down", mark: UiPalette.none, shortcut: EditorBridge.shortcut-move-down, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !EditorBridge.block-menu-can-down, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-2", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "add-above", kind: MenuItemKind.action, label: "Add block above", icon: "rimelight:block-add-above", mark: UiPalette.none, shortcut: EditorBridge.shortcut-add-above, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "add-below", kind: MenuItemKind.action, label: "Add block below", icon: "rimelight:block-add-below", mark: UiPalette.none, shortcut: EditorBridge.shortcut-add-below, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-3", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "duplicate-above", kind: MenuItemKind.action, label: "Duplicate block above", icon: "rimelight:block-duplicate-above", mark: UiPalette.none, shortcut: EditorBridge.shortcut-duplicate-above, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "duplicate-below", kind: MenuItemKind.action, label: "Duplicate block below", icon: "rimelight:block-duplicate-below", mark: UiPalette.none, shortcut: EditorBridge.shortcut-duplicate-below, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-4", kind: MenuItemKind.separator, label: "", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "delete", kind: MenuItemKind.action, label: "Delete", icon: "lucide:trash", mark: UiPalette.none, shortcut: EditorBridge.shortcut-delete, kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
     ];
 
     // ----- Drag of a block by its grip -----

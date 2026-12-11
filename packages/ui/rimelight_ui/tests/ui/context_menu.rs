@@ -17,15 +17,15 @@ fn wire_nav(nav: &MenuNav) {
     use slint::Model as _;
 
     fn entries(items: &slint::ModelRc<MenuItem>) -> Vec<Entry> {
-        items
-            .iter()
+        let list: Vec<MenuItem> = items.iter().collect();
+        list.iter()
             .map(|item| Entry {
                 id: item.id.to_string(),
                 kind: match item.kind {
-                    MenuKind::Item => Kind::Item,
-                    MenuKind::Separator => Kind::Separator,
-                    MenuKind::Heading => Kind::Heading,
-                    MenuKind::Submenu => Kind::Submenu,
+                    MenuItemKind::Separator => Kind::Separator,
+                    MenuItemKind::Group => Kind::Heading,
+                    _ if !item.id.is_empty() && list.iter().any(|other| other.parent == item.id) => Kind::Submenu,
+                    _ => Kind::Item,
                 },
                 disabled: item.disabled,
                 parent: item.parent.to_string(),
@@ -38,6 +38,7 @@ fn wire_nav(nav: &MenuNav) {
                 index: row.index,
                 depth: row.depth,
                 expanded: row.expanded,
+                submenu: row.submenu,
             })
             .collect()
     }
@@ -49,6 +50,7 @@ fn wire_nav(nav: &MenuNav) {
                 index: row.index,
                 depth: row.depth,
                 expanded: row.expanded,
+                submenu: row.submenu,
             })
             .collect();
         slint::ModelRc::new(slint::VecModel::from(out))

@@ -85,7 +85,7 @@ impl Area {
             Area::Home => "house",
             Area::Chat => "message-square",
             Area::Projects => "folder-kanban",
-            Area::Company => "building-2",
+            Area::Company => "building-complex",
             Area::People => "users",
             Area::Finance => "landmark",
             Area::Customers => "headset",

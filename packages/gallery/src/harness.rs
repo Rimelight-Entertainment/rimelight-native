@@ -144,9 +144,27 @@ pub fn dev_slint() -> PathBuf {
 /// folder, or to the empty stub `ui/no-app-stories` when there is none. On an error, returns every error diagnostic, one
 /// per line.
 pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
+    let stories = app_dir.map_or_else(|| Path::new(UI_DIR).join(NO_APP_STORIES), Path::to_path_buf);
+    let mut compiler = Compiler::default();
+    compiler.set_library_paths(library_paths(stories));
+    let result = block_on(compiler.build_from_path(dev_slint()));
+    check_errors(result)
+}
+
+/// Compiles `source` as if it were the file `file` (used for its relative imports), with the same library paths as
+/// [`compile`]. The conformance test uses it to import one component at a time.
+pub fn compile_source(source: String, file: PathBuf) -> Result<CompilationResult, String> {
+    let mut compiler = Compiler::default();
+    compiler.set_library_paths(library_paths(Path::new(UI_DIR).join(NO_APP_STORIES)));
+    let result = block_on(compiler.build_from_source(source, file));
+    check_errors(result)
+}
+
+/// The library paths every compile uses.
+fn library_paths(stories: PathBuf) -> HashMap<String, PathBuf> {
     // `@rimelight_design/tokens.slint` resolves to the design tokens markup (packages/design in the web monorepo).
     // `@rimelight_ui/...` resolves to the shared component library (rimelight-rs, ST2.3), `@rimelight_shell/...` to the shared shell (ST2.5a).
-    let mut libraries = HashMap::from([
+    HashMap::from([
         (
             "rimelight_design".to_string(),
             PathBuf::from(rimelight_design::UI_DIR),
@@ -159,12 +177,12 @@ pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
             "rimelight_shell".to_string(),
             PathBuf::from(rimelight_shell::UI_DIR),
         ),
-    ]);
-    let stories = app_dir.map_or_else(|| Path::new(UI_DIR).join(NO_APP_STORIES), Path::to_path_buf);
-    libraries.insert(APP_LIBRARY.to_string(), stories);
-    let mut compiler = Compiler::default();
-    compiler.set_library_paths(libraries);
-    let result = block_on(compiler.build_from_path(dev_slint()));
+        (APP_LIBRARY.to_string(), stories),
+    ])
+}
+
+/// Turns a compile result with errors into one message, one error per line.
+fn check_errors(result: CompilationResult) -> Result<CompilationResult, String> {
     if result.has_errors() {
         let lines: Vec<String> = result
             .diagnostics()
@@ -241,6 +259,7 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
         Viewport::Phone => 390.0,
     };
     nav::wire_ui(&ui, frame_width);
+    nav::wire_ui_strings(&ui, options.portuguese);
     if options.foundations {
         set(&ui, "pt", Value::Bool(options.portuguese));
         return Ok(ui);

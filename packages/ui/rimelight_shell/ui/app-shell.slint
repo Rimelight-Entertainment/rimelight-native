@@ -3,7 +3,7 @@
 // presence is held by the host. Every control is centred vertically in the bar.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
@@ -717,7 +717,7 @@ export component ShellTileFrame inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: Tokens.space-2;
                                                 // One row height for the icon and the title, so both centre on the same line.
-                                                height: max(Icons.medium-size, group-title.preferred-height);
+                                                height: max(Tokens.icon-medium * Tokens.text-factor, group-title.preferred-height);
 
                                                 // Phone back arrow (IA section 8): one step back in the focused tab's history.
                                                 if root.phone && root.can-back : IconButton {
@@ -733,11 +733,11 @@ export component ShellTileFrame inherits Rectangle {
 
                                                 // The page's icon, left of the title.
                                                 Rectangle {
-                                                    width: Icons.medium-size;
+                                                    width: Tokens.icon-medium * Tokens.text-factor;
                                                     height: parent.height;
                                                     Image {
-                                                        width: Icons.medium-size;
-                                                        height: Icons.medium-size;
+                                                        width: Tokens.icon-medium * Tokens.text-factor;
+                                                        height: Tokens.icon-medium * Tokens.text-factor;
                                                         y: (parent.height - self.height) / 2 + 1px;
                                                         source: group.icon;
                                                         colorize: Tokens.text-primary;

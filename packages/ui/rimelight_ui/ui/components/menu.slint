@@ -31,39 +31,18 @@
 import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Popover } from "popover.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 
-export enum MenuKind { item, separator, heading, submenu }
-// none: no check mark slot is shown; off: the slot is empty (an unchecked item); on: a check mark.
-export enum MenuChecked { none, off, on }
-
-export struct MenuItem {
-    // Unique within the list. Reported by `selected`.
-    id: string,
-    kind: MenuKind,
-    label: string,
-    // Optional leading icon. A zero-width image means no icon.
-    icon: image,
-    // Optional coloured dot in the leading slot (a status, a label colour). Transparent means none. A marked item shows
-    // its check mark at the trailing edge instead, so the dot and the check can both show.
-    mark: color,
-    // Shortcut text shown at the trailing edge, for example "Ctrl+N". Empty means none.
-    shortcut: string,
-    disabled: bool,
-    // Drawn in the status danger colour (a destructive action).
-    danger: bool,
-    checked: MenuChecked,
-    // The id of the submenu this item belongs to, or empty for a top-level item.
-    parent: string,
-}
-
-// One visible row: the index of its MenuItem, its depth (0 top level, 1 a child of an expanded submenu) and whether it is
-// an expanded submenu.
+// One visible row: the index of its MenuItem, its depth (0 top level, 1 a child of an expanded submenu), whether it is
+// an expanded submenu, and whether it is a submenu (an action that other items name as their parent).
 export struct MenuRow {
     index: int,
     depth: int,
     expanded: bool,
+    submenu: bool,
 }
 
 // The search helpers that need loops (see src/slint_ui/menu.rs for the rules).
@@ -83,6 +62,8 @@ export global MenuNav {
     // The width the widest row needs: its label (with the leading slot, submenu chevron and indent) plus its shortcut text,
     // plus the chrome. Estimated from the character count; the owner clamps it to its minimum and maximum.
     pure callback fit-width(items: [MenuItem], leading: bool, label-size: length, shortcut-size: length, slot: length, chrome: length, indent: length) -> length;
+    // True when the item at `index` is a submenu: some item names its id as its parent.
+    pure callback is-submenu(items: [MenuItem], index: int) -> bool;
 }
 
 // One row of the list. A heading and a separator are not selectable; a disabled row is drawn in the disabled colours.
@@ -90,6 +71,7 @@ component MenuRowView inherits Rectangle {
     in property <MenuItem> item;
     in property <int> depth;
     in property <bool> expanded;
+    in property <bool> submenu;
     in property <bool> highlighted;
     // The menu has a leading column (see MenuNav.has-leading): one slot, filled by a check mark or an icon when the row has one.
     in property <bool> leading;
@@ -98,17 +80,22 @@ component MenuRowView inherits Rectangle {
     callback picked();
     callback hovered();
 
-    property <bool> is-rule: root.item.kind == MenuKind.separator;
-    property <bool> is-heading: root.item.kind == MenuKind.heading;
-    out property <bool> selectable: (root.item.kind == MenuKind.item || root.item.kind == MenuKind.submenu) && !root.item.disabled;
+    property <bool> is-rule: root.item.kind == MenuItemKind.separator;
+    property <bool> is-heading: root.item.kind == MenuItemKind.group;
+    out property <bool> selectable: root.item.kind == MenuItemKind.action && !root.item.disabled;
+    property <bool> danger: root.item.color == UiPalette.error;
     property <color> label-color: root.item.disabled ? Tokens.disabled-text
-        : (root.item.danger ? Tokens.status-danger : Tokens.text-primary);
+        : (root.danger ? Tokens.status-danger : Tokens.text-primary);
     property <color> muted: root.item.disabled ? Tokens.disabled-text : Tokens.text-muted;
+    // The colour of the row's dot (its mark): the status tone of the palette value, muted for the other colours.
+    property <color> mark-color: root.item.mark == UiPalette.error ? Tokens.status-danger
+        : (root.item.mark == UiPalette.warning ? Tokens.status-warning
+        : (root.item.mark == UiPalette.success ? Tokens.status-success : Tokens.text-muted));
 
     height: root.is-rule ? root.rule-height : (root.is-heading ? root.item-height * 0.75 : root.item-height);
     accessible-role: list-item;
     accessible-label: root.item.label;
-    accessible-checked: root.item.checked == MenuChecked.on;
+    accessible-checked: root.item.checked == CheckState.checked;
     accessible-enabled: !root.item.disabled;
 
     if root.is-rule : Rectangle {
@@ -145,24 +132,24 @@ component MenuRowView inherits Rectangle {
             // One leading slot for the whole menu, only when some row has an icon or a check mark, so the labels line up.
             if root.leading : Rectangle {
                 width: Tokens.icon-small;
-                if root.item.mark.alpha > 0 : Rectangle {
+                if root.item.mark != UiPalette.none : Rectangle {
                     width: 8px;
                     height: 8px;
                     border-radius: 4px;
-                    background: root.item.mark;
+                    background: root.mark-color;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }
-                if root.item.mark.alpha == 0 && root.item.checked == MenuChecked.on : Image {
+                if root.item.mark == UiPalette.none && root.item.checked == CheckState.checked : Image {
                     source: Icons.check;
                     colorize: root.label-color;
                     width: Tokens.icon-small;
                     height: Tokens.icon-small;
                     y: (parent.height - self.height) / 2;
                 }
-                if root.item.mark.alpha == 0 && root.item.checked != MenuChecked.on && root.item.icon.width > 0 : Image {
-                    source: root.item.icon;
-                    colorize: root.item.danger ? root.label-color : root.muted;
+                if root.item.mark == UiPalette.none && root.item.checked != CheckState.checked && root.item.icon != "" : Image {
+                    source: Icons.icon-for(root.item.icon);
+                    colorize: root.danger ? root.label-color : root.muted;
                     width: Tokens.icon-small;
                     height: Tokens.icon-small;
                     y: (parent.height - self.height) / 2;
@@ -192,7 +179,7 @@ component MenuRowView inherits Rectangle {
             }
 
             // A marked item's check sits here, since its dot holds the leading slot.
-            if root.item.mark.alpha > 0 && root.item.checked == MenuChecked.on : Rectangle {
+            if root.item.mark != UiPalette.none && root.item.checked == CheckState.checked : Rectangle {
                 width: Tokens.icon-small;
                 Image {
                     source: Icons.check;
@@ -203,7 +190,7 @@ component MenuRowView inherits Rectangle {
                 }
             }
 
-            if root.item.kind == MenuKind.submenu : Rectangle {
+            if root.submenu : Rectangle {
                 width: Tokens.icon-small;
                 Image {
                     source: root.expanded ? Icons.chevron-down : Icons.chevron-right;
@@ -270,8 +257,9 @@ export component MenuList inherits Rectangle {
         if (root.highlight < 0) {
             return;
         }
-        let it = root.items[root.rows[root.highlight].index];
-        if (it.kind == MenuKind.submenu && root.expanded-id != it.id) {
+        let row = root.rows[root.highlight];
+        let it = root.items[row.index];
+        if (row.submenu && root.expanded-id != it.id) {
             let parent-row = root.highlight;
             root.expanded-id = it.id;
             let child = MenuNav.first-child-row(root.items, root.rows, parent-row);
@@ -294,7 +282,7 @@ export component MenuList inherits Rectangle {
             if (parent-row >= 0) {
                 root.highlight = parent-row;
             }
-        } else if (it.kind == MenuKind.submenu && root.expanded-id == it.id) {
+        } else if (row.submenu && root.expanded-id == it.id) {
             root.expanded-id = "";
         }
     }
@@ -317,14 +305,15 @@ export component MenuList inherits Rectangle {
         if (root.highlight < 0) {
             return;
         }
-        let it = root.items[root.rows[root.highlight].index];
-        if (it.kind == MenuKind.submenu) {
+        let row = root.rows[root.highlight];
+        let it = root.items[row.index];
+        if (row.submenu) {
             if (root.expanded-id == it.id) {
                 root.expanded-id = "";
             } else {
                 root.right();
             }
-        } else if (it.kind == MenuKind.item && !it.disabled) {
+        } else if (it.kind == MenuItemKind.action && !it.disabled) {
             root.activated(it.id);
         }
     }
@@ -384,6 +373,7 @@ export component MenuList inherits Rectangle {
             item: root.items[row.index];
             depth: row.depth;
             expanded: row.expanded;
+            submenu: row.submenu;
             highlighted: root.highlight == ri;
             leading: root.leading;
             item-height: root.item-height;
@@ -472,7 +462,7 @@ export component Menu inherits Rectangle {
     // Test hook: a click on item `index` of items, as its row does. A disabled item takes no click; an enabled one closes the menu.
     public function test-click-item(index: int) {
         let it = root.items[index];
-        if (it.kind == MenuKind.item && !it.disabled) {
+        if (it.kind == MenuItemKind.action && !it.disabled && !MenuNav.is-submenu(root.items, index)) {
             pop.close();
             root.selected(it.id);
         }
@@ -627,7 +617,7 @@ export component ContextMenu inherits Rectangle {
     // Test hook: a click on item `index` of items, as its row does. A disabled item takes no click; an enabled one closes the menu.
     public function test-click-item(index: int) {
         let it = root.items[index];
-        if (it.kind == MenuKind.item && !it.disabled) {
+        if (it.kind == MenuItemKind.action && !it.disabled && !MenuNav.is-submenu(root.items, index)) {
             root.close();
             root.selected(it.id);
         }

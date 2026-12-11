@@ -14,7 +14,7 @@
 // The remove button is labelled with `remove-label` (for example "Remove Design").
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
-import { Icons } from "../icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { BadgeTone, ToneColours } from "badge.slint";
 import { Tooltip, TooltipHub } from "tooltip.slint";
 
@@ -62,7 +62,7 @@ export component Tag inherits Rectangle {
         // Always present so the focus scope exists for the ring below. Zero width when the tag is not removable.
         rm-box := Rectangle {
             visible: root.removable;
-            width: root.removable ? Icons.small-size : 0px;
+            width: root.removable ? Tokens.icon-small * Tokens.text-factor : 0px;
             height: parent.height;
 
             accessible-role: button;
@@ -74,8 +74,8 @@ export component Tag inherits Rectangle {
             Image {
                 source: Icons.x;
                 colorize: ToneColours.ink(root.tone);
-                width: Icons.small-size;
-                height: Icons.small-size;
+                width: Tokens.icon-small * Tokens.text-factor;
+                height: Tokens.icon-small * Tokens.text-factor;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
             }

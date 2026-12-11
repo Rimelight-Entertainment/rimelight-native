@@ -10,7 +10,7 @@ use slint::{ComponentHandle, Model as _, SharedString};
 use space_nav::{Area, pages_in};
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
-use space_ui::slint_ui::{AppWindow, MenuKind};
+use space_ui::slint_ui::{AppWindow, MenuItemKind};
 use space_ui::theme::ThemeMode;
 
 /// The start route. Its tab is the first one.
@@ -73,7 +73,7 @@ fn menu_rows(ui: &AppWindow) -> Vec<(String, bool, bool)> {
             (
                 item.label.to_string(),
                 !item.disabled,
-                matches!(item.kind, MenuKind::Separator),
+                matches!(item.kind, MenuItemKind::Separator),
             )
         })
         .collect()

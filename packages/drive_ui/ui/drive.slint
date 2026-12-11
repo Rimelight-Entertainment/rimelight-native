@@ -14,7 +14,7 @@
 // Scrolling uses the shared ScrollArea. No colour, size or font literal lives here.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_ui/icons.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button, ButtonVariant, ButtonSize } from "@rimelight_ui/components/button.slint";
 import { IconButton } from "@rimelight_ui/components/icon-button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -28,7 +28,9 @@ import { BadgeTone } from "@rimelight_ui/components/badge.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Spinner, SpinnerSize } from "@rimelight_ui/components/spinner.slint";
 import { Dialog, DialogSize, DialogAction, Confirm } from "@rimelight_ui/components/dialog.slint";
-import { ContextMenu, MenuItem, MenuKind, MenuChecked } from "@rimelight_ui/components/menu.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { SegmentedControl } from "@rimelight_ui/components/segmented-control.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 
@@ -252,22 +254,22 @@ component DriveItemMenu inherits Rectangle {
     // Outside the trash the list holds the item actions and Move to trash. Inside it, Open, Restore and Delete permanently.
     // The two lists are separate, so an entry is shown only where it applies (not greyed out).
     property <[MenuItem]> live-items: [
-        { id: "open", kind: MenuKind.item, label: root.is-folder ? @tr("Open") : @tr("Inspect"), icon: Icons.folder-open, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-a", kind: MenuKind.separator, label: "", icon: Icons.folder, shortcut: "", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "download", kind: MenuKind.item, label: @tr("Download"), icon: Icons.download, shortcut: "", disabled: root.is-folder || !root.can-download, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "rename", kind: MenuKind.item, label: @tr("Rename"), icon: Icons.pencil, shortcut: "F2", disabled: !root.can-rename, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "move", kind: MenuKind.item, label: @tr("Move to..."), icon: Icons.move-up-right, shortcut: "", disabled: !root.can-move, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "copy", kind: MenuKind.item, label: @tr("Copy to..."), icon: Icons.copy, shortcut: "", disabled: !root.can-copy-out, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "tags", kind: MenuKind.item, label: @tr("Tags..."), icon: Icons.tag, shortcut: "", disabled: root.is-folder || !root.can-tag, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "public-link", kind: MenuKind.item, label: @tr("Public link..."), icon: Icons.link, shortcut: "", disabled: root.is-folder || !root.can-public-link, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-b", kind: MenuKind.separator, label: "", icon: Icons.folder, shortcut: "", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "trash", kind: MenuKind.item, label: @tr("Move to trash"), icon: Icons.trash, shortcut: "Del", disabled: !root.can-trash, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "open", kind: MenuItemKind.action, label: root.is-folder ? @tr("Open") : @tr("Inspect"), icon: "lucide:folder-open", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-a", kind: MenuItemKind.separator, label: "", icon: "lucide:folder", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "download", kind: MenuItemKind.action, label: @tr("Download"), icon: "lucide:download", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: root.is-folder || !root.can-download, slot: "", parent: "", href: "", target: "" },
+        { id: "rename", kind: MenuItemKind.action, label: @tr("Rename"), icon: "lucide:pencil", mark: UiPalette.none, shortcut: "F2", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.can-rename, slot: "", parent: "", href: "", target: "" },
+        { id: "move", kind: MenuItemKind.action, label: @tr("Move to..."), icon: "lucide:move-up-right", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.can-move, slot: "", parent: "", href: "", target: "" },
+        { id: "copy", kind: MenuItemKind.action, label: @tr("Copy to..."), icon: "lucide:copy", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.can-copy-out, slot: "", parent: "", href: "", target: "" },
+        { id: "tags", kind: MenuItemKind.action, label: @tr("Tags..."), icon: "lucide:tag", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: root.is-folder || !root.can-tag, slot: "", parent: "", href: "", target: "" },
+        { id: "public-link", kind: MenuItemKind.action, label: @tr("Public link..."), icon: "lucide:link", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: root.is-folder || !root.can-public-link, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-b", kind: MenuItemKind.separator, label: "", icon: "lucide:folder", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "trash", kind: MenuItemKind.action, label: @tr("Move to trash"), icon: "lucide:trash", mark: UiPalette.none, shortcut: "Del", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.can-trash, slot: "", parent: "", href: "", target: "" },
     ];
     property <[MenuItem]> trash-items: [
-        { id: "open", kind: MenuKind.item, label: root.is-folder ? @tr("Open") : @tr("Inspect"), icon: Icons.folder-open, shortcut: "", disabled: false, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "sep-a", kind: MenuKind.separator, label: "", icon: Icons.folder, shortcut: "", disabled: true, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "restore", kind: MenuKind.item, label: @tr("Restore"), icon: Icons.rotate-cw, shortcut: "", disabled: !root.can-restore, danger: false, checked: MenuChecked.none, parent: "" },
-        { id: "purge", kind: MenuKind.item, label: @tr("Delete permanently"), icon: Icons.circle-x, shortcut: "", disabled: !root.can-purge, danger: true, checked: MenuChecked.none, parent: "" },
+        { id: "open", kind: MenuItemKind.action, label: root.is-folder ? @tr("Open") : @tr("Inspect"), icon: "lucide:folder-open", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        { id: "sep-a", kind: MenuItemKind.separator, label: "", icon: "lucide:folder", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: true, slot: "", parent: "", href: "", target: "" },
+        { id: "restore", kind: MenuItemKind.action, label: @tr("Restore"), icon: "lucide:rotate-cw", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !root.can-restore, slot: "", parent: "", href: "", target: "" },
+        { id: "purge", kind: MenuItemKind.action, label: @tr("Delete permanently"), icon: "lucide:circle-x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.can-purge, slot: "", parent: "", href: "", target: "" },
     ];
 
     ctx := ContextMenu {
@@ -1496,7 +1498,6 @@ export component DriveDialogs inherits Rectangle {
         title: root.pending == DrivePendingKind.rename ? @tr("Rename") : @tr("New folder");
         init => { self.open(); }
         size: DialogSize.sm;
-        close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
             { text: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create"), variant: ButtonVariant.primary },
@@ -1523,7 +1524,6 @@ export component DriveDialogs inherits Rectangle {
         title: @tr("Name already taken");
         init => { self.open(); }
         size: DialogSize.sm;
-        close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
             { text: @tr("Use this name"), variant: ButtonVariant.primary },
@@ -1560,7 +1560,6 @@ export component DriveDialogs inherits Rectangle {
     if root.pending == DrivePendingKind.confirm-trash-referenced : Dialog {
         title: @tr("Still referenced");
         init => { self.open(); }
-        close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
             { text: @tr("Move to trash anyway"), variant: ButtonVariant.danger },
@@ -1614,7 +1613,6 @@ export component DriveDialogs inherits Rectangle {
     if root.pending == DrivePendingKind.move-to : Dialog {
         title: @tr("Move {} item(s)", root.item-count);
         init => { self.open(); }
-        close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
             { text: @tr("Move here"), variant: ButtonVariant.primary },
@@ -1681,7 +1679,6 @@ export component DriveDialogs inherits Rectangle {
     if root.pending == DrivePendingKind.transfer : Dialog {
         title: @tr("Copy or move to another drive");
         init => { self.open(); }
-        close-label: @tr("Close");
         actions: [
             { text: @tr("Cancel"), variant: ButtonVariant.secondary },
         ];

@@ -92,6 +92,12 @@ folder is given, so there is one window either way. The slot sits in the story f
 one story. The capture is refused as blank when the frame has fewer than 8 distinct colours. Look at each capture before
 keeping it: a blank, clipped or untranslated image is a failed capture.
 
+`cargo run -p rimelight_gallery -- --capture-all <dir>` captures every story and variant in light and dark, at 1280x800 and
+390x844, with chrome off. Each capture is `<dir>/<id with - for />/<variant>.<theme>.<viewport>.png`, with a `.json` beside it
+that gives the box (`x`, `y`, `w`, `h`, logical px, window-relative) of each spec part the story's component has. The parity
+job (plan 5.5) reads these. `--story <id[#variant]>` limits the run to one. The run needs `SLINT_EMIT_DEBUG_INFO=1` in the
+environment, because the element ids come from the Slint debug info.
+
 ## Keyboard
 
 - Up and Down move the sidebar selection between stories (the sidebar has focus after a click, or with `sidebar-focus`).
@@ -103,9 +109,13 @@ The app-stories path is tested in the same test, with a folder written to the sy
 
 ## Adding a built-in story
 
-Add a variant or a story to `STORIES` in `src/registry.rs`, add its component to `ui/stories.slint` (or
+Add a variant or a story to `ORDER` in `src/registry.rs` (a `Story` written there), add its component to `ui/stories.slint` (or
 `ui/component-stories.slint`), and add its `if root.story == N` branch to `ui/gallery.slint` in the same order, then set
 `builtin-count` in `ui/gallery.slint` to the new count. The registry test checks the branch count.
+
+A Tier 1 component's story is not written here. Its spec file in the design repo (`spec/stories`) generates the Slint story
+(`rimelight_design`'s `ui/generated/stories`) and the data (`rimelight_design::stories_data`). The registry lists it as
+`Entry::Generated(<id>)`, and `ui/gallery.slint` imports it from `@rimelight_design/generated/stories/`.
 
 ## Web build (wasm)
 

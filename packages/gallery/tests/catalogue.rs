@@ -627,3 +627,38 @@ fn slint_conformance_report() {
         failing.join(", ")
     );
 }
+
+/// The Tier 1 stories come from the design data (`rimelight_design::stories_data`, markup in its `ui/generated/stories`).
+/// Each must be a registry story, and `ui/gallery.slint` must import its component from the generated markup and show it
+/// at the story's registry index.
+#[test]
+fn generated_stories_are_registered_and_shown() {
+    let markup = std::fs::read_to_string(Path::new(harness::UI_DIR).join("gallery.slint"))
+        .expect("read ui/gallery.slint");
+    let mut problems = Vec::new();
+    for story in rimelight_design::stories_data::STORIES {
+        let component = story.slint_component;
+        let import = format!("import {{ {component} }} from \"@rimelight_design/generated/stories/");
+        if !markup.contains(&import) {
+            problems.push(format!("{}: gallery.slint does not import {component}", story.id));
+        }
+        match STORIES.iter().position(|s| s.id == story.id) {
+            None => problems.push(format!("{}: not in the registry", story.id)),
+            Some(index) => {
+                let shown = format!("if root.story == {index} : {component} ");
+                if !markup.contains(&shown) {
+                    problems.push(format!(
+                        "{}: gallery.slint does not show {component} at story {index}",
+                        story.id
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} generated story problem(s):\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+}

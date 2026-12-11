@@ -778,10 +778,255 @@ fn distinct_colours(pixels: &[[u8; 4]]) -> usize {
         .len()
 }
 
+/// The themes of the automated capture: file name part and mode.
+#[cfg(not(target_arch = "wasm32"))]
+const CAPTURE_THEMES: [(&str, Mode); 2] = [("light", Mode::Light), ("dark", Mode::Dark)];
+
+/// The viewports of the automated capture: file name part, the frame's [`Viewport`] and the window size in logical pixels.
+#[cfg(not(target_arch = "wasm32"))]
+const CAPTURE_VIEWPORTS: [(&str, Viewport, (u32, u32)); 2] = [
+    ("desktop", Viewport::Desktop, (1280, 800)),
+    ("phone", Viewport::Phone, (390, 844)),
+];
+
+/// The environment variable that makes the Slint compiler keep the debug info the element ids need.
+#[cfg(not(target_arch = "wasm32"))]
+const DEBUG_INFO_VARIABLE: &str = "SLINT_EMIT_DEBUG_INFO";
+
+/// A part's box in logical pixels, relative to the window.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// Lower-cases a name and drops its `-` and `_`, so Slint's kebab-case names (`leading-icon`) and the spec's camelCase
+/// slot names (`leadingIcon`) compare equal.
+pub fn normalise(name: &str) -> String {
+    name.chars()
+        .filter(|c| !matches!(c, '-' | '_'))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The theme slot names of a component, from the design data. `component` is a spec name (`Button`), a kebab-case name
+/// (`avatar-group`) or the name segment of a story id (`button`); the match ignores case and dashes.
+pub fn design_slots(component: &str) -> Option<&'static [&'static str]> {
+    let wanted = normalise(component);
+    rimelight_design::ui_data::THEMES
+        .iter()
+        .find(|theme| normalise(theme.name) == wanted)
+        .map(|theme| theme.slots)
+}
+
+/// The component a story is about: the name segment of its id (`components/button` gives `button`). A story of a
+/// component that has no theme (a foundations story, say) gets no parts.
+pub fn component_of_story(id: &str) -> &str {
+    id.rsplit('/').next().unwrap_or(id)
+}
+
+/// Whether an element id (`Button::leading`, as the Slint testing backend reports it) belongs to `component`, the element's
+/// declaring Slint component. Names are compared with [`normalise`].
+pub fn is_component_element(element_id: &str, component: &str) -> bool {
+    element_id
+        .split_once("::")
+        .is_some_and(|(owner, _)| normalise(owner) == normalise(component))
+}
+
+/// The spec part an element id names, or None. `root` is the component's root element, whatever its own name. Any other
+/// name must match one of the component's theme `slots` (see [`design_slots`]); the part is the slot's spec name. An id of
+/// another component gives None.
+pub fn part_name(element_id: &str, component: &str, slots: &[&'static str]) -> Option<&'static str> {
+    if !is_component_element(element_id, component) {
+        return None;
+    }
+    let (_, local) = element_id.split_once("::")?;
+    let key = normalise(local);
+    if key == "root" {
+        return Some("root");
+    }
+    slots
+        .iter()
+        .copied()
+        .find(|slot| normalise(slot) == key)
+}
+
+/// Captures every story and variant in every theme and viewport (parity plan 5.5, step 1) into `out`. Each capture is a
+/// PNG and a JSON file of the parts' boxes, in `<out>/<story id with / as ->/<variant>.<theme>.<viewport>.{png,json}`.
+/// Chrome is off. `only` limits the run to one story and variant (`--story`). The run stops at the first failed capture.
+/// Needs [`install_headless`] first and the debug info of the Slint compiler (`SLINT_EMIT_DEBUG_INFO=1`). Returns the number
+/// of captures written.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn capture_all(
+    base: &Options,
+    out: &Path,
+    only: Option<Selection>,
+) -> Result<usize, CaptureError> {
+    if std::env::var_os(DEBUG_INFO_VARIABLE).is_none() {
+        return Err(CaptureError::Failed(format!(
+            "--capture-all needs the Slint debug info for element ids: run with {DEBUG_INFO_VARIABLE}=1"
+        )));
+    }
+    let compiled = compile(base.app_dir.as_deref()).map_err(CaptureError::Failed)?;
+    let mut written = 0;
+    for line in registry::listing(&base.apps) {
+        let (id, variant) = line.split_once('#').unwrap_or((line.as_str(), "default"));
+        let selection = registry::resolve(&line, &base.apps).map_err(CaptureError::Failed)?;
+        if only.is_some_and(|wanted| wanted != selection) {
+            continue;
+        }
+        let dir = out.join(id.replace('/', "-"));
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| CaptureError::Failed(format!("cannot create {}: {e}", dir.display())))?;
+        let component = component_of_story(id);
+        for (theme_name, theme) in CAPTURE_THEMES {
+            for (viewport_name, viewport, size) in CAPTURE_VIEWPORTS {
+                let options = Options {
+                    foundations: false,
+                    selection,
+                    theme,
+                    viewport,
+                    chrome: false,
+                    size,
+                    ..base.clone()
+                };
+                let stem = format!("{variant}.{theme_name}.{viewport_name}");
+                let ui = build(&compiled, &options).map_err(CaptureError::Failed)?;
+                ui.show()
+                    .map_err(|e| CaptureError::Failed(format!("show failed: {e}")))?;
+                run_after_render(&ui, &options);
+                snapshot_to_png(&ui, &dir.join(format!("{stem}.png")))?;
+                let parts = geometry(&ui, component);
+                write_geometry(&dir.join(format!("{stem}.json")), &parts)?;
+                written += 1;
+            }
+        }
+    }
+    Ok(written)
+}
+
+/// The boxes of the parts of `component` in the window, keyed by spec part name (see [`part_name`]). The walk visits the
+/// window's visible elements in order and keeps the first element of each part. The first element of the component is
+/// its root when no element names itself `root` (the root element of a component has no name of its own in the Slint
+/// markup; see the design README, phase 0, finding 6). Empty when the design data has no theme for `component`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn geometry(ui: &ComponentInstance, component: &str) -> std::collections::BTreeMap<&'static str, Rect> {
+    use i_slint_backend_testing::ElementRoot as _;
+    use std::ops::ControlFlow;
+
+    let mut parts = std::collections::BTreeMap::new();
+    let Some(slots) = design_slots(component) else {
+        return parts;
+    };
+    let mut first_of_component: Option<Rect> = None;
+    ui.root_element().visit_descendants(|element| {
+        let Some(id) = element.id() else {
+            return ControlFlow::<()>::Continue(());
+        };
+        let id = id.as_str();
+        if !is_component_element(id, component) {
+            return ControlFlow::Continue(());
+        }
+        let position = element.absolute_position();
+        let size = element.size();
+        let rect = Rect {
+            x: position.x,
+            y: position.y,
+            w: size.width,
+            h: size.height,
+        };
+        first_of_component.get_or_insert(rect);
+        if let Some(part) = part_name(id, component, slots) {
+            parts.entry(part).or_insert(rect);
+        }
+        ControlFlow::Continue(())
+    });
+    if let Some(rect) = first_of_component {
+        parts.entry("root").or_insert(rect);
+    }
+    parts
+}
+
+/// Writes the parts as `{"parts": {"<part>": {"x", "y", "w", "h"}}}`, the format the web capture also writes.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_geometry(
+    path: &Path,
+    parts: &std::collections::BTreeMap<&'static str, Rect>,
+) -> Result<(), CaptureError> {
+    let map: serde_json::Map<String, serde_json::Value> = parts
+        .iter()
+        .map(|(name, r)| {
+            (
+                name.to_string(),
+                serde_json::json!({ "x": r.x, "y": r.y, "w": r.w, "h": r.h }),
+            )
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&serde_json::json!({ "parts": map }))
+        .map_err(|e| CaptureError::Failed(format!("could not encode {}: {e}", path.display())))?;
+    std::fs::write(path, format!("{text}\n"))
+        .map_err(|e| CaptureError::Failed(format!("could not write {}: {e}", path.display())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sample;
+
+    #[test]
+    fn part_names_map_from_element_ids() {
+        let slots = ["root", "label", "leadingIcon"];
+        assert_eq!(
+            part_name("Button::leading-icon", "Button", &slots),
+            Some("leadingIcon")
+        );
+        assert_eq!(part_name("Button::label", "Button", &slots), Some("label"));
+        assert_eq!(part_name("Button::root", "Button", &slots), Some("root"));
+        assert_eq!(part_name("Button::nope", "Button", &slots), None);
+        assert_eq!(part_name("Card::label", "Button", &slots), None);
+        assert_eq!(part_name("Button", "Button", &slots), None);
+        assert_eq!(part_name("Button::a::label", "Button", &slots), None);
+    }
+
+    #[test]
+    fn component_names_compare_without_case_or_dashes() {
+        let slots = ["root", "base", "more"];
+        assert_eq!(
+            part_name("AvatarGroup::more", "avatar-group", &slots),
+            Some("more")
+        );
+        assert_eq!(
+            part_name("AvatarStack::more", "avatar-group", &slots),
+            None
+        );
+        assert_eq!(component_of_story("components/avatar-group"), "avatar-group");
+        assert_eq!(component_of_story("foundations/tokens"), "tokens");
+    }
+
+    #[test]
+    fn design_slots_come_from_the_theme_of_the_component() {
+        let slots = design_slots("button").expect("the design data has a button theme");
+        assert!(slots.contains(&"leadingIcon"), "{slots:?}");
+        assert_eq!(design_slots("button"), design_slots("Button"));
+        assert_eq!(design_slots("no-such-component"), None);
+    }
+
+    #[test]
+    fn every_generated_story_has_a_theme_for_its_parts() {
+        // Every generated Tier 1 story names a component with a theme, so its parts can be found.
+        for story in rimelight_design::stories_data::STORIES {
+            let component = component_of_story(story.id);
+            assert!(
+                design_slots(component).is_some(),
+                "{} has no theme for {component}",
+                story.id
+            );
+        }
+    }
+
     use slint::platform::{Key, WindowEvent};
     use slint::{Model as _, SharedString};
 

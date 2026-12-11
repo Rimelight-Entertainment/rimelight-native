@@ -1,15 +1,23 @@
 //! The story and variant registry for the component gallery (S2). Plain Rust, no Slint types, so its tests run without a
 //! window.
 //!
-//! The built-in stories are [`STORIES`]. Each is one Slint component in `ui/stories.slint` or `ui/component-stories.slint`,
-//! shown by `ui/gallery.slint` when `GalleryWindow.story` equals its index in [`STORIES`]. Keep the two orders equal: the
-//! gallery test in `harness.rs` checks it.
+//! The built-in stories are [`STORIES`]. Most are written here: each is one Slint component in `ui/stories.slint`,
+//! `ui/component-stories.slint` or `ui/shell-stories.slint`. The Tier 1 components (Button, Link, Badge, Kbd, Avatar,
+//! Separator, Skeleton, Spinner, Progress, Tooltip) are generated from the design spec: their entries name the story id
+//! and the data comes from `rimelight_design::stories_data`, with the markup in `rimelight_design`'s `ui/generated/stories`.
+//! `ui/gallery.slint` shows story N when `GalleryWindow.story` equals its index in [`STORIES`]. Keep the two orders equal:
+//! the registry test in `harness.rs` and the coverage test in `tests/catalogue.rs` check it.
 //!
 //! An app adds its own stories from a folder (`--stories <dir>`): [`load_app_stories`] reads `<dir>/stories.txt`. They
 //! follow the built-in stories in the selection order, so app story N is at index `STORIES.len() + N`. The app's Slint
 //! side is described in the crate docs (`lib.rs`).
 //!
 //! Story ids are `section/name`, and a variant is `section/name#variant`, for example `foundations/typography#weights`.
+
+use std::sync::LazyLock;
+
+use rimelight_design::stories_data as generated;
+pub use rimelight_design::stories_data::AfterRender;
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -51,18 +59,6 @@ impl Section {
     }
 }
 
-/// An action the gallery runs after it shows a variant, so a capture can show a state (for example a focus ring).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AfterRender {
-    None,
-    /// Gives keyboard focus to the first toolbar chip, so its focus ring is drawn.
-    FocusFirstChip,
-    /// Gives keyboard focus to the sidebar, so Up and Down are live.
-    FocusSidebar,
-    /// Opens the story popover after its first layout (the Popover panel is placed from its trigger when it is shown).
-    OpenPopover,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Variant {
     pub name: &'static str,
@@ -84,9 +80,50 @@ const DEFAULT: Variant = Variant {
     after_render: AfterRender::None,
 };
 
-/// Every story, in the order of the Slint `if root.story == N` chain in `ui/gallery.slint`.
-pub const STORIES: &[Story] = &[
+/// One entry of the built-in order: a story written in this file, or a story of the design system's generated data
+/// (`rimelight_design::stories_data`), by its id.
+#[derive(Clone, Copy, Debug)]
+enum Entry {
+    Own(Story),
+    Generated(&'static str),
+}
+
+/// Every built-in story, in the order of the Slint `if root.story == N` chain in `ui/gallery.slint`.
+pub static STORIES: LazyLock<Vec<Story>> = LazyLock::new(|| {
+    ORDER
+        .iter()
+        .map(|entry| match *entry {
+            Entry::Own(story) => story,
+            Entry::Generated(id) => generated_story(id),
+        })
+        .collect()
+});
+
+/// The registry entry of a generated story: its id, title and variants come from the design data. Every generated story
+/// is a component story. Panics when the design data has no story with this id (the registry test checks every id).
+fn generated_story(id: &'static str) -> Story {
+    let source = generated::STORIES
+        .iter()
+        .find(|story| story.id == id)
+        .unwrap_or_else(|| panic!("the design data has no story {id}"));
+    let variants: Vec<Variant> = source
+        .variants
+        .iter()
+        .map(|variant| Variant {
+            name: variant.id,
+            after_render: variant.after_render,
+        })
+        .collect();
     Story {
+        id: source.id,
+        title: source.title,
+        section: Section::Components,
+        variants: Box::leak(variants.into_boxed_slice()),
+    }
+}
+
+const ORDER: &[Entry] = &[
+    Entry::Own(Story {
         id: "foundations/tokens",
         title: "Tokens",
         section: Section::Foundations,
@@ -97,8 +134,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::FocusFirstChip,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "foundations/typography",
         title: "Typography",
         section: Section::Foundations,
@@ -113,26 +150,26 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "foundations/icons",
         title: "Icons",
         section: Section::Foundations,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "foundations/spacing-and-radius",
         title: "Spacing and radius",
         section: Section::Foundations,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "foundations/motion",
         title: "Motion",
         section: Section::Foundations,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "foundations/about",
         title: "About",
         section: Section::Foundations,
@@ -143,152 +180,107 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::FocusSidebar,
             },
         ],
-    },
-    Story {
-        id: "components/button",
-        title: "Button",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Generated("components/button"),
+    Entry::Own(Story {
         id: "components/icon-button",
         title: "Icon button",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/button-group",
         title: "Button group",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/link",
-        title: "Link",
+    }),
+    Entry::Generated("components/link"),
+    Entry::Generated("components/badge"),
+    Entry::Own(Story {
+        id: "components/chip",
+        title: "Chip",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/badge",
-        title: "Badge",
+    }),
+    Entry::Generated("components/kbd"),
+    Entry::Generated("components/avatar"),
+    Entry::Own(Story {
+        id: "components/avatar-group",
+        title: "Avatar group",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/tag",
-        title: "Tag",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/kbd",
-        title: "Kbd",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/avatar",
-        title: "Avatar",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/avatar-stack",
-        title: "Avatar stack",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/separator",
-        title: "Separator",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/skeleton",
-        title: "Skeleton",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/spinner",
-        title: "Spinner",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
-        id: "components/progress",
-        title: "Progress",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Generated("components/separator"),
+    Entry::Generated("components/skeleton"),
+    Entry::Generated("components/spinner"),
+    Entry::Generated("components/progress"),
+    Entry::Own(Story {
         id: "components/empty",
         title: "Empty",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/error",
         title: "Error",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/input",
         title: "Input",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/search",
         title: "Search",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/textarea",
         title: "Textarea",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/input-number",
         title: "InputNumber",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/field",
         title: "Field and Form",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/checkbox",
         title: "Checkbox",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/radio-group",
         title: "RadioGroup",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/switch",
         title: "Switch",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/slider",
         title: "Slider",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/select",
         title: "Select",
         section: Section::Components,
@@ -303,8 +295,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/input-menu",
         title: "InputMenu",
         section: Section::Components,
@@ -323,24 +315,9 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
-        id: "components/tooltip",
-        title: "Tooltip",
-        section: Section::Components,
-        variants: &[
-            DEFAULT,
-            Variant {
-                name: "focus",
-                after_render: AfterRender::None,
-            },
-            Variant {
-                name: "bottom",
-                after_render: AfterRender::None,
-            },
-        ],
-    },
-    Story {
+    }),
+    Entry::Generated("components/tooltip"),
+    Entry::Own(Story {
         id: "components/popover",
         title: "Popover",
         section: Section::Components,
@@ -355,8 +332,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/menu",
         title: "Menu",
         section: Section::Components,
@@ -371,8 +348,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/context-menu",
         title: "ContextMenu",
         section: Section::Components,
@@ -383,8 +360,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/dialog",
         title: "Dialog",
         section: Section::Components,
@@ -402,8 +379,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/slideover",
         title: "Slideover",
         section: Section::Components,
@@ -421,8 +398,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/image-viewer",
         title: "ImageViewer",
         section: Section::Components,
@@ -436,14 +413,14 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/attachment-grid",
         title: "AttachmentGrid",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/toast",
         title: "Toast",
         section: Section::Components,
@@ -454,8 +431,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/banner",
         title: "Banner",
         section: Section::Components,
@@ -470,128 +447,128 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/card",
         title: "Card",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/section",
         title: "Section",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/status-dot",
         title: "Status dot",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/presence-dot",
         title: "Presence dot",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/breadcrumb",
         title: "Breadcrumb",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/tabs",
         title: "Tabs",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/accordion",
         title: "Accordion",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/stepper",
         title: "Stepper",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/pagination",
         title: "Pagination",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/toolbar",
         title: "Toolbar",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/filter-bar",
         title: "Filter bar",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/tree",
         title: "Tree",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/scroll-area",
         title: "Scroll area",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/splitter",
         title: "Resizable panel",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/description-list",
         title: "Description list",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/stat",
         title: "Stat",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/timeline",
         title: "Timeline",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/activity-feed",
         title: "Activity feed",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/list",
         title: "List",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/table",
         title: "Table",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/rail-sidebar",
         title: "Rail and sidebar",
         section: Section::Shell,
@@ -603,56 +580,56 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/tabs-split",
         title: "Tabs and split panes",
         section: Section::Shell,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/command-palette",
         title: "Command palette",
         section: Section::Shell,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/status-bar",
         title: "Status bar",
         section: Section::Shell,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/color-picker",
         title: "ColorPicker",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/toolbar-row",
         title: "ToolbarRow",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/action-row",
         title: "ActionRow",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/tile",
         title: "Tile",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/recent-list",
         title: "RecentList",
         section: Section::Components,
         variants: &[DEFAULT],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "templates/list-page",
         title: "List page",
         section: Section::Templates,
@@ -684,8 +661,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "templates/board-page",
         title: "Board page",
         section: Section::Templates,
@@ -712,8 +689,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "templates/detail-page",
         title: "Detail page",
         section: Section::Templates,
@@ -732,8 +709,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/date-picker",
         title: "DatePicker",
         section: Section::Components,
@@ -748,8 +725,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/date-range-picker",
         title: "DateRangePicker",
         section: Section::Components,
@@ -764,8 +741,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/time-picker",
         title: "TimePicker",
         section: Section::Components,
@@ -780,8 +757,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/calendar",
         title: "Calendar",
         section: Section::Components,
@@ -796,8 +773,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/color-field",
         title: "ColorField",
         section: Section::Components,
@@ -808,8 +785,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/form",
         title: "Form",
         section: Section::Components,
@@ -824,8 +801,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/file-tile",
         title: "FileTile",
         section: Section::Components,
@@ -840,8 +817,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/page-state",
         title: "PageState",
         section: Section::Components,
@@ -856,8 +833,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/view-switcher",
         title: "ViewSwitcher",
         section: Section::Components,
@@ -872,8 +849,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/shortcuts-dialog",
         title: "Shortcuts dialog",
         section: Section::Shell,
@@ -887,8 +864,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/more-drawer",
         title: "More drawer",
         section: Section::Shell,
@@ -899,8 +876,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/sign-in-screen",
         title: "Sign-in screen",
         section: Section::Shell,
@@ -923,8 +900,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/quick-action",
         title: "Quick action",
         section: Section::Shell,
@@ -935,8 +912,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "shell/account-menu",
         title: "Account menu",
         section: Section::Shell,
@@ -951,8 +928,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/chart",
         title: "Chart",
         section: Section::Components,
@@ -975,8 +952,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/progress-ring",
         title: "Progress ring",
         section: Section::Components,
@@ -995,8 +972,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/radar-chart",
         title: "Radar chart",
         section: Section::Components,
@@ -1015,8 +992,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/segmented-control",
         title: "Segmented control",
         section: Section::Components,
@@ -1031,8 +1008,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/spike-button-card",
         title: "Spike: Button and Card",
         section: Section::Components,
@@ -1047,8 +1024,8 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::None,
             },
         ],
-    },
-    Story {
+    }),
+    Entry::Own(Story {
         id: "components/spike-overlays",
         title: "Spike: overlays",
         section: Section::Components,
@@ -1070,7 +1047,7 @@ pub const STORIES: &[Story] = &[
                 after_render: AfterRender::OpenPopover,
             },
         ],
-    },
+    }),
 ];
 
 /// The sidebar heading of the app stories.
@@ -1214,7 +1191,7 @@ pub fn resolve(text: &str, apps: &[AppStory]) -> Result<Selection, String> {
 /// built-in stories come first, then the app stories.
 pub fn listing(apps: &[AppStory]) -> Vec<String> {
     let mut lines = Vec::new();
-    for story in STORIES {
+    for story in STORIES.iter() {
         lines.push(story.id.to_string());
         for variant in &story.variants[1..] {
             lines.push(format!("{}#{}", story.id, variant.name));
@@ -1250,7 +1227,7 @@ mod tests {
     #[test]
     fn ids_are_unique_and_prefixed_by_their_section() {
         let mut seen = std::collections::BTreeSet::new();
-        for story in STORIES {
+        for story in STORIES.iter() {
             assert!(seen.insert(story.id), "duplicate id {}", story.id);
             assert!(
                 story.id.starts_with(&format!("{}/", story.section.slug())),
@@ -1357,6 +1334,21 @@ mod tests {
         let dir = std::env::temp_dir().join("rimelight_gallery_no_such_folder_for_tests");
         let err = load_app_stories(&dir).unwrap_err();
         assert!(err.contains("cannot read"), "{err}");
+    }
+
+    #[test]
+    fn generated_stories_are_taken_from_the_design_data() {
+        for source in generated::STORIES {
+            let story = STORIES
+                .iter()
+                .find(|s| s.id == source.id)
+                .unwrap_or_else(|| panic!("{} is not in the registry", source.id));
+            assert_eq!(story.title, source.title, "{}", source.id);
+            assert_eq!(story.section, Section::Components, "{}", source.id);
+            let names: Vec<&str> = story.variants.iter().map(|v| v.name).collect();
+            let ids: Vec<&str> = source.variants.iter().map(|v| v.id).collect();
+            assert_eq!(names, ids, "{}", source.id);
+        }
     }
 
     #[test]

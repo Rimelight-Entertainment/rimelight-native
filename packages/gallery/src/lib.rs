@@ -52,6 +52,10 @@
 //! - `--size <WxH>` window size in logical pixels (default 1280x800).
 //! - `--screenshot <out.png>`: render one frame headlessly and exit (no window is shown). The frame is refused as
 //!   blank when it has fewer than 8 distinct colours (exit 4).
+//! - `--capture-all <dir>`: capture every story and variant in both themes and at the desktop (1280x800) and phone
+//!   (390x844) sizes, with chrome off, into `<dir>/<id with - for />/<variant>.<theme>.<viewport>.png`, and a `.json` next
+//!   to each PNG with the boxes of the spec parts. `--story <id[#variant]>` limits it to one. It needs the debug info of the
+//!   Slint compiler (`SLINT_EMIT_DEBUG_INFO=1` in the environment). See [`harness::capture_all`].
 //! - `--list-stories`: print every selectable id, one per line, and exit. App stories follow the built-ins.
 //! - `--foundations`: show the foundations sheet (S1) instead of the gallery. Theme, locale, text scale and size apply.
 //!
@@ -87,7 +91,7 @@ use rimelight_ui_kit::theme::{Mode, TextScale};
 #[cfg(not(target_arch = "wasm32"))]
 pub const USAGE: &str = "usage: rimelight_gallery [--stories <dir>] [--story <id[#variant]>] [--theme light|dark|system] \
 [--locale en|pt] [--viewport desktop|tablet|phone] [--text-scale 100|125|150|200] [--reduced-motion on|off] \
-[--chrome on|off] [--size WxH] [--screenshot <png>] [--list-stories] [--foundations]";
+[--chrome on|off] [--size WxH] [--screenshot <png>] [--capture-all <dir>] [--list-stories] [--foundations]";
 
 /// A parsed command line. `story` is resolved once the app stories are known, so `--story` may come before `--stories`.
 #[cfg(not(target_arch = "wasm32"))]
@@ -101,6 +105,9 @@ pub struct Cli {
     pub stories: Option<PathBuf>,
     /// The `--screenshot` file, if given: one frame is captured and the program exits.
     pub screenshot: Option<PathBuf>,
+    /// The `--capture-all` folder, if given: every story, variant, theme and viewport is captured into it (see
+    /// [`harness::capture_all`]). `--story` limits it to one story and variant.
+    pub capture_all: Option<PathBuf>,
     /// `--list-stories`.
     pub list: bool,
 }
@@ -113,6 +120,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
         story: None,
         stories: None,
         screenshot: None,
+        capture_all: None,
         list: false,
     };
     let mut iter = args.iter().skip(1);
@@ -176,6 +184,7 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
                 cli.options.size = (w, h);
             }
             "--screenshot" => cli.screenshot = Some(PathBuf::from(value)),
+            "--capture-all" => cli.capture_all = Some(PathBuf::from(value)),
             other => return Err(format!("unknown flag {other}")),
         }
     }
@@ -230,6 +239,29 @@ pub fn run(args: &[String], default_stories: Option<&Path>) -> ExitCode {
             println!("{line}");
         }
         return ExitCode::SUCCESS;
+    }
+
+    if let Some(dir) = cli.capture_all {
+        if let Err(message) = harness::install_headless() {
+            eprintln!("rimelight_gallery: {message}");
+            return ExitCode::from(3);
+        }
+        // `--story` limits the run to that story and variant; without it every story is captured.
+        let only = cli.story.is_some().then_some(options.selection);
+        return match harness::capture_all(&options, &dir, only) {
+            Ok(count) => {
+                println!("captured {count} images into {}", dir.display());
+                ExitCode::SUCCESS
+            }
+            Err(CaptureError::Blank(message)) => {
+                eprintln!("rimelight_gallery: {message}");
+                ExitCode::from(4)
+            }
+            Err(CaptureError::Failed(message)) => {
+                eprintln!("rimelight_gallery: {message}");
+                ExitCode::from(3)
+            }
+        };
     }
 
     let Some(out) = cli.screenshot else {

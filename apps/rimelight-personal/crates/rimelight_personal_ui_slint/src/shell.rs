@@ -1430,8 +1430,7 @@ fn show_route(ui: &AppWindow, route: &str) {
 }
 
 /// The quick action menu (IA section 4): Personal's actions, grouped by domain. Each id is answered by `fab-picked` in `run`.
-fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
-    let icons = ui.global::<Icons>();
+fn quick_categories() -> Vec<QuickCategory> {
     let group = |title: &str, items: &[(&str, &str, &str)]| QuickCategory {
         title: title.into(),
         items: ModelRc::new(VecModel::from(
@@ -1440,7 +1439,7 @@ fn quick_categories(ui: &AppWindow) -> Vec<QuickCategory> {
                 .map(|(id, label, icon)| QuickItem {
                     id: (*id).into(),
                     label: (*label).into(),
-                    icon: icons.invoke_icon_for((*icon).into()),
+                    icon: (*icon).into(),
                     enabled: true,
                     hint: "".into(),
                 })
@@ -2071,8 +2070,8 @@ fn show_main(ui: &AppWindow) {
 
 /// Creates the tray icon when the desktop app asks for it: Open, New Email and Quit. Windows only in effect.
 /// The tray's Actions submenu: every quick action menu item, in the menu's order.
-fn tray_actions(ui: &AppWindow) -> ModelRc<TrayAction> {
-    let rows: Vec<TrayAction> = quick_categories(ui)
+fn tray_actions() -> ModelRc<TrayAction> {
+    let rows: Vec<TrayAction> = quick_categories()
         .iter()
         .flat_map(|category| category.items.iter())
         .map(|item| TrayAction {
@@ -2098,7 +2097,7 @@ fn start_tray(ui: &AppWindow, tabs: RcWeak<Tabs>) {
         }
     });
     // The Actions submenu is the quick action menu's items, and a pick runs the same action as the menu does.
-    tray.set_tray_actions(tray_actions(ui));
+    tray.set_tray_actions(tray_actions());
     let action_ui = ui.as_weak();
     tray.on_action_requested(move |id| {
         if let Some(ui) = action_ui.upgrade() {
@@ -2251,7 +2250,7 @@ pub fn run(
             }
         });
     }
-    let categories = quick_categories(&ui);
+    let categories = quick_categories();
     ui.set_quick_item_count(
         categories
             .iter()

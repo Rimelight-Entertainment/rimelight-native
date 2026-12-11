@@ -1156,10 +1156,7 @@ fn start_tray(ui: &AppWindow, flush: impl Fn() + 'static) {
     let Ok(tray) = crate::slint_ui::SpaceTray::new() else {
         return;
     };
-    tray.set_tray_actions(tray_actions(&quick_categories(
-        &ui.global::<Icons>(),
-        !projects::editable().is_empty(),
-    )));
+    tray.set_tray_actions(tray_actions(&quick_categories(!projects::editable().is_empty())));
     let open_weak = ui.as_weak();
     tray.on_open_requested(move || {
         if let Some(ui) = open_weak.upgrade() {
@@ -3164,7 +3161,7 @@ fn theme_icon(icons: &Icons<'_>, mode: ThemeMode) -> slint::Image {
 /// Draws the quick action menu again, and its item count. Called at start and when the project list loads, since New issue
 /// is disabled while the person may create issues in no project.
 fn refresh_quick_categories(ui: &AppWindow) {
-    let categories = quick_categories(&ui.global::<Icons>(), !projects::editable().is_empty());
+    let categories = quick_categories(!projects::editable().is_empty());
     let item_count: usize = categories.iter().map(|c| c.items.row_count()).sum();
     // The tray's Actions submenu is the same list, so it follows the quick action menu.
     let actions = tray_actions(&categories);
@@ -3194,7 +3191,7 @@ fn tray_actions(categories: &[QuickCategory]) -> ModelRc<TrayAction> {
 /// The quick action menu (IA section 4): one section per `space_nav::quick` category, Personal first, then Chat. The
 /// categories and their item ids and labels come from that model; this function only adds the icon for each item. New
 /// issue is disabled (with a hint) unless `can_new_issue` says the person may create issues in some project.
-fn quick_categories(icons: &Icons<'_>, can_new_issue: bool) -> Vec<QuickCategory> {
+fn quick_categories(can_new_issue: bool) -> Vec<QuickCategory> {
     space_nav::quick::categories()
         .iter()
         .map(|category| {
@@ -3206,7 +3203,7 @@ fn quick_categories(icons: &Icons<'_>, can_new_issue: bool) -> Vec<QuickCategory
                     QuickItem {
                         id: item.id.into(),
                         label: item.label.into(),
-                        icon: icon(icons, quick_icon(item.id)),
+                        icon: quick_icon(item.id).into(),
                         enabled,
                         hint: if enabled {
                             "".into()

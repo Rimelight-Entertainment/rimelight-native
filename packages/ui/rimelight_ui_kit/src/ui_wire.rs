@@ -325,9 +325,15 @@ macro_rules! wire_ui_strings {
             g.set_chat_prompt_submit_stop(ui_string("chat-prompt-submit.stop", portuguese).into());
             g.set_chat_reasoning_label(ui_string("chat-reasoning.label", portuguese).into());
             g.set_chat_palette_label(ui_string("chat-palette.label", portuguese).into());
-            g.set_chat_tool_status_pending(ui_string("chat-tool.status.pending", portuguese).into());
-            g.set_chat_tool_status_running(ui_string("chat-tool.status.running", portuguese).into());
-            g.set_chat_tool_status_completed(ui_string("chat-tool.status.completed", portuguese).into());
+            g.set_chat_tool_status_pending(
+                ui_string("chat-tool.status.pending", portuguese).into(),
+            );
+            g.set_chat_tool_status_running(
+                ui_string("chat-tool.status.running", portuguese).into(),
+            );
+            g.set_chat_tool_status_completed(
+                ui_string("chat-tool.status.completed", portuguese).into(),
+            );
             g.set_chat_tool_status_error(ui_string("chat-tool.status.error", portuguese).into());
             g.set_command_palette_label(ui_string("command-palette.label", portuguese).into());
             g.set_command_palette_input(ui_string("command-palette.input", portuguese).into());
@@ -356,8 +362,12 @@ macro_rules! wire_ui_strings {
             g.set_error_descriptions_429(ui_string("error.descriptions.429", portuguese).into());
             g.set_error_descriptions_500(ui_string("error.descriptions.500", portuguese).into());
             g.set_error_descriptions_503(ui_string("error.descriptions.503", portuguese).into());
-            g.set_error_descriptions_client(ui_string("error.descriptions.client", portuguese).into());
-            g.set_error_descriptions_server(ui_string("error.descriptions.server", portuguese).into());
+            g.set_error_descriptions_client(
+                ui_string("error.descriptions.client", portuguese).into(),
+            );
+            g.set_error_descriptions_server(
+                ui_string("error.descriptions.server", portuguese).into(),
+            );
             g.set_locale_selector_label(ui_string("locale-selector.label", portuguese).into());
             g.set_audio_download_track(ui_string("audio.download-track", portuguese).into());
             g.set_audio_open_source(ui_string("audio.open-source", portuguese).into());
@@ -408,7 +418,9 @@ macro_rules! wire_ui_strings {
             g.set_search_untitled(ui_string("search.untitled", portuguese).into());
             g.set_search_shortcut_open(ui_string("search.shortcut-open", portuguese).into());
             g.set_search_shortcut_quick(ui_string("search.shortcut-quick", portuguese).into());
-            g.set_search_shortcut_quick_description(ui_string("search.shortcut-quick-description", portuguese).into());
+            g.set_search_shortcut_quick_description(
+                ui_string("search.shortcut-quick-description", portuguese).into(),
+            );
             g.set_search_esc(ui_string("search.esc", portuguese).into());
             g.set_drawer_close(ui_string("drawer.close", portuguese).into());
             g.set_image_unavailable(ui_string("image.unavailable", portuguese).into());
@@ -429,7 +441,9 @@ macro_rules! wire_ui_strings {
             g.set_modal_close(ui_string("modal.close", portuguese).into());
             g.set_package_managers_copy(ui_string("package-managers.copy", portuguese).into());
             g.set_package_managers_copied(ui_string("package-managers.copied", portuguese).into());
-            g.set_package_managers_copy_button(ui_string("package-managers.copyButton", portuguese).into());
+            g.set_package_managers_copy_button(
+                ui_string("package-managers.copyButton", portuguese).into(),
+            );
             g.set_pagination_label(ui_string("pagination.label", portuguese).into());
             g.set_pagination_previous(ui_string("pagination.previous", portuguese).into());
             g.set_pagination_next(ui_string("pagination.next", portuguese).into());
@@ -437,11 +451,17 @@ macro_rules! wire_ui_strings {
             g.set_route_announcer_prefix(ui_string("route-announcer.prefix", portuguese).into());
             g.set_scroll_to_top_label(ui_string("scroll-to-top.label", portuguese).into());
             g.set_shortcuts_close(ui_string("shortcuts.close", portuguese).into());
-            g.set_shortcuts_press_to_close(ui_string("shortcuts.press-to-close", portuguese).into());
+            g.set_shortcuts_press_to_close(
+                ui_string("shortcuts.press-to-close", portuguese).into(),
+            );
             g.set_shortcuts_title(ui_string("shortcuts.title", portuguese).into());
             g.set_shortcuts_empty(ui_string("shortcuts.empty", portuguese).into());
-            g.set_shortcuts_show_shortcuts(ui_string("shortcuts.show-shortcuts", portuguese).into());
-            g.set_shortcuts_show_shortcuts_description(ui_string("shortcuts.show-shortcuts-description", portuguese).into());
+            g.set_shortcuts_show_shortcuts(
+                ui_string("shortcuts.show-shortcuts", portuguese).into(),
+            );
+            g.set_shortcuts_show_shortcuts_description(
+                ui_string("shortcuts.show-shortcuts-description", portuguese).into(),
+            );
             g.set_slideover_close(ui_string("slideover.close", portuguese).into());
             g.set_splitter_resize(ui_string("splitter.resize", portuguese).into());
             g.set_table_loading(ui_string("table.loading", portuguese).into());
@@ -468,7 +488,9 @@ macro_rules! wire_ui_strings {
             g.set_video_play_label(ui_string("video.playLabel", portuguese).into());
             g.set_video_unavailable_label(ui_string("video.unavailableLabel", portuguese).into());
             g.set_browser_mockup_label(ui_string("browser-mockup.label", portuguese).into());
-            g.set_browser_mockup_label_with_url(ui_string("browser-mockup.labelWithUrl", portuguese).into());
+            g.set_browser_mockup_label_with_url(
+                ui_string("browser-mockup.labelWithUrl", portuguese).into(),
+            );
             g.set_chart_line_label(ui_string("chart.lineLabel", portuguese).into());
             g.set_chart_pie_label(ui_string("chart.pieLabel", portuguese).into());
             g.set_compare_label(ui_string("compare.label", portuguese).into());
@@ -489,12 +511,20 @@ macro_rules! wire_ui_strings {
             g.set_calendar_next_year(ui_string("calendar.nextYear", portuguese).into());
             g.set_surround_previous(ui_string("surround.previous", portuguese).into());
             g.set_surround_next(ui_string("surround.next", portuguese).into());
-            g.set_layout_grid_shortcut_label(ui_string("layout-grid.shortcut.label", portuguese).into());
-            g.set_layout_grid_shortcut_description(ui_string("layout-grid.shortcut.description", portuguese).into());
-            g.set_layout_grid_shortcut_category(ui_string("layout-grid.shortcut.category", portuguese).into());
+            g.set_layout_grid_shortcut_label(
+                ui_string("layout-grid.shortcut.label", portuguese).into(),
+            );
+            g.set_layout_grid_shortcut_description(
+                ui_string("layout-grid.shortcut.description", portuguese).into(),
+            );
+            g.set_layout_grid_shortcut_category(
+                ui_string("layout-grid.shortcut.category", portuguese).into(),
+            );
             g.set_file_upload_title(ui_string("file-upload.title", portuguese).into());
             g.set_file_upload_accepted(ui_string("file-upload.accepted", portuguese).into());
-            g.set_file_upload_files_selected(ui_string("file-upload.files-selected", portuguese).into());
+            g.set_file_upload_files_selected(
+                ui_string("file-upload.files-selected", portuguese).into(),
+            );
             g.set_input_menu_placeholder(ui_string("input-menu.placeholder", portuguese).into());
             g.set_input_menu_no_results(ui_string("input-menu.no-results", portuguese).into());
             g.set_input_tags_placeholder(ui_string("input-tags.placeholder", portuguese).into());

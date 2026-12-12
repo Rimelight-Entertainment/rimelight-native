@@ -426,7 +426,8 @@ pub fn register_file_types(kinds: [bool; 4]) -> Result<(), String> {
     write_icon(&icon);
     // Each category's glyph in white on its colour, at the sizes Explorer uses (16, 32, 48 and 256 px).
     for (kind, glyph, top, bottom) in KIND_ICONS {
-        let glyph_svg = rimelight_design::icon_svg(glyph).ok_or_else(|| format!("missing icon {glyph}"))?;
+        let glyph_svg =
+            rimelight_design::icon_svg(glyph).ok_or_else(|| format!("missing icon {glyph}"))?;
         let svg = kind_icon_svg(glyph_svg, top, bottom);
         let frames: Vec<(u32, Vec<u8>)> = [16u32, 32, 48, 256]
             .into_iter()

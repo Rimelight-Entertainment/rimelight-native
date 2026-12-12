@@ -9,8 +9,10 @@ use crate::icon::IconName;
 #[cfg(test)]
 /// Every `@image-url("...")` path named in the generated `icons.slint` (rimelight_design), as file stems (`house`, `chart-column`, ...).
 fn icon_stems_in_markup() -> BTreeSet<String> {
-    let text = std::fs::read_to_string(PathBuf::from(rimelight_design::UI_DIR).join("generated/icons.slint"))
-        .expect("read the generated icons.slint");
+    let text = std::fs::read_to_string(
+        PathBuf::from(rimelight_design::UI_DIR).join("generated/icons.slint"),
+    )
+    .expect("read the generated icons.slint");
     text.split("@image-url(\"icons/")
         .skip(1)
         .map(|rest| {

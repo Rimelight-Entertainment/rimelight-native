@@ -80,11 +80,7 @@ pub fn action_components_click_keys_and_labels() {
     // Disabled and loading buttons leave the tab order (the spec): Tab skips both and lands on the icon button.
     press(&ui, Key::Tab);
     assert!(!ui.get_save_focused());
-    assert_eq!(
-        ui.get_loading_clicks(),
-        0,
-        "Tab skipped the loading button"
-    );
+    assert_eq!(ui.get_loading_clicks(), 0, "Tab skipped the loading button");
     assert_eq!(
         ui.get_disabled_clicks(),
         0,

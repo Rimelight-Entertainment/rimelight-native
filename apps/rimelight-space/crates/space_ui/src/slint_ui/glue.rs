@@ -13,8 +13,15 @@ pub mod select {
 
 /// The Menu and ContextMenu rules on the generated `MenuItem`, `MenuRow`, `MenuNav`, `MenuItemKind`, `CheckState` and `UiPalette`.
 pub mod menu {
-    use crate::slint_ui::{CheckState, MenuItem, MenuItemKind, UiPalette, MenuNav, MenuRow};
-    rimelight_ui_kit::wire_menu!(MenuItem, MenuRow, MenuNav, MenuItemKind, CheckState, UiPalette);
+    use crate::slint_ui::{CheckState, MenuItem, MenuItemKind, MenuNav, MenuRow, UiPalette};
+    rimelight_ui_kit::wire_menu!(
+        MenuItem,
+        MenuRow,
+        MenuNav,
+        MenuItemKind,
+        CheckState,
+        UiPalette
+    );
 }
 
 /// The ColorPicker's Hex field on the generated `ColorHex` global: `wire_hex`.
@@ -32,7 +39,9 @@ pub mod theme {
 
 /// The utility-language resolver on the generated `Ui` and `Router` globals: `install_ui`, called once per window.
 pub mod style {
-    use crate::slint_ui::{BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiStrings, UiTextStyle};
+    use crate::slint_ui::{
+        BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiStrings, UiTextStyle,
+    };
     rimelight_ui_kit::wire_ui!(
         Ui,
         UiState,

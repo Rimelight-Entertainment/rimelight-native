@@ -214,7 +214,9 @@ macro_rules! wire_menu {
                 .map(|item| match item.kind {
                     __Kind::Separator => $crate::menu::Kind::Separator,
                     __Kind::Group => $crate::menu::Kind::Heading,
-                    _ if !item.id.is_empty() && list.iter().any(|other| other.parent == item.id) => {
+                    _ if !item.id.is_empty()
+                        && list.iter().any(|other| other.parent == item.id) =>
+                    {
                         $crate::menu::Kind::Submenu
                     }
                     _ => $crate::menu::Kind::Item,

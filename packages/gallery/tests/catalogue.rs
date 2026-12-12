@@ -228,52 +228,158 @@ const TIERS: &[(u8, &[&str])] = &[
     (
         1,
         &[
-            "Button", "Icon", "Link", "Badge", "Chip", "Kbd", "Avatar", "AvatarGroup", "Separator", "Spinner",
-            "Skeleton", "Progress", "Meter", "Tooltip", "Label",
+            "Button",
+            "Icon",
+            "Link",
+            "Badge",
+            "Chip",
+            "Kbd",
+            "Avatar",
+            "AvatarGroup",
+            "Separator",
+            "Spinner",
+            "Skeleton",
+            "Progress",
+            "Meter",
+            "Tooltip",
+            "Label",
         ],
     ),
     (
         2,
         &[
-            "Input", "Textarea", "InputNumber", "InputPin", "InputTags", "InputDate", "InputTime", "Select", "InputMenu",
-            "Checkbox", "CheckboxGroup", "RadioGroup", "Switch", "Slider", "FormField", "Fieldset", "FieldGroup", "Form",
+            "Input",
+            "Textarea",
+            "InputNumber",
+            "InputPin",
+            "InputTags",
+            "InputDate",
+            "InputTime",
+            "Select",
+            "InputMenu",
+            "Checkbox",
+            "CheckboxGroup",
+            "RadioGroup",
+            "Switch",
+            "Slider",
+            "FormField",
+            "Fieldset",
+            "FieldGroup",
+            "Form",
             "Search",
         ],
     ),
     (
         3,
         &[
-            "Popover", "HoverCard", "DropdownMenu", "ContextMenu", "Modal", "Confirm", "Slideover", "Toast", "Toaster",
-            "Banner", "Callout", "CommandPalette",
+            "Popover",
+            "HoverCard",
+            "DropdownMenu",
+            "ContextMenu",
+            "Modal",
+            "Confirm",
+            "Slideover",
+            "Toast",
+            "Toaster",
+            "Banner",
+            "Callout",
+            "CommandPalette",
         ],
     ),
     (
         4,
         &[
-            "Handle", "Card", "Accordion", "Collapsible", "Tabs", "Table", "Tree", "Listbox", "Pagination", "Breadcrumb",
-            "NavigationMenu", "Stepper", "Timeline", "Calendar", "Empty", "Error", "ScrollArea", "Splitter",
+            "Handle",
+            "Card",
+            "Accordion",
+            "Collapsible",
+            "Tabs",
+            "Table",
+            "Tree",
+            "Listbox",
+            "Pagination",
+            "Breadcrumb",
+            "NavigationMenu",
+            "Stepper",
+            "Timeline",
+            "Calendar",
+            "Empty",
+            "Error",
+            "ScrollArea",
+            "Splitter",
         ],
     ),
     (
         5,
         &[
-            "SettingsModal", "SettingsSection", "SettingsRow", "Container", "Main", "Page", "PageHeader", "PageBody",
-            "PageAside", "PageSection", "PageState", "Header", "Footer", "Sidebar", "Rail", "StatusBar", "TabBar",
+            "SettingsModal",
+            "SettingsSection",
+            "SettingsRow",
+            "Container",
+            "Main",
+            "Page",
+            "PageHeader",
+            "PageBody",
+            "PageAside",
+            "PageSection",
+            "PageState",
+            "Header",
+            "Footer",
+            "Sidebar",
+            "Rail",
+            "StatusBar",
+            "TabBar",
         ],
     ),
     (
         6,
         &[
-            "Chart", "Carousel", "Marquee", "Tour", "Chat", "ChatMessage", "ChatMessages", "ChatPalette", "ChatPrompt",
-            "ChatPromptSubmit", "ChatReasoning", "ChatShimmer", "ChatTool", "Editor", "Prose", "Rating", "InputRating",
-            "Knob", "Gamepad", "Keyboard", "QrCode", "Share", "User", "ColorArea", "ColorField", "ColorPicker",
-            "ColorSlider", "FileUpload", "FileTile", "Image", "ImageViewer", "Video", "Audio",
+            "Chart",
+            "Carousel",
+            "Marquee",
+            "Tour",
+            "Chat",
+            "ChatMessage",
+            "ChatMessages",
+            "ChatPalette",
+            "ChatPrompt",
+            "ChatPromptSubmit",
+            "ChatReasoning",
+            "ChatShimmer",
+            "ChatTool",
+            "Editor",
+            "Prose",
+            "Rating",
+            "InputRating",
+            "Knob",
+            "Gamepad",
+            "Keyboard",
+            "QrCode",
+            "Share",
+            "User",
+            "ColorArea",
+            "ColorField",
+            "ColorPicker",
+            "ColorSlider",
+            "FileUpload",
+            "FileTile",
+            "Image",
+            "ImageViewer",
+            "Video",
+            "Audio",
         ],
     ),
     (
         7,
         &[
-            "Stat", "ActivityFeed", "Tile", "RecentList", "FilterBar", "DescriptionList", "ViewSwitcher", "PresenceDot",
+            "Stat",
+            "ActivityFeed",
+            "Tile",
+            "RecentList",
+            "FilterBar",
+            "DescriptionList",
+            "ViewSwitcher",
+            "PresenceDot",
             "StatusDot",
         ],
     ),
@@ -368,7 +474,10 @@ fn import_path(file: &Path) -> Option<String> {
     .find_map(|(lib, dir)| {
         let dir = Path::new(dir).canonicalize().ok()?;
         let rel = file.strip_prefix(&dir).ok()?;
-        Some(format!("@{lib}/{}", rel.to_string_lossy().replace('\\', "/")))
+        Some(format!(
+            "@{lib}/{}",
+            rel.to_string_lossy().replace('\\', "/")
+        ))
     })
 }
 
@@ -451,7 +560,8 @@ fn source_api(src: &str, name: &str) -> Option<(BTreeSet<String>, BTreeSet<Strin
     let header = format!("component {name}");
     let start = code.match_indices(&header).find_map(|(at, _)| {
         let after = code[at + header.len()..].chars().next();
-        (code[..at].trim_end().ends_with("export") && !after.is_some_and(is_ident)).then_some(at + header.len())
+        (code[..at].trim_end().ends_with("export") && !after.is_some_and(is_ident))
+            .then_some(at + header.len())
     })?;
     let open = start + code[start..].find('{')?;
     let chars: Vec<char> = code[open..].chars().collect();
@@ -508,12 +618,24 @@ fn source_api(src: &str, name: &str) -> Option<(BTreeSet<String>, BTreeSet<Strin
 /// Checks one spec against its Slint component. `Err` means the component could not be loaded at all; `Ok` holds
 /// every mismatch found (possibly none) and whether the component was checked from its source text, which happens
 /// for a component with a typed slot (the interpreter cannot compile it alone). A source check compares names only.
-fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<(Vec<(Kind, String)>, bool), String> {
+fn check_spec(
+    path: &Path,
+    spec: &Json,
+    files: &[PathBuf],
+) -> Result<(Vec<(Kind, String)>, bool), String> {
     let entry = entry_of(path, spec);
-    let file = find_slint(files, &entry)
-        .ok_or_else(|| format!("no Slint file under packages/ui named {}", slint_names(&entry).join(" or ")))?;
-    let import = import_path(&file)
-        .ok_or_else(|| format!("{} is outside the rimelight_ui and rimelight_shell libraries", file.display()))?;
+    let file = find_slint(files, &entry).ok_or_else(|| {
+        format!(
+            "no Slint file under packages/ui named {}",
+            slint_names(&entry).join(" or ")
+        )
+    })?;
+    let import = import_path(&file).ok_or_else(|| {
+        format!(
+            "{} is outside the rimelight_ui and rimelight_shell libraries",
+            file.display()
+        )
+    })?;
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     let (actual, callbacks, instance, from_source) = match load(&import, &entry.name) {
         Ok(definition) => {
@@ -521,13 +643,28 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<(Vec<(Kind,
                 .create()
                 .map_err(|e| format!("creating an instance failed: {e}"))?;
             let actual: BTreeMap<String, ValueType> = definition.properties().collect();
-            (actual, definition.callbacks().collect::<BTreeSet<String>>(), Some(instance), false)
+            (
+                actual,
+                definition.callbacks().collect::<BTreeSet<String>>(),
+                Some(instance),
+                false,
+            )
         }
         Err(e) if e.contains(TYPED_SLOT_ERROR) => {
-            let (props, callbacks) = source_api(&text, &entry.name)
-                .ok_or_else(|| format!("typed slot, and no `export component {}` in {}", entry.name, file.display()))?;
+            let (props, callbacks) = source_api(&text, &entry.name).ok_or_else(|| {
+                format!(
+                    "typed slot, and no `export component {}` in {}",
+                    entry.name,
+                    file.display()
+                )
+            })?;
             // Without types: the type check below finds nothing to compare.
-            (props.into_iter().map(|p| (p, ValueType::Void)).collect(), callbacks, None, true)
+            (
+                props.into_iter().map(|p| (p, ValueType::Void)).collect(),
+                callbacks,
+                None,
+                true,
+            )
         }
         Err(e) => return Err(e),
     };
@@ -543,7 +680,11 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<(Vec<(Kind,
         .flatten()
         .filter(|p| applies_to_slint(p))
         .collect();
-    let controlled: Vec<&Json> = spec["controlled"].as_array().into_iter().flatten().collect();
+    let controlled: Vec<&Json> = spec["controlled"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
 
     let spec_props: BTreeSet<String> = props
         .iter()
@@ -576,7 +717,10 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<(Vec<(Kind,
         {
             out.push((
                 Kind::TypeMismatch,
-                format!("{k}: spec type {} expects {want:?}, Slint has {have:?}", p["type"]),
+                format!(
+                    "{k}: spec type {} expects {want:?}, Slint has {have:?}",
+                    p["type"]
+                ),
             ));
         }
     }
@@ -630,7 +774,12 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<(Vec<(Kind,
 
     // Slots: the interpreter does not expose slots, so a slot is found by its `slot <name>;` declaration in the
     // component's own file. The default slot (`children`) is `@children` and is not checked.
-    for slot in spec["slots"].as_array().into_iter().flatten().filter(|s| applies_to_slint(s)) {
+    for slot in spec["slots"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| applies_to_slint(s))
+    {
         let Some(name) = slot["name"].as_str() else {
             continue;
         };
@@ -643,7 +792,12 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<(Vec<(Kind,
     }
 
     // Parts: each exported sub-component must load, from its own file when it has one, else from the component's file.
-    for part in spec["parts"].as_array().into_iter().flatten().filter_map(Json::as_str) {
+    for part in spec["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_str)
+    {
         let part_import = find_named(files, &format!("{}.slint", kebab(part)))
             .and_then(|f| import_path(f))
             .unwrap_or_else(|| import.clone());
@@ -670,7 +824,8 @@ fn declares_slot(text: &str, name: &str) -> bool {
     text.match_indices("slot ").any(|(at, _)| {
         let rest = text[at + 5..].trim_start();
         let rest = if rest.starts_with('<') {
-            rest.split_once('>').map_or("", |(_, after)| after.trim_start())
+            rest.split_once('>')
+                .map_or("", |(_, after)| after.trim_start())
         } else {
             rest
         };
@@ -741,7 +896,9 @@ fn slint_conformance_report() {
                 }
                 groups.push((name, tier, from_source, findings));
             }
-            Err(reason) if done => harness_errors.push(format!("{name} is done on Slint but {reason}")),
+            Err(reason) if done => {
+                harness_errors.push(format!("{name} is done on Slint but {reason}"))
+            }
             Err(reason) => not_loaded.push(format!("{name}: {reason}")),
         }
     }
@@ -753,7 +910,11 @@ fn slint_conformance_report() {
     );
     for (name, tier, from_source, findings) in &groups {
         let tier = tier.map_or_else(|| "untiered".to_string(), |t| format!("tier {t}"));
-        let source = if *from_source { ", checked from source (typed slot)" } else { "" };
+        let source = if *from_source {
+            ", checked from source (typed slot)"
+        } else {
+            ""
+        };
         report.push_str(&format!("\n== {name} ({tier}{source})\n"));
         for (kind, detail) in findings {
             report.push_str(&format!("  {}: {detail}\n", kind.label()));
@@ -827,9 +988,13 @@ fn generated_stories_are_registered_and_shown() {
     let mut problems = Vec::new();
     for story in rimelight_design::stories_data::STORIES {
         let component = story.slint_component;
-        let import = format!("import {{ {component} }} from \"@rimelight_design/generated/stories/");
+        let import =
+            format!("import {{ {component} }} from \"@rimelight_design/generated/stories/");
         if !markup.contains(&import) {
-            problems.push(format!("{}: gallery.slint does not import {component}", story.id));
+            problems.push(format!(
+                "{}: gallery.slint does not import {component}",
+                story.id
+            ));
         }
         match STORIES.iter().position(|s| s.id == story.id) {
             None => problems.push(format!("{}: not in the registry", story.id)),

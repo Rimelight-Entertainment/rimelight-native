@@ -30,7 +30,11 @@ fn wire_nav(nav: &MenuNav) {
                 kind: match item.kind {
                     MenuItemKind::Separator => Kind::Separator,
                     MenuItemKind::Group => Kind::Heading,
-                    _ if !item.id.is_empty() && list.iter().any(|other| other.parent == item.id) => Kind::Submenu,
+                    _ if !item.id.is_empty()
+                        && list.iter().any(|other| other.parent == item.id) =>
+                    {
+                        Kind::Submenu
+                    }
                     _ => Kind::Item,
                 },
                 disabled: item.disabled,

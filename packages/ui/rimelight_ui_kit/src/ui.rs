@@ -2006,6 +2006,15 @@ fn note_ignored(what: &str) {
 #[cfg(not(debug_assertions))]
 fn note_ignored(_what: &str) {}
 
+/// The built-in UI string under a dotted key of `rimelight_design::ui_data::UI_STRINGS`: Portuguese when `portuguese`, otherwise
+/// English. An unknown key is empty.
+pub fn ui_string(key: &str, portuguese: bool) -> &'static str {
+    rimelight_design::ui_data::UI_STRINGS
+        .iter()
+        .find(|(k, _, _)| *k == key)
+        .map_or("", |(_, en, pt)| if portuguese { *pt } else { *en })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2921,13 +2930,4 @@ mod tests {
             assert!(style.opacity.is_finite(), "theme {} resolves", theme.name);
         }
     }
-}
-
-/// The built-in UI string under a dotted key of `rimelight_design::ui_data::UI_STRINGS`: Portuguese when `portuguese`, otherwise
-/// English. An unknown key is empty.
-pub fn ui_string(key: &str, portuguese: bool) -> &'static str {
-    rimelight_design::ui_data::UI_STRINGS
-        .iter()
-        .find(|(k, _, _)| *k == key)
-        .map_or("", |(_, en, pt)| if portuguese { *pt } else { *en })
 }

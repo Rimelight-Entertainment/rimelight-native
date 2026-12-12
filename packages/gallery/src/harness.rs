@@ -6,12 +6,12 @@
 //! sampled colours are fewer than [`MIN_DISTINCT_COLOURS`] is refused: it is blank, and a blank capture is a failure,
 //! not evidence.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-#[cfg(not(target_arch = "wasm32"))]
-use std::cell::RefCell;
 #[cfg(not(target_arch = "wasm32"))]
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -165,7 +165,9 @@ pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
 /// written to `target/tmp/probe/<name>`. The conformance test uses it to import one component at a time.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn compile_source(source: &str, name: &str) -> Result<CompilationResult, String> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/probe").join(name);
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/tmp/probe")
+        .join(name);
     std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     let main = dir.join(format!("{name}.slint"));
     let project = dir.join("slint-project.json");
@@ -205,7 +207,8 @@ pub fn compile_bundled() -> Result<CompilationResult, String> {
         .and_then(serde_json::Value::as_str)
         .ok_or("slint-project.json has no main")?;
     let main_key = format!("gallery/{main}");
-    let main_source = bundled_text(&main_key).ok_or_else(|| format!("the bundle has no {main_key}"))?;
+    let main_source =
+        bundled_text(&main_key).ok_or_else(|| format!("the bundle has no {main_key}"))?;
 
     let mut compiler = Compiler::default();
     compiler.set_edition((major, minor));
@@ -214,9 +217,10 @@ pub fn compile_bundled() -> Result<CompilationResult, String> {
         .get("experimental-features")
         .cloned()
         .unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
-    compiler.compiler_configuration(i_slint_core::InternalToken).experimental_features =
-        serde_json::from_value(features)
-            .map_err(|e| format!("slint-project.json: experimental-features: {e}"))?;
+    compiler
+        .compiler_configuration(i_slint_core::InternalToken)
+        .experimental_features = serde_json::from_value(features)
+        .map_err(|e| format!("slint-project.json: experimental-features: {e}"))?;
     compiler.set_library_paths(bundled_library_paths());
     type Loaded = Pin<Box<dyn Future<Output = Option<io::Result<String>>>>>;
     compiler.set_file_loader(|path: &Path| -> Loaded {
@@ -246,10 +250,19 @@ fn bundled_text(key: &str) -> Option<&'static str> {
 #[cfg(target_arch = "wasm32")]
 fn bundled_library_paths() -> HashMap<String, PathBuf> {
     HashMap::from([
-        ("rimelight_design".to_string(), PathBuf::from("/rimelight_design")),
+        (
+            "rimelight_design".to_string(),
+            PathBuf::from("/rimelight_design"),
+        ),
         ("rimelight_ui".to_string(), PathBuf::from("/rimelight_ui")),
-        ("rimelight_shell".to_string(), PathBuf::from("/rimelight_shell")),
-        (APP_LIBRARY.to_string(), PathBuf::from(format!("/gallery/ui/{NO_APP_STORIES}"))),
+        (
+            "rimelight_shell".to_string(),
+            PathBuf::from("/rimelight_shell"),
+        ),
+        (
+            APP_LIBRARY.to_string(),
+            PathBuf::from(format!("/gallery/ui/{NO_APP_STORIES}")),
+        ),
     ])
 }
 
@@ -839,7 +852,11 @@ pub fn is_component_element(element_id: &str, component: &str) -> bool {
 /// The spec part an element id names, or None. `root` is the component's root element, whatever its own name. Any other
 /// name must match one of the component's theme `slots` (see [`design_slots`]); the part is the slot's spec name. An id of
 /// another component gives None.
-pub fn part_name(element_id: &str, component: &str, slots: &[&'static str]) -> Option<&'static str> {
+pub fn part_name(
+    element_id: &str,
+    component: &str,
+    slots: &[&'static str],
+) -> Option<&'static str> {
     if !is_component_element(element_id, component) {
         return None;
     }
@@ -848,10 +865,7 @@ pub fn part_name(element_id: &str, component: &str, slots: &[&'static str]) -> O
     if key == "root" {
         return Some("root");
     }
-    slots
-        .iter()
-        .copied()
-        .find(|slot| normalise(slot) == key)
+    slots.iter().copied().find(|slot| normalise(slot) == key)
 }
 
 /// Captures every story and variant in every theme and viewport (parity plan 5.5, step 1) into `out`. Each capture is a
@@ -913,7 +927,10 @@ pub fn capture_all(
 /// its root when no element names itself `root` (the root element of a component has no name of its own in the Slint
 /// markup; see the design README, phase 0, finding 6). Empty when the design data has no theme for `component`.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn geometry(ui: &ComponentInstance, component: &str) -> std::collections::BTreeMap<&'static str, Rect> {
+pub fn geometry(
+    ui: &ComponentInstance,
+    component: &str,
+) -> std::collections::BTreeMap<&'static str, Rect> {
     use i_slint_backend_testing::ElementRoot as _;
     use std::ops::ControlFlow;
 
@@ -998,11 +1015,11 @@ mod tests {
             part_name("AvatarGroup::more", "avatar-group", &slots),
             Some("more")
         );
+        assert_eq!(part_name("AvatarStack::more", "avatar-group", &slots), None);
         assert_eq!(
-            part_name("AvatarStack::more", "avatar-group", &slots),
-            None
+            component_of_story("components/avatar-group"),
+            "avatar-group"
         );
-        assert_eq!(component_of_story("components/avatar-group"), "avatar-group");
         assert_eq!(component_of_story("foundations/tokens"), "tokens");
     }
 

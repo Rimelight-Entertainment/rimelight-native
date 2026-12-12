@@ -7,7 +7,9 @@ rimelight_ui_kit::wire_theme!(AppWindow, Tokens, ThemeChoice);
 
 /// The utility-language resolver on the generated `Ui` and `Router` globals: `install_ui`, called once per window.
 pub mod style {
-    use crate::generated::{BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiStrings, UiTextStyle};
+    use crate::generated::{
+        BoxStyle, CursorKind, Router, Ui, UiEnv, UiState, UiStrings, UiTextStyle,
+    };
     rimelight_ui_kit::wire_ui!(
         Ui,
         UiState,

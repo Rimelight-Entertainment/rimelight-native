@@ -42,10 +42,10 @@ use tasks_ui::{QuickTodoController, QuickTodoView};
 
 use crate::CanvasListState;
 use crate::generated::{
-    AppWindow, FocusState, Icons, CheckState, MenuItem, MenuItemKind, UiPalette, MenuNav, NotebookRouteState,
+    AppWindow, CheckState, FocusState, Icons, MenuItem, MenuItemKind, MenuNav, NotebookRouteState,
     NotificationRow, OverviewState, PaletteRow, QuickCategory, QuickItem, RailItem, Session,
     SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState,
-    TrayAction,
+    TrayAction, UiPalette,
 };
 use crate::pages::{
     admin, finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview,
@@ -1783,9 +1783,16 @@ fn toast_tone(tone: Tone) -> ToastTone {
 
 /// The menu glue: answers the `MenuNav` callbacks that the ContextMenus read their rows through (as Rimelight Space does).
 pub(crate) mod menu_glue {
-    use crate::generated::{CheckState, MenuItem, MenuItemKind, UiPalette, MenuNav, MenuRow};
+    use crate::generated::{CheckState, MenuItem, MenuItemKind, MenuNav, MenuRow, UiPalette};
 
-    rimelight_ui_kit::wire_menu!(MenuItem, MenuRow, MenuNav, MenuItemKind, CheckState, UiPalette);
+    rimelight_ui_kit::wire_menu!(
+        MenuItem,
+        MenuRow,
+        MenuNav,
+        MenuItemKind,
+        CheckState,
+        UiPalette
+    );
 }
 
 /// Applies the interface language: `pt` is the Portuguese translation (translations/pt-BR), anything else English. The status bar's

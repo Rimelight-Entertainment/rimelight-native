@@ -36,9 +36,9 @@ use crate::slint_ui::tiles::{
 use crate::slint_ui::webviews::WebHost;
 use crate::slint_ui::workspace::{MemoryStore, Saver, Store, Workspaces, startup};
 use crate::slint_ui::{
-    AppWindow, HomeState, Icons, CheckState, MenuItem, MenuItemKind, UiPalette, PaletteRow, ProjectChoice,
+    AppWindow, CheckState, HomeState, Icons, MenuItem, MenuItemKind, PaletteRow, ProjectChoice,
     QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone,
-    TrayAction,
+    TrayAction, UiPalette,
 };
 use crate::theme::ThemeMode;
 use canvas_ui::list::{self as canvas_list, CanvasList};
@@ -1156,7 +1156,9 @@ fn start_tray(ui: &AppWindow, flush: impl Fn() + 'static) {
     let Ok(tray) = crate::slint_ui::SpaceTray::new() else {
         return;
     };
-    tray.set_tray_actions(tray_actions(&quick_categories(!projects::editable().is_empty())));
+    tray.set_tray_actions(tray_actions(&quick_categories(
+        !projects::editable().is_empty(),
+    )));
     let open_weak = ui.as_weak();
     tray.on_open_requested(move || {
         if let Some(ui) = open_weak.upgrade() {

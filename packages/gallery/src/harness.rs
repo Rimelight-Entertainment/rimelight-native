@@ -797,8 +797,9 @@ const CAPTURE_THEMES: [(&str, Mode); 2] = [("light", Mode::Light), ("dark", Mode
 
 /// The viewports of the automated capture: file name part, the frame's [`Viewport`] and the window size in logical pixels.
 #[cfg(not(target_arch = "wasm32"))]
-const CAPTURE_VIEWPORTS: [(&str, Viewport, (u32, u32)); 2] = [
+const CAPTURE_VIEWPORTS: [(&str, Viewport, (u32, u32)); 3] = [
     ("desktop", Viewport::Desktop, (1280, 800)),
+    ("tablet", Viewport::Tablet, (834, 1112)),
     ("phone", Viewport::Phone, (390, 844)),
 ];
 
@@ -806,7 +807,7 @@ const CAPTURE_VIEWPORTS: [(&str, Viewport, (u32, u32)); 2] = [
 #[cfg(not(target_arch = "wasm32"))]
 const DEBUG_INFO_VARIABLE: &str = "SLINT_EMIT_DEBUG_INFO";
 
-/// A part's box in logical pixels, relative to the window.
+/// A part's box in logical pixels. [`geometry`] gives it relative to the story card.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
@@ -892,7 +893,7 @@ pub fn capture_all(
         if only.is_some_and(|wanted| wanted != selection) {
             continue;
         }
-        let dir = out.join(id.replace('/', "-"));
+        let dir = out.join(id);
         std::fs::create_dir_all(&dir)
             .map_err(|e| CaptureError::Failed(format!("cannot create {}: {e}", dir.display())))?;
         let component = component_of_story(id);
@@ -922,31 +923,32 @@ pub fn capture_all(
     Ok(written)
 }
 
-/// The boxes of the parts of `component` in the window, keyed by spec part name (see [`part_name`]). The walk visits the
-/// window's visible elements in order and keeps the first element of each part. The first element of the component is
-/// its root when no element names itself `root` (the root element of a component has no name of its own in the Slint
-/// markup; see the design README, phase 0, finding 6). Empty when the design data has no theme for `component`.
+/// The id of the element that is the story card: the box every part is measured against (see [`geometry`]).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn geometry(
-    ui: &ComponentInstance,
-    component: &str,
-) -> std::collections::BTreeMap<&'static str, Rect> {
+const STORY_CARD_ID: &str = "GalleryWindow::story-card";
+
+/// The boxes of the parts of `component` in the story card, in tree order, keyed `name`, `name#2`, `name#3`, ... for the
+/// first, second, third instance of a part name (the web capture numbers the same way). A box is relative to the origin of
+/// the story card (`story-card` in gallery.slint), the capture frame of the parity plan. The walk visits the window's
+/// elements in order. A part is an element whose id names one of the component's slots (see [`part_name`]). An instance of
+/// the component starts at its root element, found by its type name (the root element has no id of its own, see the design
+/// README, phase 0, finding 6), and gives the part `root`. When no element has the component's type name, the first element
+/// of the component is the root, once. Empty when the design data has no theme for `component`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> {
     use i_slint_backend_testing::ElementRoot as _;
     use std::ops::ControlFlow;
 
-    let mut parts = std::collections::BTreeMap::new();
     let Some(slots) = design_slots(component) else {
-        return parts;
+        return Vec::new();
     };
+    let wanted = normalise(component);
+    let mut origin: Option<(f32, f32)> = None;
+    let mut roots: Vec<Rect> = Vec::new();
+    let mut named: Vec<(&'static str, Rect)> = Vec::new();
+    let mut ordered: Vec<(&'static str, Rect)> = Vec::new();
     let mut first_of_component: Option<Rect> = None;
     ui.root_element().visit_descendants(|element| {
-        let Some(id) = element.id() else {
-            return ControlFlow::<()>::Continue(());
-        };
-        let id = id.as_str();
-        if !is_component_element(id, component) {
-            return ControlFlow::Continue(());
-        }
         let position = element.absolute_position();
         let size = element.size();
         let rect = Rect {
@@ -955,29 +957,69 @@ pub fn geometry(
             w: size.width,
             h: size.height,
         };
+        if element.id().is_some_and(|id| id.as_str() == STORY_CARD_ID) {
+            origin = Some((rect.x, rect.y));
+        }
+        let is_instance_root = element
+            .type_name()
+            .is_some_and(|name| normalise(name.as_str()) == wanted);
+        if is_instance_root {
+            roots.push(rect);
+            ordered.push(("root", rect));
+        }
+        let Some(id) = element.id() else {
+            return ControlFlow::<()>::Continue(());
+        };
+        let id = id.as_str();
+        if !is_component_element(id, component) {
+            return ControlFlow::Continue(());
+        }
         first_of_component.get_or_insert(rect);
         if let Some(part) = part_name(id, component, slots) {
-            parts.entry(part).or_insert(rect);
+            // An element that is both an instance root and named `root` is one part, not two.
+            if !(is_instance_root && part == "root") {
+                named.push((part, rect));
+                ordered.push((part, rect));
+            }
         }
         ControlFlow::Continue(())
     });
-    if let Some(rect) = first_of_component {
-        parts.entry("root").or_insert(rect);
+    let has_root = !roots.is_empty() || named.iter().any(|(part, _)| *part == "root");
+    if let Some(rect) = first_of_component.filter(|_| !has_root) {
+        ordered.insert(0, ("root", rect));
     }
-    parts
+    let (ox, oy) = origin.unwrap_or((0.0, 0.0));
+    let mut counts: std::collections::HashMap<&'static str, usize> = std::collections::HashMap::new();
+    ordered
+        .into_iter()
+        .map(|(part, rect)| {
+            let n = counts.entry(part).or_insert(0);
+            *n += 1;
+            let key = if *n == 1 {
+                part.to_string()
+            } else {
+                format!("{part}#{n}")
+            };
+            let local = Rect {
+                x: rect.x - ox,
+                y: rect.y - oy,
+                w: rect.w,
+                h: rect.h,
+            };
+            (key, local)
+        })
+        .collect()
 }
 
-/// Writes the parts as `{"parts": {"<part>": {"x", "y", "w", "h"}}}`, the format the web capture also writes.
+/// Writes the parts as `{"parts": {"<part>": {"x", "y", "w", "h"}}}`, the format the web capture also writes. The keys keep
+/// the tree order of [`geometry`].
 #[cfg(not(target_arch = "wasm32"))]
-fn write_geometry(
-    path: &Path,
-    parts: &std::collections::BTreeMap<&'static str, Rect>,
-) -> Result<(), CaptureError> {
+fn write_geometry(path: &Path, parts: &[(String, Rect)]) -> Result<(), CaptureError> {
     let map: serde_json::Map<String, serde_json::Value> = parts
         .iter()
         .map(|(name, r)| {
             (
-                name.to_string(),
+                name.clone(),
                 serde_json::json!({ "x": r.x, "y": r.y, "w": r.w, "h": r.h }),
             )
         })

@@ -302,7 +302,8 @@ export component GalleryWindow inherits Window {
             // Toolbar: theme, locale, viewport, text scale and reduced motion.
             toolbar := Rectangle {
                 visible: root.chrome;
-                height: tb.preferred-height;
+                // Chrome off hides the toolbar and gives its height back: the stage then starts at the window's top edge.
+                height: root.chrome ? tb.preferred-height : 0px;
                 background: Tokens.surface-raised;
                 border-width: 1px;
                 border-color: Tokens.border-subtle;
@@ -357,8 +358,11 @@ export component GalleryWindow inherits Window {
             }
 
             // Content: the story in a frame that is as wide as the chosen viewport.
+            // Chrome off is the parity capture frame: the content area is the stage (the whole window, surface-base) and the
+            // story card sits in it at an inset of space-6 (24px) on every side, as wide as the stage less 2 x 24px, as
+            // tall as the story, with no border, radius or padding of its own.
             content := Rectangle {
-                background: Tokens.surface-sunken;
+                background: root.chrome ? Tokens.surface-sunken : Tokens.surface-base;
                 clip: true;
 
                 ScrollView {
@@ -370,18 +374,18 @@ export component GalleryWindow inherits Window {
                         padding: Tokens.space-6;
                         alignment: start;
 
-                        Rectangle {
-                            width: root.viewport == 0
-                                ? content.width - Tokens.space-12
-                                : min(root.viewport == 1 ? 768px : 390px, content.width - Tokens.space-12);
-                            min-height: 200px;
-                            background: Tokens.surface-base;
-                            border-width: root.viewport == 0 ? 0px : 1px;
+                        story-card := Rectangle {
+                            width: root.chrome && root.viewport != 0
+                                ? min(root.viewport == 1 ? 768px : 390px, content.width - Tokens.space-12)
+                                : content.width - Tokens.space-12;
+                            min-height: root.chrome ? 200px : 0px;
+                            background: root.chrome ? Tokens.surface-base : transparent;
+                            border-width: root.chrome && root.viewport != 0 ? 1px : 0px;
                             border-color: Tokens.border-strong;
-                            border-radius: Tokens.radius-surface;
+                            border-radius: root.chrome ? Tokens.radius-surface : 0px;
 
                             VerticalLayout {
-                                padding: Tokens.space-6;
+                                padding: root.chrome ? Tokens.space-6 : 0px;
                                 alignment: start;
 
                                 if root.story == 0 : TokensStory { pt: root.pt; }

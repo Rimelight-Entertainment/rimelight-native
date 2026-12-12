@@ -662,6 +662,9 @@ fn find_named<'a>(files: &'a [PathBuf], file_name: &str) -> Option<&'a PathBuf> 
         .find(|f| f.file_name().is_some_and(|n| n == file_name))
 }
 
+/// One component of the report: its name, tier, whether it was checked from source, and its mismatches.
+type ReportGroup = (String, Option<u8>, bool, Vec<(Kind, String)>);
+
 /// Whether `text` declares `slot <name>` or the typed form `slot <Interface> <name>` (named slots, parity plan 4.4).
 fn declares_slot(text: &str, name: &str) -> bool {
     text.match_indices("slot ").any(|(at, _)| {
@@ -716,7 +719,7 @@ fn slint_conformance_report() {
     };
 
     let mut checked = 0;
-    let mut groups: Vec<(String, Option<u8>, bool, Vec<(Kind, String)>)> = Vec::new();
+    let mut groups: Vec<ReportGroup> = Vec::new();
     let mut not_loaded = Vec::new();
     let mut failing = Vec::new();
     for (path, spec) in &spec_list {

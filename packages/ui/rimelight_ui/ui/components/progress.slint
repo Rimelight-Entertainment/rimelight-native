@@ -27,6 +27,8 @@ export component Progress {
     // The web `ui` prop (per-slot utilities) and `class` (appended to the root's utilities).
     in property <ProgressUi> ui;
     in property <string> class;
+    // The accessible name of the bar (the web `aria-label`).
+    in property <string> aria-label;
 
     pure function palette-name(p: UiPalette) -> string {
         if (p == UiPalette.primary) { return "primary"; }
@@ -79,6 +81,7 @@ export component Progress {
     }
 
     accessible-role: progress-indicator;
+    accessible-label: root.aria-label;
     accessible-value-minimum: 0;
     accessible-value-maximum: 100;
     accessible-value: "\{round(root.fraction * 100)} percent";

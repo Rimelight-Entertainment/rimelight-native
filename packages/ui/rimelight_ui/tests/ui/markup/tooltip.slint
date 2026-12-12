@@ -6,8 +6,8 @@ export component TipForm inherits Window {
     width: 360px;
     height: 200px;
 
-    out property <bool> add-shown: add.is-shown;
-    out property <bool> other-shown: other.is-shown;
+    out property <bool> add-shown;
+    out property <bool> other-shown;
 
     VerticalLayout {
         spacing: 24px;
@@ -15,6 +15,7 @@ export component TipForm inherits Window {
             spacing: 24px;
             add := Tooltip {
                 body: "Add item";
+                update-open(shown) => { root.add-shown = shown; }
                 trigger << Button {
                     icon: "plus";
                     aria-label: "Add";
@@ -22,6 +23,7 @@ export component TipForm inherits Window {
             }
             other := Tooltip {
                 body: "";
+                update-open(shown) => { root.other-shown = shown; }
                 trigger << Button {
                     icon: "x";
                     aria-label: "Close";

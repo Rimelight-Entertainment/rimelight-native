@@ -44,7 +44,7 @@ export component QuickAction inherits Rectangle {
     in property <int> open-request: 0;
     changed open-request => { pop.open(); }
     // True while the "Quick action" tooltip is drawn (read by tests).
-    out property <bool> tooltip-shown: tip.is-shown;
+    out property <bool> tooltip-shown;
     // True while the menu is open (its items are in the tree then; read by tests).
     out property <bool> menu-open: pop.is-open;
     // The trigger's state, read from the PopoverTrigger: the primary button's look and focus ring.
@@ -73,6 +73,7 @@ export component QuickAction inherits Rectangle {
         // The hover tooltip, under the trigger (see the header).
         tip := Tooltip {
             body: "Quick action";
+            update-open(shown) => { root.tooltip-shown = shown; }
             width: root.width;
             height: root.height;
 

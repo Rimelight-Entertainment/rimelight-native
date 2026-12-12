@@ -46,12 +46,12 @@ export component AvatarGroup {
     }
 
     // The variant key for the theme resolver.
-    out property <string> variant-key: "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.color);
+    property <string> variant-key: "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.color);
 
     // Avatars shown: `max` when it limits them, else all of them.
-    out property <int> shown: root.max > 0 ? Math.min(root.max, root.items.length) : root.items.length;
+    property <int> shown: root.max > 0 ? Math.min(root.max, root.items.length) : root.items.length;
     // Avatars not shown, counted in the overflow.
-    out property <int> overflow: root.items.length - root.shown;
+    property <int> overflow: root.items.length - root.shown;
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
@@ -67,7 +67,7 @@ export component AvatarGroup {
     property <length> step: (root.d > 0px ? root.d : Tokens.size-avatar-md) + base-style.margin-right;
 
     // Slots on the row: the shown avatars and the overflow count.
-    out property <int> slots: root.shown + (root.overflow > 0 ? 1 : 0);
+    property <int> slots: root.shown + (root.overflow > 0 ? 1 : 0);
     width: root.slots > 0 ? root.d + (root.slots - 1) * root.step : 0px;
     height: root.d > 0px ? root.d : Tokens.size-avatar-md;
 

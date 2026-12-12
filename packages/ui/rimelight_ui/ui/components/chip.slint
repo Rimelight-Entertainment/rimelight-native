@@ -9,6 +9,7 @@ import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size, ChipVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 
 export component Chip {
     // Text of the chip.
@@ -22,7 +23,7 @@ export component Chip {
     // Shows a remove button. Activating it fires `remove`; the caller removes the chip.
     in property <bool> removable: false;
     // Accessible name of the remove button.
-    in property <string> remove-label: "Remove";
+    in property <string> remove-label: "";
     // Not removable and not focusable.
     in property <bool> disabled: false;
     // The web `class` prop: utilities appended to the root slot.
@@ -61,7 +62,7 @@ export component Chip {
     }
 
     // The variant key for the theme resolver.
-    out property <string> variant-key: "variant=" + root.variant-name(root.variant)
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
         + " color=" + root.palette-name(root.color)
         + " size=" + root.size-name(root.size);
 
@@ -120,7 +121,7 @@ export component Chip {
                 opacity: remove-style.opacity;
 
                 accessible-role: button;
-                accessible-label: root.remove-label;
+                accessible-label: root.remove-label != "" ? root.remove-label : UiStrings.chip-remove;
                 accessible-enabled: root.removable && !root.disabled;
                 accessible-action-default => {
                     if (root.removable && !root.disabled) {

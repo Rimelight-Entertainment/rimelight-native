@@ -8,7 +8,7 @@
 // Keyboard: a FocusScope takes Tab focus; Enter and Space click it. It does not take focus on a pointer press, so the
 // focus-visible state (and the theme's focus ring) shows for keyboard focus only.
 import { Ui, UiState, BoxStyle, UiTextStyle, Router, UiText, UiCursor } from "../ui.slint";
-import { ButtonVariant, ButtonShape, ButtonJustify, ButtonActiveVariant, ButtonType, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonShape, ButtonJustify, ButtonActiveVariant, ButtonType, ButtonCurrentType, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipHub } from "tooltip.slint";
@@ -60,6 +60,8 @@ export component Button {
     in property <string> rel;
     // Marks the button as the current item (sets the accessible checked state).
     in property <bool> current: false;
+    // The web `aria-current` value. Slint has no aria-current, so it is kept for the spec and not drawn (as Link).
+    in property <ButtonCurrentType> current-type: ButtonCurrentType.page;
     in property <string> aria-label;
     // Per-slot utility strings (web `ui` prop) and extra root classes (web `class` prop).
     in property <ButtonUi> ui;
@@ -126,21 +128,21 @@ export component Button {
     }
 
     // Icon-only (no label) draws square, as on the web.
-    out property <bool> icon-only: root.label == "" && root.icon != "";
-    out property <ButtonShape> effective-shape: root.icon-only ? ButtonShape.square : root.shape;
+    property <bool> icon-only: root.label == "" && root.icon != "";
+    property <ButtonShape> effective-shape: root.icon-only ? ButtonShape.square : root.shape;
     // While `active`, the active variant and colour replace the set ones.
-    out property <string> variant-key: "variant=" + (root.active ? root.active-variant-name(root.active-variant) : root.variant-name(root.variant))
+    property <string> variant-key: "variant=" + (root.active ? root.active-variant-name(root.active-variant) : root.variant-name(root.variant))
         + " color=" + (root.active ? root.palette-name(root.active-color) : root.palette-name(root.color))
         + " size=" + root.size-name(root.size)
         + " shape=" + root.shape-name(root.effective-shape)
         + " justify=" + root.justify-name(root.justify)
         + " block=" + (root.block ? "true" : "false");
 
-    out property <bool> actionable: !root.disabled && !root.loading;
+    property <bool> actionable: !root.disabled && !root.loading;
     // The icon the leading slot shows: the loading icon while loading, else `leading-icon`, else `icon` when icon-only.
-    out property <string> leading-name: root.loading ? root.loading-icon
+    property <string> leading-name: root.loading ? root.loading-icon
         : (root.leading-icon != "" ? root.leading-icon : (root.icon-only ? root.icon : ""));
-    out property <string> external-name: root.external ? root.external-icon : "";
+    property <string> external-name: root.external ? root.external-icon : "";
 
     property <UiState> ui-state: {
         hovered: ta.has-hover && root.actionable,

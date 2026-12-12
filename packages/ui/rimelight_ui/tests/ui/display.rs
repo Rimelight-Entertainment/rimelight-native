@@ -72,18 +72,6 @@ pub fn display_components_cap_remove_and_split() {
         "the plain tag shows its label"
     );
 
-    // Avatar stack overflow: the Slint arithmetic equals `avatar_overflow` for six people and each slot count.
-    for max in [0, 1, 3, 4, 6, 8] {
-        ui.set_stack_max(max);
-        let (shown, overflow) = display::avatar_overflow(6, max as usize);
-        assert_eq!(ui.get_stack_shown(), shown as i32, "shown with max {max}");
-        assert_eq!(
-            ui.get_stack_overflow(),
-            overflow as i32,
-            "overflow with max {max}"
-        );
-    }
-
     // Progress: the Slint fraction is clamped to 0 through 1, as `clamp_progress` says.
     for value in [-0.5_f32, 0.0, 0.25, 0.42, 1.0, 1.7] {
         ui.set_probe_value(value);

@@ -102,14 +102,14 @@ export component Avatar {
             height: root.d;
             background: transparent;
 
-            disc := Rectangle {
+            fallback := Rectangle {
                 width: parent.width;
                 height: parent.height;
                 border-radius: self.height / 2;
                 background: root-style.background;
                 clip: root.src.width > 0;
 
-                if root.src.width > 0 : Image {
+                if root.src.width > 0 : image := Image {
                     source: root.src;
                     width: parent.width;
                     height: parent.height;
@@ -127,8 +127,7 @@ export component Avatar {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                fallback-icon := Image {
-                    visible: root.src.width <= 0 && root.text == "" && root.icon != "";
+                if root.src.width <= 0 && root.text == "" && root.icon != "" : icon := Image {
                     source: Icons.icon-for(root.icon);
                     colorize: fallback-style.color;
                     width: icon-style.width > 0px ? icon-style.width : root.d / 2;
@@ -148,6 +147,12 @@ export component Avatar {
                 border-radius: self.height / 2;
                 background: badge-style.background;
                 accessible-role: none;
+
+                // The part of the spec, present only with a badge (the bubble is always there to size `badge-text`).
+                if root.badge != "" : badge := Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                }
 
                 badge-text := Text {
                     text: root.badge;
@@ -177,6 +182,11 @@ export component Avatar {
                 background: indicator-style.background;
                 accessible-role: none;
 
+                if root.indicator != "" : indicator := Rectangle {
+                    width: parent.width;
+                    height: parent.height;
+                }
+
                 indicator-text := Text {
                     text: root.indicator;
                     color: indicator-text-style.color;
@@ -191,25 +201,24 @@ export component Avatar {
             }
         }
 
-        text-column := VerticalLayout {
-            visible: root.title != "" || root.subtitle != "";
+        if root.title != "" || root.subtitle != "" : wrapper := VerticalLayout {
             alignment: center;
 
-            title-text := Text {
-                visible: root.title != "";
-                text: root.title;
-                color: title-style.color;
-                font-family: title-style.font-family;
-                font-size: title-style.font-size;
-                font-weight: title-style.font-weight;
-            }
-            subtitle-text := Text {
-                visible: root.subtitle != "";
-                text: root.subtitle;
-                color: subtitle-style.color;
-                font-family: subtitle-style.font-family;
-                font-size: subtitle-style.font-size;
-                font-weight: subtitle-style.font-weight;
+            text := VerticalLayout {
+                if root.title != "" : title := Text {
+                    text: root.title;
+                    color: title-style.color;
+                    font-family: title-style.font-family;
+                    font-size: title-style.font-size;
+                    font-weight: title-style.font-weight;
+                }
+                if root.subtitle != "" : subtitle := Text {
+                    text: root.subtitle;
+                    color: subtitle-style.color;
+                    font-family: subtitle-style.font-family;
+                    font-size: subtitle-style.font-size;
+                    font-weight: subtitle-style.font-weight;
+                }
             }
         }
     }

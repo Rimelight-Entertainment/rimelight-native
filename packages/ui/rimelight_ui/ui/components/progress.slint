@@ -101,23 +101,15 @@ export component Progress {
         background: root-style.background;
         clip: true;
 
-        // Determinate fill, animated to its new width (the web transition-all duration-300 ease-in-out).
-        if !root.indeterminate : Rectangle {
-            x: 0px;
-            width: parent.width * root.fraction;
+        // The fill: determinate (animated to its new width, the web transition-all duration-300 ease-in-out) or the
+        // indeterminate sweeping segment. One element, so it keeps the one part name `indicator`.
+        indicator := Rectangle {
+            width: root.indeterminate ? parent.width * 0.3 : parent.width * root.fraction;
             height: parent.height;
             border-radius: indicator-style.radius-top-left;
             background: indicator-style.background;
-            animate width { duration: Tokens.duration-300; easing: ease-in-out; }
-        }
-
-        // Indeterminate segment.
-        if root.indeterminate : Rectangle {
-            width: parent.width * 0.3;
-            height: parent.height;
-            border-radius: indicator-style.radius-top-left;
-            background: indicator-style.background;
-            x: Tokens.reduced-motion ? 0px : root.sweep * (parent.width - self.width);
+            x: root.indeterminate ? (Tokens.reduced-motion ? 0px : root.sweep * (parent.width - self.width)) : 0px;
+            animate width { duration: root.indeterminate ? 0ms : Tokens.duration-300; easing: ease-in-out; }
         }
     }
 }

@@ -81,18 +81,18 @@ export component Skeleton {
     min-width: root-style.width > 0px ? root-style.width : 0px;
     max-width: root-style.width > 0px ? root-style.width : 100000px;
     horizontal-stretch: root-style.width > 0px ? 0 : 1;
-    min-height: root-style.height > 0px ? root-style.height : content.preferred-height;
+    min-height: root-style.height > 0px ? root-style.height : body.preferred-height;
     max-height: root-style.height > 0px ? root-style.height : 100000px;
     visible: root-style.visible;
 
     // The children. Hidden while loading, and still laid out, so the placeholder takes their size.
-    content := VerticalLayout {
+    body := VerticalLayout {
         visible: !root.loading;
         @children
     }
 
     // The placeholder: covers the whole root while loading.
-    overlay := Rectangle {
+    mask := Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;

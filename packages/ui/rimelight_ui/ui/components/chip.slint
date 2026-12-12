@@ -107,7 +107,7 @@ export component Chip {
             spacing: root-style.spacing;
             alignment: center;
 
-            Text {
+            label := Text {
                 text: root.label;
                 color: label-style.color;
                 font-family: label-style.font-family;
@@ -116,8 +116,8 @@ export component Chip {
                 vertical-alignment: center;
             }
 
-            // Always present so the focus scope exists. Zero width when the chip is not removable.
-            rm-box := Rectangle {
+            // Only a removable chip has the remove button, as on the web.
+            if root.removable : remove := Rectangle {
                 visible: root.removable;
                 width: root.removable ? Tokens.icon-small * Tokens.text-factor : 0px;
                 height: parent.height;
@@ -132,7 +132,7 @@ export component Chip {
                     }
                 }
 
-                Image {
+                remove-icon := Image {
                     source: Icons.icon-for("close");
                     colorize: label-style.color;
                     width: remove-icon-style.width > 0px ? remove-icon-style.width : Tokens.icon-small * Tokens.text-factor;

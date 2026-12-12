@@ -96,7 +96,7 @@ export component Link {
 
         leading {}
 
-        if root.label != "" : Text {
+        if root.label != "" : label := Text {
             visible: label-style.visible;
             text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
             font-family: label-style.font-family;
@@ -114,7 +114,7 @@ export component Link {
 
         trailing {}
 
-        if root.external-name != "" : Image {
+        if root.external-name != "" : external-hint := Image {
             source: Icons.icon-for(root.external-name);
             colorize: label-style.color;
             width: root.icon-size;
@@ -128,7 +128,7 @@ export component Link {
         visible: leading-style.visible && root.leading-icon != "";
         width: self.visible ? root.icon-size : 0px;
 
-        leading-image := Image {
+        if root.leading-icon != "" : leading-icon := Image {
             source: Icons.icon-for(root.leading-icon);
             colorize: label-style.color;
             width: root.icon-size;
@@ -142,7 +142,7 @@ export component Link {
         visible: trailing-style.visible && root.trailing-icon != "";
         width: self.visible ? root.icon-size : 0px;
 
-        trailing-image := Image {
+        if root.trailing-icon != "" : trailing-icon := Image {
             source: Icons.icon-for(root.trailing-icon);
             colorize: label-style.color;
             width: root.icon-size;

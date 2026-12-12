@@ -862,6 +862,11 @@ pub fn part_name(
         return None;
     }
     let (_, local) = element_id.split_once("::")?;
+    // A component that builds a part in several branches (`if` blocks cannot share an id) numbers the repeats: `border-2`.
+    let local = local
+        .rsplit_once('-')
+        .filter(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        .map_or(local, |(base, _)| base);
     let key = normalise(local);
     if key == "root" {
         return Some("root");
@@ -916,12 +921,20 @@ pub fn capture_all(
                 snapshot_to_png(&ui, &dir.join(format!("{stem}.png")))?;
                 let parts = geometry(&ui, component);
                 write_geometry(&dir.join(format!("{stem}.json")), &parts)?;
+                // The platform keeps every shown window alive: hide this one and drop it, or memory grows with each capture.
+                ui.hide()
+                    .map_err(|e| CaptureError::Failed(format!("hide failed: {e}")))?;
+                drop(ui);
                 written += 1;
             }
         }
     }
     Ok(written)
 }
+
+/// Slint's own element types. Some share a name with a themed component (`Image`), so they never start a component instance.
+#[cfg(not(target_arch = "wasm32"))]
+const BUILT_IN_TYPES: [&str; 1] = ["Image"];
 
 /// The id of the element that is the story card: the box every part is measured against (see [`geometry`]).
 #[cfg(not(target_arch = "wasm32"))]
@@ -931,7 +944,7 @@ const STORY_CARD_ID: &str = "GalleryWindow::story-card";
 /// first, second, third instance of a part name (the web capture numbers the same way). A box is relative to the origin of
 /// the story card (`story-card` in gallery.slint), the capture frame of the parity plan. The walk visits the window's
 /// elements in order. A part is an element whose id names one of the component's slots (see [`part_name`]). An instance of
-/// the component starts at its root element, found by its type name (the root element has no id of its own, see the design
+/// any themed component (the nested ones too, as on the web) starts at its root element, found by its type name (the root element has no id of its own, see the design
 /// README, phase 0, finding 6), and gives the part `root`. When no element has the component's type name, the first element
 /// of the component is the root, once. Empty when the design data has no theme for `component`.
 #[cfg(not(target_arch = "wasm32"))]
@@ -939,13 +952,12 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
     use i_slint_backend_testing::ElementRoot as _;
     use std::ops::ControlFlow;
 
-    let Some(slots) = design_slots(component) else {
+    if design_slots(component).is_none() {
         return Vec::new();
-    };
+    }
     let wanted = normalise(component);
     let mut origin: Option<(f32, f32)> = None;
-    let mut roots: Vec<Rect> = Vec::new();
-    let mut named: Vec<(&'static str, Rect)> = Vec::new();
+    let mut has_own_root = false;
     let mut ordered: Vec<(&'static str, Rect)> = Vec::new();
     let mut first_of_component: Option<Rect> = None;
     ui.root_element().visit_descendants(|element| {
@@ -960,32 +972,44 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
         if element.id().is_some_and(|id| id.as_str() == STORY_CARD_ID) {
             origin = Some((rect.x, rect.y));
         }
-        let is_instance_root = element
-            .type_name()
-            .is_some_and(|name| normalise(name.as_str()) == wanted);
+        // The web emits the parts of every themed component in the story, nested ones too, so an instance of any themed
+        // component gives its own `root`.
+        let type_name = element.type_name();
+        let type_name = type_name
+            .as_ref()
+            .map(|name| name.as_str())
+            .filter(|name| !BUILT_IN_TYPES.contains(name));
+        let is_instance_root = type_name.is_some_and(|name| design_slots(name).is_some());
         if is_instance_root {
-            roots.push(rect);
             ordered.push(("root", rect));
+            has_own_root |= type_name.is_some_and(|name| normalise(name) == wanted);
         }
         let Some(id) = element.id() else {
             return ControlFlow::<()>::Continue(());
         };
         let id = id.as_str();
-        if !is_component_element(id, component) {
+        let Some((owner, _)) = id.split_once("::") else {
             return ControlFlow::Continue(());
+        };
+        let Some(owner_slots) = design_slots(owner) else {
+            return ControlFlow::Continue(());
+        };
+        let of_story = is_component_element(id, component);
+        if of_story {
+            first_of_component.get_or_insert(rect);
         }
-        first_of_component.get_or_insert(rect);
-        if let Some(part) = part_name(id, component, slots) {
+        if let Some(part) = part_name(id, owner, owner_slots) {
             // An element that is both an instance root and named `root` is one part, not two.
-            if !(is_instance_root && part == "root") {
-                named.push((part, rect));
+            if part == "root" && is_instance_root {
+                has_own_root |= of_story;
+            } else {
                 ordered.push((part, rect));
+                has_own_root |= of_story && part == "root";
             }
         }
         ControlFlow::Continue(())
     });
-    let has_root = !roots.is_empty() || named.iter().any(|(part, _)| *part == "root");
-    if let Some(rect) = first_of_component.filter(|_| !has_root) {
+    if let Some(rect) = first_of_component.filter(|_| !has_own_root) {
         ordered.insert(0, ("root", rect));
     }
     let (ox, oy) = origin.unwrap_or((0.0, 0.0));
@@ -1043,6 +1067,7 @@ mod tests {
             Some("leadingIcon")
         );
         assert_eq!(part_name("Button::label", "Button", &slots), Some("label"));
+        assert_eq!(part_name("Button::label-2", "Button", &slots), Some("label"));
         assert_eq!(part_name("Button::root", "Button", &slots), Some("root"));
         assert_eq!(part_name("Button::nope", "Button", &slots), None);
         assert_eq!(part_name("Card::label", "Button", &slots), None);

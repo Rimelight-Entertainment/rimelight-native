@@ -73,13 +73,18 @@ export component AvatarGroup {
     width: root.slots > 0 ? root.d + (root.slots - 1) * root.step : 0px;
     height: root.d > 0px ? root.d : Tokens.size-avatar-md;
 
-    for item[i] in root.items : Avatar {
+    // Only the shown avatars exist, each in its `base`, as on the web.
+    for i in root.shown : base := Rectangle {
         x: i * root.step;
-        visible: i < root.shown;
-        text: item.text;
-        alt: item.alt;
-        size: root.size;
-        color: item.color == UiPalette.none ? root.color : item.color;
+        width: root.d > 0px ? root.d : Tokens.size-avatar-md;
+        height: root.d > 0px ? root.d : Tokens.size-avatar-md;
+
+        Avatar {
+            text: root.items[i].text;
+            alt: root.items[i].alt;
+            size: root.size;
+            color: root.items[i].color == UiPalette.none ? root.color : root.items[i].color;
+        }
     }
 
     // The overflow count after the shown avatars. Hidden when everything is shown.
@@ -94,6 +99,11 @@ export component AvatarGroup {
         border-color: more-style.border-color;
         accessible-role: text;
         accessible-label: "+\{root.overflow}";
+
+        if root.overflow > 0 : more := Rectangle {
+            width: parent.width;
+            height: parent.height;
+        }
 
         Text {
             width: parent.width;

@@ -187,7 +187,7 @@ export component ContentPageView inherits Rectangle {
                     spacing: 6px;
 
                     Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         icon: "arrow-left";
                         aria-label: "Back to \{ContentPageState.header.collection}";
                         tooltip: "Back to \{ContentPageState.header.collection}";
@@ -229,14 +229,14 @@ export component ContentPageView inherits Rectangle {
                     if root.editing : HorizontalLayout {
                         spacing: 2px;
                         Button {
-                            y: (parent.height - self.height) / 2;
+                            cross-axis-self-alignment: center;
                             icon: "plus";
                             aria-label: "Add block";
                             tooltip: "Add block";
                             variant: ButtonVariant.ghost;
                             size: Size.sm;
                             click => { EditorBridge.toolbar("insert"); }}
-                        ToolbarRule { y: (parent.height - self.height) / 2; }
+                        ToolbarRule { cross-axis-self-alignment: center; }
                         // The format buttons give way first on narrow windows (their shortcuts and the selection toolbar remain).
                         if !root.compact : FormatButton { glyph: "B"; tip: "Bold (Ctrl+B)"; weight: 800; clicked => { EditorBridge.toolbar("bold"); } }
                         if !root.compact : FormatButton { glyph: "I"; tip: "Italic (Ctrl+I)"; italic: true; clicked => { EditorBridge.toolbar("italic"); } }
@@ -244,7 +244,7 @@ export component ContentPageView inherits Rectangle {
                         if !root.compact : FormatButton { glyph: "S"; tip: "Strikethrough (Ctrl+Shift+X)"; clicked => { EditorBridge.toolbar("strike"); } }
                         if !root.compact : FormatButton { glyph: "</>"; tip: "Code (Ctrl+E)"; weight: 500; clicked => { EditorBridge.toolbar("code"); } }
                         if !root.compact : Button {
-                            y: (parent.height - self.height) / 2;
+                            cross-axis-self-alignment: center;
                             icon: "link";
                             aria-label: "Link";
                             tooltip: "Link (Ctrl+K)";
@@ -252,16 +252,16 @@ export component ContentPageView inherits Rectangle {
                             size: Size.sm;
                             click => { EditorBridge.toolbar("link"); }}
                         if !root.compact : Button {
-                            y: (parent.height - self.height) / 2;
+                            cross-axis-self-alignment: center;
                             icon: "at-sign";
                             aria-label: "Mention";
                             tooltip: "Mention a page (@)";
                             variant: ButtonVariant.ghost;
                             size: Size.sm;
                             click => { EditorBridge.toolbar("mention"); }}
-                        if !root.compact : ToolbarRule { y: (parent.height - self.height) / 2; }
+                        if !root.compact : ToolbarRule { cross-axis-self-alignment: center; }
                         Button {
-                            y: (parent.height - self.height) / 2;
+                            cross-axis-self-alignment: center;
                             icon: "undo-2";
                             aria-label: "Undo";
                             tooltip: "Undo (Ctrl+Z)";
@@ -269,19 +269,19 @@ export component ContentPageView inherits Rectangle {
                             size: Size.sm;
                             click => { EditorBridge.toolbar("undo"); }}
                         Button {
-                            y: (parent.height - self.height) / 2;
+                            cross-axis-self-alignment: center;
                             icon: "redo-2";
                             aria-label: "Redo";
                             tooltip: "Redo (Ctrl+Shift+Z)";
                             variant: ButtonVariant.ghost;
                             size: Size.sm;
                             click => { EditorBridge.toolbar("redo"); }}
-                        ToolbarRule { y: (parent.height - self.height) / 2; }
+                        ToolbarRule { cross-axis-self-alignment: center; }
                     }
 
                     // Co-editors in this draft.
                     for person in EditorBridge.presence : Rectangle {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         width: 26px;
                         height: 26px;
                         border-radius: 13px;
@@ -298,7 +298,7 @@ export component ContentPageView inherits Rectangle {
                     }
 
                     Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         icon: "message-square";
                         aria-label: "Comments";
                         tooltip: "Comments";
@@ -309,7 +309,7 @@ export component ContentPageView inherits Rectangle {
                             ContentPageState.panel-tab = 2;
                         }}
                     Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         icon: "columns-2";
                         aria-label: "Settings panel";
                         tooltip: ContentPageState.panel-open ? "Hide the settings panel" : "Show the settings panel";
@@ -317,25 +317,25 @@ export component ContentPageView inherits Rectangle {
                         size: Size.sm;
                         click => { ContentPageState.panel-open = !ContentPageState.panel-open; }}
                     Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         label: "Share";
                         variant: ButtonVariant.ghost;
                         size: Size.sm;
                         click => { ContentPageState.share(); }}
                     if !root.editing && ContentPageState.header.can-edit : Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         label: ContentPageState.header.has-draft ? "Continue editing" : "Edit";
                         variant: ButtonVariant.solid;
                         size: Size.sm;
                         click => { ContentPageState.start-edit(); }}
                     if root.editing : Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         label: "Discard";
                         variant: ButtonVariant.ghost;
                         size: Size.sm;
                         click => { ContentPageState.discard(); }}
                     if root.editing : Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         label: "Publish";
                         variant: ButtonVariant.solid;
                         size: Size.sm;
@@ -364,7 +364,7 @@ export component ContentPageView inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
-                        y: (parent.height - self.height) / 2;
+                        cross-axis-self-alignment: center;
                         label: "Catch up";
                         size: Size.sm;
                         click => { ContentPageState.catch-up(); }}

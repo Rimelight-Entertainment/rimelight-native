@@ -109,11 +109,15 @@ fn gallery_wasm(args: &[&str]) -> ExitCode {
     let built = run_step(
         "cargo build rimelight_gallery (wasm32, release)",
         "cargo",
+        // `cargo rustc --crate-type cdylib` builds the library as a cdylib for wasm-bindgen only; a `cdylib` in Cargo.toml
+        // would make every native build link it and collide with the binary's output name.
         &[
-            "build",
+            "rustc",
             "-p",
             "rimelight_gallery",
             "--lib",
+            "--crate-type",
+            "cdylib",
             "--release",
             "--target",
             "wasm32-unknown-unknown",

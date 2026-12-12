@@ -298,8 +298,30 @@ pub fn run(args: &[String], default_stories: Option<&Path>) -> ExitCode {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn main_with(default_stories: Option<&Path>) -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    run(&args, default_stories)
+    // The headless modes compile the whole gallery markup on this thread, which needs more than the 1 MB main stack of a
+    // Windows debug build. They open no window, so they can run on a thread of their own; the window modes stay on main.
+    let headless = args.iter().any(|a| a == "--screenshot" || a == "--capture-all");
+    if !headless {
+        return run(&args, default_stories);
+    }
+    std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new()
+            .name("gallery-capture".into())
+            .stack_size(HEADLESS_STACK_BYTES)
+            .spawn_scoped(scope, || run(&args, default_stories));
+        match worker.map(std::thread::ScopedJoinHandle::join) {
+            Ok(Ok(code)) => code,
+            _ => {
+                eprintln!("rimelight_gallery: the capture thread failed");
+                ExitCode::from(3)
+            }
+        }
+    })
 }
+
+/// Stack of the thread that runs the headless modes.
+#[cfg(not(target_arch = "wasm32"))]
+const HEADLESS_STACK_BYTES: usize = 64 * 1024 * 1024;
 
 /// The web build: the gallery in a canvas, driven from JavaScript (`slint-frame.js`, written by `cargo xtask gallery-wasm`).
 /// The window, the options and the state rules are the harness's and the registry's. This module keeps the window across

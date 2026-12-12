@@ -60,6 +60,8 @@ export component Button {
     in property <string> class;
 
     callback click();
+    // The trigger context's `activated`: Enter or Space on the focused button (an overlay opens on it). A pointer click does not emit it.
+    callback activated();
     // The trigger context's `focus`: an overlay hands keyboard focus back to the button through it.
     callback restore-focus();
 
@@ -335,6 +337,7 @@ export component Button {
         key-pressed(event) => {
             if (event.text == Key.Space || event.text == Key.Return) {
                 root.activate();
+                root.activated();
                 return accept;
             }
             return reject;

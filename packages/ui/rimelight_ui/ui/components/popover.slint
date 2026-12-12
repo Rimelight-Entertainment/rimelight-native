@@ -43,6 +43,8 @@ export component PopoverTrigger inherits Rectangle {
     // The trigger context's `focus`: the popover takes focus here before it opens, so the focus restored on close lands on it.
     callback restore-focus();
     restore-focus => { fs.focus(); }
+    // The trigger context's `activated`: Enter or Space on the focused trigger.
+    callback activated();
 
     ta := TouchArea {
         width: parent.width;
@@ -54,6 +56,13 @@ export component PopoverTrigger inherits Rectangle {
         width: parent.width;
         height: parent.height;
         focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
     }
 
     @children
@@ -177,6 +186,7 @@ export component Popover inherits Rectangle {
                 changed pressed => {
                     root.on-trigger-pressed(self.pressed);
                 }
+                activated => { root.toggle(); }
             }
         }
     }

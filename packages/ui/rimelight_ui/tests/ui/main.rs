@@ -143,8 +143,8 @@ const TESTS: &[(&str, fn())] = &[
         toast::toast_show_focus_actions_timers_and_keyboard,
     ),
     (
-        "tooltip::tooltip_shows_on_focus_and_hover_and_hides_on_escape_blur_and_leave",
-        tooltip::tooltip_shows_on_focus_and_hover_and_hides_on_escape_blur_and_leave,
+        "tooltip::tooltip_shows_on_hover_and_hides_on_leave_and_ignores_empty_body",
+        tooltip::tooltip_shows_on_hover_and_hides_on_leave_and_ignores_empty_body,
     ),
 ];
 

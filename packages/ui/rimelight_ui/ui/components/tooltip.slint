@@ -11,14 +11,16 @@
 // - `open`: the controlled value. True shows the tooltip; `update-open` reports every change of the shown state.
 // - TooltipHub: a press, key, popup or scroll after the hover began hides a hover-shown tooltip.
 //
-// Not built (see the report of the phase 5 tier 1 change): keyboard focus does not show the tooltip, because Slint cannot
-// read the focus of a slotted trigger; the spec's `body` slot (rich content) cannot sit in the overlay, and a slot cannot
-// share the name of the `body` property.
+// Not built: keyboard focus does not show the tooltip (the Tier 1 spec shows it on hover only, though the trigger context
+// carries `focused`); the spec's `body` slot (rich content) cannot sit in the overlay, and a slot cannot share the name of
+// the `body` property.
 import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { TooltipUi } from "@rimelight_design/generated/structs.slint";
 import { Kbd } from "kbd.slint";
+// Typed trigger slot context (generated from the web spec Tooltip.json).
+import { TooltipTriggerContext } from "@rimelight_design/generated/slots.slint";
 
 // The window size, for the tooltip clamp and the overlay defaults (Dialog, Confirm, Slideover, ImageViewer, ToastStack
 // host-width and host-height). Every window root that shows a tooltip or an overlay MUST set it: copy its own width and
@@ -113,6 +115,8 @@ export component Tooltip inherits Rectangle {
     // The hover that began at this TooltipHub tick is still live (no press, key, popup or scroll since).
     property <int> epoch: 0;
     property <bool> live: root.epoch == TooltipHub.dismiss-tick;
+    // The trigger's hovered state (its typed context). The pointer over the enabled trigger.
+    property <bool> trigger-hovered: false;
     // True once the pointer has rested on the trigger for the hover delay.
     property <bool> hover-ready: false;
 
@@ -162,23 +166,24 @@ export component Tooltip inherits Rectangle {
             root.claim();
         }
     }
+    changed trigger-hovered => {
+        if (root.trigger-hovered) {
+            root.epoch = TooltipHub.dismiss-tick;
+        } else {
+            root.hover-ready = false;
+        }
+    }
     changed open => {
         if (root.is-shown) {
             root.claim();
         }
     }
 
-    // Behind the trigger: it sees the pointer over the whole tooltip and reports presses to TooltipHub.
+    // Behind the trigger: it reports presses to TooltipHub. Hover comes from the trigger's context, since the trigger
+    // covers this area.
     hover := TouchArea {
         width: parent.width;
         height: parent.height;
-        changed has-hover => {
-            if (self.has-hover) {
-                root.epoch = TooltipHub.dismiss-tick;
-            } else {
-                root.hover-ready = false;
-            }
-        }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 TooltipHub.pointer-down();
@@ -189,19 +194,23 @@ export component Tooltip inherits Rectangle {
     // Starts while the pointer rests on the trigger, and sets hover-ready when the delay has passed.
     hover-timer := Timer {
         interval: Tokens.motion-slow;
-        running: hover.has-hover && !root.hover-ready && root.body != "";
+        running: root.trigger-hovered && !root.hover-ready && root.body != "";
         triggered => {
             root.hover-ready = true;
         }
     }
 
-    // The caller's trigger.
-    slot trigger;
+    // The caller's trigger. Typed: read-only state (`focused`, `hovered`, `pressed`), as Popover's trigger.
+    slot <TooltipTriggerContext> trigger;
 
     row := HorizontalLayout {
         width: parent.width;
         height: parent.height;
-        trigger {}
+        trigger {
+            changed hovered => {
+                root.trigger-hovered = self.hovered;
+            }
+        }
     }
 }
 

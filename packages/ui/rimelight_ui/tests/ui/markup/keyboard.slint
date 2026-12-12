@@ -10,7 +10,7 @@ export component Form inherits Window {
     // Number of times the Button's clicked callback ran.
     out property <int> clicks: 0;
     // True while the Button owns keyboard focus.
-    out property <bool> button-focused: ok.focused;
+    out property <bool> button-focused: ok.has-focus;
 
     // Test hook: gives the LineEdit the keyboard focus, as a click on the field does.
     public function focus-edit() { edit.focus(); }
@@ -20,7 +20,8 @@ export component Form inherits Window {
             placeholder-text: "name";
         }
         ok := Button {
-            label: "OK";
-            click => { root.clicks += 1; }}
+            text: "OK";
+            clicked => { root.clicks += 1; }
+        }
     }
 }

@@ -416,10 +416,15 @@ export component Menu inherits Rectangle {
     in-out property <string> expanded-id: "";
     out property <bool> menu-open: pop.is-open;
     // However the menu opens (press edge, Down, or open()), it highlights its first selectable row and takes the focus.
+    // Highlights the first selectable row. Called by open() as well as on the press edge, so the highlight is set at once
+    // and does not wait for the `changed` callback to run.
+    function highlight-first() {
+        root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
+    }
     changed menu-open => {
         TooltipHub.popup-event();
         if (root.menu-open) {
-            root.highlight = MenuNav.next-row(root.items, root.rows, -1, 1);
+            root.highlight-first();
             root.focus-request += 1;
         }
     }
@@ -450,6 +455,7 @@ export component Menu inherits Rectangle {
     public function open() {
         if (!pop.is-open && root.items.length > 0) {
             pop.open();
+            root.highlight-first();
         }
     }
 

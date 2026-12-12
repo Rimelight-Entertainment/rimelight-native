@@ -2247,6 +2247,8 @@ mod tests {
         assert_eq!(style.margin[0], -8.0);
         assert_eq!(style.margin[1], 4.0);
         assert_eq!(style.margin[3], 4.0);
+        // AvatarGroup's overlap: a negative end margin on the half-step scale.
+        assert_eq!(box_of("-me-2.5").margin[1], -10.0);
     }
 
     #[test]

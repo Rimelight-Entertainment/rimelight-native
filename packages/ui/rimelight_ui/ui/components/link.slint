@@ -50,6 +50,16 @@ export component Link {
 
     property <length> icon-size: label-style.font-size;
 
+    // The theme's gap (CSS gap) sits only between parts that are drawn: the row has no spacing of its own, because a layout
+    // counts the empty slots as items. Each icon slot carries the gap between it and what is before it (the trailing and
+    // external icons) or after it (the leading icon).
+    property <bool> leading-shown: leading-style.visible && root.leading-icon != "";
+    property <bool> trailing-shown: trailing-style.visible && root.trailing-icon != "";
+    property <bool> external-shown: root.external-name != "";
+    property <length> leading-gap: root.leading-shown && (root.label != "" || root.trailing-shown || root.external-shown) ? root-style.spacing : 0px;
+    property <length> trailing-gap: root.trailing-shown && (root.label != "" || root.leading-shown) ? root-style.spacing : 0px;
+    property <length> external-gap: root.external-shown && (root.label != "" || root.leading-shown || root.trailing-shown) ? root-style.spacing : 0px;
+
     function activate() {
         if (!root.actionable) {
             return;
@@ -91,7 +101,7 @@ export component Link {
     }
 
     content := HorizontalLayout {
-        spacing: root-style.spacing;
+        spacing: 0px;
         alignment: start;
 
         leading {}
@@ -114,19 +124,24 @@ export component Link {
 
         trailing {}
 
-        if root.external-name != "" : external-hint := Image {
-            source: Icons.icon-for(root.external-name);
-            colorize: label-style.color;
-            width: root.icon-size;
-            height: root.icon-size;
-            y: (parent.height - self.height) / 2;
+        if root.external-shown : external-hint := Rectangle {
+            width: root.external-gap + root.icon-size;
+
+            Image {
+                source: Icons.icon-for(root.external-name);
+                colorize: label-style.color;
+                x: root.external-gap;
+                width: root.icon-size;
+                height: root.icon-size;
+                y: (parent.height - self.height) / 2;
+            }
         }
     }
 
     // The leading slot: the icon. A caller who fills the slot replaces this default content.
     slot leading << leading-default := Rectangle {
-        visible: leading-style.visible && root.leading-icon != "";
-        width: self.visible ? root.icon-size : 0px;
+        visible: root.leading-shown;
+        width: self.visible ? root.icon-size + root.leading-gap : 0px;
 
         if root.leading-icon != "" : leading-icon := Image {
             source: Icons.icon-for(root.leading-icon);
@@ -139,12 +154,13 @@ export component Link {
 
     // The trailing slot: the icon. A caller who fills the slot replaces this default content.
     slot trailing << trailing-default := Rectangle {
-        visible: trailing-style.visible && root.trailing-icon != "";
-        width: self.visible ? root.icon-size : 0px;
+        visible: root.trailing-shown;
+        width: self.visible ? root.icon-size + root.trailing-gap : 0px;
 
         if root.trailing-icon != "" : trailing-icon := Image {
             source: Icons.icon-for(root.trailing-icon);
             colorize: label-style.color;
+            x: root.trailing-gap;
             width: root.icon-size;
             height: root.icon-size;
             y: (parent.height - self.height) / 2;

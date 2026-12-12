@@ -2,7 +2,7 @@
 // element or on its own. Static only; a status dot is StatusDot. The look comes from the theme slots "root", "label",
 // "leading-slot", "leading-icon", "leading-avatar", "trailing-slot" and "trailing-icon" through Ui.box and Ui.text.
 // The utility string `class` applies to the root slot (and inherits into the label, as CSS does).
-import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size, BadgeVariant, BadgeShape } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -93,9 +93,16 @@ export component Badge {
     width: Math.max(root-style.min-width, row.preferred-width);
     height: Math.max(root-style.min-height, row.preferred-height);
 
+    // The theme's gap (CSS gap) sits only between parts that are drawn: the row has no spacing of its own, because a layout
+    // counts the empty slots as items. The leading slot carries the gap after it and the trailing slot the gap before it.
+    property <bool> leading-shown: leading-slot-style.visible && (root.avatar.width > 0 || root.leading-icon != "");
+    property <bool> trailing-shown: trailing-slot-style.visible && root.trailing-icon != "";
+    property <length> leading-gap: root.leading-shown && (root.label != "" || root.trailing-shown) ? root-style.spacing : 0px;
+    property <length> trailing-gap: root.trailing-shown && (root.label != "" || root.leading-shown) ? root-style.spacing : 0px;
+
     slot leading << leading-default := Rectangle {
-        visible: leading-slot-style.visible && (root.avatar.width > 0 || root.leading-icon != "");
-        width: self.visible ? root.leading-size : 0px;
+        visible: root.leading-shown;
+        width: self.visible ? root.leading-size + root.leading-gap : 0px;
         height: root.leading-size;
 
         if root.avatar.width > 0 : leading-avatar := Image {
@@ -115,13 +122,14 @@ export component Badge {
     }
 
     slot trailing << trailing-default := Rectangle {
-        visible: trailing-slot-style.visible && root.trailing-icon != "";
-        width: self.visible ? root.trailing-size : 0px;
+        visible: root.trailing-shown;
+        width: self.visible ? root.trailing-size + root.trailing-gap : 0px;
         height: root.trailing-size;
 
         if root.trailing-icon != "" : trailing-icon := Image {
             source: Icons.icon-for(root.trailing-icon);
             colorize: label-style.color;
+            x: root.trailing-gap;
             width: root.trailing-size;
             height: root.trailing-size;
         }
@@ -140,6 +148,18 @@ export component Badge {
         width: parent.width;
         height: parent.height;
 
+        // The ring (the web `ring ring-inset` utilities of the outline and subtle variants).
+        ring := Rectangle {
+            x: -(root-style.outline-offset + root-style.outline-width);
+            y: -(root-style.outline-offset + root-style.outline-width);
+            width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+            height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+            visible: root-style.outline-width > 0px;
+            border-width: root-style.outline-width;
+            border-color: root-style.outline-color;
+            border-radius: root-style.radius-top-left;
+        }
+
         row := HorizontalLayout {
             width: parent.width;
             height: parent.height;
@@ -147,7 +167,7 @@ export component Badge {
             padding-top: root-style.padding-top;
             padding-right: root-style.padding-right;
             padding-bottom: root-style.padding-bottom;
-            spacing: root-style.spacing;
+            spacing: 0px;
             alignment: root-style.alignment;
 
             // Custom content before the label. The default is the avatar, else the leading icon.
@@ -160,6 +180,7 @@ export component Badge {
                 font-italic: label-style.font-italic;
                 color: label-style.color;
                 font-size: label-style.font-size;
+                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
                 font-weight: label-style.font-weight;
                 letter-spacing: label-style.letter-spacing;
                 wrap: label-style.wrap;

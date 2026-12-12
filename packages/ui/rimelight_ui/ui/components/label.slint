@@ -1,12 +1,15 @@
 // Label. Spec: packages/design/spec/components/Label.json (web RLLabel). A text label. The spec's `for` prop is not declared:
 // `for` is a Slint keyword, so it cannot name a property (reported). The text is the caller's `children`, styled by the
 // theme's "label" root through Ui.box and Ui.text for the size.
-import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { LabelUi } from "@rimelight_design/generated/structs.slint";
 
 export component Label {
     in property <Size> size: Size.md;
+    // The label text, drawn with the theme's text style (weight, size, line height and colour; Slint text does not inherit
+    // from its parent as CSS does). A caller's own children (@children) are placed after it.
+    in property <string> text;
     // Disabled draws the theme disabled state.
     in property <bool> disabled: false;
     // The web `class` prop: utilities appended to the root slot.
@@ -22,7 +25,10 @@ export component Label {
     property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: root.disabled };
     property <BoxStyle> root-style: Ui.box("label", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
 
-    accessible-role: text;
+    property <UiTextStyle> text-style: Ui.text("label", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
     width: content.preferred-width;
     height: content.preferred-height;
 
@@ -41,6 +47,19 @@ export component Label {
         padding-right: root-style.padding-right;
         padding-bottom: root-style.padding-bottom;
         alignment: start;
+
+        if root.text != "" : label-text := Text {
+            visible: text-style.visible;
+            text: text-style.uppercase ? root.text.to-uppercase() : (text-style.lowercase ? root.text.to-lowercase() : root.text);
+            color: text-style.color;
+            font-family: text-style.font-family;
+            font-italic: text-style.font-italic;
+            font-size: text-style.font-size;
+            font-weight: text-style.font-weight;
+            line-height-factor: UiText.line-height-factor(text-style.line-height, text-style.font-size);
+            letter-spacing: text-style.letter-spacing;
+            vertical-alignment: center;
+        }
 
         @children
     }

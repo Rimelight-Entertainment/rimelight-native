@@ -4,7 +4,7 @@
 //
 // Corner overlays: `badge` marks the top right corner with text; `indicator` shows a short text bubble on a corner. Both
 // draw the theme "badge" and "indicator" slots. Slint cannot load an image from a runtime string, so `src` is an image property.
-import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { UiPalette, Size, AvatarIndicatorPosition } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -82,13 +82,16 @@ export component Avatar {
     property <UiTextStyle> badge-text-style: Ui.text("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), root.ui.badge, root.rest, root.rest, Ui.env);
     property <UiTextStyle> indicator-text-style: Ui.text("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), root.ui.indicator, root.rest, root.rest, Ui.env);
 
+    // The icon size is the Icon component's (the web draws RLIcon at its default md size), not a fraction of the avatar.
+    property <BoxStyle> icon-theme-style: Ui.box("icon", "root", "size=md", "", root.rest, root.rest, Ui.env);
     // The avatar's diameter: the theme's size, or the medium token when the theme sets none.
     property <length> d: root-style.width > 0px ? root-style.width : Tokens.size-avatar-md;
     // The corner overlay sizes: the bubble is its text plus the theme's padding.
-    property <length> badge-w: badge-text.preferred-width + badge-style.padding-left + badge-style.padding-right;
-    property <length> badge-h: badge-text.preferred-height + badge-style.padding-top + badge-style.padding-bottom;
-    property <length> indicator-w: indicator-text.preferred-width + indicator-style.padding-left + indicator-style.padding-right;
-    property <length> indicator-h: indicator-text.preferred-height + indicator-style.padding-top + indicator-style.padding-bottom;
+    // The theme's min-w-4 and h-4 are floors under the text plus padding.
+    property <length> badge-w: Math.max(badge-style.min-width, badge-text.preferred-width + badge-style.padding-left + badge-style.padding-right);
+    property <length> badge-h: Math.max(badge-style.height, badge-text.preferred-height + badge-style.padding-top + badge-style.padding-bottom);
+    property <length> indicator-w: Math.max(indicator-style.min-width, indicator-text.preferred-width + indicator-style.padding-left + indicator-style.padding-right);
+    property <length> indicator-h: Math.max(indicator-style.height, indicator-text.preferred-height + indicator-style.padding-top + indicator-style.padding-bottom);
 
     accessible-role: image;
     accessible-label: root.alt != "" ? root.alt : root.text;
@@ -102,7 +105,7 @@ export component Avatar {
             height: root.d;
             background: transparent;
 
-            fallback := Rectangle {
+            disc := Rectangle {
                 width: parent.width;
                 height: parent.height;
                 border-radius: self.height / 2;
@@ -115,10 +118,15 @@ export component Avatar {
                     height: parent.height;
                     image-fit: cover;
                 }
-                fallback-text := Text {
+                // The part `fallback` is the initials' text box (the web span around the text), centred in the disc.
+                fallback := Text {
                     visible: root.src.width <= 0 && root.text != "";
-                    width: parent.width;
-                    height: parent.height;
+                    width: Math.min(self.preferred-width, parent.width);
+                    height: self.preferred-height;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    overflow: elide;
+                    line-height-factor: UiText.line-height-factor(fallback-style.line-height, fallback-style.font-size);
                     text: root.text;
                     color: fallback-style.color;
                     font-family: fallback-style.font-family;
@@ -127,10 +135,11 @@ export component Avatar {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                if root.src.width <= 0 && root.text == "" && root.icon != "" : icon := Image {
-                    source: Icons.icon-for(root.icon);
+                // No image and no text: the icon, or the user icon when none is given (as the web).
+                if root.src.width <= 0 && root.text == "" : icon := Image {
+                    source: Icons.icon-for(root.icon != "" ? root.icon : "user");
                     colorize: fallback-style.color;
-                    width: icon-style.width > 0px ? icon-style.width : root.d / 2;
+                    width: icon-style.width > 0px ? icon-style.width : root.icon-theme-style.width;
                     height: self.width;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;

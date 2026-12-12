@@ -1,13 +1,15 @@
 // Kbd. Spec: packages/design/spec/components/Kbd.json (web RLKbd). A keyboard key or shortcut: one Kbd per key, the caller
-// passes the key text as its children (`Kbd { Text { text: "Ctrl"; } }`). Not interactive.
+// passes the key text as `text` (`Kbd { text: "Ctrl"; }`). Not interactive.
 //
-// Paint and size come only from the theme ("kbd" root, through Ui.box). The children are the caller's own elements, so
-// their text takes no theme style natively.
-import { Ui, UiState, BoxStyle } from "../ui.slint";
+// Paint and size come only from the theme ("kbd" root, through Ui.box). `text` is drawn with the theme text style; children are the caller's own elements and take no theme style.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { KbdVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { KbdUi } from "@rimelight_design/generated/structs.slint";
 
 export component Kbd {
+    // The key text, drawn with the theme's text style (size, weight, uppercase, colour); Slint text does not inherit from
+    // its parent as CSS does. A caller's own children (@children) are placed after it.
+    in property <string> text;
     in property <KbdVariant> variant: KbdVariant.outline;
     in property <UiPalette> color: UiPalette.primary;
     in property <Size> size: Size.md;
@@ -34,6 +36,8 @@ export component Kbd {
     property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
     property <BoxStyle> root-style: Ui.box("kbd", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
 
+    property <UiTextStyle> text-style: Ui.text("kbd", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+
     // Takes its own width and no more: a layout beside it (a row's text) must not give it the free space.
     horizontal-stretch: 0;
     width: root-style.width > 0px ? root-style.width : content.preferred-width;
@@ -52,6 +56,18 @@ export component Kbd {
         border-top-right-radius: root-style.radius-top-right;
         border-bottom-left-radius: root-style.radius-bottom-left;
         border-bottom-right-radius: root-style.radius-bottom-right;
+
+        // The ring (the web `ring ring-inset` utilities of the outline and subtle variants).
+        ring := Rectangle {
+            x: -(root-style.outline-offset + root-style.outline-width);
+            y: -(root-style.outline-offset + root-style.outline-width);
+            width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+            height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+            visible: root-style.outline-width > 0px;
+            border-width: root-style.outline-width;
+            border-color: root-style.outline-color;
+            border-radius: root-style.radius-top-left;
+        }
     }
 
     content := HorizontalLayout {
@@ -60,6 +76,19 @@ export component Kbd {
         padding-right: root-style.padding-right;
         padding-bottom: root-style.padding-bottom;
         alignment: center;
+
+        if root.text != "" : key-text := Text {
+            visible: text-style.visible;
+            text: text-style.uppercase ? root.text.to-uppercase() : (text-style.lowercase ? root.text.to-lowercase() : root.text);
+            color: text-style.color;
+            font-family: text-style.font-family;
+            font-italic: text-style.font-italic;
+            font-size: text-style.font-size;
+            line-height-factor: UiText.line-height-factor(text-style.line-height, text-style.font-size);
+            font-weight: text-style.font-weight;
+            letter-spacing: text-style.letter-spacing;
+            vertical-alignment: center;
+        }
 
         @children
     }

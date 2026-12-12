@@ -21,6 +21,8 @@ fn add_button_point() -> LogicalPosition {
 pub fn tooltip_shows_on_hover_and_hides_on_leave_and_ignores_empty_body() {
     crate::support::init();
     let ui = TipForm::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the form");
 
     // Nothing shown before any pointer movement.

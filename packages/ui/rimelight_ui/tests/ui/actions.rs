@@ -27,6 +27,8 @@ fn press(ui: &ActionsForm, key: Key) {
 pub fn action_components_click_keys_and_labels() {
     crate::support::init();
     let ui = ActionsForm::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the form");
 
     // Pointer: a click fires the enabled button. Disabled and loading do not fire.

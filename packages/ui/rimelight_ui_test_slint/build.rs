@@ -48,7 +48,7 @@ fn main() {
 
     let mods: String = names
         .iter()
-        .map(|n| format!("#[allow(unsafe_code)]\npub mod {n} {{\n    include!(concat!(env!(\"OUT_DIR\"), \"/{n}.rs\"));\n}}\n"))
+        .map(|n| format!("#[allow(unsafe_code)]\npub mod {n} {{\n    include!(concat!(env!(\"OUT_DIR\"), \"/{n}.rs\"));\n\n    // The resolver of the `Ui` global. A test calls `style::install_ui(&ui, |_| {{}})` and `style::install_ui_strings(&ui, false)` right after `new()`, as an app does. Without it `Ui.box` returns an all-zero style: zero size and not visible.\n    pub mod style {{\n        use super::*;\n        rimelight_ui_kit::wire_ui!(Ui, UiState, UiEnv, BoxStyle, UiTextStyle, Router, CursorKind);\n        rimelight_ui_kit::wire_ui_strings!(UiStrings);\n    }}\n}}\n"))
         .collect();
     fs::write(out.join("mods.rs"), mods).expect("write mods.rs");
 }

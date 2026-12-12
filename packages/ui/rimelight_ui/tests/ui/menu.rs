@@ -90,6 +90,8 @@ pub fn click_outside<C: slint::ComponentHandle>(ui: &C) {
 pub fn menu_with_real_key_and_pointer_events() {
     crate::support::init();
     let ui = MenuForm::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     // The Rust side wires the row callbacks of the window, as the gallery does.
     wire_nav(&ui.global::<MenuNav>());
     ui.show().expect("show the form");

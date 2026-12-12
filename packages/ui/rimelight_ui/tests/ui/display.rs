@@ -25,6 +25,8 @@ fn press(ui: &DisplayForm, key: Key) {
 pub fn display_components_cap_remove_and_split() {
     crate::support::init();
     let ui = DisplayForm::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the form");
 
     // Badge capping: the caller formats the overflow with the Rust rule, and the Badge shows the text it is given.

@@ -50,6 +50,8 @@ pub fn click_outside<C: slint::ComponentHandle>(ui: &C) {
 pub fn popover_with_real_key_and_pointer_events() {
     crate::support::init();
     let ui = PopoverForm::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the form");
 
     // Closed at the start.

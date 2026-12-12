@@ -42,6 +42,8 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
 
     // Open moves focus inside; Tab cycles through the stops and never reaches the page behind.
     let ui = DialogForm::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the form");
     assert!(!ui.get_open(), "the dialog starts closed");
 
@@ -138,6 +140,8 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
 
     // dismissible(false): Escape and a scrim click do nothing; the close control still closes.
     let locked = DialogForm::new().expect("create the locked form");
+    style::install_ui(&locked, |_| {});
+    style::install_ui_strings(&locked, false);
     locked.show().expect("show the locked form");
     locked.set_dismissible(false);
     locked.invoke_click_open();
@@ -173,6 +177,8 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
 // dialog, like the first.
 fn dialog_from_a_menu_reopens_after_a_scrim_click() {
     let ui = MenuDialogForm::new().expect("create the menu form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the menu form");
     let trigger = LogicalPosition::new(60.0, 35.0);
     let row = LogicalPosition::new(100.0, 90.0);
@@ -235,6 +241,8 @@ fn click_menu_row(ui: &AppMenuDialogForm, label: &str) {
 // control, as many times as the user asks.
 fn app_menu_dialogs_reopen_after_closing() {
     let ui = AppMenuDialogForm::new().expect("create the app menu form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the app menu form");
     let scrim = LogicalPosition::new(20.0, 760.0);
     for round in 1..=3 {
@@ -270,6 +278,8 @@ fn app_menu_dialogs_reopen_after_closing() {
 // centred inside the window. (A 10000px default put it off screen.)
 fn default_host_size_keeps_the_panel_in_the_window() {
     let ui = DefaultSizeForm::new().expect("create the default-size form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the default-size form");
     ui.invoke_open_dlg();
     settle();
@@ -282,6 +292,8 @@ fn default_host_size_keeps_the_panel_in_the_window() {
 
 fn confirm_dialog_fires_once_and_cancel_does_not_confirm() {
     let ui = ConfirmForm::new().expect("create the confirm form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
     ui.show().expect("show the confirm form");
 
     // Confirm fires once and closes.

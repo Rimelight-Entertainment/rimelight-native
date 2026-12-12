@@ -111,6 +111,8 @@ pub fn visible_rows_hide_children_of_collapsed_nodes() {
 pub fn tier2_batch3_components_keys_and_callbacks() {
     crate::support::init();
     let ui = T3Form::new().expect("create the form");
+    style::install_ui(&ui, |_| {});
+    style::install_ui_strings(&ui, false);
 
     ui.set_tool_items(ModelRc::new(VecModel::from(vec![
         item("Add", true, false),

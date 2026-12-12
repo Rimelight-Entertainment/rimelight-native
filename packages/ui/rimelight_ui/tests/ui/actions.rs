@@ -77,14 +77,13 @@ pub fn action_components_click_keys_and_labels() {
         "Space activates the focused button"
     );
 
-    // Tab skips the disabled button and lands on the loading button, which still takes focus but does not fire.
+    // Disabled and loading buttons leave the tab order (the spec): Tab skips both and lands on the icon button.
     press(&ui, Key::Tab);
     assert!(!ui.get_save_focused());
-    press(&ui, Key::Return);
     assert_eq!(
         ui.get_loading_clicks(),
         0,
-        "Enter does not fire a loading button"
+        "Tab skipped the loading button"
     );
     assert_eq!(
         ui.get_disabled_clicks(),
@@ -93,7 +92,6 @@ pub fn action_components_click_keys_and_labels() {
     );
 
     // The icon button takes Tab focus and Space activates it.
-    press(&ui, Key::Tab);
     press(&ui, Key::Space);
     assert_eq!(ui.get_close_clicks(), 1, "Space activates the icon button");
 

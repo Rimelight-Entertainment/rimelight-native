@@ -16,6 +16,63 @@ fn settle() {
     slint::platform::update_timers_and_animations();
 }
 
+/// Wires the `MenuNav` callbacks of this test window to the plain-Rust rules in `rimelight_ui_kit::menu`, as `menu.rs` does
+/// (the help menu lists no rows until the Rust side flattens its items).
+fn wire_nav(nav: &MenuNav) {
+    use rimelight_ui_kit::menu::{self as rules, Entry, Kind, Row};
+    use slint::Model as _;
+
+    fn entries(items: &slint::ModelRc<MenuItem>) -> Vec<Entry> {
+        let list: Vec<MenuItem> = items.iter().collect();
+        list.iter()
+            .map(|item| Entry {
+                id: item.id.to_string(),
+                kind: match item.kind {
+                    MenuItemKind::Separator => Kind::Separator,
+                    MenuItemKind::Group => Kind::Heading,
+                    _ if !item.id.is_empty() && list.iter().any(|other| other.parent == item.id) => Kind::Submenu,
+                    _ => Kind::Item,
+                },
+                disabled: item.disabled,
+                parent: item.parent.to_string(),
+            })
+            .collect()
+    }
+    fn rows(rows: &slint::ModelRc<MenuRow>) -> Vec<Row> {
+        rows.iter()
+            .map(|row| Row {
+                index: row.index,
+                depth: row.depth,
+                expanded: row.expanded,
+                submenu: row.submenu,
+            })
+            .collect()
+    }
+
+    nav.on_flatten(|items, expanded| {
+        let out: Vec<MenuRow> = rules::flatten(&entries(&items), expanded.as_str())
+            .into_iter()
+            .map(|row| MenuRow {
+                index: row.index,
+                depth: row.depth,
+                expanded: row.expanded,
+                submenu: row.submenu,
+            })
+            .collect();
+        slint::ModelRc::new(slint::VecModel::from(out))
+    });
+    nav.on_next_row(|items, rs, from, dir| {
+        rules::next_row(&entries(&items), &rows(&rs), from, dir)
+    });
+    nav.on_row_of_id(|items, rs, id| rules::row_of_id(&entries(&items), &rows(&rs), id.as_str()));
+    nav.on_first_child_row(|items, rs, parent| {
+        rules::first_child_row(&entries(&items), &rows(&rs), parent)
+    });
+    nav.on_list_height(|items, rs, item_height, rule_height| {
+        rules::list_height(&entries(&items), &rows(&rs), item_height, rule_height)
+    });
+}
+
 pub fn press_special<C: slint::ComponentHandle>(ui: &C, key: Key) {
     let text: SharedString = key.into();
     ui.window()
@@ -243,6 +300,7 @@ fn app_menu_dialogs_reopen_after_closing() {
     let ui = AppMenuDialogForm::new().expect("create the app menu form");
     style::install_ui(&ui, |_| {});
     style::install_ui_strings(&ui, false);
+    wire_nav(&ui.global::<MenuNav>());
     ui.show().expect("show the app menu form");
     let scrim = LogicalPosition::new(20.0, 760.0);
     for round in 1..=3 {

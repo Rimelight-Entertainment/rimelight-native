@@ -998,22 +998,6 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "components/spike-button-card",
-        title: "Spike: Button and Card",
-        section: Section::Components,
-        variants: &[
-            DEFAULT,
-            Variant {
-                name: "text",
-                after_render: AfterRender::None,
-            },
-            Variant {
-                name: "stress",
-                after_render: AfterRender::None,
-            },
-        ],
-    }),
-    Entry::Own(Story {
         id: "components/spike-overlays",
         title: "Spike: overlays",
         section: Section::Components,

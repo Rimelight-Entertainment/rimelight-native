@@ -23,8 +23,6 @@ const COVERED_BY: &[(&str, &str)] = &[
     ("TabBar", "shell/tabs-split"),
     ("SplitPane", "shell/tabs-split"),
     ("TabStrip", "components/tabs"),
-    ("Button", "components/spike-button-card"),
-    ("Card", "components/spike-button-card"),
     ("Dialog", "components/spike-overlays"),
     ("Menu", "components/spike-overlays"),
 ];

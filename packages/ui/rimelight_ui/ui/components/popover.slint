@@ -41,8 +41,8 @@ export component PopoverTrigger inherits Rectangle {
     out property <bool> hovered: ta.has-hover;
     out property <bool> focused: fs.has-focus;
     // The trigger context's `focus`: the popover takes focus here before it opens, so the focus restored on close lands on it.
-    callback focus();
-    focus => { fs.focus(); }
+    callback restore-focus();
+    restore-focus => { fs.focus(); }
 
     ta := TouchArea {
         width: parent.width;
@@ -107,7 +107,7 @@ export component Popover inherits Rectangle {
     public function open() {
         if (!pop.is-open) {
             // The trigger takes the focus first, so the focus the core restores on close is the trigger's.
-            trigger.focus();
+            trigger.restore-focus();
             pop.show();
             root.focus-request += 1;
         }

@@ -311,10 +311,17 @@ impl Kind {
     }
 }
 
-/// Whether a spec prop applies to Slint: no `platforms` list, or one that names `slint`.
 /// The read-only state a trigger exposes to the overlay that owns it (the spec's `trigger` slot context): not component API.
 const TRIGGER_STATE: &[&str] = &["hovered", "focused", "pressed"];
 
+/// The callbacks a trigger component (Button...) implements for the overlay that owns it (the same slot context): not
+/// component API either.
+const TRIGGER_CALLBACKS: &[&str] = &["activated", "restore-focus"];
+
+/// Marker of the compile error for a component with a typed slot, which the interpreter cannot load on its own.
+const TYPED_SLOT_ERROR: &str = "Typed slot";
+
+/// Whether a spec prop applies to Slint: no `platforms` list, or one that names `slint`.
 fn applies_to_slint(prop: &Json) -> bool {
     prop["platforms"]
         .as_array()
@@ -375,21 +382,155 @@ fn load(import: &str, name: &str) -> Result<ComponentDefinition, String> {
         .ok_or_else(|| format!("{name} is not exported"))
 }
 
+/// Replaces comments and string literals with spaces, so a scan of the text sees only code.
+fn blank_comments_and_strings(src: &str) -> String {
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let next = chars.get(i + 1).copied();
+        match (chars[i], next) {
+            ('/', Some('/')) => {
+                while i < chars.len() && chars[i] != '\n' {
+                    out.push(' ');
+                    i += 1;
+                }
+            }
+            ('/', Some('*')) => {
+                out.push_str("  ");
+                i += 2;
+                while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                    out.push(' ');
+                    i += 1;
+                }
+                out.push_str("  ");
+                i += 2;
+            }
+            ('"', _) => {
+                out.push(' ');
+                i += 1;
+                while i < chars.len() && chars[i] != '"' {
+                    let skip = if chars[i] == '\\' { 2 } else { 1 };
+                    out.push_str(&" ".repeat(skip));
+                    i += skip;
+                }
+                out.push(' ');
+                i += 1;
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+fn is_ident(c: char) -> bool {
+    c.is_alphanumeric() || c == '-' || c == '_'
+}
+
+fn skip_space(chars: &[char], i: &mut usize) {
+    while chars.get(*i).is_some_and(|c| c.is_whitespace()) {
+        *i += 1;
+    }
+}
+
+fn read_word(chars: &[char], i: &mut usize) -> String {
+    let start = *i;
+    while chars.get(*i).copied().is_some_and(is_ident) {
+        *i += 1;
+    }
+    chars[start..*i].iter().collect()
+}
+
+/// The public API of `export component <name>` read from Slint source text: the kebab names of its `in`, `in-out` and
+/// `out` properties and of its callbacks. Plain `property` is private and skipped. None when the component is not found.
+fn source_api(src: &str, name: &str) -> Option<(BTreeSet<String>, BTreeSet<String>)> {
+    let code = blank_comments_and_strings(src);
+    let header = format!("component {name}");
+    let start = code.match_indices(&header).find_map(|(at, _)| {
+        let after = code[at + header.len()..].chars().next();
+        (code[..at].trim_end().ends_with("export") && !after.is_some_and(is_ident)).then_some(at + header.len())
+    })?;
+    let open = start + code[start..].find('{')?;
+    let chars: Vec<char> = code[open..].chars().collect();
+    let (mut props, mut callbacks) = (BTreeSet::new(), BTreeSet::new());
+    let (mut depth, mut i) = (0usize, 0usize);
+    while i < chars.len() {
+        match chars[i] {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            c if depth == 1 && is_ident(c) && (i == 0 || !is_ident(chars[i - 1])) => {
+                let word = read_word(&chars, &mut i);
+                skip_space(&chars, &mut i);
+                let mut peek = i;
+                match word.as_str() {
+                    "in" | "in-out" | "out" if read_word(&chars, &mut peek) == "property" => {
+                        read_word(&chars, &mut i);
+                        skip_space(&chars, &mut i);
+                        if chars.get(i) == Some(&'<') {
+                            let mut angle = 0;
+                            while i < chars.len() {
+                                match chars[i] {
+                                    '<' => angle += 1,
+                                    '>' if chars[i - 1] != '-' => angle -= 1,
+                                    _ => {}
+                                }
+                                i += 1;
+                                if angle == 0 {
+                                    break;
+                                }
+                            }
+                            skip_space(&chars, &mut i);
+                        }
+                        props.insert(read_word(&chars, &mut i).replace('_', "-"));
+                    }
+                    "callback" => {
+                        callbacks.insert(read_word(&chars, &mut i).replace('_', "-"));
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    Some((props, callbacks))
+}
+
 /// Checks one spec against its Slint component. `Err` means the component could not be loaded at all; `Ok` holds
-/// every mismatch found (possibly none).
-fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<Vec<(Kind, String)>, String> {
+/// every mismatch found (possibly none) and whether the component was checked from its source text, which happens
+/// for a component with a typed slot (the interpreter cannot compile it alone). A source check compares names only.
+fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<(Vec<(Kind, String)>, bool), String> {
     let entry = entry_of(path, spec);
     let file = find_slint(files, &entry)
         .ok_or_else(|| format!("no Slint file under packages/ui named {}", slint_names(&entry).join(" or ")))?;
     let import = import_path(&file)
         .ok_or_else(|| format!("{} is outside the rimelight_ui and rimelight_shell libraries", file.display()))?;
-    let definition = load(&import, &entry.name)?;
-    let instance = definition
-        .create()
-        .map_err(|e| format!("creating an instance failed: {e}"))?;
-
-    let actual: BTreeMap<String, ValueType> = definition.properties().collect();
-    let callbacks: BTreeSet<String> = definition.callbacks().collect();
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let (actual, callbacks, instance, from_source) = match load(&import, &entry.name) {
+        Ok(definition) => {
+            let instance = definition
+                .create()
+                .map_err(|e| format!("creating an instance failed: {e}"))?;
+            let actual: BTreeMap<String, ValueType> = definition.properties().collect();
+            (actual, definition.callbacks().collect::<BTreeSet<String>>(), Some(instance), false)
+        }
+        Err(e) if e.contains(TYPED_SLOT_ERROR) => {
+            let (props, callbacks) = source_api(&text, &entry.name)
+                .ok_or_else(|| format!("typed slot, and no `export component {}` in {}", entry.name, file.display()))?;
+            // Without types: the type check below finds nothing to compare.
+            (props.into_iter().map(|p| (p, ValueType::Void)).collect(), callbacks, None, true)
+        }
+        Err(e) => return Err(e),
+    };
     let models: BTreeSet<String> = spec["model"]
         .as_array()
         .into_iter()
@@ -423,7 +564,7 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<Vec<(Kind, 
             out.push((Kind::ExtraProp, name.clone()));
         }
     }
-    for p in &props {
+    for p in props.iter().filter(|_| !from_source) {
         let Some(raw) = p["name"].as_str() else {
             continue;
         };
@@ -452,7 +593,7 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<Vec<(Kind, 
         if want.is_null() {
             continue;
         }
-        let Ok(have) = instance.get_property(&k) else {
+        let Some(Ok(have)) = instance.as_ref().map(|i| i.get_property(&k)) else {
             continue;
         };
         if same_default(want, &have) == Some(false) {
@@ -482,19 +623,18 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<Vec<(Kind, 
         }
     }
     for cb in &callbacks {
-        if !expected_callbacks.contains(cb) {
+        if !expected_callbacks.contains(cb) && !TRIGGER_CALLBACKS.contains(&cb.as_str()) {
             out.push((Kind::ExtraCallback, cb.clone()));
         }
     }
 
     // Slots: the interpreter does not expose slots, so a slot is found by its `slot <name>;` declaration in the
     // component's own file. The default slot (`children`) is `@children` and is not checked.
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
     for slot in spec["slots"].as_array().into_iter().flatten().filter(|s| applies_to_slint(s)) {
         let Some(name) = slot["name"].as_str() else {
             continue;
         };
-        if name != "children" && !text.contains(&format!("slot {}", kebab(name))) {
+        if name != "children" && !declares_slot(&text, &kebab(name)) {
             out.push((
                 Kind::MissingSlot,
                 format!("{name}: no `slot {}` in {}", kebab(name), file.display()),
@@ -513,13 +653,27 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<Vec<(Kind, 
         }
     }
 
-    Ok(out)
+    Ok((out, from_source))
 }
 
 fn find_named<'a>(files: &'a [PathBuf], file_name: &str) -> Option<&'a PathBuf> {
     files
         .iter()
         .find(|f| f.file_name().is_some_and(|n| n == file_name))
+}
+
+/// Whether `text` declares `slot <name>` or the typed form `slot <Interface> <name>` (named slots, parity plan 4.4).
+fn declares_slot(text: &str, name: &str) -> bool {
+    text.match_indices("slot ").any(|(at, _)| {
+        let rest = text[at + 5..].trim_start();
+        let rest = if rest.starts_with('<') {
+            rest.split_once('>').map_or("", |(_, after)| after.trim_start())
+        } else {
+            rest
+        };
+        rest.strip_prefix(name)
+            .is_some_and(|after| !after.starts_with(|c: char| c.is_alphanumeric() || c == '-'))
+    })
 }
 
 /// Report-mode conformance: the Slint components against the spec (parity plan, 4.9).
@@ -562,7 +716,7 @@ fn slint_conformance_report() {
     };
 
     let mut checked = 0;
-    let mut groups: Vec<(String, Option<u8>, Vec<(Kind, String)>)> = Vec::new();
+    let mut groups: Vec<(String, Option<u8>, bool, Vec<(Kind, String)>)> = Vec::new();
     let mut not_loaded = Vec::new();
     let mut failing = Vec::new();
     for (path, spec) in &spec_list {
@@ -573,7 +727,7 @@ fn slint_conformance_report() {
         let tier = tier_of(name.as_str());
         let done = spec["platforms"]["slint"] == "done";
         match check_spec(path, spec, &files) {
-            Ok(mut findings) => {
+            Ok((mut findings, from_source)) => {
                 checked += 1;
                 if findings.is_empty() {
                     continue;
@@ -582,7 +736,7 @@ fn slint_conformance_report() {
                 if tier.is_some_and(|t| FAILING_TIERS.contains(&t)) {
                     failing.push(name.clone());
                 }
-                groups.push((name, tier, findings));
+                groups.push((name, tier, from_source, findings));
             }
             Err(reason) if done => harness_errors.push(format!("{name} is done on Slint but {reason}")),
             Err(reason) => not_loaded.push(format!("{name}: {reason}")),
@@ -594,9 +748,10 @@ fn slint_conformance_report() {
         groups.len(),
         not_loaded.len()
     );
-    for (name, tier, findings) in &groups {
+    for (name, tier, from_source, findings) in &groups {
         let tier = tier.map_or_else(|| "untiered".to_string(), |t| format!("tier {t}"));
-        report.push_str(&format!("\n== {name} ({tier})\n"));
+        let source = if *from_source { ", checked from source (typed slot)" } else { "" };
+        report.push_str(&format!("\n== {name} ({tier}{source})\n"));
         for (kind, detail) in findings {
             report.push_str(&format!("  {}: {detail}\n", kind.label()));
         }
@@ -627,6 +782,36 @@ fn slint_conformance_report() {
         "components in a failing tier have mismatches, see the report: {}",
         failing.join(", ")
     );
+}
+
+#[test]
+fn source_api_reads_public_names_only() {
+    let src = r#"
+        // export component Tip { in property <int> comment-only; }
+        export component Other { in property <int> wrong; }
+        export component Tip inherits Rectangle {
+            in property <string> text: "in property <int> in-string";
+            in-out property <{ a: int, b: string }> shape;
+            out property <length> total-width;
+            in property <(int) -> bool> test_fn;
+            property <int> private-one;
+            /* callback hidden(); */
+            callback opened(int);
+            pure callback measure() -> length;
+            slot trigger: Rectangle;
+            Rectangle {
+                in property <int> nested;
+                callback nested-cb();
+            }
+        }
+        export component Tip2 { in property <int> after; }
+    "#;
+    let (props, callbacks) = source_api(src, "Tip").expect("Tip is found");
+    let props: Vec<&str> = props.iter().map(String::as_str).collect();
+    assert_eq!(props, ["shape", "test-fn", "text", "total-width"]);
+    let callbacks: Vec<&str> = callbacks.iter().map(String::as_str).collect();
+    assert_eq!(callbacks, ["measure", "opened"]);
+    assert!(source_api(src, "Missing").is_none());
 }
 
 /// The Tier 1 stories come from the design data (`rimelight_design::stories_data`, markup in its `ui/generated/stories`).

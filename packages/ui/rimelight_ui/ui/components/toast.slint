@@ -79,7 +79,7 @@ component ToastItem inherits Rectangle {
     // Focus inside the toast, or the pointer over it: the countdown stops.
     // The action button is created only when there is an action, so its hover and focus are copied here.
     property <bool> action-busy: false;
-    out property <bool> paused: !root.entry.closing && (ta.has-hover || root.action-busy || cls.hovered || cls.has-focus);
+    out property <bool> paused: !root.entry.closing && (ta.has-hover || root.action-busy || cls.hovered || cls.focused);
 
     // Counted up to move focus to the action button, which exists only when there is an action.
     property <int> action-focus-tick: 0;
@@ -204,11 +204,11 @@ component ToastItem inherits Rectangle {
                 changed seen-focus-tick => {
                     act.focus-me();
                 }
-                changed has-focus => {
-                    root.action-busy = act.has-focus || act.hovered;
+                changed focused => {
+                    root.action-busy = act.focused || act.hovered;
                 }
                 changed hovered => {
-                    root.action-busy = act.has-focus || act.hovered;
+                    root.action-busy = act.focused || act.hovered;
                 }
                 click => {
                     root.action-clicked(root.entry.id);

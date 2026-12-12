@@ -8,7 +8,7 @@
 import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size } from "@rimelight_design/generated/enums.slint";
-import { AvatarItem } from "@rimelight_design/generated/structs.slint";
+import { AvatarItem, AvatarGroupUi } from "@rimelight_design/generated/structs.slint";
 import { Avatar } from "avatar.slint";
 
 export component AvatarGroup {
@@ -22,6 +22,8 @@ export component AvatarGroup {
     in property <UiPalette> color: UiPalette.primary;
     // The web `class` prop: utilities appended to the root slot.
     in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <AvatarGroupUi> ui;
 
     pure function size-name(s: Size) -> string {
         if (s == Size.xs) { return "xs"; }
@@ -55,10 +57,10 @@ export component AvatarGroup {
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
-    property <BoxStyle> root-style: Ui.box("avatar-group", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <BoxStyle> base-style: Ui.box("avatar-group", "base", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> more-style: Ui.box("avatar-group", "more", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <UiTextStyle> more-text-style: Ui.text("avatar-group", "more", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> root-style: Ui.box("avatar-group", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> base-style: Ui.box("avatar-group", "base", root.variant-key, root.ui.base, root.rest, root.rest, Ui.env);
+    property <BoxStyle> more-style: Ui.box("avatar-group", "more", root.variant-key, root.ui.more, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> more-text-style: Ui.text("avatar-group", "more", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.more, root.rest, root.rest, Ui.env);
 
     // The avatar diameter is the avatar theme's size for this size, read through the same variant key.
     property <length> d: Ui.box("avatar", "root", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.color),

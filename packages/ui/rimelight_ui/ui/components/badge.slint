@@ -6,6 +6,7 @@ import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size, BadgeVariant, BadgeShape } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { BadgeUi } from "@rimelight_design/generated/structs.slint";
 
 export component Badge {
     // Badge text. Numbers are passed as text; overflow formatting ("99+") is the caller's job.
@@ -25,6 +26,8 @@ export component Badge {
     in property <image> avatar;
     // The web `class` prop: utilities appended to the root slot.
     in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <BadgeUi> ui;
 
     accessible-role: text;
     accessible-label: root.label;
@@ -74,13 +77,13 @@ export component Badge {
     // A badge takes no pointer or keyboard input: the rest state.
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
-    property <BoxStyle> root-style: Ui.box("badge", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> root-style: Ui.box("badge", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
     // Text inherits from the root slot, so the root's class comes first.
-    property <UiTextStyle> label-style: Ui.text("badge", "label", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <BoxStyle> leading-icon-style: Ui.box("badge", "leading-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> leading-slot-style: Ui.box("badge", "leading-slot", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> trailing-icon-style: Ui.box("badge", "trailing-icon", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> trailing-slot-style: Ui.box("badge", "trailing-slot", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("badge", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-icon-style: Ui.box("badge", "leading-icon", root.variant-key, root.ui.leading-icon, root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-slot-style: Ui.box("badge", "leading-slot", root.variant-key, root.ui.leading-slot, root.rest, root.rest, Ui.env);
+    property <BoxStyle> trailing-icon-style: Ui.box("badge", "trailing-icon", root.variant-key, root.ui.trailing-icon, root.rest, root.rest, Ui.env);
+    property <BoxStyle> trailing-slot-style: Ui.box("badge", "trailing-slot", root.variant-key, root.ui.trailing-slot, root.rest, root.rest, Ui.env);
 
     // Icon sizes: a theme width of 0 means not set, so the icon-small token applies.
     property <length> leading-size: leading-icon-style.width > 0px ? leading-icon-style.width : Tokens.icon-small;

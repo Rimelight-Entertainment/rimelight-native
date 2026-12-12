@@ -5,6 +5,7 @@
 // click does not move focus (focus-on-click is false), so the focus ring shows for keyboard focus only.
 import { Ui, UiState, BoxStyle, UiTextStyle, Router, UiText, UiCursor } from "../ui.slint";
 import { LinkCurrentType } from "@rimelight_design/generated/enums.slint";
+import { LinkUi } from "@rimelight_design/generated/structs.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 
 export component Link {
@@ -22,6 +23,10 @@ export component Link {
     in property <bool> active: false;
     in property <bool> disabled: false;
     in property <string> aria-label;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <LinkUi> ui;
 
     callback click();
 
@@ -37,11 +42,11 @@ export component Link {
         disabled: root.disabled,
     };
 
-    property <BoxStyle> root-style: Ui.box("link", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
-    property <BoxStyle> leading-style: Ui.box("link", "leading-icon", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
-    property <BoxStyle> trailing-style: Ui.box("link", "trailing-icon", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> root-style: Ui.box("link", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("link", "leading-icon", root.variant-key, root.ui.leading-icon, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> trailing-style: Ui.box("link", "trailing-icon", root.variant-key, root.ui.trailing-icon, root.ui-state, root.ui-state, Ui.env);
     // Text inherits from the root slot (CSS inheritance on the web): the resolver folds the root's classes first.
-    property <UiTextStyle> label-style: Ui.text("link", "label", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("link", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
 
     property <length> icon-size: label-style.font-size;
 

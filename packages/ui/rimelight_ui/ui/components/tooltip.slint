@@ -17,6 +17,7 @@
 import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
+import { TooltipUi } from "@rimelight_design/generated/structs.slint";
 import { Kbd } from "kbd.slint";
 
 // The window size, for the tooltip clamp and the overlay defaults (Dialog, Confirm, Slideover, ImageViewer, ToastStack
@@ -89,6 +90,8 @@ export component Tooltip inherits Rectangle {
     callback update-open(open: bool);
     // The utility string for the root slot (the web `class` prop).
     in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <TooltipUi> ui;
 
     pure function placement-name(p: TooltipPlacement) -> string {
         if (p == TooltipPlacement.top) { return "top"; }
@@ -103,9 +106,9 @@ export component Tooltip inherits Rectangle {
     // A tooltip has no pointer or keyboard state of its own: the rest state.
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
-    property <BoxStyle> root-style: Ui.box("tooltip", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <BoxStyle> content-style: Ui.box("tooltip", "content", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <UiTextStyle> body-style: Ui.text("tooltip", "body", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> root-style: Ui.box("tooltip", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> content-style: Ui.box("tooltip", "content", root.variant-key, root.ui.content, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> body-style: Ui.text("tooltip", "body", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.body, root.rest, root.rest, Ui.env);
 
     // The hover that began at this TooltipHub tick is still live (no press, key, popup or scroll since).
     property <int> epoch: 0;

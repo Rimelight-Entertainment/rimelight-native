@@ -8,6 +8,7 @@ import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { UiPalette, Size, AvatarIndicatorPosition } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { AvatarUi } from "@rimelight_design/generated/structs.slint";
 
 export component Avatar {
     // Image URL, loaded by the app (Slint cannot load a runtime string).
@@ -38,6 +39,8 @@ export component Avatar {
     in property <UiPalette> indicator-color: UiPalette.primary;
     // The web `class` prop: utilities appended to the root slot.
     in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <AvatarUi> ui;
 
     pure function size-name(s: Size) -> string {
         if (s == Size.xs) { return "xs"; }
@@ -66,18 +69,18 @@ export component Avatar {
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
-    property <BoxStyle> root-style: Ui.box("avatar", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <BoxStyle> image-style: Ui.box("avatar", "image", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> icon-style: Ui.box("avatar", "icon", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> wrapper-style: Ui.box("avatar", "wrapper", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> badge-style: Ui.box("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> indicator-style: Ui.box("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> root-style: Ui.box("avatar", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> image-style: Ui.box("avatar", "image", root.variant-key, root.ui.image, root.rest, root.rest, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("avatar", "icon", root.variant-key, root.ui.icon, root.rest, root.rest, Ui.env);
+    property <BoxStyle> wrapper-style: Ui.box("avatar", "wrapper", root.variant-key, root.ui.wrapper, root.rest, root.rest, Ui.env);
+    property <BoxStyle> badge-style: Ui.box("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), root.ui.badge, root.rest, root.rest, Ui.env);
+    property <BoxStyle> indicator-style: Ui.box("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), root.ui.indicator, root.rest, root.rest, Ui.env);
     // Text inherits from the root slot (text-tone of the palette), so the fallback reads the root's colour.
-    property <UiTextStyle> fallback-style: Ui.text("avatar", "fallback", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <UiTextStyle> title-style: Ui.text("avatar", "title", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <UiTextStyle> subtitle-style: Ui.text("avatar", "subtitle", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <UiTextStyle> badge-text-style: Ui.text("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), "", root.rest, root.rest, Ui.env);
-    property <UiTextStyle> indicator-text-style: Ui.text("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> fallback-style: Ui.text("avatar", "fallback", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.fallback, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("avatar", "title", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.title, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> subtitle-style: Ui.text("avatar", "subtitle", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.subtitle, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> badge-text-style: Ui.text("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), root.ui.badge, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> indicator-text-style: Ui.text("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), root.ui.indicator, root.rest, root.rest, Ui.env);
 
     // The avatar's diameter: the theme's size, or the medium token when the theme sets none.
     property <length> d: root-style.width > 0px ? root-style.width : Tokens.size-avatar-md;

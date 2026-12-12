@@ -3,11 +3,16 @@
 // theme's "label" root through Ui.box and Ui.text for the size.
 import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
+import { LabelUi } from "@rimelight_design/generated/structs.slint";
 
 export component Label {
     in property <Size> size: Size.md;
     // Disabled draws the theme disabled state.
     in property <bool> disabled: false;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <LabelUi> ui;
 
     property <string> variant-key: "size=" + (root.size == Size.xs ? "xs"
         : (root.size == Size.sm ? "sm"
@@ -15,7 +20,7 @@ export component Label {
         : (root.size == Size.xl ? "xl" : "md"))));
 
     property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: root.disabled };
-    property <BoxStyle> root-style: Ui.box("label", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> root-style: Ui.box("label", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
 
     accessible-role: text;
     width: content.preferred-width;

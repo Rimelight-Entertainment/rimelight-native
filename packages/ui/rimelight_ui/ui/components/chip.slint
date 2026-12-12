@@ -10,6 +10,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size, ChipVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ChipUi } from "@rimelight_design/generated/structs.slint";
 
 export component Chip {
     // Text of the chip.
@@ -28,6 +29,8 @@ export component Chip {
     in property <bool> disabled: false;
     // The web `class` prop: utilities appended to the root slot.
     in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <ChipUi> ui;
 
     // Fired when the remove button is activated.
     callback remove();
@@ -68,11 +71,11 @@ export component Chip {
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
-    property <BoxStyle> root-style: Ui.box("chip", "root", root.variant-key, root.class, root.rest, root.rest, Ui.env);
-    property <BoxStyle> remove-style: Ui.box("chip", "remove", root.variant-key, "", root.rest, root.rest, Ui.env);
-    property <BoxStyle> remove-icon-style: Ui.box("chip", "removeIcon", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> root-style: Ui.box("chip", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> remove-style: Ui.box("chip", "remove", root.variant-key, root.ui.remove, root.rest, root.rest, Ui.env);
+    property <BoxStyle> remove-icon-style: Ui.box("chip", "removeIcon", root.variant-key, root.ui.remove-icon, root.rest, root.rest, Ui.env);
     // Text inherits from the root slot, so the root's class comes first.
-    property <UiTextStyle> label-style: Ui.text("chip", "label", root.variant-key, root.class, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("chip", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.rest, root.rest, Ui.env);
 
     // The tag's height is the theme's height, or the shared control height when the theme sets none.
     width: row.preferred-width;

@@ -5,11 +5,16 @@
 // their text takes no theme style natively.
 import { Ui, UiState, BoxStyle } from "../ui.slint";
 import { KbdVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { KbdUi } from "@rimelight_design/generated/structs.slint";
 
 export component Kbd {
     in property <KbdVariant> variant: KbdVariant.outline;
     in property <UiPalette> color: UiPalette.primary;
     in property <Size> size: Size.md;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <KbdUi> ui;
 
     property <string> variant-key: "variant=" + (root.variant == KbdVariant.solid ? "solid"
         : (root.variant == KbdVariant.soft ? "soft"
@@ -27,7 +32,7 @@ export component Kbd {
 
     // A key cap has no interaction state.
     property <UiState> ui-state: { hovered: false, pressed: false, focus-visible: false, disabled: false };
-    property <BoxStyle> root-style: Ui.box("kbd", "root", root.variant-key, "", root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> root-style: Ui.box("kbd", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
 
     // Takes its own width and no more: a layout beside it (a row's text) must not give it the free space.
     horizontal-stretch: 0;

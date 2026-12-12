@@ -279,9 +279,9 @@ const TIERS: &[(u8, &[&str])] = &[
     ),
 ];
 
-/// Tiers whose components fail the conformance test on any mismatch. Empty: every tier only reports. Phase 5 switches a
+/// Tiers whose components fail the conformance test on any mismatch. Other tiers only report. Phase 5 switches a
 /// tier to failing mode by adding its number here once the tier is migrated.
-const FAILING_TIERS: &[u8] = &[];
+const FAILING_TIERS: &[u8] = &[1];
 
 /// One kind of mismatch between a spec and the Slint component. The order is the order of the report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -312,6 +312,9 @@ impl Kind {
 }
 
 /// Whether a spec prop applies to Slint: no `platforms` list, or one that names `slint`.
+/// The read-only state a trigger exposes to the overlay that owns it (the spec's `trigger` slot context): not component API.
+const TRIGGER_STATE: &[&str] = &["hovered", "focused", "pressed"];
+
 fn applies_to_slint(prop: &Json) -> bool {
     prop["platforms"]
         .as_array()
@@ -416,7 +419,7 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<Vec<(Kind, 
         }
     }
     for name in actual.keys() {
-        if !spec_props.contains(name) {
+        if !spec_props.contains(name) && !TRIGGER_STATE.contains(&name.as_str()) {
             out.push((Kind::ExtraProp, name.clone()));
         }
     }
@@ -487,7 +490,7 @@ fn check_spec(path: &Path, spec: &Json, files: &[PathBuf]) -> Result<Vec<(Kind, 
     // Slots: the interpreter does not expose slots, so a slot is found by its `slot <name>;` declaration in the
     // component's own file. The default slot (`children`) is `@children` and is not checked.
     let text = std::fs::read_to_string(&file).unwrap_or_default();
-    for slot in spec["slots"].as_array().into_iter().flatten() {
+    for slot in spec["slots"].as_array().into_iter().flatten().filter(|s| applies_to_slint(s)) {
         let Some(name) = slot["name"].as_str() else {
             continue;
         };

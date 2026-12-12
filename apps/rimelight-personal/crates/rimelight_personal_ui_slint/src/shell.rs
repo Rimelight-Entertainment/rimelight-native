@@ -1497,11 +1497,11 @@ fn theme_label(mode: Mode) -> &'static str {
 }
 
 /// The status bar icon for a mode: a monitor for system, a sun for light, a moon for dark.
-fn theme_icon(icons: &Icons<'_>, mode: Mode) -> slint::Image {
+fn theme_icon(mode: Mode) -> &'static str {
     match mode {
-        Mode::System => icons.get_monitor(),
-        Mode::Light => icons.get_sun(),
-        Mode::Dark => icons.get_moon(),
+        Mode::System => "monitor",
+        Mode::Light => "sun",
+        Mode::Dark => "moon",
     }
 }
 
@@ -1815,7 +1815,7 @@ fn set_theme(ui: &AppWindow, current: &Mutex<Mode>, mode: Mode) {
     theme::set_mode(ui, mode);
     sync_menu_theme(mode);
     ui.set_theme_label(theme_label(mode).into());
-    ui.set_theme_icon(theme_icon(&ui.global::<Icons>(), mode));
+    ui.set_theme_icon(theme_icon(mode).into());
 }
 
 /// True while a session is signed in (the sign-in screen is gone).

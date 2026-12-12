@@ -82,7 +82,7 @@ export component MoreDrawer inherits Rectangle {
     in property <[JobItem]> jobs: [];
     // The status bar tools that apply on a phone: Record, Language (a choice of `language-names`, the checked one is
     // `language-index`) and Theme (`theme-label` and `theme-icon`, the current mode).
-    in property <image> theme-icon;
+    in property <string> theme-icon;
     in property <string> theme-label: "Theme: system";
     in property <[string]> language-names: ["English", "Português"];
     in property <int> language-index: 0;
@@ -208,7 +208,7 @@ export component MoreDrawer inherits Rectangle {
         }
 
         DrawerRow {
-            icon: root.theme-icon;
+            icon: Icons.icon-for(root.theme-icon);
             text: root.theme-label;
             clicked => { root.theme-clicked(); }
         }

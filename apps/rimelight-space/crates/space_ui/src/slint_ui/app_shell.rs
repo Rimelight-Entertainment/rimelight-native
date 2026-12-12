@@ -1303,7 +1303,7 @@ pub fn build_with_store(
     slint_theme::set_mode(&ui, mode.into());
     sync_menu_theme(mode);
     ui.set_theme_label(theme_label(mode).into());
-    ui.set_theme_icon(theme_icon(&ui.global::<Icons>(), mode));
+    ui.set_theme_icon(theme_icon(mode).into());
 
     let rail: Vec<RailItem> = Area::ALL
         .iter()
@@ -3081,7 +3081,7 @@ fn wire_theme(ui: &AppWindow, mode: Rc<Cell<ThemeMode>>) {
         slint_theme::set_mode(&ui, next.into());
         sync_menu_theme(next);
         ui.set_theme_label(theme_label(next).into());
-        ui.set_theme_icon(theme_icon(&ui.global::<Icons>(), next));
+        ui.set_theme_icon(theme_icon(next).into());
     });
 }
 
@@ -3150,11 +3150,11 @@ fn theme_label(mode: ThemeMode) -> &'static str {
 }
 
 /// The status bar icon for a mode: a monitor for system, a sun for light, a moon for dark.
-fn theme_icon(icons: &Icons<'_>, mode: ThemeMode) -> slint::Image {
+fn theme_icon(mode: ThemeMode) -> &'static str {
     match mode {
-        ThemeMode::System => icons.get_monitor(),
-        ThemeMode::Light => icons.get_sun(),
-        ThemeMode::Dark => icons.get_moon(),
+        ThemeMode::System => "monitor",
+        ThemeMode::Light => "sun",
+        ThemeMode::Dark => "moon",
     }
 }
 

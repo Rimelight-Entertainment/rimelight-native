@@ -7,7 +7,7 @@
 // code), so the gap turns with it. Reduced motion (Tokens.reduced-motion) keeps the angle at 0deg, a still ring.
 // The loop length is Tokens.motion-loop, which is 0 ms under reduced motion. No focus, no keys.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Ui, UiState, BoxStyle } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { SpinnerUi } from "@rimelight_design/generated/structs.slint";
 
@@ -52,6 +52,11 @@ export component Spinner {
     property <BoxStyle> root-style: Ui.box("spinner", "root", root.variant-key,
         root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
 
+    // The ring colour is the theme's `border-current`: the text colour. The border colour of the box is transparent, because
+    // the theme's `border-t-transparent` (the gap at the top) is the last border colour it sets.
+    property <UiTextStyle> text-style: Ui.text("spinner", "root", root.variant-key,
+        root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+
     // The box: the theme's width is the diameter. Slint does not allow `width` with min/max, so equal min and max.
     property <length> d: root-style.width;
     property <length> stroke: root-style.border-width;
@@ -65,21 +70,18 @@ export component Spinner {
     // An animation runs only when the property changes, so the angle starts at 0deg and is set to 360deg once the
     // spinner is shown. The animation then repeats forever (iteration-count -1). A constant binding never animates.
     property <angle> spin: 0deg;
-    // Under reduced motion the loop length is 0 ms, and an endless animation of no length leaves the angle undefined (the
-    // ring is not drawn): the animation is then one 1 ms run to the parked angle.
     animate spin {
-        duration: Tokens.reduced-motion ? 1ms : Tokens.motion-loop;
-        iteration-count: Tokens.reduced-motion ? 1 : -1;
+        duration: Tokens.motion-loop;
+        iteration-count: -1;
         easing: linear;
     }
-    // The motion setting can change after the spinner is built (the gallery sets it once its window exists), so the angle
-    // follows it, not only its value at init.
+    // The motion setting can change after the spinner is built (the gallery sets it once its window exists). Under reduced
+    // motion the loop length is 0 ms, so the ring is drawn at a fixed angle and the animation is not read.
     property <bool> reduce-motion: Tokens.reduced-motion;
+    // The ring is a 270 degree arc, so its gap (90 degrees) is centred on the top when it starts 45 degrees round.
+    property <angle> angle: (root.reduce-motion ? 0deg : root.spin) + 45deg;
     init => {
-        root.spin = root.reduce-motion ? 0deg : 360deg;
-    }
-    changed reduce-motion => {
-        root.spin = root.reduce-motion ? 0deg : 360deg;
+        root.spin = 360deg;
     }
 
     min-width: root.d;
@@ -95,7 +97,7 @@ export component Spinner {
     Path {
         width: root.d;
         height: root.d;
-        stroke: root-style.border-color;
+        stroke: root.text-style.color;
         stroke-width: root.stroke;
         // A fixed viewbox equal to the box. Without one, Slint fits the bounding box of the path commands to the
         // element, which stretches a partial arc to fill the whole box (wrong radius, cutting across the centre).
@@ -104,56 +106,56 @@ export component Spinner {
 
         // The arc is drawn as 12 short straight steps along the circle (22.5deg each), in box pixels.
         MoveTo {
-            x: (root.cf + root.rf * Math.sin(root.spin));
-            y: (root.cf - root.rf * Math.cos(root.spin));
+            x: (root.cf + root.rf * Math.sin(root.angle));
+            y: (root.cf - root.rf * Math.cos(root.angle));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 22.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 22.5deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 22.5deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 22.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 45deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 45deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 45deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 45deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 67.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 67.5deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 67.5deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 67.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 90deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 90deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 90deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 90deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 112.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 112.5deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 112.5deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 112.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 135deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 135deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 135deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 135deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 157.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 157.5deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 157.5deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 157.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 180deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 180deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 180deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 180deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 202.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 202.5deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 202.5deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 202.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 225deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 225deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 225deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 225deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 247.5deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 247.5deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 247.5deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 247.5deg));
         }
         LineTo {
-            x: (root.cf + root.rf * Math.sin(root.spin + 270deg));
-            y: (root.cf - root.rf * Math.cos(root.spin + 270deg));
+            x: (root.cf + root.rf * Math.sin(root.angle + 270deg));
+            y: (root.cf - root.rf * Math.cos(root.angle + 270deg));
         }
     }
 }

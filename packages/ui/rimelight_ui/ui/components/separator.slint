@@ -104,7 +104,16 @@ export component Separator {
 
     property <bool> broken: root.type != SeparatorType.solid;
     property <length> segment: root.type == SeparatorType.dotted ? root.thickness : 2 * root.thickness;
-    property <length> pitch: root.type == SeparatorType.dotted ? 2 * root.thickness : 3 * root.thickness;
+    // As the web draws a broken rule: a whole number of segments from the start to the end of the rule, the gaps
+    // spread evenly (a gap is one thickness before the spreading).
+    pure function segment-count(length: length) -> int {
+        return Math.max(1, Math.floor((length + root.thickness) / (root.segment + root.thickness)));
+    }
+    pure function segment-gap(length: length) -> length {
+        return root.segment-count(length) > 1
+            ? (length - root.segment-count(length) * root.segment) / (root.segment-count(length) - 1)
+            : 0px;
+    }
 
     // The rule thickness: the border width on the rule's own side, from the size variant.
     property <length> thickness: root.is-vertical ? border-style.border-width-left : border-style.border-width-top;
@@ -137,8 +146,8 @@ export component Separator {
                 background: root.broken ? transparent : border-style.border-color;
                 clip: root.broken;
 
-                for i in root.broken && root.pitch > 0px ? Math.ceil(self.width / root.pitch) : 0 : Rectangle {
-                    x: i * root.pitch;
+                for i in root.broken && root.thickness > 0px ? root.segment-count(self.width) : 0 : Rectangle {
+                    x: i * (root.segment + root.segment-gap(parent.width));
                     width: root.segment;
                     height: parent.height;
                     border-radius: root.type == SeparatorType.dotted ? self.height / 2 : 0px;
@@ -191,8 +200,8 @@ export component Separator {
                 background: root.broken ? transparent : border-style.border-color;
                 clip: root.broken;
 
-                for i in root.broken && root.pitch > 0px ? Math.ceil(self.width / root.pitch) : 0 : Rectangle {
-                    x: i * root.pitch;
+                for i in root.broken && root.thickness > 0px ? root.segment-count(self.width) : 0 : Rectangle {
+                    x: i * (root.segment + root.segment-gap(parent.width));
                     width: root.segment;
                     height: parent.height;
                     border-radius: root.type == SeparatorType.dotted ? self.height / 2 : 0px;
@@ -215,8 +224,8 @@ export component Separator {
                 background: root.broken ? transparent : border-style.border-color;
                 clip: root.broken;
 
-                for i in root.broken && root.pitch > 0px ? Math.ceil(self.height / root.pitch) : 0 : Rectangle {
-                    y: i * root.pitch;
+                for i in root.broken && root.thickness > 0px ? root.segment-count(self.height) : 0 : Rectangle {
+                    y: i * (root.segment + root.segment-gap(parent.height));
                     height: root.segment;
                     width: parent.width;
                     border-radius: root.type == SeparatorType.dotted ? self.width / 2 : 0px;
@@ -267,8 +276,8 @@ export component Separator {
                 background: root.broken ? transparent : border-style.border-color;
                 clip: root.broken;
 
-                for i in root.broken && root.pitch > 0px ? Math.ceil(self.height / root.pitch) : 0 : Rectangle {
-                    y: i * root.pitch;
+                for i in root.broken && root.thickness > 0px ? root.segment-count(self.height) : 0 : Rectangle {
+                    y: i * (root.segment + root.segment-gap(parent.height));
                     height: root.segment;
                     width: parent.width;
                     border-radius: root.type == SeparatorType.dotted ? self.width / 2 : 0px;

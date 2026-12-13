@@ -1017,6 +1017,8 @@ pub fn capture_all(
                     theme,
                     viewport,
                     chrome: false,
+                    // Motion parked: the web capture freezes its animations at the end of one turn, so a spinner is at its start.
+                    reduced_motion: true,
                     size,
                     ..base.clone()
                 };

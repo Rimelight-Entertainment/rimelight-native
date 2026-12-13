@@ -27,9 +27,8 @@ import { TooltipTriggerContext } from "@rimelight_design/generated/slots.slint";
 export global TooltipBounds {
     in-out property <length> width: 0px;
     in-out property <length> height: 0px;
-    // The smallest x and y a tooltip is pushed to (0 for the window edge; the parity capture lowers them).
-    in-out property <length> left: 0px;
-    in-out property <length> top: 0px;
+    // Whether a tooltip is pushed inside the window. The parity capture turns it off: the web capture has no window edge.
+    in-out property <bool> clamp: true;
 }
 
 // The one rule for every tooltip. The window-level handlers and the controls report into this global, and every Tooltip
@@ -117,7 +116,7 @@ component TooltipPart inherits Rectangle {
         : root.placement == TooltipPlacement.left ? root.content-style.margin-right
         : root.content-style.margin-left;
     // Window bounds are known when both sides are set. Without them nothing is pushed inside the window.
-    property <bool> bounded: TooltipBounds.width > 0px && TooltipBounds.height > 0px;
+    property <bool> bounded: TooltipBounds.clamp && TooltipBounds.width > 0px && TooltipBounds.height > 0px;
     property <bool> is-vertical: root.placement == TooltipPlacement.top || root.placement == TooltipPlacement.bottom;
     property <bool> room-above: root.anchor-y - root.gap - root.height >= 0px;
     property <bool> room-below: !root.bounded
@@ -133,14 +132,14 @@ component TooltipPart inherits Rectangle {
             ? root.anchor-x - root.gap - root.width
             : root.anchor-x + root.anchor-width + root.gap);
     property <length> placed-x: root.bounded
-        ? Math.max(TooltipBounds.left, Math.min(root.desired-x, TooltipBounds.width - root.width))
+        ? Math.max(0px, Math.min(root.desired-x, TooltipBounds.width - root.width))
         : root.desired-x;
     // Vertical: above or below a top or bottom anchor, centred on a left or right one; then pushed inside the window.
     property <length> desired-y: root.is-vertical
         ? root.anchor-y + (root.show-top ? -(root.height + root.gap) : root.anchor-height + root.gap)
         : root.anchor-y + (root.anchor-height - root.height) / 2;
     property <length> placed-y: root.bounded
-        ? Math.max(TooltipBounds.top, Math.min(root.desired-y, TooltipBounds.height - root.height))
+        ? Math.max(0px, Math.min(root.desired-y, TooltipBounds.height - root.height))
         : root.desired-y;
 
     x: root.placed-x - root.origin-x;

@@ -125,14 +125,12 @@ export component GalleryWindow inherits Window {
     init => {
         TooltipBounds.width = root.width;
         TooltipBounds.height = root.height;
-        // Chrome off (the parity capture): the web capture has no window edge, so a tooltip is not pushed in at the left or top.
-        TooltipBounds.left = root.chrome ? 0px : -10000px;
-        TooltipBounds.top = root.chrome ? 0px : -10000px;
+        // Chrome off (the parity capture): the web capture has no window edge, so a tooltip is not pushed inside the window.
+        TooltipBounds.clamp = root.chrome;
     }
     changed width => { TooltipBounds.width = root.width; }
     changed chrome => {
-        TooltipBounds.left = root.chrome ? 0px : -10000px;
-        TooltipBounds.top = root.chrome ? 0px : -10000px;
+        TooltipBounds.clamp = root.chrome;
     }
     changed height => { TooltipBounds.height = root.height; }
 

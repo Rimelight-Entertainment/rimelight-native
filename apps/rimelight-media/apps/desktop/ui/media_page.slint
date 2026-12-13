@@ -2,11 +2,11 @@
 // StatusBar at the bottom (the playlist and details tools and the file facts on the left).
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Choice, StageIconButton, StatusBar, ToolButton } from "widgets.slint";
+import { Choice, StageIconButton, MediaStatusBar } from "widgets.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -276,7 +276,7 @@ export component MediaPage inherits Rectangle {
                 FileKindTile {
                     kind: "music";
                     tile-size: 200px;
-                    top-colour: #FDA4AF;
+                    top-colour: Tokens.extension-file-kind-music;
                     bottom-colour: #E11D48;
                     glyph: Icons.music;
                 }
@@ -396,7 +396,7 @@ export component MediaPage inherits Rectangle {
         sub := Text {
             width: parent.width - 24px;
             text: Player.subtitle;
-            color: #FFFFFF;
+            color: Tokens.ramp-neutral-0;
             font-size: max(14px, root.height / 26 * Player.sub-scale);
             font-weight: 600;
             wrap: word-wrap;
@@ -726,20 +726,20 @@ export component MediaPage inherits Rectangle {
             }
 
             // The shared bottom bar: the Playlist and Details buttons on the left, then the file facts.
-            StatusBar {
+            MediaStatusBar {
                 HorizontalLayout {
                     horizontal-stretch: 1;
                     spacing: 6px;
                     HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    ToolButton {                        size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;                       size: Size.sm;
                         icon: "layers";
                         aria-label: "Playlist"; tooltip: "Playlist";
                         active: Player.playlist-on;
                         disabled: !(Player.playlist.length > 1);
                         click => { Player.toggle-playlist(); }}
-                    ToolButton {                        size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;                       size: Size.sm;
                         icon: "info";
                         aria-label: "Details (I)"; tooltip: "Details (I)";
                         active: Player.show-info;

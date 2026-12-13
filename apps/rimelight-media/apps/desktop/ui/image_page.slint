@@ -1,13 +1,13 @@
 // The picture viewer and editor: zoom and pan, folder browsing, crop, rotate, flip, resize and markup.
 import { LineEdit } from "std-widgets.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { MediaTokens } from "media-tokens.slint";
-import { StageIconButton, StatusBar, EmptyState, ToolButton, ColourLoupe } from "widgets.slint";
+import { StageIconButton, MediaStatusBar, EmptyState, ColourLoupe } from "widgets.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -42,7 +42,7 @@ component Handle inherits Rectangle {
     width: 16px;
     height: 16px;
     border-radius: 3px;
-    background: #FFFFFF;
+    background: Tokens.ramp-neutral-0;
     border-width: 1px;
     border-color: #00000080;
     ta := TouchArea {
@@ -59,8 +59,8 @@ component Handle inherits Rectangle {
     }
 }
 
-// A percentage chip in the resize row: a small pill, centred on its row.
-component Chip inherits Rectangle {
+// A percentage pill in the resize row: a small pill, centred on its row. Clickable, so it is not the library Chip (a removable tag).
+component PercentPill inherits Rectangle {
     in property <string> text;
     callback clicked();
     width: 46px;
@@ -157,19 +157,19 @@ export component ImagePage inherits Rectangle {
         // Main toolbar, the same on every tab: file actions on the left, edit tools on the right. Nothing is hidden
         // when no picture is open; the buttons that need one are disabled. Hidden in full screen.
         if !Shell.full-screen: ToolbarRow {
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             // On a canvas the X closes it back to the empty tab (after the in-app question when it has changes).
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             Rectangle { horizontal-stretch: 1; }
             // The canvas size: "1920 × 1080" opens the size flyout (below the bar).
             if Viewer.canvas: Rectangle {
@@ -195,18 +195,18 @@ export component ImagePage inherits Rectangle {
                     }
                 }
             }
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             if Shell.recording || Viewer.info-name != "": ToolDivider { }
-            if Shell.recording: ToolButton {}
+            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             // Closes the picture back to the empty tab (shown only when one is open).
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
         }
 
         // The edit in progress (crop, draw, resize), under the toolbar. Markup takes two rows: the tools and the
@@ -258,16 +258,16 @@ export component ImagePage inherits Rectangle {
             }
             Text { text: "px"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
             // The proportions lock: when on, typing one side sets the other.
-            ToolButton {                icon: "lock";
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;               icon: "lock";
                 aria-label: Viewer.resize-keep ? "Proportions locked" : "Proportions free"; tooltip: Viewer.resize-keep ? "Proportions locked" : "Proportions free";
                 active: Viewer.resize-keep;
                 click => { Viewer.resize-keep = !Viewer.resize-keep; }}
             ToolDivider { }
-            Chip { text: "25%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.25) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.25) + ""; } }
-            Chip { text: "50%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.5) + ""; } }
-            Chip { text: "75%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.75) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.75) + ""; } }
-            Chip { text: "150%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 1.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 1.5) + ""; } }
-            Chip { text: "200%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 2) + ""; Viewer.resize-h = round(Viewer.pic-h * 2) + ""; } }
+            PercentPill { text: "25%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.25) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.25) + ""; } }
+            PercentPill { text: "50%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.5) + ""; } }
+            PercentPill { text: "75%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.75) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.75) + ""; } }
+            PercentPill { text: "150%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 1.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 1.5) + ""; } }
+            PercentPill { text: "200%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 2) + ""; Viewer.resize-h = round(Viewer.pic-h * 2) + ""; } }
         }
 
         if Viewer.mode == "markup" && !Shell.full-screen: ActionRow {
@@ -276,26 +276,26 @@ export component ImagePage inherits Rectangle {
             cancel => { Viewer.set-mode(""); }
             confirm => { Viewer.apply-marks(); }
             // The hand pans the view (drag with the left button; the middle button pans in every tool).
-            ToolButton { icon: "hand"; aria-label: "Hand (H): drag to pan the view"; tooltip: "Hand (H): drag to pan the view"; active: Viewer.tool == 11; click => { Viewer.set-tool(11); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"hand"; aria-label: "Hand (H): drag to pan the view"; tooltip: "Hand (H): drag to pan the view"; active: Viewer.tool == 11; click => { Viewer.set-tool(11); }}
             ToolDivider { }
-            ToolButton { icon: "pencil"; aria-label: "Pen (P)"; tooltip: "Pen (P)"; active: Viewer.tool == 0; click => { Viewer.set-tool(0); }}
-            ToolButton { icon: "highlighter"; aria-label: "Highlighter (Y)"; tooltip: "Highlighter (Y)"; active: Viewer.tool == 1; click => { Viewer.set-tool(1); }}
-            ToolButton { icon: "move-up-right"; aria-label: "Arrow (A)"; tooltip: "Arrow (A)"; active: Viewer.tool == 2; click => { Viewer.set-tool(2); }}
-            ToolButton { icon: "square"; aria-label: "Box (R)"; tooltip: "Box (R)"; active: Viewer.tool == 3; click => { Viewer.set-tool(3); }}
-            ToolButton { icon: "circle"; aria-label: "Ellipse (O)"; tooltip: "Ellipse (O)"; active: Viewer.tool == 6; click => { Viewer.set-tool(6); }}
-            ToolButton { icon: "minus"; aria-label: "Line (L)"; tooltip: "Line (L)"; active: Viewer.tool == 7; click => { Viewer.set-tool(7); }}
-            ToolButton { icon: "type"; aria-label: "Text (T)"; tooltip: "Text (T)"; active: Viewer.tool == 4; click => { Viewer.set-tool(4); }}
-            ToolButton { icon: "eraser"; aria-label: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; active: Viewer.tool == 5; click => { Viewer.set-tool(5); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"pencil"; aria-label: "Pen (P)"; tooltip: "Pen (P)"; active: Viewer.tool == 0; click => { Viewer.set-tool(0); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"highlighter"; aria-label: "Highlighter (Y)"; tooltip: "Highlighter (Y)"; active: Viewer.tool == 1; click => { Viewer.set-tool(1); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"move-up-right"; aria-label: "Arrow (A)"; tooltip: "Arrow (A)"; active: Viewer.tool == 2; click => { Viewer.set-tool(2); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"square"; aria-label: "Box (R)"; tooltip: "Box (R)"; active: Viewer.tool == 3; click => { Viewer.set-tool(3); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"circle"; aria-label: "Ellipse (O)"; tooltip: "Ellipse (O)"; active: Viewer.tool == 6; click => { Viewer.set-tool(6); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"minus"; aria-label: "Line (L)"; tooltip: "Line (L)"; active: Viewer.tool == 7; click => { Viewer.set-tool(7); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"type"; aria-label: "Text (T)"; tooltip: "Text (T)"; active: Viewer.tool == 4; click => { Viewer.set-tool(4); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"eraser"; aria-label: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; active: Viewer.tool == 5; click => { Viewer.set-tool(5); }}
             // The eraser's mode: whole marks, or a pixel eraser that paints out only the ink.
             if Viewer.tool == 5: Button { label: "Object"; variant: Viewer.pixel-eraser ? ButtonVariant.ghost : ButtonVariant.outline;  color: Viewer.pixel-eraser ? UiPalette.primary : UiPalette.neutral; click => { Viewer.pixel-eraser = false; }}
             if Viewer.tool == 5: Button { label: "Pixel"; variant: Viewer.pixel-eraser ? ButtonVariant.outline : ButtonVariant.ghost;  color: Viewer.pixel-eraser ? UiPalette.neutral : UiPalette.primary; click => { Viewer.pixel-eraser = true; }}
             ToolDivider { }
-            ToolButton { icon: "brush"; aria-label: "Fill the box or ellipse with the colour (F)"; tooltip: "Fill the box or ellipse with the colour (F)"; active: Viewer.fill-shape; disabled: !(Viewer.tool == 3 || Viewer.tool == 6); click => { Viewer.fill-shape = !Viewer.fill-shape; }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"brush"; aria-label: "Fill the box or ellipse with the colour (F)"; tooltip: "Fill the box or ellipse with the colour (F)"; active: Viewer.fill-shape; disabled: !(Viewer.tool == 3 || Viewer.tool == 6); click => { Viewer.fill-shape = !Viewer.fill-shape; }}
             ToolDivider { }
-            ToolButton { icon: "pipette"; aria-label: "Eyedropper (I): take a colour from the picture"; tooltip: "Eyedropper (I): take a colour from the picture"; active: Viewer.tool == 8; click => { Viewer.set-tool(8); }}
-            ToolButton { icon: "paint-bucket"; aria-label: "Paint bucket (G): fill an area"; tooltip: "Paint bucket (G): fill an area"; active: Viewer.tool == 9; click => { Viewer.set-tool(9); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"pipette"; aria-label: "Eyedropper (I): take a colour from the picture"; tooltip: "Eyedropper (I): take a colour from the picture"; active: Viewer.tool == 8; click => { Viewer.set-tool(8); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"paint-bucket"; aria-label: "Paint bucket (G): fill an area"; tooltip: "Paint bucket (G): fill an area"; active: Viewer.tool == 9; click => { Viewer.set-tool(9); }}
             // The select tool also picks a mark and drags it (what the Move tool did), so moves stay here.
-            ToolButton { icon: "square-dashed"; aria-label: "Select (V): drag out a selection, or drag a mark"; tooltip: "Select (V): drag out a selection, or drag a mark"; active: Viewer.tool == 10; click => { Viewer.set-tool(10); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"square-dashed"; aria-label: "Select (V): drag out a selection, or drag a mark"; tooltip: "Select (V): drag out a selection, or drag a mark"; active: Viewer.tool == 10; click => { Viewer.set-tool(10); }}
             ToolDivider { }
             // Thickness, 1 to 40 px: the slider and its label centred on the row, the label hugging its text.
             Rectangle {
@@ -316,7 +316,7 @@ export component ImagePage inherits Rectangle {
             }
             Text { text: round(Viewer.ink-width) + " px"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
             ToolDivider { }
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
         }
         // The second markup row: the colours, the custom colour, and the selection actions.
         if Viewer.mode == "markup" && !Shell.full-screen: Rectangle {
@@ -330,7 +330,7 @@ export component ImagePage inherits Rectangle {
                 spacing: Tokens.space-1;
                 alignment: start;
                 // Twelve colours, the recent ones, and a hex box for any other. One divider between the groups only.
-                for c in [#101014, #FFFFFF, #8A8A93, #E5484D, #F76B15, #FFC14D, #30A46C, #3FD6B8, #0D7FFF, #8E4EC6, #E93D82, #7C4A2D]: Swatch { colour: c; }
+                for c in [Tokens.panel-light-text, Tokens.ramp-neutral-0, #8A8A93, Tokens.extension-media-record, #F76B15, #FFC14D, #30A46C, #3FD6B8, #0D7FFF, #8E4EC6, #E93D82, #7C4A2D]: Swatch { colour: c; }
                 if Viewer.recent-colours.length > 0: ToolDivider { }
                 for c in Viewer.recent-colours: Swatch { colour: c; }
                 ToolDivider { }
@@ -542,7 +542,7 @@ export component ImagePage inherits Rectangle {
                     width: max(1px, Viewer.sel-w * stage.s * 1px);
                     height: max(1px, Viewer.sel-h * stage.s * 1px);
                     border-width: 1px;
-                    border-color: #000000;
+                    border-color: Tokens.ramp-neutral-1000;
                     Rectangle {
                         x: -1px;
                         y: -1px;
@@ -578,7 +578,7 @@ export component ImagePage inherits Rectangle {
                         width: h.rotate ? 14px : 8px;
                         height: h.rotate ? 14px : 8px;
                         border-radius: h.rotate ? 7px : 0px;
-                        background: #FFFFFF;
+                        background: Tokens.ramp-neutral-0;
                         border-width: 1px;
                         border-color: Tokens.accent-default;
                     }
@@ -766,7 +766,7 @@ export component ImagePage inherits Rectangle {
                         width: parent.cw;
                         height: parent.ch;
                         border-width: 2px;
-                        border-color: #FFFFFF;
+                        border-color: Tokens.ramp-neutral-0;
                         // Rule of thirds.
                         Rectangle { x: parent.width / 3; width: 1px; background: #FFFFFF60; }
                         Rectangle { x: parent.width * 2 / 3; width: 1px; background: #FFFFFF60; }
@@ -842,7 +842,7 @@ export component ImagePage inherits Rectangle {
                         width: rz.bw * rz.width / Viewer.pic-w;
                         height: rz.bh * rz.height / Viewer.pic-h;
                         border-width: 2px;
-                        border-color: #FFFFFF;
+                        border-color: Tokens.ramp-neutral-0;
                         corner-h := Handle {
                             x: parent.width - 8px;
                             y: parent.height - 8px;
@@ -983,9 +983,9 @@ export component ImagePage inherits Rectangle {
                             height: 18px;
                             border-radius: Tokens.radius-control;
                             border-width: 1px;
-                            border-color: #FFFFFF;
+                            border-color: Tokens.ramp-neutral-0;
                             background: t.selected ? Tokens.accent-fill : (check-ta.has-hover ? #000000B0 : #00000080);
-                            if t.selected: Image { source: Icons.check; width: 12px; height: 12px; colorize: #FFFFFF; x: 3px; y: 3px; }
+                            if t.selected: Image { source: Icons.check; width: 12px; height: 12px; colorize: Tokens.ramp-neutral-0; x: 3px; y: 3px; }
                             check-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { Viewer.thumb-clicked(i, true); }
@@ -998,7 +998,7 @@ export component ImagePage inherits Rectangle {
 
         // Status bar (the same on every tab): the picture's tools and facts on the left, its position in the middle, then the
         // shell's Shortcuts, Language, Theme and Full screen. Hidden in full screen with the other bars.
-        if !Shell.full-screen: StatusBar {
+        if !Shell.full-screen: MediaStatusBar {
             // The picture's tools and facts on the left, its position in the middle, the frame controls, then its zoom on the
             // right (the scale, not the shell's zoom). The shell's Shortcuts, Language, Theme and Full screen come after.
             HorizontalLayout {
@@ -1007,9 +1007,9 @@ export component ImagePage inherits Rectangle {
                 if root.has-pic: HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    ToolButton {}
-                    ToolButton {}
-                    ToolButton {}
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
                 }
                 Text { horizontal-stretch: 1; text: root.has-pic ? Viewer.facts-text : ""; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; overflow: elide; }
                 if Viewer.position != "": Text { text: Viewer.position; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
@@ -1017,20 +1017,20 @@ export component ImagePage inherits Rectangle {
                 if Viewer.animated: HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    ToolButton {}
-                    ToolButton {}
-                    ToolButton {}
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
                 }
                 if Viewer.animated: Text { text: Viewer.frame-text; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-                if Viewer.animated: ToolButton {}
+                if Viewer.animated: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
                 if Viewer.animated: ToolDivider { }
                 if root.has-pic: HorizontalLayout {
                     height: 28px;
                     // Tighter than the bar's own spacing, so the zoom controls read as one group.
                     spacing: Tokens.space-1;
-                    ToolButton {}
-                    ToolButton {}
-                    ToolButton {}
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
                     Rectangle {
                         width: 120px;
                         horizontal-stretch: 0;
@@ -1058,7 +1058,7 @@ export component ImagePage inherits Rectangle {
                         min-width: 44px;
                         horizontal-stretch: 0;
                     }
-                    ToolButton {}
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
                 }
             }
         }
@@ -1095,11 +1095,11 @@ export component ImagePage inherits Rectangle {
                     horizontal-stretch: 1;
                     height: 168px;
                     // A horizontal white-to-hue gradient, with a transparent-to-black one over it.
-                    background: @linear-gradient(90deg, #FFFFFF 0%, Viewer.picker-hue 100%);
+                    background: @linear-gradient(90deg, Tokens.ramp-neutral-0 0%, Viewer.picker-hue 100%);
                     Rectangle {
                         width: parent.width;
                         height: parent.height;
-                        background: @linear-gradient(180deg, #00000000 0%, #000000 100%);
+                        background: @linear-gradient(180deg, #00000000 0%, Tokens.ramp-neutral-1000 100%);
                     }
                     Rectangle {
                         x: Viewer.picker-s * parent.width - 6px;
@@ -1108,7 +1108,7 @@ export component ImagePage inherits Rectangle {
                         height: 12px;
                         border-radius: 6px;
                         border-width: 2px;
-                        border-color: #FFFFFF;
+                        border-color: Tokens.ramp-neutral-0;
                     }
                     TouchArea {
                         width: parent.width;
@@ -1143,7 +1143,7 @@ export component ImagePage inherits Rectangle {
                         width: parent.width + 4px;
                         height: 4px;
                         border-width: 1px;
-                        border-color: #FFFFFF;
+                        border-color: Tokens.ramp-neutral-0;
                     }
                     TouchArea {
                         width: parent.width;

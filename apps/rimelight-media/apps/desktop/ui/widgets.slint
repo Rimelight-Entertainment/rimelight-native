@@ -7,7 +7,7 @@
 //   needs open() and right-aligned footer actions).
 // - EmptyState: Open and New buttons, a file-kind tile and the Recent list in one fixed layout (the shared EmptyState has
 //   one action and no file tile). It also holds Media's file-kind tile colours and glyphs.
-// - StatusBar: the shared rimelight_shell StatusBar with Media's wiring (BarState, no Record, the Ctrl+? list).
+// - MediaStatusBar: the shared rimelight_shell StatusBar with Media's wiring (BarState, no Record, the Ctrl+? list).
 // - BarState: Media's theme and language state for the status bar.
 // - ShortcutsCtl: the open flag of Media's shortcut list.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
@@ -27,12 +27,6 @@ export struct Choice {
     label: string,
     detail: string,
     selected: bool,
-}
-
-// The toolbar and status-bar icon button: the shared Button, always the ghost variant (no outline), as Media always had.
-export component ToolButton inherits Button {
-    variant: ButtonVariant.ghost;
-    active-variant: ButtonActiveVariant.ghost;
 }
 
 // An icon button on the dark picture and capture stage: the light icon, with the stage's hover and pressed fills. The
@@ -158,7 +152,7 @@ export global BarState {
     callback pin-toggled(bool);
 }
 
-export component StatusBar inherits Rectangle {
+export component MediaStatusBar inherits Rectangle {
     height: Tokens.component-status-bar-height;
     background: Tokens.surface-raised;
     border-width: 1px;
@@ -251,7 +245,7 @@ export component ColourLoupe inherits Rectangle {
         image-fit: fill;
         image-rendering: pixelated;
     }
-    Rectangle { x: 63px; y: 63px; width: 9px; height: 9px; border-width: 1px; border-color: #FFFFFF; }
+    Rectangle { x: 63px; y: 63px; width: 9px; height: 9px; border-width: 1px; border-color: Tokens.ramp-neutral-0; }
     HorizontalLayout {
         y: 135px;
         height: 32px;
@@ -261,7 +255,7 @@ export component ColourLoupe inherits Rectangle {
             width: 16px;
             Rectangle { width: 16px; height: 16px; border-radius: 3px; background: root.swatch; border-width: 1px; border-color: #FFFFFF60; }
         }
-        Text { text: root.hex; color: #F2F1EE; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        Text { text: root.hex; color: Tokens.extension-media-text-on-stage; font-size: 13px; font-weight: 600; vertical-alignment: center; }
     }
 }
 
@@ -292,10 +286,10 @@ export component EmptyState inherits Rectangle {
     property <color> muted: root.on-stage ? #9AA4B2 : Tokens.text-muted;
     // The file-kind tiles of Media: the header tile and the Recent rows use these.
     property <FileKindStyles> file-kinds: {
-        picture: { top-colour: #7DD3FC, bottom-colour: #0284C7, glyph: Icons.image, styled: true },
-        video: { top-colour: #C4B5FD, bottom-colour: #7C3AED, glyph: Icons.video, styled: true },
-        music: { top-colour: #FDA4AF, bottom-colour: #E11D48, glyph: Icons.music, styled: true },
-        text: { top-colour: #86EFAC, bottom-colour: #16A34A, glyph: Icons.type, styled: true },
+        picture: { top-colour: Tokens.extension-file-kind-picture, bottom-colour: #0284C7, glyph: Icons.image, styled: true },
+        video: { top-colour: Tokens.extension-file-kind-video, bottom-colour: #7C3AED, glyph: Icons.video, styled: true },
+        music: { top-colour: Tokens.extension-file-kind-music, bottom-colour: #E11D48, glyph: Icons.music, styled: true },
+        text: { top-colour: Tokens.extension-file-kind-text, bottom-colour: #16A34A, glyph: Icons.type, styled: true },
     };
     property <FileKindStyle> icon-style: root.icon-kind == "picture" ? root.file-kinds.picture
         : root.icon-kind == "video" ? root.file-kinds.video

@@ -40,7 +40,7 @@ export component SnipWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     title: "Rimelight Media snip";
-    background: #000000;
+    background: Tokens.ramp-neutral-1000;
 
     // The window under the pointer (window mode); set from Rust at first, then on every pointer move.
     in-out property <int> hovered: -1;
@@ -122,7 +122,7 @@ export component SnipWindow inherits Window {
         size-text := Text {
             text: (root.mode == "window" && root.hovered >= 0 ? root.windows[root.hovered].title + "  ·  " : "")
                 + round(root.sel-w * root.shot-w) + " × " + round(root.sel-h * root.shot-h);
-            color: #FFFFFF;
+            color: Tokens.ramp-neutral-0;
             font-size: 12px;
         }
     }
@@ -248,7 +248,7 @@ export component SnipWindow inherits Window {
                     : root.mode == "color" ? "Click to copy a colour"
                     : root.mode == "text" ? "Drag over text to copy it"
                     : "Drag to snip an area";
-                color: #F2F1EE;
+                color: Tokens.extension-media-text-on-stage;
                 font-size: 13px;
                 vertical-alignment: center;
             }
@@ -304,7 +304,7 @@ export component RecBar inherits Window {
         }
         VerticalLayout {
             alignment: center;
-            Text { text: root.time-text; color: #F2F1EE; font-size: 14px; font-weight: 600; }
+            Text { text: root.time-text; color: Tokens.extension-media-text-on-stage; font-size: 14px; font-weight: 600; }
             Text { text: root.what; color: #9AA4B2; font-size: 11px; overflow: elide; }
         }
         Rectangle { horizontal-stretch: 1; }
@@ -316,8 +316,8 @@ export component RecBar inherits Window {
             HorizontalLayout {
                 alignment: center;
                 spacing: 6px;
-                Rectangle { width: 12px; Rectangle { width: 10px; height: 10px; border-radius: 2px; background: #FFFFFF; } }
-                Text { text: "Stop"; color: #FFFFFF; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                Rectangle { width: 12px; Rectangle { width: 10px; height: 10px; border-radius: 2px; background: Tokens.ramp-neutral-0; } }
+                Text { text: "Stop"; color: Tokens.ramp-neutral-0; font-size: 13px; font-weight: 600; vertical-alignment: center; }
             }
             stop-ta := TouchArea {
                 mouse-cursor: pointer;

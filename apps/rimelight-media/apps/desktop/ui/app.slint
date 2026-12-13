@@ -4,7 +4,8 @@ export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Brand } from "brand.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Choice, ConfirmDialog, StatusBar, EmptyState, ShortcutsCtl, ToolButton, BarState } from "widgets.slint";
+import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { Choice, ConfirmDialog, MediaStatusBar, EmptyState, ShortcutsCtl, BarState } from "widgets.slint";
 import { TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
@@ -67,7 +68,7 @@ component NavButton inherits Rectangle {
                     width: 12px;
                     height: 12px;
                     source: Icons.folder;
-                    colorize: #FFFFFF;
+                    colorize: Tokens.ramp-neutral-0;
                 }
             }
         }
@@ -76,7 +77,7 @@ component NavButton inherits Rectangle {
             FileKindTile {
                 kind: root.kind;
                 tile-size: 18px;
-                top-colour: root.kind == "picture" ? #7DD3FC : root.kind == "video" ? #C4B5FD : root.kind == "music" ? #FDA4AF : #86EFAC;
+                top-colour: root.kind == "picture" ? Tokens.extension-file-kind-picture : root.kind == "video" ? Tokens.extension-file-kind-video : root.kind == "music" ? Tokens.extension-file-kind-music : Tokens.extension-file-kind-text;
                 bottom-colour: root.kind == "picture" ? #0284C7 : root.kind == "video" ? #7C3AED : root.kind == "music" ? #E11D48 : #16A34A;
                 glyph: root.kind == "picture" ? Icons.image : root.kind == "video" ? Icons.video : root.kind == "music" ? Icons.music : Icons.type;
                 y: (parent.height - self.height) / 2;
@@ -111,25 +112,25 @@ component MediaSlot inherits Rectangle {
         // Left: file actions (Open, Save, Save as, Share), then the trim edits (Undo, Redo, Discard). Right: Trim, and
         // the frame snapshot on video only. Buttons that need a file are disabled when nothing is open.
         if !Shell.full-screen: ToolbarRow {
-            ToolButton {                icon: "folder-open";
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;               icon: "folder-open";
                 aria-label: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)"; tooltip: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
                 click => { Shell.open-file(); }}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             Rectangle { horizontal-stretch: 1; }
-            ToolButton {}
-            if Player.has-video: ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            if Player.has-video: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             if Shell.recording || (Player.media-title != "" && Player.has-video == root.want-video): ToolDivider { }
-            if Shell.recording: ToolButton {}
+            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             // Closes the open file and stops it (shown only while one is loaded on this tab).
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
         }
 
         Rectangle {
@@ -154,7 +155,7 @@ component MediaSlot inherits Rectangle {
         }
 
         // A loaded player brings its own StatusBar (media_page.slint), so this one shows only when nothing is loaded.
-        if !Shell.full-screen && !root.loaded: StatusBar {
+        if !Shell.full-screen && !root.loaded: MediaStatusBar {
             // Nothing on the left: the spacer pushes the shell's controls to the right.
             Rectangle { horizontal-stretch: 1; }
         }
@@ -245,16 +246,16 @@ export component AppWindow inherits Window {
                     padding-top: 6px;
                     padding-bottom: 6px;
                     spacing: Tokens.space-1;
-                    ToolButton {}
-                    ToolButton {                        icon: "record";
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;                       icon: "record";
                         aria-label: Shell.recording ? "Stop recording" : "Record the screen"; tooltip: Shell.recording ? "Stop recording" : "Record the screen";
                         click => { if Shell.recording { Shell.stop-recording(); } else { Shell.record-screen("region"); } }}
-                    ToolButton {}
-                    ToolButton {}
-                    ToolButton {}
-                    ToolButton {}
-                    cast-btn := ToolButton {}
-                    ToolButton {}
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    cast-btn := Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
                 }
                 // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
                 // The menu owns the hamburger button (the trigger).
@@ -265,7 +266,7 @@ export component AppWindow inherits Window {
                     settings-clicked => { help-menu.close(); settings-modal.open(); root.settings-opened(); }
                     quit-clicked => { help-menu.close(); root.quit-clicked(); }
 
-                    trigger << ToolButton {}
+                    trigger << Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
                 }
                 // Centred on the window; only as wide as the space both groups leave free on each side.
                 // Click the file name to rename it: Enter renames the file, Escape or leaving the box cancels.

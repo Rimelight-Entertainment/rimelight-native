@@ -2,6 +2,23 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 fn main() {
+    // Slint 1.19's compiler recurses deeper than the default build-script stack on Windows for this UI.
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(compile_slint)
+        .unwrap()
+        .join()
+        .unwrap();
+    delay_load_ffmpeg();
+    rimelight_build::embed_windows_app_resources(
+        "Rimelight Media",
+        "rimelight-media",
+        "rimelight-media.exe",
+        "../../assets/logo/logo_color.ico",
+    );
+}
+
+fn compile_slint() {
     // The project file sets the edition and the experimental features, and names the entry (ui/app.slint).
     println!("cargo::rerun-if-changed=slint-project.json");
     let libraries = HashMap::from([
@@ -23,13 +40,6 @@ fn main() {
         .with_library_paths(libraries);
     slint_build::compile_with_config("slint-project.json", config)
         .expect("the Slint markup compiles");
-    delay_load_ffmpeg();
-    rimelight_build::embed_windows_app_resources(
-        "Rimelight Media",
-        "rimelight-media",
-        "rimelight-media.exe",
-        "../../assets/logo/logo_color.ico",
-    );
 }
 
 /// The FFmpeg libraries Rimelight Media uses (no avdevice, no avfilter).

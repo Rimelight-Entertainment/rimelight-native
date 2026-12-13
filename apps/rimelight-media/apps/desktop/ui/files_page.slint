@@ -3,7 +3,7 @@
 // (src/filesctl.rs) fills the `Files` global; every click and key comes back as a callback. Dialogs: 1 new folder,
 // 2 rename, 3 batch rename, 4 new archive, 5 archive password, 6 delete.
 import { LineEdit } from "std-widgets.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -12,9 +12,10 @@ import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
+import { DescriptionList } from "@rimelight_ui/components/description-list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { ToolButton, StatusBar, ConfirmDialog } from "widgets.slint";
+import { MediaStatusBar, ConfirmDialog } from "widgets.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
 export struct FileRow {
@@ -116,58 +117,54 @@ export global Files {
     callback extract-to();
 }
 
-// The file-type tile for a row kind, as Explorer shows it: a coloured square with a white glyph. Folders are yellow,
-// archives orange, drives grey, and any other file type gets the neutral tile.
-component FileIcon inherits Rectangle {
-    in property <string> kind;
-    width: 18px;
+// The file-type tile colours and glyphs for a row kind, as Explorer shows them: a coloured square with a white glyph
+// (FileKindTile takes them). Folders are yellow, archives orange, drives grey, and any other kind gets the neutral tile.
+global FileKinds {
+    public pure function top(kind: string) -> color {
+        if (kind == "Folder") { return #FDE047; }
+        if (kind == "Cloud") { return #BAE6FD; }
+        if (kind == "Desktop") { return #C7D2FE; }
+        if (kind == "Documents") { return #BFDBFE; }
+        if (kind == "Downloads") { return #A7F3D0; }
+        if (kind == "Drive" || kind == "Encrypted") { return #CBD5E1; }
+        if (kind == "Archive") { return #FDBA74; }
+        if (kind == "Picture") { return Tokens.extension-file-kind-picture; }
+        if (kind == "Video") { return Tokens.extension-file-kind-video; }
+        if (kind == "Audio") { return Tokens.extension-file-kind-music; }
+        if (kind == "Text") { return Tokens.extension-file-kind-text; }
+        return #E2E8F0;
+    }
 
-    FileKindTile {
-        kind: "text";
-        tile-size: 18px;
-        y: (parent.height - self.height) / 2;
-        top-colour: root.kind == "Folder" ? #FDE047
-            : root.kind == "Cloud" ? #BAE6FD
-            : root.kind == "Recycle" ? #E2E8F0
-            : root.kind == "Desktop" ? #C7D2FE
-            : root.kind == "Documents" ? #BFDBFE
-            : root.kind == "Downloads" ? #A7F3D0
-            : root.kind == "Drive" ? #CBD5E1
-            : root.kind == "Archive" ? #FDBA74
-            : root.kind == "Encrypted" ? #CBD5E1
-            : root.kind == "Picture" ? #7DD3FC
-            : root.kind == "Video" ? #C4B5FD
-            : root.kind == "Audio" ? #FDA4AF
-            : root.kind == "Text" ? #86EFAC
-            : #E2E8F0;
-        bottom-colour: root.kind == "Folder" ? #CA8A04
-            : root.kind == "Cloud" ? #0284C7
-            : root.kind == "Recycle" ? #64748B
-            : root.kind == "Desktop" ? #4F46E5
-            : root.kind == "Documents" ? #2563EB
-            : root.kind == "Downloads" ? #059669
-            : root.kind == "Drive" ? #475569
-            : root.kind == "Archive" ? #EA580C
-            : root.kind == "Encrypted" ? #64748B
-            : root.kind == "Picture" ? #0284C7
-            : root.kind == "Video" ? #7C3AED
-            : root.kind == "Audio" ? #E11D48
-            : root.kind == "Text" ? #16A34A
-            : #64748B;
-        glyph: root.kind == "Folder" ? Icons.folder
-            : root.kind == "Cloud" ? Icons.cloud
-            : root.kind == "Recycle" ? Icons.trash
-            : root.kind == "Desktop" ? Icons.app-window
-            : root.kind == "Documents" ? Icons.file-text
-            : root.kind == "Downloads" ? Icons.download
-            : root.kind == "Drive" ? Icons.monitor
-            : root.kind == "Archive" ? Icons.package
-            : root.kind == "Encrypted" ? Icons.lock
-            : root.kind == "Picture" ? Icons.image
-            : root.kind == "Video" ? Icons.video
-            : root.kind == "Audio" ? Icons.music
-            : root.kind == "Text" ? Icons.file-code
-            : Icons.file-text;
+    public pure function bottom(kind: string) -> color {
+        if (kind == "Folder") { return #CA8A04; }
+        if (kind == "Cloud" || kind == "Picture") { return #0284C7; }
+        if (kind == "Recycle" || kind == "Encrypted") { return #64748B; }
+        if (kind == "Desktop") { return #4F46E5; }
+        if (kind == "Documents") { return #2563EB; }
+        if (kind == "Downloads") { return #059669; }
+        if (kind == "Drive") { return #475569; }
+        if (kind == "Archive") { return #EA580C; }
+        if (kind == "Video") { return #7C3AED; }
+        if (kind == "Audio") { return #E11D48; }
+        if (kind == "Text") { return #16A34A; }
+        return #64748B;
+    }
+
+    public pure function glyph(kind: string) -> image {
+        if (kind == "Folder") { return Icons.folder; }
+        if (kind == "Cloud") { return Icons.cloud; }
+        if (kind == "Recycle") { return Icons.trash; }
+        if (kind == "Desktop") { return Icons.app-window; }
+        if (kind == "Documents") { return Icons.file-text; }
+        if (kind == "Downloads") { return Icons.download; }
+        if (kind == "Drive") { return Icons.monitor; }
+        if (kind == "Archive") { return Icons.package; }
+        if (kind == "Encrypted") { return Icons.lock; }
+        if (kind == "Picture") { return Icons.image; }
+        if (kind == "Video") { return Icons.video; }
+        if (kind == "Audio") { return Icons.music; }
+        if (kind == "Text") { return Icons.file-code; }
+        return Icons.file-text;
     }
 }
 
@@ -187,28 +184,6 @@ component ColumnTitle inherits Rectangle {
         font-size: Type.body.size;
         vertical-alignment: center;
         overflow: elide;
-    }
-}
-
-// One line of the details panel.
-component DetailLine inherits HorizontalLayout {
-    in property <string> label;
-    in property <string> value;
-    spacing: Tokens.space-2;
-
-    Text {
-        width: 72px;
-        text: root.label;
-        color: Tokens.text-muted;
-        font-size: Type.body.size;
-        vertical-alignment: top;
-    }
-    Text {
-        horizontal-stretch: 1;
-        text: root.value;
-        color: Tokens.text-primary;
-        font-size: Type.body.size;
-        wrap: word-wrap;
     }
 }
 
@@ -279,24 +254,24 @@ export component FilesPage inherits Rectangle {
     VerticalLayout {
         // The main toolbar, as on every tab (the same colour, height and hairline).
         ToolbarRow {
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
             ToolDivider { }
-            ToolButton {}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
         }
 
         // The trail, under the toolbar.
@@ -383,7 +358,17 @@ export component FilesPage inherits Rectangle {
                                         colorize: Tokens.text-muted;
                                     }
                                 }
-                                FileIcon { kind: node.kind; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    width: 18px;
+                                    FileKindTile {
+                                        kind: node.kind;
+                                        tile-size: 18px;
+                                        top-colour: FileKinds.top(node.kind);
+                                        bottom-colour: FileKinds.bottom(node.kind);
+                                        glyph: FileKinds.glyph(node.kind);
+                                    }
+                                }
                                 Text {
                                     horizontal-stretch: 1;
                                     text: node.label;
@@ -448,7 +433,17 @@ export component FilesPage inherits Rectangle {
                                 padding-left: Tokens.space-2;
                                 padding-right: Tokens.space-2;
                                 spacing: Tokens.space-2;
-                                FileIcon { kind: row.kind; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    width: 18px;
+                                    FileKindTile {
+                                        kind: row.kind;
+                                        tile-size: 18px;
+                                        top-colour: FileKinds.top(row.kind);
+                                        bottom-colour: FileKinds.bottom(row.kind);
+                                        glyph: FileKinds.glyph(row.kind);
+                                    }
+                                }
                                 Text {
                                     horizontal-stretch: 1;
                                     text: row.name;
@@ -514,17 +509,21 @@ export component FilesPage inherits Rectangle {
                         wrap: word-wrap;
                     }
                     Rectangle { height: Tokens.space-2; }
-                    DetailLine { label: "Type"; value: Files.details-kind; }
-                    DetailLine { label: "Location"; value: Files.details-path; }
-                    DetailLine { label: "Size"; value: Files.details-size; }
-                    DetailLine { label: "Items"; value: Files.details-items; }
-                    DetailLine { label: "Modified"; value: Files.details-modified; }
-                    DetailLine { label: "Created"; value: Files.details-created; }
+                    DescriptionList {
+                        items: [
+                            { term: "Type", value: Files.details-kind },
+                            { term: "Location", value: Files.details-path },
+                            { term: "Size", value: Files.details-size },
+                            { term: "Items", value: Files.details-items },
+                            { term: "Modified", value: Files.details-modified },
+                            { term: "Created", value: Files.details-created }
+                        ];
+                    }
                 }
             }
         }
 
-        StatusBar {
+        MediaStatusBar {
             Text {
                 horizontal-stretch: 1;
                 text: Files.status;

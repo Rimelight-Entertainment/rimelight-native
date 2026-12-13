@@ -375,7 +375,11 @@ export component GalleryWindow inherits Window {
 
                     VerticalLayout {
                         width: content.width;
+                        // Chrome off (the parity capture): room to the left of the card for a tooltip centred on a trigger at its edge,
+                        // so the window clamp does not move it (the web capture has no window edge).
                         padding: Tokens.space-6;
+                        padding-left: root.chrome ? Tokens.space-6 : Tokens.space-12;
+                        padding-right: root.chrome ? Tokens.space-6 : 0px;
                         alignment: start;
 
                         story-card := Rectangle {

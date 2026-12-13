@@ -2,9 +2,9 @@
 // shown beside its trigger on hover. The look comes from the theme slots "root", "content" and "body" through Ui.box and
 // Ui.text. The trigger is the `trigger` slot, which the caller fills.
 //
-// The bubble is drawn by TooltipOverlay, one per window, the last child of the window root, so no ancestor's `clip: true`
-// cuts it. A Tooltip writes its text, shortcut, anchor and resolved styles into TooltipLayer when it shows. Nothing is a
-// popup, so a tooltip never takes focus from its trigger.
+// The hover-shown bubble is drawn by TooltipOverlay, one per window, the last child of the window root, so no ancestor's
+// `clip: true` cuts it. A Tooltip writes its text, shortcut, anchor and resolved styles into TooltipLayer when it shows. A
+// controlled (`open`) tooltip draws its bubble in place, so several can be open at once. Nothing is a popup, so a tooltip never takes focus from its trigger.
 //
 // Triggers.
 // - Pointer: hovering the trigger shows the tooltip after `Tokens.motion-slow` (a hover delay). The pointer leaving hides it.
@@ -14,11 +14,10 @@
 // Not built: keyboard focus does not show the tooltip (the Tier 1 spec shows it on hover only, though the trigger context
 // carries `focused`); the spec's `body` slot (rich content) cannot sit in the overlay, and a slot cannot share the name of
 // the `body` property.
-import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { TooltipUi } from "@rimelight_design/generated/structs.slint";
-import { Kbd } from "kbd.slint";
 // Typed trigger slot context (generated from the web spec Tooltip.json).
 import { TooltipTriggerContext } from "@rimelight_design/generated/slots.slint";
 
@@ -74,11 +73,160 @@ export global TooltipLayer {
     in-out property <length> anchor-y: 0px;
     in-out property <length> anchor-width: 0px;
     in-out property <length> anchor-height: 0px;
-    in-out property <bool> forced: false;
     // TooltipHub.dismiss-tick at claim time. A later tick hides the bubble even if its Tooltip was destroyed while shown.
     in-out property <int> claim-tick: 0;
     in-out property <BoxStyle> content-style;
+    in-out property <BoxStyle> body-box;
     in-out property <UiTextStyle> body-style;
+    in-out property <BoxStyle> shortcut-box;
+    in-out property <BoxStyle> key-box;
+    in-out property <UiTextStyle> key-text;
+}
+
+// The bubble of a tooltip: the theme slots "content" and "body", the text and the shortcut keys, placed beside the anchor
+// (a rectangle in window coordinates) on its `placement` side, flipped when there is no room and pushed inside the
+// window. The part names come from the ids (the harness reads a `<Component>Part` as the component's own elements). Used by
+// Tooltip (a controlled, open tooltip draws it in place) and by TooltipOverlay (a hover-shown one).
+component TooltipPart inherits Rectangle {
+    in property <string> text;
+    in property <[string]> shortcut;
+    in property <TooltipPlacement> placement: TooltipPlacement.top;
+    // The anchor, in window coordinates.
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <length> anchor-width;
+    in property <length> anchor-height;
+    // The window position of the parent: x and y are relative to it.
+    in property <length> origin-x;
+    in property <length> origin-y;
+    in property <BoxStyle> content-style;
+    // The padded box around the text (the theme slot "body") and its text style.
+    in property <BoxStyle> body-box;
+    in property <UiTextStyle> body-style;
+    // The shortcut group (the theme slot "shortcut") and one key (the slot "shortcutKey") with its text.
+    in property <BoxStyle> shortcut-box;
+    in property <BoxStyle> key-box;
+    in property <UiTextStyle> key-text;
+
+    // The gap between the anchor and the bubble: the content's margin on the side facing the anchor (the theme's mb-1.5 ...).
+    property <length> gap: root.placement == TooltipPlacement.top ? root.content-style.margin-bottom
+        : root.placement == TooltipPlacement.bottom ? root.content-style.margin-top
+        : root.placement == TooltipPlacement.left ? root.content-style.margin-right
+        : root.content-style.margin-left;
+    // Window bounds are known when both sides are set. Without them nothing is pushed inside the window.
+    property <bool> bounded: TooltipBounds.width > 0px && TooltipBounds.height > 0px;
+    property <bool> is-vertical: root.placement == TooltipPlacement.top || root.placement == TooltipPlacement.bottom;
+    property <bool> room-above: root.anchor-y - root.gap - root.height >= 0px;
+    property <bool> room-below: !root.bounded
+        || root.anchor-y + root.anchor-height + root.gap + root.height <= TooltipBounds.height;
+    // Top is kept while there is room above or none below. Bottom is kept while there is room below or none above.
+    property <bool> show-top: root.placement == TooltipPlacement.top
+        ? (root.room-above || !root.room-below)
+        : (root.room-above && !root.room-below);
+    // Horizontal: centred on a top or bottom anchor, beside a left or right one; then pushed inside the window.
+    property <length> desired-x: root.is-vertical
+        ? root.anchor-x + (root.anchor-width - root.width) / 2
+        : (root.placement == TooltipPlacement.left
+            ? root.anchor-x - root.gap - root.width
+            : root.anchor-x + root.anchor-width + root.gap);
+    property <length> placed-x: root.bounded
+        ? Math.max(0px, Math.min(root.desired-x, TooltipBounds.width - root.width))
+        : root.desired-x;
+    // Vertical: above or below a top or bottom anchor, centred on a left or right one; then pushed inside the window.
+    property <length> desired-y: root.is-vertical
+        ? root.anchor-y + (root.show-top ? -(root.height + root.gap) : root.anchor-height + root.gap)
+        : root.anchor-y + (root.anchor-height - root.height) / 2;
+    property <length> placed-y: root.bounded
+        ? Math.max(0px, Math.min(root.desired-y, TooltipBounds.height - root.height))
+        : root.desired-y;
+
+    x: root.placed-x - root.origin-x;
+    y: root.placed-y - root.origin-y;
+    width: row.preferred-width;
+    height: row.preferred-height;
+    background: root.content-style.background;
+    border-width: root.content-style.border-width;
+    border-color: root.content-style.border-color;
+    border-top-left-radius: root.content-style.radius-top-left;
+    border-top-right-radius: root.content-style.radius-top-right;
+    border-bottom-left-radius: root.content-style.radius-bottom-left;
+    border-bottom-right-radius: root.content-style.radius-bottom-right;
+    drop-shadow-color: root.content-style.shadow-color;
+    drop-shadow-blur: root.content-style.shadow-blur;
+    drop-shadow-offset-y: root.content-style.shadow-offset-y;
+    // Not an accessibility node of its own: the trigger's accessible name carries the text.
+    accessible-role: none;
+
+    // The parts `content` and `body` are the bubble box (the web has one box for each).
+    content := Rectangle {
+        width: parent.width;
+        height: parent.height;
+    }
+    body := Rectangle {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    row := HorizontalLayout {
+        padding-left: root.content-style.padding-left + root.body-box.padding-left;
+        padding-right: root.content-style.padding-right + root.body-box.padding-right;
+        padding-top: root.content-style.padding-top + root.body-box.padding-top;
+        padding-bottom: root.content-style.padding-bottom + root.body-box.padding-bottom;
+        spacing: root.body-box.spacing;
+        alignment: center;
+
+        Text {
+            text: root.text;
+            color: root.body-style.color;
+            font-family: root.body-style.font-family;
+            font-size: root.body-style.font-size;
+            font-weight: root.body-style.font-weight;
+            line-height-factor: UiText.line-height-factor(root.body-style.line-height, root.body-style.font-size);
+            min-height: root.body-style.line-height > 0px ? root.body-style.line-height : self.preferred-height;
+            max-height: self.min-height;
+            vertical-alignment: center;
+        }
+
+        if root.shortcut.length > 0 : VerticalLayout {
+            alignment: center;
+            padding-left: root.shortcut-box.margin-left;
+
+            shortcut := Rectangle {
+                preferred-width: keys.preferred-width;
+                preferred-height: keys.preferred-height;
+                opacity: root.shortcut-box.opacity;
+
+                keys := HorizontalLayout {
+                    spacing: root.shortcut-box.spacing;
+                    alignment: center;
+                    for key in root.shortcut : shortcut-key := Rectangle {
+                        min-width: root.key-box.min-width;
+                        preferred-width: Math.max(root.key-box.min-width, key-label.preferred-width + root.key-box.padding-left + root.key-box.padding-right);
+                        height: root.key-box.height;
+                        border-top-left-radius: root.key-box.radius-top-left;
+                        border-top-right-radius: root.key-box.radius-top-right;
+                        border-bottom-left-radius: root.key-box.radius-bottom-left;
+                        border-bottom-right-radius: root.key-box.radius-bottom-right;
+                        // The ring (the theme's ring-inset), drawn inside the key.
+                        border-width: root.key-box.outline-width;
+                        border-color: root.key-box.outline-color;
+
+                        key-label := Text {
+                            text: key.to-uppercase();
+                            color: root.key-text.color;
+                            font-family: root.key-text.font-family;
+                            font-size: root.key-text.font-size;
+                            font-weight: root.key-text.font-weight;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 export component Tooltip inherits Rectangle {
@@ -110,6 +258,10 @@ export component Tooltip inherits Rectangle {
 
     property <BoxStyle> root-style: Ui.box("tooltip", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
     property <BoxStyle> content-style: Ui.box("tooltip", "content", root.variant-key, root.ui.content, root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-box: Ui.box("tooltip", "body", root.variant-key, root.ui.body, root.rest, root.rest, Ui.env);
+    property <BoxStyle> shortcut-box: Ui.box("tooltip", "shortcut", root.variant-key, root.ui.shortcut, root.rest, root.rest, Ui.env);
+    property <BoxStyle> key-box: Ui.box("tooltip", "shortcutKey", root.variant-key, root.ui.shortcut-key, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> key-text: Ui.text("tooltip", "shortcutKey", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.shortcut-key, root.rest, root.rest, Ui.env);
     property <UiTextStyle> body-style: Ui.text("tooltip", "body", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.body, root.rest, root.rest, Ui.env);
 
     // The hover that began at this TooltipHub tick is still live (no press, key, popup or scroll since).
@@ -122,6 +274,12 @@ export component Tooltip inherits Rectangle {
 
     // True while the bubble is drawn.
     property <bool> is-shown: root.body != "" && (root.open || (root.live && root.hover-ready));
+    // True while the overlay draws the bubble (hover-shown); a controlled one is drawn in place.
+    property <bool> overlay-shown: root.is-shown && !root.open;
+
+    // The in-place bubble's opacity: 1 while `open`. Written from handlers, so it is not a constant and the compiler keeps the
+    // closed bubble (laid out, invisible) as the web keeps its content box.
+    property <float> bubble-opacity: 0;
 
     // This tooltip's id in TooltipLayer, taken once.
     property <int> id: 0;
@@ -131,6 +289,7 @@ export component Tooltip inherits Rectangle {
     height: row.preferred-height;
     background: transparent;
 
+    // The hover-shown bubble is drawn by the overlay; a controlled (open) one is drawn in place, below.
     function claim() {
         TooltipLayer.owner = root.id;
         TooltipLayer.text = root.body;
@@ -140,29 +299,39 @@ export component Tooltip inherits Rectangle {
         TooltipLayer.anchor-y = root.absolute-position.y;
         TooltipLayer.anchor-width = root.width;
         TooltipLayer.anchor-height = root.height;
-        TooltipLayer.forced = root.open;
         TooltipLayer.claim-tick = TooltipHub.dismiss-tick;
         TooltipLayer.content-style = root.content-style;
+        TooltipLayer.body-box = root.body-box;
+        TooltipLayer.shortcut-box = root.shortcut-box;
+        TooltipLayer.key-box = root.key-box;
+        TooltipLayer.key-text = root.key-text;
         TooltipLayer.body-style = root.body-style;
     }
 
+    changed open => {
+        root.bubble-opacity = root.open ? 1 : 0;
+    }
+
     init => {
+        root.bubble-opacity = root.open ? 1 : 0;
         TooltipLayer.next-id += 1;
         root.id = TooltipLayer.next-id;
-        if (root.is-shown) {
+        if (root.overlay-shown) {
             root.claim();
         }
     }
     changed is-shown => {
         root.update-open(root.is-shown);
-        if (root.is-shown) {
+    }
+    changed overlay-shown => {
+        if (root.overlay-shown) {
             root.claim();
         } else if (TooltipLayer.owner == root.id) {
             TooltipLayer.owner = 0;
         }
     }
     changed body => {
-        if (root.is-shown) {
+        if (root.overlay-shown) {
             root.claim();
         }
     }
@@ -171,11 +340,6 @@ export component Tooltip inherits Rectangle {
             root.epoch = TooltipHub.dismiss-tick;
         } else {
             root.hover-ready = false;
-        }
-    }
-    changed open => {
-        if (root.is-shown) {
-            root.claim();
         }
     }
 
@@ -203,6 +367,12 @@ export component Tooltip inherits Rectangle {
     // The caller's trigger. Typed: read-only state (`focused`, `hovered`, `pressed`), as Popover's trigger.
     slot <TooltipTriggerContext> trigger;
 
+    // The part `trigger` (`-part` names a slot that is also a Slint slot name): the box of the caller's trigger.
+    trigger-part := Rectangle {
+        width: parent.width;
+        height: parent.height;
+    }
+
     row := HorizontalLayout {
         width: parent.width;
         height: parent.height;
@@ -212,87 +382,48 @@ export component Tooltip inherits Rectangle {
             }
         }
     }
+
+    // The in-place bubble: shown while the tooltip is controlled open, so several can be open at once. Otherwise it stays
+    // laid out and hidden (the web content box is there too); the overlay draws the hover-shown one.
+    if root.body != "" : TooltipPart {
+        opacity: root.bubble-opacity;
+        text: root.body;
+        shortcut: root.shortcut;
+        placement: root.placement;
+        anchor-x: root.absolute-position.x;
+        anchor-y: root.absolute-position.y;
+        anchor-width: root.width;
+        anchor-height: root.height;
+        origin-x: root.absolute-position.x;
+        origin-y: root.absolute-position.y;
+        content-style: root.content-style;
+        body-box: root.body-box;
+        body-style: root.body-style;
+        shortcut-box: root.shortcut-box;
+        key-box: root.key-box;
+        key-text: root.key-text;
+    }
 }
 
 // Draws the TooltipLayer bubble. Put one as the LAST child of a window root, sized to the window, so it draws above all
 // other content. It has no input elements, so pointer events and focus pass through it.
 export component TooltipOverlay inherits Rectangle {
-    property <bool> shown: TooltipLayer.owner != 0 && TooltipLayer.text != ""
-        && (TooltipLayer.forced || TooltipLayer.claim-tick == TooltipHub.dismiss-tick);
-    // The gap between the anchor and the bubble is Slint-only geometry (a popup's anchor gap, section 4.2).
-    property <length> gap: Tokens.space-1;
-    // Window bounds are known when both sides are set. Without them nothing is pushed inside the window.
-    property <bool> bounded: TooltipBounds.width > 0px && TooltipBounds.height > 0px;
-    property <bool> is-vertical: TooltipLayer.placement == TooltipPlacement.top
-        || TooltipLayer.placement == TooltipPlacement.bottom;
-    property <bool> room-above: TooltipLayer.anchor-y - root.gap - bubble.height >= 0px;
-    property <bool> room-below: !root.bounded
-        || TooltipLayer.anchor-y + TooltipLayer.anchor-height + root.gap + bubble.height <= TooltipBounds.height;
-    // Top is kept while there is room above or none below. Bottom is kept while there is room below or none above.
-    property <bool> show-top: TooltipLayer.placement == TooltipPlacement.top
-        ? (root.room-above || !root.room-below)
-        : (root.room-above && !root.room-below);
-    // Horizontal: centred on a top or bottom anchor, beside a left or right one; then pushed inside the window.
-    property <length> desired-x: root.is-vertical
-        ? TooltipLayer.anchor-x + (TooltipLayer.anchor-width - bubble.width) / 2
-        : (TooltipLayer.placement == TooltipPlacement.left
-            ? TooltipLayer.anchor-x - root.gap - bubble.width
-            : TooltipLayer.anchor-x + TooltipLayer.anchor-width + root.gap);
-    property <length> placed-x: root.bounded
-        ? Math.max(0px, Math.min(root.desired-x, TooltipBounds.width - bubble.width))
-        : root.desired-x;
-    // Vertical: above or below a top or bottom anchor, centred on a left or right one; then pushed inside the window.
-    property <length> desired-y: root.is-vertical
-        ? TooltipLayer.anchor-y + (root.show-top ? -(bubble.height + root.gap) : TooltipLayer.anchor-height + root.gap)
-        : TooltipLayer.anchor-y + (TooltipLayer.anchor-height - bubble.height) / 2;
-    property <length> placed-y: root.bounded
-        ? Math.max(0px, Math.min(root.desired-y, TooltipBounds.height - bubble.height))
-        : root.desired-y;
-
-    bubble := Rectangle {
-        visible: root.shown;
-        x: root.placed-x - root.absolute-position.x;
-        y: root.placed-y - root.absolute-position.y;
-        width: row.preferred-width;
-        height: row.preferred-height;
-        background: TooltipLayer.content-style.background;
-        border-width: TooltipLayer.content-style.border-width;
-        border-color: TooltipLayer.content-style.border-color;
-        border-top-left-radius: TooltipLayer.content-style.radius-top-left;
-        border-top-right-radius: TooltipLayer.content-style.radius-top-right;
-        border-bottom-left-radius: TooltipLayer.content-style.radius-bottom-left;
-        border-bottom-right-radius: TooltipLayer.content-style.radius-bottom-right;
-        drop-shadow-color: TooltipLayer.content-style.shadow-color;
-        drop-shadow-blur: TooltipLayer.content-style.shadow-blur;
-        drop-shadow-offset-y: TooltipLayer.content-style.shadow-offset-y;
-        // Not an accessibility node of its own: the trigger's accessible name carries the text.
-        accessible-role: none;
-
-        row := HorizontalLayout {
-            padding-left: TooltipLayer.content-style.padding-left;
-            padding-right: TooltipLayer.content-style.padding-right;
-            padding-top: TooltipLayer.content-style.padding-top;
-            padding-bottom: TooltipLayer.content-style.padding-bottom;
-            spacing: TooltipLayer.content-style.spacing;
-            alignment: center;
-
-            Text {
-                text: TooltipLayer.text;
-                color: TooltipLayer.body-style.color;
-                font-family: TooltipLayer.body-style.font-family;
-                font-size: TooltipLayer.body-style.font-size;
-                font-weight: TooltipLayer.body-style.font-weight;
-                vertical-alignment: center;
-            }
-
-            if TooltipLayer.shortcut.length > 0 : VerticalLayout {
-                alignment: center;
-
-                HorizontalLayout {
-                    spacing: Tokens.space-1;
-                    for key in TooltipLayer.shortcut : Kbd { text: key; }
-                }
-            }
-        }
+    TooltipPart {
+        visible: TooltipLayer.owner != 0 && TooltipLayer.text != "" && TooltipLayer.claim-tick == TooltipHub.dismiss-tick;
+        text: TooltipLayer.text;
+        shortcut: TooltipLayer.shortcut;
+        placement: TooltipLayer.placement;
+        anchor-x: TooltipLayer.anchor-x;
+        anchor-y: TooltipLayer.anchor-y;
+        anchor-width: TooltipLayer.anchor-width;
+        anchor-height: TooltipLayer.anchor-height;
+        origin-x: root.absolute-position.x;
+        origin-y: root.absolute-position.y;
+        content-style: TooltipLayer.content-style;
+        body-box: TooltipLayer.body-box;
+        body-style: TooltipLayer.body-style;
+        shortcut-box: TooltipLayer.shortcut-box;
+        key-box: TooltipLayer.key-box;
+        key-text: TooltipLayer.key-text;
     }
 }

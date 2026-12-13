@@ -847,7 +847,16 @@ pub fn component_of_story(id: &str) -> &str {
 pub fn is_component_element(element_id: &str, component: &str) -> bool {
     element_id
         .split_once("::")
-        .is_some_and(|(owner, _)| normalise(owner) == normalise(component))
+        .is_some_and(|(owner, _)| normalise(themed_owner(owner)) == normalise(component))
+}
+
+/// The themed component an element owner draws parts for. A private helper component named `<Component>Part`
+/// (`TooltipPart`) draws parts of `<Component>`, so its element ids count as that component's. Any other owner is itself.
+pub fn themed_owner(owner: &str) -> &str {
+    owner
+        .strip_suffix("Part")
+        .filter(|base| design_slots(base).is_some())
+        .unwrap_or(owner)
 }
 
 /// Whether an element id (`Avatar::root-inner`) names the inner element that is the component's web `root` (see [`geometry`]).
@@ -874,6 +883,8 @@ pub fn part_name(
         .rsplit_once('-')
         .filter(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         .map_or(local, |(base, _)| base);
+    // An element cannot take the id of a Slint slot of its own component (`trigger`): `trigger-part` names the part.
+    let local = local.strip_suffix("-part").unwrap_or(local);
     let key = normalise(local);
     if key == "root" {
         return Some("root");
@@ -994,6 +1005,7 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
         let names_owner_slot = is_instance_root
             && element.id().is_some_and(|id| {
                 id.as_str().split_once("::").is_some_and(|(owner, _)| {
+                    let owner = themed_owner(owner);
                     design_slots(owner)
                         .and_then(|slots| part_name(id.as_str(), owner, slots))
                         .is_some_and(|part| part != "root")
@@ -1011,6 +1023,7 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
         let Some((owner, _)) = id.split_once("::") else {
             return ControlFlow::Continue(());
         };
+        let owner = themed_owner(owner);
         let Some(owner_slots) = design_slots(owner) else {
             return ControlFlow::Continue(());
         };

@@ -850,6 +850,13 @@ pub fn is_component_element(element_id: &str, component: &str) -> bool {
         .is_some_and(|(owner, _)| normalise(owner) == normalise(component))
 }
 
+/// Whether an element id (`Avatar::root-inner`) names the inner element that is the component's web `root` (see [`geometry`]).
+pub fn is_inner_root(element_id: &str) -> bool {
+    element_id
+        .split_once("::")
+        .is_some_and(|(_, local)| normalise(local) == "rootinner")
+}
+
 /// The spec part an element id names, or None. `root` is the component's root element, whatever its own name. Any other
 /// name must match one of the component's theme `slots` (see [`design_slots`]); the part is the slot's spec name. An id of
 /// another component gives None.
@@ -960,6 +967,8 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
     let mut has_own_root = false;
     let mut ordered: Vec<(&'static str, Rect)> = Vec::new();
     let mut first_of_component: Option<Rect> = None;
+    // For each instance root pushed to `ordered`: its index and the normalised type name.
+    let mut instance_roots: Vec<(usize, String)> = Vec::new();
     ui.root_element().visit_descendants(|element| {
         let position = element.absolute_position();
         let size = element.size();
@@ -991,6 +1000,7 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
                 })
             });
         if is_instance_root && !names_owner_slot {
+            instance_roots.push((ordered.len(), type_name.map(normalise).unwrap_or_default()));
             ordered.push(("root", rect));
             has_own_root |= type_name.is_some_and(|name| normalise(name) == wanted);
         }
@@ -1004,6 +1014,18 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
         let Some(owner_slots) = design_slots(owner) else {
             return ControlFlow::Continue(());
         };
+        // An inner element named `root-inner` is the web `root` when that is smaller than the instance (the titled
+        // Avatar: the web root is the circle, the row around it is `wrapper`): it replaces the instance's rectangle.
+        if is_inner_root(id) {
+            if let Some((index, _)) = instance_roots
+                .iter()
+                .rev()
+                .find(|(_, owner_type)| *owner_type == normalise(owner))
+            {
+                ordered[*index].1 = rect;
+            }
+            return ControlFlow::Continue(());
+        }
         let of_story = is_component_element(id, component);
         if of_story {
             first_of_component.get_or_insert(rect);
@@ -1083,6 +1105,14 @@ mod tests {
         assert_eq!(part_name("Card::label", "Button", &slots), None);
         assert_eq!(part_name("Button", "Button", &slots), None);
         assert_eq!(part_name("Button::a::label", "Button", &slots), None);
+    }
+
+    #[test]
+    fn inner_root_ids_are_recognised() {
+        assert!(is_inner_root("Avatar::root-inner"));
+        assert!(!is_inner_root("Avatar::root-inner-2"));
+        assert!(!is_inner_root("Avatar::root"));
+        assert!(!is_inner_root("Avatar"));
     }
 
     #[test]

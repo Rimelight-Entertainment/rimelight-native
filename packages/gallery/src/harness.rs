@@ -859,6 +859,14 @@ pub fn themed_owner(owner: &str) -> &str {
         .unwrap_or(owner)
 }
 
+/// Whether an element id (`Separator::icon-instance`) marks the stand-in of a nested component's root (see [`geometry`]).
+pub fn is_instance_marker(element_id: &str) -> bool {
+    element_id.split_once("::").is_some_and(|(_, local)| {
+        let local = local.rsplit_once('-').filter(|(_, n)| n.chars().all(|c| c.is_ascii_digit())).map_or(local, |(b, _)| b);
+        normalise(local).ends_with("instance")
+    })
+}
+
 /// Whether an element id (`Avatar::root-inner`) names the inner element that is the component's web `root` (see [`geometry`]).
 pub fn is_inner_root(element_id: &str) -> bool {
     element_id
@@ -1037,6 +1045,12 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
             {
                 ordered[*index].1 = rect;
             }
+            return ControlFlow::Continue(());
+        }
+        // An element named `<name>-instance` stands for a nested component the web draws there (an Icon is an Image on Slint):
+        // it is that component's own `root` part.
+        if is_instance_marker(id) {
+            ordered.push(("root", rect));
             return ControlFlow::Continue(());
         }
         let of_story = is_component_element(id, component);

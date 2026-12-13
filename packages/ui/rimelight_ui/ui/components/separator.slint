@@ -141,12 +141,18 @@ export component Separator {
         if root.has-middle : container := HorizontalLayout {
             spacing: 0px;
 
-            if root.icon != "" : icon := Image {
-                source: Icons.icon-for(root.icon);
-                colorize: text-style.color;
+            // The part `icon` is the slot box; `icon-instance` is the web Icon inside it (its own `root`).
+            if root.icon != "" : icon := Rectangle {
                 width: icon-style.width;
                 height: icon-style.height;
                 y: (parent.height - self.height) / 2;
+
+                icon-instance := Image {
+                    source: Icons.icon-for(root.icon);
+                    colorize: text-style.color;
+                    width: parent.width;
+                    height: parent.height;
+                }
             }
             if root.label != "" : label := Text {
                 text: root.label;
@@ -194,12 +200,17 @@ export component Separator {
         if root.has-middle : container-2 := VerticalLayout {
             spacing: 0px;
 
-            if root.icon != "" : icon-2 := Image {
-                source: Icons.icon-for(root.icon);
-                colorize: text-style.color;
+            if root.icon != "" : icon-2 := Rectangle {
                 width: icon-style.width;
                 height: icon-style.height;
                 x: (parent.width - self.width) / 2;
+
+                icon-instance-2 := Image {
+                    source: Icons.icon-for(root.icon);
+                    colorize: text-style.color;
+                    width: parent.width;
+                    height: parent.height;
+                }
             }
             if root.label != "" : label-2 := Text {
                 text: root.label;

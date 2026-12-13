@@ -175,7 +175,8 @@ export component Link {
     // The screen-reader text (the theme makes it sr-only): a 1 px box placed as the web places it, at the start of the
     // root, one pixel out, in the middle of its height.
     if root.hint-shown : external-hint := Rectangle {
-        visible: external-style.visible;
+        // Hidden with opacity, not `visible`: an invisible item is not in the item tree the parity capture reads.
+        opacity: external-style.visible ? 1.0 : 0.0;
         accessible-role: text;
         accessible-label: UiStrings.link-opens-in-new-tab;
         x: -1px;

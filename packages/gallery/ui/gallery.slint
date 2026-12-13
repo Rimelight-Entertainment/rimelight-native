@@ -306,6 +306,9 @@ export component GalleryWindow inherits Window {
             // Toolbar: theme, locale, viewport, text scale and reduced motion.
             toolbar := Rectangle {
                 visible: root.chrome;
+                // The toolbar's own chips are wider than a phone window: with no minimum width they set the window's minimum, and
+                // the stage (and a wrapping story row) is then wider than the viewport.
+                min-width: 0px;
                 // Chrome off hides the toolbar and gives its height back: the stage then starts at the window's top edge.
                 height: root.chrome ? tb.preferred-height : 0px;
                 background: Tokens.surface-raised;

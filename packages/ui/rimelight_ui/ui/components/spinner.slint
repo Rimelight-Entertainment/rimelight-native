@@ -70,8 +70,14 @@ export component Spinner {
         iteration-count: -1;
         easing: linear;
     }
+    // The motion setting can change after the spinner is built (the gallery sets it once its window exists), so the angle
+    // follows it, not only its value at init.
+    property <bool> reduce-motion: Tokens.reduced-motion;
     init => {
-        root.spin = Tokens.reduced-motion ? 0deg : 360deg;
+        root.spin = root.reduce-motion ? 0deg : 360deg;
+    }
+    changed reduce-motion => {
+        root.spin = root.reduce-motion ? 0deg : 360deg;
     }
 
     min-width: root.d;

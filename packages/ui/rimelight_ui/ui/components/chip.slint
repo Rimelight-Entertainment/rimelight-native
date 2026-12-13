@@ -71,10 +71,13 @@ export component Chip {
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
 
-    property <BoxStyle> root-style: Ui.box("chip", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    // The disabled chip is dimmed by the theme's `disabled:` utilities.
+    property <UiState> own-state: { hovered: false, pressed: false, focus-visible: false, disabled: root.disabled };
+
+    property <BoxStyle> root-style: Ui.box("chip", "root", root.variant-key, root.ui.root + " " + root.class, root.own-state, root.own-state, Ui.env);
     property <BoxStyle> remove-style: Ui.box("chip", "remove", root.variant-key, root.ui.remove, root.rest, root.rest, Ui.env);
     // Text inherits from the root slot, so the root's class comes first.
-    property <UiTextStyle> label-style: Ui.text("chip", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> label-style: Ui.text("chip", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.own-state, root.own-state, Ui.env);
 
     // The tag's height is the theme's height, or the shared control height when the theme sets none.
     width: row.preferred-width;

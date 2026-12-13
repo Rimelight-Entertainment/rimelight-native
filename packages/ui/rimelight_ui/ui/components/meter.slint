@@ -46,6 +46,9 @@ export component Meter {
     property <BoxStyle> root-style: Ui.box("meter", "root", root.variant-key,
         root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
 
+    property <BoxStyle> indicator-style: Ui.box("meter", "indicator", root.variant-key,
+        root.ui.indicator, root.ui-state, root.ui-state, Ui.env);
+
     // The value as a fraction of the range, clamped to 0 through 1.
     property <float> fraction: root.max > root.min ? Math.max(0, Math.min(1, (root.value - root.min) / (root.max - root.min))) : 0;
 
@@ -72,14 +75,14 @@ export component Meter {
         background: root-style.background;
         clip: true;
 
-        // The filled part: the root's fill colour, from the theme.
+        // The filled part: the theme slot "indicator" (its background is the palette tone).
         indicator := Rectangle {
             x: 0px;
             y: 0px;
             width: parent.width * root.fraction;
             height: parent.height;
-            border-radius: root-style.radius-top-left;
-            background: root-style.fill;
+            border-radius: indicator-style.radius-top-left;
+            background: indicator-style.background;
         }
     }
 }

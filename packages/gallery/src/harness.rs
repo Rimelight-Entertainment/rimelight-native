@@ -945,8 +945,8 @@ pub fn capture_all(
                     .map_err(|e| CaptureError::Failed(format!("show failed: {e}")))?;
                 run_after_render(&ui, &options);
                 snapshot_to_png(&ui, &dir.join(format!("{stem}.png")))?;
-                let parts = geometry(&ui, component);
-                write_geometry(&dir.join(format!("{stem}.json")), &parts)?;
+                let (origin, parts) = geometry(&ui, component);
+                write_geometry(&dir.join(format!("{stem}.json")), origin, &parts)?;
                 // The platform keeps every shown window alive: hide this one and drop it, or memory grows with each capture.
                 ui.hide()
                     .map_err(|e| CaptureError::Failed(format!("hide failed: {e}")))?;
@@ -974,12 +974,12 @@ const STORY_CARD_ID: &str = "GalleryWindow::story-card";
 /// README, phase 0, finding 6), and gives the part `root`. When no element has the component's type name, the first element
 /// of the component is the root, once. Empty when the design data has no theme for `component`.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> {
+pub fn geometry(ui: &ComponentInstance, component: &str) -> ((f32, f32), Vec<(String, Rect)>) {
     use i_slint_backend_testing::ElementRoot as _;
     use std::ops::ControlFlow;
 
     if design_slots(component).is_none() {
-        return Vec::new();
+        return ((0.0, 0.0), Vec::new());
     }
     let wanted = normalise(component);
     let mut origin: Option<(f32, f32)> = None;
@@ -1073,7 +1073,7 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
     }
     let (ox, oy) = origin.unwrap_or((0.0, 0.0));
     let mut counts: std::collections::HashMap<&'static str, usize> = std::collections::HashMap::new();
-    ordered
+    let parts = ordered
         .into_iter()
         .map(|(part, rect)| {
             let n = counts.entry(part).or_insert(0);
@@ -1091,13 +1091,18 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
             };
             (key, local)
         })
-        .collect()
+        .collect();
+    ((ox, oy), parts)
 }
 
-/// Writes the parts as `{"parts": {"<part>": {"x", "y", "w", "h"}}}`, the format the web capture also writes. The keys keep
+/// Writes the card origin and the parts as `{"origin": {"x", "y"}, "parts": {"<part>": {"x", "y", "w", "h"}}}`, the format the web capture also writes. The keys keep
 /// the tree order of [`geometry`].
 #[cfg(not(target_arch = "wasm32"))]
-fn write_geometry(path: &Path, parts: &[(String, Rect)]) -> Result<(), CaptureError> {
+fn write_geometry(
+    path: &Path,
+    origin: (f32, f32),
+    parts: &[(String, Rect)],
+) -> Result<(), CaptureError> {
     let map: serde_json::Map<String, serde_json::Value> = parts
         .iter()
         .map(|(name, r)| {
@@ -1107,7 +1112,7 @@ fn write_geometry(path: &Path, parts: &[(String, Rect)]) -> Result<(), CaptureEr
             )
         })
         .collect();
-    let text = serde_json::to_string_pretty(&serde_json::json!({ "parts": map }))
+    let text = serde_json::to_string_pretty(&serde_json::json!({ "origin": { "x": origin.0, "y": origin.1 }, "parts": map }))
         .map_err(|e| CaptureError::Failed(format!("could not encode {}: {e}", path.display())))?;
     std::fs::write(path, format!("{text}\n"))
         .map_err(|e| CaptureError::Failed(format!("could not write {}: {e}", path.display())))

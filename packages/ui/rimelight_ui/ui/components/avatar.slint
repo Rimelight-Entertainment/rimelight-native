@@ -75,8 +75,10 @@ export component Avatar {
     property <BoxStyle> wrapper-style: Ui.box("avatar", "wrapper", root.variant-key, root.ui.wrapper, root.rest, root.rest, Ui.env);
     property <BoxStyle> badge-style: Ui.box("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), root.ui.badge, root.rest, root.rest, Ui.env);
     property <BoxStyle> indicator-style: Ui.box("avatar", "indicator", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.indicator-color), root.ui.indicator, root.rest, root.rest, Ui.env);
-    // Text inherits from the root slot (text-tone of the palette), so the fallback reads the root's colour.
-    property <UiTextStyle> fallback-style: Ui.text("avatar", "fallback", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.fallback, root.rest, root.rest, Ui.env);
+    // The theme sets the fallback to `text-current`, which Slint resolves to the ink colour (a Slint text has no inherited
+    // colour), so the root's text-tone is passed in as the slot's own utility. The neutral palette names its own colour.
+    property <string> fallback-tone: root.color == UiPalette.neutral ? "" : "text-tone ";
+    property <UiTextStyle> fallback-style: Ui.text("avatar", "fallback", root.variant-key, root.ui.root + " " + root.class + " " + root.fallback-tone + root.ui.fallback, root.rest, root.rest, Ui.env);
     property <UiTextStyle> title-style: Ui.text("avatar", "title", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.title, root.rest, root.rest, Ui.env);
     property <UiTextStyle> subtitle-style: Ui.text("avatar", "subtitle", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.subtitle, root.rest, root.rest, Ui.env);
     property <UiTextStyle> badge-text-style: Ui.text("avatar", "badge", "size=" + root.size-name(root.size) + " color=" + root.palette-name(root.badge-color), root.ui.badge, root.rest, root.rest, Ui.env);

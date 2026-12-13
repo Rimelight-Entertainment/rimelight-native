@@ -1511,6 +1511,18 @@ macro_rules! wire_notebooks {
                     c.add_entry();
                 });
 
+                // The add field's keys. The default: Enter adds the entry, Shift+Enter (and anything else) is left to the field,
+                // which inserts a line. An app that maps its keys replaces this handler (the Personal app reads its keymap).
+                let c = controller.clone();
+                g.on_thread_draft_key(move |draft, key, _ctrl, _alt, shift, _meta| {
+                    if !matches!(key.as_str(), "\n" | "\r") || shift {
+                        return false;
+                    }
+                    c.thread_draft(draft.as_str());
+                    c.add_entry();
+                    true
+                });
+
                 let c = controller.clone();
                 g.on_start_edit_requested(move |id| c.start_edit(&id));
 

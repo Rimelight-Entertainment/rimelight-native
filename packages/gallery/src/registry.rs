@@ -855,10 +855,6 @@ const ORDER: &[Entry] = &[
                 name: "open",
                 after_render: AfterRender::OpenPopover,
             },
-            Variant {
-                name: "mac",
-                after_render: AfterRender::OpenPopover,
-            },
         ],
     }),
     Entry::Own(Story {

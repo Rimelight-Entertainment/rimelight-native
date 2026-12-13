@@ -23,6 +23,7 @@ pub mod webviews;
 // Whole-shell captures (review captures, not kept): the real AppWindow driven into named states. Headless builds only.
 #[cfg(feature = "headless")]
 pub mod shell_capture;
+pub mod keymap;
 
 // Rail and sidebar (S9.1): the row models from the space_nav manifest (src/slint_ui/shell.rs).
 pub mod shell;

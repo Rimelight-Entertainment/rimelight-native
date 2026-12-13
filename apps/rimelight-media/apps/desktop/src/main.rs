@@ -24,6 +24,7 @@ mod filesctl;
 mod highlight;
 mod hotkeys;
 mod install;
+mod keymap;
 mod instance;
 mod mediactl;
 mod picture;

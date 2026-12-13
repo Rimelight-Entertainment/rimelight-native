@@ -2,7 +2,8 @@
 
 use std::rc::Rc;
 
-use slint::ComponentHandle as _;
+use rimelight_keymap::{Keymap, KeymapError, Platform, SettingsRow, SettingsSection, press_chord};
+use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::app::{App, toast, with_app};
 use crate::install;
@@ -84,6 +85,30 @@ pub fn wire(app: &Rc<App>) {
         )
     });
     s.on_open_default_settings(install::open_default_apps_settings);
+    s.on_keyboard_opened(|| with_app(|a| refresh_keyboard(a, "")));
+    s.on_keyboard_search(|query| with_app(|a| refresh_keyboard(a, &query)));
+    s.on_keyboard_binding_set(|id, key, control, alt, shift, meta, query| {
+        with_app(|a| {
+            let chord = press_chord(&key, control, alt, shift, meta, Platform::current());
+            keyboard_change(a, &query, |keymap| keymap.set_binding(&id, vec![chord]));
+        })
+    });
+    s.on_keyboard_reset(|id, query| {
+        with_app(|a| {
+            keyboard_change(a, &query, |keymap| {
+                keymap.reset(&id);
+                Ok(())
+            });
+        })
+    });
+    s.on_keyboard_reset_all(|query| {
+        with_app(|a| {
+            keyboard_change(a, &query, |keymap| {
+                keymap.reset_all();
+                Ok(())
+            });
+        })
+    });
     s.on_pick_canvas_folder(|| {
         with_app(|a| {
             let current = a.prefs.borrow().canvas_dir.clone();
@@ -119,6 +144,66 @@ pub fn wire(app: &Rc<App>) {
         })
     });
     refresh(app);
+    refresh_keyboard(app, "");
+}
+
+/// Fills the keyboard shortcuts list from the running keymap, keeping the rows that match `query` (the search text).
+/// Called when Settings opens, and again after each change with the search text the list still shows.
+pub fn refresh_keyboard(app: &Rc<App>, query: &str) {
+    let keymap = rimelight_keymap::current();
+    let sections: Vec<ui::KeyboardShortcutSection> = keymap
+        .settings_sections(query)
+        .into_iter()
+        .map(section_ui)
+        .collect();
+    let s = settings(app);
+    s.set_keyboard_sections(ModelRc::new(VecModel::from(sections)));
+    s.set_keyboard_any_changed(keymap.any_overridden());
+}
+
+/// Applies one shortcut change: `change` runs on the keymap, the result is saved to `keybindings.json` and becomes the running
+/// keymap. Then the OS-wide keys are registered again (they may have moved), the shortcut labels refresh, and the list is
+/// rebuilt. A change that cannot be saved is reported, and the keymap stays as it was.
+fn keyboard_change(
+    app: &Rc<App>,
+    query: &str,
+    change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>,
+) {
+    if let Err(err) = rimelight_keymap::change_current(&crate::keymap::keybindings_file(), change) {
+        toast(Tone::Danger, "Couldn't save keyboard shortcuts", err.to_string());
+    }
+    // start_hotkeys refreshes the page's other values, not the list, so the list is rebuilt after it (with the search text).
+    crate::app::start_hotkeys(app);
+    crate::keymap::refresh_shortcuts();
+    refresh_keyboard(app, query);
+}
+
+fn section_ui(section: SettingsSection) -> ui::KeyboardShortcutSection {
+    ui::KeyboardShortcutSection {
+        title: section.title.into(),
+        rows: ModelRc::new(VecModel::from(
+            section.rows.into_iter().map(row_ui).collect::<Vec<_>>(),
+        )),
+    }
+}
+
+fn row_ui(row: SettingsRow) -> ui::KeyboardShortcutRow {
+    let chords: Vec<ui::KeyboardShortcutChord> = row
+        .chords
+        .into_iter()
+        .map(|keys| ui::KeyboardShortcutChord {
+            keys: ModelRc::new(VecModel::from(
+                keys.into_iter().map(SharedString::from).collect::<Vec<_>>(),
+            )),
+        })
+        .collect();
+    ui::KeyboardShortcutRow {
+        id: row.id.into(),
+        label: row.label.into(),
+        chords: ModelRc::new(VecModel::from(chords)),
+        is_default: row.is_default,
+        conflict: row.conflict.into(),
+    }
 }
 
 pub fn refresh(app: &Rc<App>) {

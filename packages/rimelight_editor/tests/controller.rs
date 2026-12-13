@@ -7,12 +7,26 @@ use loro::LoroDoc;
 use rimelight_content::editor::{EditorDoc, MarkKind, Mention, Span, TextValue};
 use rimelight_editor::{
     BlockMenuView, CommentRequest, CommentView, ControllerEffect, EditorController, Key, KeyInput,
-    Keymap, Mods, Platform, embed_url, registry_field_specs, to_markdown,
+    Keymap, Mods, Platform, editor_actions, embed_url, registry_field_specs, to_markdown,
 };
 use serde_json::json;
 
-/// A page with one paragraph per entry of `paragraphs` (an empty string leaves the paragraph empty).
+/// The id prefix the tests' app gives the editor's actions (the template's prefix, as an app like Space passes it).
+const PREFIX: &str = "test.editor.";
+
+/// The keymap of a test app: the editor's default actions under [`PREFIX`], on `platform`.
+fn keymap(platform: Platform) -> Keymap {
+    Keymap::new(editor_actions(PREFIX), platform)
+}
+
+/// A page with one paragraph per entry of `paragraphs` (an empty string leaves the paragraph empty), on the Windows and
+/// Linux keys (Ctrl is the primary modifier). The keys are fixed by platform, so the tests read the same on any OS.
 fn page(paragraphs: &[&str]) -> EditorController {
+    page_on(Platform::Other, paragraphs)
+}
+
+/// [`page`] on the keys of `platform`.
+fn page_on(platform: Platform, paragraphs: &[&str]) -> EditorController {
     let mut doc = EditorDoc::from_doc(LoroDoc::new());
     let mut after: Option<String> = None;
     for text in paragraphs {
@@ -25,7 +39,7 @@ fn page(paragraphs: &[&str]) -> EditorController {
         }
         after = Some(id);
     }
-    EditorController::new(doc, "en", Keymap::new(Platform::current()))
+    EditorController::new(doc, "en", keymap(platform), PREFIX)
 }
 
 fn key(name: Key) -> KeyInput {
@@ -339,7 +353,7 @@ fn inside_a_callout_the_dialog_offers_only_what_the_callout_allows() {
     // The callout starts with one paragraph (its initial child); this is the second.
     doc.insert_block(Some(callout.as_str()), None, "ParagraphBlock")
         .expect("child");
-    let mut c = EditorController::new(doc, "en", Keymap::new(Platform::current()));
+    let mut c = EditorController::new(doc, "en", keymap(Platform::Other), PREFIX);
     // Row 1 is the callout's child paragraph (row 0 is the callout itself). Its block menu adds below it.
     c.grip_clicked(1);
     c.block_menu_chosen("add-below");
@@ -769,7 +783,7 @@ fn ctrl_shift_a_selects_the_focused_block() {
 
 #[test]
 fn cmd_shift_a_selects_on_macos_keys() {
-    let mut c = page(&["one"]);
+    let mut c = page_on(Platform::Mac, &["one"]);
     c.caret_moved(0, 0, 0);
     let result = c.key(
         0,
@@ -784,6 +798,36 @@ fn cmd_shift_a_selects_on_macos_keys() {
     );
     assert!(result.handled);
     assert_eq!(c.selection().len(), 1);
+}
+
+#[test]
+fn ctrl_shift_a_is_not_a_shortcut_on_macos() {
+    // On macOS Ctrl is not the primary modifier: Ctrl+Shift+A is left to the OS and the text field.
+    let mut c = page_on(Platform::Mac, &["one"]);
+    c.caret_moved(0, 0, 0);
+    let result = c.key(0, with(Key::Char('A'), ctrl_shift()));
+    assert!(!result.handled);
+    assert!(c.selection().is_empty());
+}
+
+#[test]
+fn cmd_shift_a_is_not_a_shortcut_on_windows() {
+    // On Windows and Linux the Windows key is not the primary modifier.
+    let mut c = page_on(Platform::Other, &["one"]);
+    c.caret_moved(0, 0, 0);
+    let result = c.key(
+        0,
+        KeyInput {
+            key: Key::Char('A'),
+            mods: Mods {
+                meta: true,
+                shift: true,
+                ..Mods::default()
+            },
+        },
+    );
+    assert!(!result.handled);
+    assert!(c.selection().is_empty());
 }
 
 #[test]
@@ -1089,7 +1133,8 @@ fn radar_page() -> EditorController {
     let mut c = EditorController::new(
         EditorDoc::from_doc(doc),
         "en",
-        Keymap::new(Platform::current()),
+        keymap(Platform::Other),
+        PREFIX,
     );
     c.set_field_specs(registry_field_specs());
     c.caret_moved(0, 0, 0);

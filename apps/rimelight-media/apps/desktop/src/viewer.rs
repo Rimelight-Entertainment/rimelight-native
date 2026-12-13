@@ -11,6 +11,7 @@ use crate::app::{App, go, post, remember, toast, update_title, with_app};
 use crate::files;
 use crate::picture;
 use crate::ui;
+use rimelight_keymap::Chord;
 use rimelight_picture::{Mark, Picture};
 use rimelight_ui_kit::toast::Tone;
 
@@ -2167,42 +2168,39 @@ fn zoom(app: &Rc<App>, factor: f32) {
     v.set_fit(false);
 }
 
-pub fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool) -> bool {
-    use slint::platform::Key;
-    let k = |key: Key| text == SharedString::from(key).as_str();
+/// The picture keys of the image page. Shell.key sends each key as a keymap chord, and each binding is an action of the
+/// `image` or `markup` scope. Ctrl keys work in any mode. In a mode (crop, markup, resize) only Enter applies it, and the
+/// markup tools answer while markup is open with no text box. Returns true when the key was used.
+pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
+    let keymap = rimelight_keymap::current();
     let v = viewer(app);
     let mode = v.get_mode();
-    if v.get_animated() && mode.is_empty() && !ctrl {
-        if text == " " {
-            anim_toggle(app);
-            return true;
-        }
-        if text == "," {
-            anim_step(app, -1);
-            return true;
-        }
-        if text == "." {
-            anim_step(app, 1);
-            return true;
-        }
-    }
-    if ctrl {
-        let typing = app.view.borrow().text_at.is_some();
-        match text.to_ascii_lowercase().as_str() {
-            "c" => copy(app),
-            // While a text box is open, Ctrl+V pastes text into it.
-            "v" if !typing => paste_clipboard(app),
-            "s" if shift => save_as(app),
-            "s" => save(app),
-            "z" => undo(app),
-            "y" => redo(app),
-            "p" => print(app),
+    if chord.mods.ctrl {
+        let Some(id) = keymap.lookup(&[crate::keymap::IMAGE_SCOPE], chord) else {
+            return false;
+        };
+        match id {
+            "media.image.copy" => copy(app),
+            // While a text box is open, Ctrl+V pastes text into it (the text box takes the key).
+            "media.image.paste" => {
+                if app.view.borrow().text_at.is_some() {
+                    return false;
+                }
+                paste_clipboard(app);
+            }
+            "media.image.save-as" => save_as(app),
+            "media.image.save" => save(app),
+            "media.image.undo" => undo(app),
+            "media.image.redo" => redo(app),
+            "media.image.print" => print(app),
             _ => return false,
         }
         return true;
     }
+    let id = keymap.lookup(&[crate::keymap::IMAGE_SCOPE], chord);
     if !mode.is_empty() {
-        if k(Key::Return) {
+        // Enter applies the crop, markup or resize.
+        if id == Some("media.image.apply") {
             match mode.as_str() {
                 "crop" => v.invoke_apply_crop(),
                 "markup" => v.invoke_apply_marks(),
@@ -2211,7 +2209,82 @@ pub fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool) -> bool {
             }
             return true;
         }
-        if k(Key::Delete) && mode == "markup" && app.view.borrow().text_at.is_none() {
+        if mode == "markup" && app.view.borrow().text_at.is_none() {
+            if let Some(mid) = keymap.lookup(&[crate::keymap::MARKUP_SCOPE], chord) {
+                return markup_key(app, mid);
+            }
+        }
+        return false;
+    }
+    // An animated picture: Space plays or pauses it, and "," and "." step its frames.
+    if v.get_animated() {
+        match id {
+            Some("media.image.next") if chord.key == "Space" => {
+                anim_toggle(app);
+                return true;
+            }
+            Some("media.image.anim-back") => {
+                anim_step(app, -1);
+                return true;
+            }
+            Some("media.image.anim-forward") => {
+                anim_step(app, 1);
+                return true;
+            }
+            _ => {}
+        }
+    }
+    match id {
+        Some("media.image.delete") => delete_current(app),
+        Some("media.image.previous") => step(app, -1),
+        Some("media.image.next") => step(app, 1),
+        Some("media.image.first") => {
+            let first = app.view.borrow().folder.first().cloned();
+            if let Some(p) = first {
+                open(app, &p);
+            }
+        }
+        Some("media.image.last") => {
+            let last = app.view.borrow().folder.last().cloned();
+            if let Some(p) = last {
+                open(app, &p);
+            }
+        }
+        Some("media.image.zoom-in") => zoom(app, 1.25),
+        Some("media.image.zoom-out") => zoom(app, 1.0 / 1.25),
+        Some("media.image.fit") => v.set_fit(true),
+        Some("media.image.actual-size") => {
+            v.set_scale(1.0);
+            v.set_pan_x(0.0);
+            v.set_pan_y(0.0);
+            v.set_fit(false);
+        }
+        Some("media.image.rotate") => edit(app, rimelight_picture::rotate_cw),
+        Some("media.image.crop") => set_mode(app, "crop"),
+        Some("media.image.markup") => set_mode(app, "markup"),
+        Some("media.image.info") => v.set_show_info(!v.get_show_info()),
+        Some("media.image.slideshow") => slideshow_toggle(app),
+        _ => return false,
+    }
+    true
+}
+
+/// A markup key (markup is open with no text box): a tool by its letter, the fill toggle, or Delete for the selected mark.
+fn markup_key(app: &Rc<App>, id: &str) -> bool {
+    let tool = match id {
+        "media.markup.select" => 10,
+        "media.markup.hand" => 11,
+        "media.markup.pen" => 0,
+        "media.markup.highlighter" => 1,
+        "media.markup.arrow" => 2,
+        "media.markup.box" => 3,
+        "media.markup.ellipse" => 6,
+        "media.markup.line" => 7,
+        "media.markup.text" => 4,
+        "media.markup.eraser" => 5,
+        "media.markup.eyedropper" => 8,
+        "media.markup.bucket" => 9,
+        "media.markup.delete" => {
             if app.view.borrow().sel.is_some() {
                 remove_selection(app, false);
             } else {
@@ -2219,74 +2292,14 @@ pub fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool) -> bool {
             }
             return true;
         }
-        // The markup tools by their letters (no Ctrl here: Ctrl keys were handled above), while no text box is open.
-        if mode == "markup" && app.view.borrow().text_at.is_none() {
-            let tool = match text.to_ascii_lowercase().as_str() {
-                "v" => Some(10),
-                "h" => Some(11),
-                "p" => Some(0),
-                "y" => Some(1),
-                "a" => Some(2),
-                "r" => Some(3),
-                "o" => Some(6),
-                "l" => Some(7),
-                "t" => Some(4),
-                "e" => Some(5),
-                "i" => Some(8),
-                "g" => Some(9),
-                _ => None,
-            };
-            if let Some(tool) = tool {
-                set_tool(app, tool);
-                return true;
-            }
-            if text.eq_ignore_ascii_case("f") {
-                v.set_fill_shape(!v.get_fill_shape());
-                return true;
-            }
+        "media.markup.fill" => {
+            let v = viewer(app);
+            v.set_fill_shape(!v.get_fill_shape());
+            return true;
         }
-        return false;
-    }
-    if k(Key::Delete) {
-        delete_current(app);
-    } else if k(Key::LeftArrow) || k(Key::PageUp) {
-        step(app, -1);
-    } else if k(Key::RightArrow) || k(Key::PageDown) || text == " " {
-        step(app, 1);
-    } else if k(Key::Home) {
-        let first = app.view.borrow().folder.first().cloned();
-        if let Some(p) = first {
-            open(app, &p);
-        }
-    } else if k(Key::End) {
-        let last = app.view.borrow().folder.last().cloned();
-        if let Some(p) = last {
-            open(app, &p);
-        }
-    } else if text == "+" || text == "=" {
-        zoom(app, 1.25);
-    } else if text == "-" {
-        zoom(app, 1.0 / 1.25);
-    } else if text == "0" {
-        v.set_fit(true);
-    } else if text == "1" {
-        v.set_scale(1.0);
-        v.set_pan_x(0.0);
-        v.set_pan_y(0.0);
-        v.set_fit(false);
-    } else if text == "r" || text == "R" {
-        edit(app, rimelight_picture::rotate_cw);
-    } else if text == "c" {
-        set_mode(app, "crop");
-    } else if text == "m" {
-        set_mode(app, "markup");
-    } else if text == "i" {
-        v.set_show_info(!v.get_show_info());
-    } else if text == "s" || text == "S" {
-        slideshow_toggle(app);
-    } else {
-        return false;
-    }
+        _ => return false,
+    };
+    set_tool(app, tool);
     true
 }
 

@@ -802,17 +802,17 @@ pub fn app_data_folder(app_folder: &str) -> Option<PathBuf> {
 /// The OS folder for app data: `%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `$XDG_DATA_HOME` (or
 /// `~/.local/share`) on other desktop Unix systems.
 #[cfg(windows)]
-fn app_data_dir() -> Option<PathBuf> {
+pub fn app_data_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(PathBuf::from)
 }
 
 #[cfg(target_os = "macos")]
-fn app_data_dir() -> Option<PathBuf> {
+pub fn app_data_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn app_data_dir() -> Option<PathBuf> {
+pub fn app_data_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
@@ -821,12 +821,12 @@ fn app_data_dir() -> Option<PathBuf> {
 // Android has no app-data folder here: `apps/android` passes its internal data path to a `FileStore`. The web build passes a
 // localStorage store from `apps/web`. Neither goes through this function.
 #[cfg(target_os = "android")]
-fn app_data_dir() -> Option<PathBuf> {
+pub fn app_data_dir() -> Option<PathBuf> {
     None
 }
 
 #[cfg(not(any(windows, unix)))]
-fn app_data_dir() -> Option<PathBuf> {
+pub fn app_data_dir() -> Option<PathBuf> {
     None
 }
 

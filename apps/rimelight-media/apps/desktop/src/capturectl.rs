@@ -236,6 +236,11 @@ fn show_overlay(
     });
     w.on_done(|x, y, ww, hh| with_app(move |a| overlay_done(a, x, y, ww, hh)));
     w.on_cancel(|| with_app(overlay_cancel));
+    w.on_window_key(|text, ctrl, shift, alt, meta| {
+        let mut handled = false;
+        with_app(|a| handled = capture_key(a, text.as_str(), ctrl, shift, alt, meta));
+        handled
+    });
     w.on_free_start(|x, y| with_app(move |a| free_point(a, x, y, true)));
     w.on_free_move(|x, y| with_app(move |a| free_point(a, x, y, false)));
     w.on_free_end(|| with_app(free_end));
@@ -292,6 +297,31 @@ fn overlay_cancel(app: &Rc<App>) {
             show_main(app);
         }
     }
+}
+
+/// A key press on the snip overlay (`window-key`). The keymap's `media.capture` scope answers it: Escape cancels, and Enter
+/// snips the whole screen when the overlay is in screen mode (otherwise the key goes on). Returns true when a key was used.
+fn capture_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool, alt: bool, meta: bool) -> bool {
+    let platform = rimelight_keymap::Platform::current();
+    let chord = rimelight_keymap::press_chord(text, ctrl, alt, shift, meta, platform);
+    let keymap = rimelight_keymap::current();
+    match keymap.lookup(&[crate::keymap::CAPTURE_SCOPE], &chord) {
+        Some("media.capture.cancel") => overlay_cancel(app),
+        Some("media.capture.confirm") => {
+            let screen = app
+                .cap
+                .borrow()
+                .snip
+                .as_ref()
+                .is_some_and(|s| s.window.get_mode().as_str() == "screen");
+            if !screen {
+                return false;
+            }
+            overlay_done(app, 0.0, 0.0, 1.0, 1.0);
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn overlay_done(app: &Rc<App>, x: f32, y: f32, w: f32, h: f32) {

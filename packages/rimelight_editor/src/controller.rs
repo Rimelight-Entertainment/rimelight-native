@@ -19,7 +19,7 @@ use rimelight_content::editor::{
 };
 use rimelight_content::registry;
 use rimelight_content::sync::RemoteCursor;
-use rimelight_keymap::{Chord, Keymap};
+use rimelight_keymap::{ActionDef, Chord, Keymap, Platform};
 use serde_json::{Map, Value, json};
 
 use crate::emoji;
@@ -108,6 +108,13 @@ pub struct Mods {
     pub shift: bool,
     pub alt: bool,
     pub meta: bool,
+}
+
+impl Mods {
+    /// Whether the platform's primary modifier is held: Cmd on macOS, Ctrl elsewhere. The other key does not count.
+    pub fn primary(self, platform: Platform) -> bool {
+        platform.primary_down(self.control, self.meta)
+    }
 }
 
 /// One key press with its modifiers.
@@ -648,10 +655,71 @@ pub enum BlockAction {
     Delete,
 }
 
-/// The keymap scope of the editor's keys (`editor.*` in `rimelight_keymap`).
-const EDITOR_SCOPE: &str = "editor";
-/// The editor action that opens the add-block dialog at the end of the page (Ctrl+Shift+Enter by default).
-const ADD_BLOCK_END: &str = "editor.add-block-end";
+/// The editor's block actions as a keymap template, for an app that embeds the editor. `prefix` is the app's id prefix
+/// with its dot (`space.editor.`). Each action's id is the prefix plus its local id (`space.editor.duplicate-below`), and
+/// its scope is the prefix without the dot (`space.editor`). The default chords are the editor's own. The app adds the
+/// result to its catalogue, and the controller looks the actions up under the same prefix (see [`EditorController::new`]).
+pub fn editor_actions(prefix: &str) -> Vec<ActionDef> {
+    let scope = scope_of(prefix);
+    let action = |local: &str, label: &str, chords: &[&str]| {
+        ActionDef::new(
+            &format!("{prefix}{local}"),
+            scope,
+            "Editor",
+            label,
+            chords,
+            chords,
+        )
+    };
+    vec![
+        action("select", "Select the block", &["Ctrl+Shift+A"]),
+        action(
+            "comment",
+            "Comment on the block or the selected blocks",
+            &["Ctrl+Alt+M"],
+        ),
+        action(
+            "move-up",
+            "Move the block or the selected blocks up",
+            &["Ctrl+Shift+Up"],
+        ),
+        action(
+            "move-down",
+            "Move the block or the selected blocks down",
+            &["Ctrl+Shift+Down"],
+        ),
+        action("add-above", "Add a block above the block", &["Ctrl+Alt+Up"]),
+        action("add-below", "Add a block below the block", &["Ctrl+Alt+Down"]),
+        action(
+            "duplicate-below",
+            "Duplicate the block below",
+            &["Ctrl+Shift+D"],
+        ),
+        action(
+            "duplicate-above",
+            "Duplicate the block above",
+            &["Ctrl+Alt+Shift+D"],
+        ),
+        action(
+            "delete",
+            "Delete the block or the selected blocks",
+            &["Ctrl+Shift+Backspace"],
+        ),
+        action(
+            "add-block-end",
+            "Add a block at the end of the page",
+            &["Ctrl+Shift+Enter"],
+        ),
+    ]
+}
+
+/// The keymap scope of an editor prefix: the prefix without its trailing dot.
+fn scope_of(prefix: &str) -> &str {
+    prefix.trim_end_matches('.')
+}
+
+/// The local id of the editor action that opens the add-block dialog at the end of the page.
+const ADD_BLOCK_END: &str = "add-block-end";
 
 impl BlockAction {
     /// The block menu's id for an action (the ids of `block-menu-items` in `block-editor.slint`).
@@ -670,32 +738,33 @@ impl BlockAction {
         })
     }
 
-    /// The keymap id of an action (`editor.*`).
-    pub fn action_id(self) -> &'static str {
+    /// The local id of an action (`duplicate-below`). The app's keymap id is the editor prefix plus this.
+    pub fn local_id(self) -> &'static str {
         match self {
-            Self::Select => "editor.select",
-            Self::Comment => "editor.comment",
-            Self::MoveUp => "editor.move-up",
-            Self::MoveDown => "editor.move-down",
-            Self::AddAbove => "editor.add-above",
-            Self::AddBelow => "editor.add-below",
-            Self::DuplicateAbove => "editor.duplicate-above",
-            Self::DuplicateBelow => "editor.duplicate-below",
-            Self::Delete => "editor.delete",
+            Self::Select => "select",
+            Self::Comment => "comment",
+            Self::MoveUp => "move-up",
+            Self::MoveDown => "move-down",
+            Self::AddAbove => "add-above",
+            Self::AddBelow => "add-below",
+            Self::DuplicateAbove => "duplicate-above",
+            Self::DuplicateBelow => "duplicate-below",
+            Self::Delete => "delete",
         }
     }
 
-    /// The action a key press runs, as the keymap binds it in the editor scope. Ctrl is `control || meta` (Cmd on macOS).
-    /// By default Ctrl+Shift+A selects, Ctrl+Alt+M comments, Ctrl+Shift+Up and Down move, Ctrl+Alt+Up and Down add a block
-    /// above or below, Ctrl+Shift+D duplicates below, Ctrl+Alt+Shift+D duplicates above, and Ctrl+Shift+Backspace deletes.
-    fn from_key(input: &KeyInput, keymap: &Keymap) -> Option<Self> {
-        let id = keymap.lookup(&[EDITOR_SCOPE], &chord_of(input))?;
-        Self::from_menu(id.strip_prefix("editor.")?)
+    /// The action a key press runs, as the app's keymap binds it in the editor's scope (`prefix` is the editor prefix the app
+    /// used for its actions). The primary modifier is Cmd on macOS and Ctrl elsewhere. By default Ctrl+Shift+A selects,
+    /// Ctrl+Alt+M comments, Ctrl+Shift+Up and Down move, Ctrl+Alt+Up and Down add a block above or below, Ctrl+Shift+D
+    /// duplicates below, Ctrl+Alt+Shift+D duplicates above, and Ctrl+Shift+Backspace deletes.
+    fn from_key(input: &KeyInput, keymap: &Keymap, prefix: &str) -> Option<Self> {
+        let id = keymap.lookup(&[scope_of(prefix)], &chord_of(input, keymap.platform()))?;
+        Self::from_menu(id.strip_prefix(prefix)?)
     }
 }
 
-/// The keymap chord of a key press: the key's name and its modifiers, with Ctrl and Cmd as the one primary modifier.
-fn chord_of(input: &KeyInput) -> Chord {
+/// The keymap chord of a key press: the key's name and its modifiers, with the platform's primary modifier as Ctrl.
+fn chord_of(input: &KeyInput, platform: Platform) -> Chord {
     let name = match &input.key {
         Key::Enter => "Enter".to_string(),
         Key::Backspace => "Backspace".to_string(),
@@ -713,7 +782,7 @@ fn chord_of(input: &KeyInput) -> Chord {
         Key::Other => String::new(),
     };
     let mods = input.mods;
-    Chord::from_press(&name, mods.control || mods.meta, mods.alt, mods.shift)
+    Chord::from_press(&name, mods.primary(platform), mods.alt, mods.shift)
 }
 
 /// The markdown shortcuts that turn a paragraph into another block once its text is exactly the marker.
@@ -895,8 +964,10 @@ fn menu_step(key: &Key, selected: usize, count: usize) -> MenuStep {
 pub struct EditorController {
     doc: EditorDoc,
     locale: String,
-    /// The editor's keys (the `editor` scope) and their labels.
+    /// The app's keymap. The editor's actions in it are the ones [`editor_actions`] made under `prefix`.
     keymap: Keymap,
+    /// The id prefix of the app's editor actions (`space.editor.`). Its scope is the prefix without the dot.
+    prefix: String,
     rows: Vec<BlockRow>,
     focus: Option<Focus>,
     /// Block mode: the selected block ids. Empty in text mode.
@@ -928,16 +999,17 @@ pub struct EditorController {
 }
 
 impl EditorController {
-    /// A controller over `doc`, showing `locale`, with the editor's keys from `keymap` (the app's keymap, with the user's
-    /// overrides; see `rimelight_keymap::current`). The add-block dialog is built from the registry (see
-    /// [`insert_catalogue`]); `insert_block` refuses a block the registry does not allow, and the refusal shows as an
-    /// [`ControllerEffect::Error`].
-    pub fn new(doc: EditorDoc, locale: &str, keymap: Keymap) -> Self {
+    /// A controller over `doc`, showing `locale`. The editor's keys are looked up in `keymap` (the app's keymap, with the
+    /// user's overrides) under `prefix`, the id prefix the app gave [`editor_actions`], so a rebinding in one app never
+    /// reaches another. The add-block dialog is built from the registry (see [`insert_catalogue`]); `insert_block` refuses
+    /// a block the registry does not allow, and the refusal shows as an [`ControllerEffect::Error`].
+    pub fn new(doc: EditorDoc, locale: &str, keymap: Keymap, prefix: &str) -> Self {
         let rows = doc.rows(locale);
         Self {
             doc,
             locale: locale.to_string(),
             keymap,
+            prefix: prefix.to_string(),
             rows,
             focus: None,
             selection: Vec::new(),
@@ -972,9 +1044,15 @@ impl EditorController {
         &mut self.doc
     }
 
+    /// Replaces the keymap the editor reads its keys and labels from. The bridge passes the running keymap before each
+    /// use, so a rebinding applies to the open editor at once.
+    pub fn set_keymap(&mut self, keymap: Keymap) {
+        self.keymap = keymap;
+    }
+
     /// The keys of a block action as the block menu shows them, from the keymap (`Ctrl+Shift+D`, or `Cmd+Shift+D` on macOS).
     pub fn block_action_shortcut(&self, action: BlockAction) -> String {
-        self.keymap.text(action.action_id())
+        self.keymap.text(&format!("{}{}", self.prefix, action.local_id()))
     }
 
     pub fn locale(&self) -> &str {
@@ -2010,13 +2088,13 @@ impl EditorController {
             return KeyResult::pass();
         };
         let mods = input.mods;
-        let ctrl = mods.control || mods.meta;
+        let ctrl = mods.primary(self.keymap.platform());
         let (anchor, head) = self.caret_in(&block.id);
 
         if let Some(result) = self.menu_key(&block.id, &input) {
             return result;
         }
-        if let Some(action) = BlockAction::from_key(&input, &self.keymap) {
+        if let Some(action) = BlockAction::from_key(&input, &self.keymap, &self.prefix) {
             return KeyResult::done(self.block_shortcut(action, &block.id));
         }
         if !self.selection.is_empty()
@@ -2025,7 +2103,10 @@ impl EditorController {
             return result;
         }
         // Ctrl+Shift+Enter by default: the add-block dialog, at the end of the page.
-        if self.keymap.lookup(&[EDITOR_SCOPE], &chord_of(&input)) == Some(ADD_BLOCK_END) {
+        let add_block = chord_of(&input, self.keymap.platform());
+        let add_block_end = format!("{}{ADD_BLOCK_END}", self.prefix);
+        if self.keymap.lookup(&[scope_of(&self.prefix)], &add_block) == Some(add_block_end.as_str())
+        {
             return KeyResult::done(self.open_add_block(AddTarget::End));
         }
         if let Some(result) = self.fallback_key(&block, &input) {
@@ -2251,7 +2332,7 @@ impl EditorController {
         if !self.is_fallback(&block.id, &field) {
             return None;
         }
-        let ctrl = input.mods.control || input.mods.meta;
+        let ctrl = input.mods.primary(self.keymap.platform());
         match &input.key {
             Key::Char(c) if !ctrl && !input.mods.alt => {
                 let base = self.doc.text(&block.id, &field, "en").plain;
@@ -2322,7 +2403,7 @@ impl EditorController {
     /// Keys in block mode. None when the key falls through to the text mode rules.
     fn block_mode_key(&mut self, row: usize, input: &KeyInput) -> Option<KeyResult> {
         let mods = input.mods;
-        let ctrl = mods.control || mods.meta;
+        let ctrl = mods.primary(self.keymap.platform());
         match &input.key {
             Key::Escape => Some(KeyResult::done(self.clear_selection())),
             Key::Backspace | Key::Delete => Some(KeyResult::done(self.delete_selection())),

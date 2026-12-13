@@ -779,7 +779,8 @@ impl<W: PageWindow> Page<W> {
         let controller = Rc::new(RefCell::new(EditorController::new(
             doc,
             &locale,
-            rimelight_editor::current_keymap(),
+            rimelight_keymap::current(),
+            crate::EDITOR_KEY_PREFIX,
         )));
         let _ = controller.borrow_mut().set_web_base(self.web_base());
         let drive_effects = self.prepare_editor(&controller);
@@ -1516,7 +1517,8 @@ impl<W: PageWindow> Page<W> {
         let controller = Rc::new(RefCell::new(EditorController::new(
             doc,
             &locale,
-            rimelight_editor::current_keymap(),
+            rimelight_keymap::current(),
+            crate::EDITOR_KEY_PREFIX,
         )));
         // Web-only blocks (live preview, API docs) load their embed route from this base. UNSURE: the API base is used as the
         // website base; the embed route is `{base}/embed/block` (rimelight_editor `embed_url`).

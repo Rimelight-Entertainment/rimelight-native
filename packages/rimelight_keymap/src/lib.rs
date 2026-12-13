@@ -1,21 +1,23 @@
-//! Rimelight keyboard shortcuts, in one place: the action catalogue ([`ACTIONS`]), chords (a key with its modifiers),
-//! matching a key press to an action in the active scopes, display text for the shortcuts dialog and menus, user
-//! overrides saved as JSON, and conflict checks within a scope. Plain Rust, no window, so its tests run alone.
+//! Rimelight keyboard shortcuts: chords (a key with its modifiers), matching a key press to an action in the active
+//! scopes, display text for the shortcuts dialog and menus, user overrides saved as JSON, and conflict checks within a
+//! scope. This crate is the engine only. Each app owns its action catalogue (a `Vec<ActionDef>` in its own crate) and
+//! builds a [`Keymap`] from it. Plain Rust, no window, so its tests run alone.
 //!
 //! Chords are written as text: `"Ctrl+Alt+Shift+D"`, `"Alt+Left"`, `"Print Screen"`, `"Ctrl++"`. In a default, `Ctrl` is the
-//! app's primary modifier: Ctrl on Windows and Linux, Cmd on macOS. Matching treats Ctrl and Cmd alike (`control || meta`,
-//! as the editor always did), and the display names the key the platform uses.
+//! app's primary modifier: Ctrl on Windows and Linux, Cmd on macOS, and only that one. Ctrl on macOS (and Cmd elsewhere)
+//! is not primary, so Ctrl+A and the like stay free for the OS and text fields. Matching takes the platform as a value
+//! ([`Platform`]), so both platforms are testable on any OS, and the display names the key the platform uses.
 //!
-//! Scopes name where a shortcut applies: `global` (the app's window), `editor` (the block editor, while it has focus) and
-//! `system` (the OS-wide Print Screen keys). [`Keymap::lookup`] takes the scopes that are active, in priority order.
+//! A chord matches exactly: Shift must be in the chord (or in its binding) for the press to match. Nothing falls back to
+//! the unshifted chord.
+//!
+//! Scopes name where a shortcut applies (for example `space.window` or `media.image`). Each action belongs to exactly one
+//! scope of one app. [`Keymap::lookup`] takes the scopes that are active, in priority order.
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::Path;
 use std::sync::RwLock;
-
-pub mod actions;
-
-pub use actions::ACTIONS;
 
 /// The platform the labels and defaults are read for. Windows and Linux share the `Other` layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +35,15 @@ impl Platform {
             Self::Other
         }
     }
+
+    /// Whether this platform's primary modifier is held: Cmd (`meta`) on macOS, Ctrl (`control`) elsewhere. The other
+    /// one never counts, so on macOS Ctrl+A is not a shortcut and on Windows the Windows key is not.
+    pub fn primary_down(self, control: bool, meta: bool) -> bool {
+        match self {
+            Self::Mac => meta,
+            Self::Other => control,
+        }
+    }
 }
 
 /// How a chord is written for people: words (`Ctrl+Shift+D`, `Cmd+Option+D`) or, on macOS, symbols (`⌘⌥D`).
@@ -42,7 +53,7 @@ pub enum Style {
     Symbols,
 }
 
-/// The modifier keys of a chord. `ctrl` is Ctrl or Cmd (the primary modifier).
+/// The modifier keys of a chord. `ctrl` is the primary modifier: Ctrl on Windows and Linux, Cmd on macOS.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Mods {
     pub ctrl: bool,
@@ -67,9 +78,11 @@ impl Chord {
         }
     }
 
-    /// The chord of a key press. `ctrl` is `control || meta` (the primary modifier), `key` is the key's name or the
-    /// character typed. A letter matches in either case.
+    /// The chord of a key press. `ctrl` is the primary modifier (see [`Platform::primary_down`]), `key` is the key's name or
+    /// the character typed. A letter matches in either case. Shift is dropped for `+` and `?`: those characters are
+    /// typed with Shift on most layouts (Shift+= and Shift+/ on US), so the press is the character, not Shift plus a key.
     pub fn from_press(key: &str, ctrl: bool, alt: bool, shift: bool) -> Self {
+        let shift = shift && !matches!(key, "+" | "?");
         Self::new(Mods { ctrl, alt, shift }, key)
     }
 
@@ -151,30 +164,34 @@ impl Chord {
         }
     }
 
-    /// The parts of the chord as separate keycaps, for the key chips in the shortcuts dialog:
-    /// `["Ctrl", "Shift", "D"]`. With [`Style::Symbols`] on macOS the modifiers are symbols and the key is one cap.
+    /// The parts of the chord as separate keycaps, for the key chips in the shortcuts dialog and the settings:
+    /// `["Ctrl", "Shift", "D"]`. With [`Style::Symbols`] on macOS every modifier and every named key is a symbol, one cap
+    /// each: `["⌘", "⇧", "D"]`, `["⌘", "↑"]`, `["⇧", "⇥"]`. Windows and Linux always get the words.
     pub fn chips(&self, platform: Platform, style: Style) -> Vec<String> {
+        let symbols = style == Style::Symbols && platform == Platform::Mac;
         let mut caps = Vec::new();
         if self.mods.ctrl {
             caps.push(
-                match platform {
-                    Platform::Mac => "Cmd",
-                    Platform::Other => "Ctrl",
+                match (platform, symbols) {
+                    (Platform::Mac, true) => "⌘",
+                    (Platform::Mac, false) => "Cmd",
+                    (Platform::Other, _) => "Ctrl",
                 }
                 .to_string(),
             );
         }
         if self.mods.alt {
             caps.push(
-                match platform {
-                    Platform::Mac => "Option",
-                    Platform::Other => "Alt",
+                match (platform, symbols) {
+                    (Platform::Mac, true) => "⌥",
+                    (Platform::Mac, false) => "Option",
+                    (Platform::Other, _) => "Alt",
                 }
                 .to_string(),
             );
         }
         if self.mods.shift {
-            caps.push("Shift".to_string());
+            caps.push(if symbols { "⇧" } else { "Shift" }.to_string());
         }
         caps.push(match (style, platform) {
             (Style::Symbols, Platform::Mac) => key_symbol(&self.key)
@@ -238,6 +255,60 @@ pub fn canonical_key(key: &str) -> String {
     key.to_string()
 }
 
+/// The key name of a key press, from the text Slint reports for it. Slint sends special keys as control characters or
+/// private-use codes (`Key.Escape` is U+001B, `Key.LeftArrow` U+F702, `Key.Back` U+F748). A printable key is its own
+/// character, so it comes back unchanged. Names are the ones [`canonical_key`] knows.
+pub fn key_name(text: &str) -> String {
+    let mut chars = text.chars();
+    let (Some(only), None) = (chars.next(), chars.next()) else {
+        return text.to_string();
+    };
+    let name = match only {
+        '\u{0008}' => "Backspace".to_string(),
+        // Backtab (U+0019) is Tab; `press_chord` adds the Shift.
+        '\u{0009}' | '\u{0019}' => "Tab".to_string(),
+        '\n' | '\r' => "Enter".to_string(),
+        '\u{001b}' => "Escape".to_string(),
+        '\u{007f}' => "Delete".to_string(),
+        ' ' => "Space".to_string(),
+        '\u{F700}' => "Up".to_string(),
+        '\u{F701}' => "Down".to_string(),
+        '\u{F702}' => "Left".to_string(),
+        '\u{F703}' => "Right".to_string(),
+        '\u{F704}'..='\u{F71B}' => format!("F{}", u32::from(only) - 0xF703),
+        '\u{F727}' => "Insert".to_string(),
+        '\u{F729}' => "Home".to_string(),
+        '\u{F72B}' => "End".to_string(),
+        '\u{F72C}' => "PgUp".to_string(),
+        '\u{F72D}' => "PgDn".to_string(),
+        '\u{F748}' => "Back".to_string(),
+        _ => return text.to_string(),
+    };
+    name
+}
+
+/// The chord of a key press as an app reads it from Slint: the key's text, and the modifiers held down. The primary
+/// modifier is Cmd (`meta`) on macOS and Ctrl (`control`) elsewhere, per `platform`; the other one is not a modifier of
+/// the chord. On Windows and Linux, Ctrl+] arrives as the group separator (U+001D), which is read back as `]`. Backtab is
+/// Shift+Tab.
+pub fn press_chord(
+    text: &str,
+    control: bool,
+    alt: bool,
+    shift: bool,
+    meta: bool,
+    platform: Platform,
+) -> Chord {
+    let ctrl = platform.primary_down(control, meta);
+    let shift = shift || text == "\u{0019}";
+    let key = if text == "\u{001d}" && platform == Platform::Other {
+        "]".to_string()
+    } else {
+        key_name(text)
+    };
+    Chord::from_press(&key, ctrl, alt, shift)
+}
+
 /// The key's word for people: `Esc` for Escape, the key itself otherwise.
 fn key_word(key: &str) -> String {
     if key == "Escape" {
@@ -254,7 +325,7 @@ fn key_symbol(key: &str) -> Option<&'static str> {
         "Down" => "↓",
         "Left" => "←",
         "Right" => "→",
-        "Enter" => "↩",
+        "Enter" => "⏎",
         "Backspace" => "⌫",
         "Delete" => "⌦",
         "Tab" => "⇥",
@@ -263,23 +334,44 @@ fn key_symbol(key: &str) -> Option<&'static str> {
     })
 }
 
-/// One action of the catalogue. `scope` says where it applies, `group` is its heading in the shortcuts dialog, and
+/// One action of an app's catalogue. `scope` says where it applies, `group` is its heading in the shortcuts dialog, and
 /// `windows` and `mac` are its default chords on each platform (an empty list means no key).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionDef {
-    pub id: &'static str,
-    pub scope: &'static str,
-    pub group: &'static str,
-    pub label: &'static str,
-    pub windows: &'static [&'static str],
-    pub mac: &'static [&'static str],
+    pub id: String,
+    pub scope: String,
+    pub group: String,
+    pub label: String,
+    pub windows: Vec<String>,
+    pub mac: Vec<String>,
 }
 
-/// The default chords of `def` on `platform`, parsed. Text that does not parse is dropped (the catalogue test checks none).
+impl ActionDef {
+    /// An action with its id, scope, dialog group, label, and default chords on Windows and on macOS.
+    pub fn new(
+        id: &str,
+        scope: &str,
+        group: &str,
+        label: &str,
+        windows: &[&str],
+        mac: &[&str],
+    ) -> Self {
+        Self {
+            id: id.to_string(),
+            scope: scope.to_string(),
+            group: group.to_string(),
+            label: label.to_string(),
+            windows: windows.iter().map(|text| text.to_string()).collect(),
+            mac: mac.iter().map(|text| text.to_string()).collect(),
+        }
+    }
+}
+
+/// The default chords of `def` on `platform`, parsed. Text that does not parse is dropped (each app's catalogue test checks none).
 fn default_chords(def: &ActionDef, platform: Platform) -> Vec<Chord> {
     let texts = match platform {
-        Platform::Mac => def.mac,
-        Platform::Other => def.windows,
+        Platform::Mac => &def.mac,
+        Platform::Other => &def.windows,
     };
     texts.iter().filter_map(|text| Chord::parse(text)).collect()
 }
@@ -304,11 +396,11 @@ impl fmt::Display for KeymapError {
 
 impl std::error::Error for KeymapError {}
 
-/// The bindings of the catalogue for one platform, with the user's overrides on top.
+/// The bindings of one app's catalogue for one platform, with the user's overrides on top.
 #[derive(Clone, Debug)]
 pub struct Keymap {
     platform: Platform,
-    actions: &'static [ActionDef],
+    actions: Vec<ActionDef>,
     /// Overrides by action id. An empty list means the action is unbound. Only chords that differ from the default are kept.
     overrides: BTreeMap<String, Vec<Chord>>,
 }
@@ -316,16 +408,16 @@ pub struct Keymap {
 /// Two or more actions in one scope bound to the same chord.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conflict {
-    pub scope: &'static str,
+    pub scope: String,
     pub chord: Chord,
-    pub actions: Vec<&'static str>,
+    pub actions: Vec<String>,
 }
 
 /// One row of the shortcuts dialog: the action, and each of its chords as key caps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DialogRow {
-    pub id: &'static str,
-    pub label: &'static str,
+    pub id: String,
+    pub label: String,
     /// One entry per chord, the keys of each as caps. Empty when the action has no key.
     pub bindings: Vec<Vec<String>>,
 }
@@ -333,16 +425,36 @@ pub struct DialogRow {
 /// A heading of the shortcuts dialog and its rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DialogSection {
-    pub title: &'static str,
+    pub title: String,
     pub rows: Vec<DialogRow>,
 }
 
+/// One row of the keyboard shortcuts settings: an action, each of its chords as key caps, whether it still has its
+/// default keys, and a warning naming the other actions of its scope that use one of its chords (empty when none). The
+/// warning is advisory: the binding is still saved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingsRow {
+    pub id: String,
+    pub label: String,
+    /// One entry per chord, the keys of each as caps. Empty when the action has no key.
+    pub chords: Vec<Vec<String>>,
+    pub is_default: bool,
+    pub conflict: String,
+}
+
+/// A group of the keyboard shortcuts settings and its rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingsSection {
+    pub title: String,
+    pub rows: Vec<SettingsRow>,
+}
+
 impl Keymap {
-    /// The catalogue's defaults for `platform`, with no overrides.
-    pub fn new(platform: Platform) -> Self {
+    /// The keymap of `actions` (an app's catalogue) for `platform`, with no overrides. Catalogue order decides within a scope.
+    pub fn new(actions: Vec<ActionDef>, platform: Platform) -> Self {
         Self {
             platform,
-            actions: ACTIONS,
+            actions,
             overrides: BTreeMap::new(),
         }
     }
@@ -352,12 +464,23 @@ impl Keymap {
     }
 
     /// Every action of the catalogue, in catalogue order.
-    pub fn actions(&self) -> &'static [ActionDef] {
-        self.actions
+    pub fn actions(&self) -> &[ActionDef] {
+        &self.actions
+    }
+
+    /// Every scope the catalogue uses, each once, in catalogue order. An app passes them all to [`Keymap::dialog_sections`].
+    pub fn scopes(&self) -> Vec<&str> {
+        let mut scopes: Vec<&str> = Vec::new();
+        for def in &self.actions {
+            if !scopes.contains(&def.scope.as_str()) {
+                scopes.push(def.scope.as_str());
+            }
+        }
+        scopes
     }
 
     /// The action with this id.
-    pub fn action(&self, id: &str) -> Option<&'static ActionDef> {
+    pub fn action(&self, id: &str) -> Option<&ActionDef> {
         self.actions.iter().find(|def| def.id == id)
     }
 
@@ -401,11 +524,11 @@ impl Keymap {
     }
 
     /// The action a key press runs, looking in `scopes` in the order given. Within a scope, catalogue order decides.
-    pub fn lookup(&self, scopes: &[&str], chord: &Chord) -> Option<&'static str> {
+    pub fn lookup(&self, scopes: &[&str], chord: &Chord) -> Option<&str> {
         for scope in scopes {
             for def in self.actions.iter().filter(|def| def.scope == *scope) {
-                if self.bindings(def.id).contains(chord) {
-                    return Some(def.id);
+                if self.bindings(&def.id).contains(chord) {
+                    return Some(def.id.as_str());
                 }
             }
         }
@@ -413,43 +536,43 @@ impl Keymap {
     }
 
     /// The other actions in `id`'s scope that already use `chord`. Empty when rebinding `id` to it is free.
-    pub fn conflicts_with(&self, id: &str, chord: &Chord) -> Vec<&'static str> {
-        let Some(scope) = self.action(id).map(|def| def.scope) else {
+    pub fn conflicts_with(&self, id: &str, chord: &Chord) -> Vec<&str> {
+        let Some(scope) = self.action(id).map(|def| def.scope.clone()) else {
             return Vec::new();
         };
         self.actions
             .iter()
             .filter(|def| def.scope == scope && def.id != id)
-            .filter(|def| self.bindings(def.id).contains(chord))
-            .map(|def| def.id)
+            .filter(|def| self.bindings(&def.id).contains(chord))
+            .map(|def| def.id.as_str())
             .collect()
     }
 
     /// Every chord that two or more actions of one scope use now.
     pub fn conflicts(&self) -> Vec<Conflict> {
-        let mut seen: Vec<(&'static str, Chord, Vec<&'static str>)> = Vec::new();
-        for def in self.actions {
-            for chord in self.bindings(def.id) {
+        let mut seen: Vec<(&str, Chord, Vec<&str>)> = Vec::new();
+        for def in &self.actions {
+            for chord in self.bindings(&def.id) {
                 let found = seen
                     .iter()
                     .position(|(scope, known, _)| *scope == def.scope && *known == chord);
                 match found {
                     Some(index) => {
                         let ids = &mut seen[index].2;
-                        if !ids.contains(&def.id) {
-                            ids.push(def.id);
+                        if !ids.contains(&def.id.as_str()) {
+                            ids.push(def.id.as_str());
                         }
                     }
-                    None => seen.push((def.scope, chord, vec![def.id])),
+                    None => seen.push((def.scope.as_str(), chord, vec![def.id.as_str()])),
                 }
             }
         }
         seen.into_iter()
             .filter(|(_, _, ids)| ids.len() > 1)
             .map(|(scope, chord, actions)| Conflict {
-                scope,
+                scope: scope.to_string(),
                 chord,
-                actions,
+                actions: actions.into_iter().map(str::to_string).collect(),
             })
             .collect()
     }
@@ -469,10 +592,10 @@ impl Keymap {
         for scope in scopes {
             for def in self.actions.iter().filter(|def| def.scope == *scope) {
                 let row = DialogRow {
-                    id: def.id,
-                    label: def.label,
+                    id: def.id.clone(),
+                    label: def.label.clone(),
                     bindings: self
-                        .bindings(def.id)
+                        .bindings(&def.id)
                         .iter()
                         .map(|chord| chord.chips(self.platform, Style::Symbols))
                         .collect(),
@@ -483,13 +606,92 @@ impl Keymap {
                 match found {
                     Some(index) => sections[index].rows.push(row),
                     None => sections.push(DialogSection {
-                        title: def.group,
+                        title: def.group.clone(),
                         rows: vec![row],
                     }),
                 }
             }
         }
         sections
+    }
+
+    /// Whether any action has an override (so "Reset all" has something to do).
+    pub fn any_overridden(&self) -> bool {
+        !self.overrides.is_empty()
+    }
+
+    /// The keyboard shortcuts settings: every action of the catalogue, grouped by its dialog group in catalogue order.
+    /// `query` keeps the rows whose label, group or key text contains it (ignoring case and surrounding spaces); an empty
+    /// query keeps all. A group left with no rows is dropped.
+    pub fn settings_sections(&self, query: &str) -> Vec<SettingsSection> {
+        let needle = query.trim().to_lowercase();
+        let mut sections: Vec<SettingsSection> = Vec::new();
+        for def in &self.actions {
+            let chords = self.bindings(&def.id);
+            let matches = needle.is_empty()
+                || def.label.to_lowercase().contains(&needle)
+                || def.group.to_lowercase().contains(&needle)
+                || chords.iter().any(|chord| {
+                    // Whole keys, not substrings: "ctrl+shift+d" must not find Ctrl+Shift+Down. Only modifiers typed
+                    // ("ctrl+shift") lists every chord using them; once a key is typed, the chord must be exactly that.
+                    let text = chord.display(self.platform, Style::Text).to_lowercase();
+                    let mut keys: Vec<&str> = text.split('+').collect();
+                    let mut typed: Vec<&str> = needle.split('+').map(str::trim).filter(|k| !k.is_empty()).collect();
+                    const MODIFIERS: [&str; 6] = ["ctrl", "cmd", "alt", "option", "shift", "meta"];
+                    let only_modifiers = typed.iter().all(|k| MODIFIERS.contains(k));
+                    if !needle.contains('+') {
+                        false
+                    } else if only_modifiers {
+                        typed.iter().all(|k| keys.contains(k))
+                    } else {
+                        keys.sort_unstable();
+                        typed.sort_unstable();
+                        keys == typed
+                    }
+                });
+            if !matches {
+                continue;
+            }
+            let row = SettingsRow {
+                id: def.id.clone(),
+                label: def.label.clone(),
+                chords: chords
+                    .iter()
+                    .map(|chord| chord.chips(self.platform, Style::Symbols))
+                    .collect(),
+                is_default: !self.is_overridden(&def.id),
+                conflict: self.conflict_text(&def.id),
+            };
+            match sections.iter().position(|section| section.title == def.group) {
+                Some(index) => sections[index].rows.push(row),
+                None => sections.push(SettingsSection {
+                    title: def.group.clone(),
+                    rows: vec![row],
+                }),
+            }
+        }
+        sections
+    }
+
+    /// The warning for `id`: the labels of the other actions of its scope that use one of its chords, or empty.
+    fn conflict_text(&self, id: &str) -> String {
+        let mut others: Vec<&str> = Vec::new();
+        for chord in self.bindings(id) {
+            for other in self.conflicts_with(id, &chord) {
+                if !others.contains(&other) {
+                    others.push(other);
+                }
+            }
+        }
+        let labels: Vec<&str> = others
+            .iter()
+            .filter_map(|other| self.action(other).map(|def| def.label.as_str()))
+            .collect();
+        if labels.is_empty() {
+            String::new()
+        } else {
+            format!("Also used by {}.", labels.join(", "))
+        }
     }
 
     /// The user's overrides as JSON: an object from action id to its chords as text. Defaults are not written.
@@ -538,17 +740,17 @@ impl Keymap {
     }
 }
 
-/// The keymap the running app uses. Starts as the defaults for this platform; an app replaces it with [`set_current`]
-/// once it has loaded the user's overrides.
+/// The keymap the running app uses. Each app sets it once at startup, from its own catalogue and its overrides file,
+/// with [`set_current`]. Until then it is empty and no key matches.
 static CURRENT: RwLock<Option<Keymap>> = RwLock::new(None);
 
-/// A copy of the keymap the running app uses.
+/// A copy of the keymap the running app uses (empty before the app sets one).
 pub fn current() -> Keymap {
     CURRENT
         .read()
         .ok()
         .and_then(|guard| guard.clone())
-        .unwrap_or_else(|| Keymap::new(Platform::current()))
+        .unwrap_or_else(|| Keymap::new(Vec::new(), Platform::current()))
 }
 
 /// Makes `keymap` the one the running app uses (after the user's overrides load, or after a change).
@@ -558,16 +760,81 @@ pub fn set_current(keymap: Keymap) {
     }
 }
 
+/// Writes the keymap's overrides to `path` (an app's `keybindings.json`), creating its folder when needed.
+pub fn save_overrides(keymap: &Keymap, path: &Path) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, keymap.overrides_json())
+}
+
+/// Changes the running keymap. `change` runs on a copy of it; when that succeeds the overrides are saved to `path` and the
+/// copy becomes the running keymap. A change that fails leaves the running keymap and the file as they were.
+pub fn change_current(
+    path: &Path,
+    change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>,
+) -> std::io::Result<()> {
+    let mut keymap = current();
+    change(&mut keymap).map_err(std::io::Error::other)?;
+    save_overrides(&keymap, path)?;
+    set_current(keymap);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A small action list for the engine's tests. Apps build their own catalogues; the engine knows none.
+    fn test_actions() -> Vec<ActionDef> {
+        vec![
+            ActionDef::new("global.command-palette", "global", "Navigation", "Open the palette", &["Ctrl+K"], &["Ctrl+K"]),
+            ActionDef::new("global.show-shortcuts", "global", "Navigation", "Show this list", &["?"], &["?"]),
+            ActionDef::new("global.switch-workspace-1", "global", "Navigation", "Switch to workspace 1", &["Ctrl+Alt+1"], &["Ctrl+Alt+1"]),
+            ActionDef::new("global.switch-workspace-9", "global", "Navigation", "Switch to workspace 9", &["Ctrl+Alt+9"], &["Ctrl+Alt+9"]),
+            ActionDef::new("global.zoom-in", "global", "Window", "Zoom in", &["Ctrl+=", "Ctrl++"], &["Ctrl+=", "Ctrl++"]),
+            ActionDef::new("global.zoom-out", "global", "Window", "Zoom out", &["Ctrl+-"], &["Ctrl+-"]),
+            ActionDef::new("global.back", "global", "Panes", "Back", &["Alt+Left"], &["Alt+Left", "Ctrl+["]),
+            ActionDef::new("global.forward", "global", "Panes", "Forward", &["Alt+Right", "Ctrl+]"], &["Alt+Right", "Ctrl+]"]),
+            ActionDef::new("global.reopen-tab", "global", "Panes", "Reopen the last tab", &["Ctrl+Alt+Shift+T"], &["Ctrl+Alt+Shift+T"]),
+            ActionDef::new("global.new-workspace", "global", "Create", "New workspace", &["Ctrl+Alt+T"], &["Ctrl+Alt+T"]),
+            ActionDef::new("global.close-workspace", "global", "Panes", "Close the workspace", &["Ctrl+Alt+W"], &["Ctrl+Alt+W"]),
+            ActionDef::new("global.reopen-workspace", "global", "Panes", "Reopen the workspace", &["Ctrl+Alt+Shift+W"], &["Ctrl+Alt+Shift+W"]),
+            ActionDef::new("global.quick-action", "global", "Create", "Quick action", &["Ctrl+Alt+N"], &["Ctrl+Alt+N"]),
+            ActionDef::new("global.fullscreen", "global", "Window", "Fullscreen", &["F11"], &["F11"]),
+            ActionDef::new("global.pin-on-top", "global", "Window", "Pin on top", &["F12"], &["F12"]),
+            ActionDef::new("global.system-back", "global", "Navigation", "Android Back", &["Back"], &["Back"]),
+            ActionDef::new("editor.select", "editor", "Editor", "Select the block", &["Ctrl+Shift+A"], &["Ctrl+Shift+A"]),
+            ActionDef::new("editor.comment", "editor", "Editor", "Comment", &["Ctrl+Alt+M"], &["Ctrl+Alt+M"]),
+            ActionDef::new("editor.move-up", "editor", "Editor", "Move up", &["Ctrl+Shift+Up"], &["Ctrl+Shift+Up"]),
+            ActionDef::new("editor.move-down", "editor", "Editor", "Move down", &["Ctrl+Shift+Down"], &["Ctrl+Shift+Down"]),
+            ActionDef::new("editor.add-above", "editor", "Editor", "Add above", &["Ctrl+Alt+Up"], &["Ctrl+Alt+Up"]),
+            ActionDef::new("editor.add-below", "editor", "Editor", "Add below", &["Ctrl+Alt+Down"], &["Ctrl+Alt+Down"]),
+            ActionDef::new("editor.duplicate-below", "editor", "Editor", "Duplicate below", &["Ctrl+Shift+D"], &["Ctrl+Shift+D"]),
+            ActionDef::new("editor.duplicate-above", "editor", "Editor", "Duplicate above", &["Ctrl+Alt+Shift+D"], &["Ctrl+Alt+Shift+D"]),
+            ActionDef::new("editor.delete", "editor", "Editor", "Delete", &["Ctrl+Shift+Backspace"], &["Ctrl+Shift+Backspace"]),
+            ActionDef::new("editor.add-block-end", "editor", "Editor", "Add at end", &["Ctrl+Shift+Enter"], &["Ctrl+Shift+Enter"]),
+            ActionDef::new("system.snip-region", "system", "Screenshots", "Snip", &["Print Screen"], &["Print Screen"]),
+            ActionDef::new("personal.cancel-quick-add", "personal", "Editing", "Close quick add", &["Escape"], &["Escape"]),
+            ActionDef::new("image.save", "image", "Image", "Save", &["Ctrl+S"], &["Ctrl+S"]),
+            ActionDef::new("image.save-as", "image", "Image", "Save as", &["Ctrl+Shift+S"], &["Ctrl+Shift+S"]),
+            ActionDef::new("player.toggle-play", "player", "Audio", "Play or pause", &["Space", "K"], &["Space", "K"]),
+            ActionDef::new("player.seek-back", "player", "Audio", "Back", &["Left", "Shift+Left"], &["Left", "Shift+Left"]),
+            ActionDef::new("player.seek-forward", "player", "Audio", "Forward", &["Right", "Shift+Right"], &["Right", "Shift+Right"]),
+            ActionDef::new("player.subs-earlier", "player", "Audio", "Subtitles earlier", &["G"], &["G"]),
+            ActionDef::new("player.subs-smaller", "player", "Audio", "Subtitle text smaller", &["Shift+G"], &["Shift+G"]),
+            ActionDef::new("text.save-as", "text", "Text", "Save as", &["Ctrl+Shift+S"], &["Ctrl+Shift+S"]),
+            ActionDef::new("text.undo", "text", "Text", "Undo", &["Ctrl+Z"], &["Ctrl+Z"]),
+            ActionDef::new("text.redo", "text", "Text", "Redo", &["Ctrl+Shift+Z", "Ctrl+Y"], &["Ctrl+Shift+Z", "Ctrl+Y"]),
+        ]
+    }
+
     fn win() -> Keymap {
-        Keymap::new(Platform::Other)
+        Keymap::new(test_actions(), Platform::Other)
     }
 
     fn mac() -> Keymap {
-        Keymap::new(Platform::Mac)
+        Keymap::new(test_actions(), Platform::Mac)
     }
 
     fn press(key: &str, ctrl: bool, alt: bool, shift: bool) -> Chord {
@@ -575,13 +842,14 @@ mod tests {
     }
 
     #[test]
-    fn catalogue_has_unique_ids_and_valid_defaults() {
-        let mut ids: Vec<&str> = ACTIONS.iter().map(|def| def.id).collect();
+    fn test_list_has_unique_ids_and_valid_defaults() {
+        let actions = test_actions();
+        let mut ids: Vec<&str> = actions.iter().map(|def| def.id.as_str()).collect();
         ids.sort_unstable();
         let count = ids.len();
         ids.dedup();
         assert_eq!(ids.len(), count, "duplicate action id");
-        for def in ACTIONS {
+        for def in &actions {
             for text in def.windows.iter().chain(def.mac.iter()) {
                 let chord = Chord::parse(text)
                     .unwrap_or_else(|| panic!("{} has an unparsable default {text}", def.id));
@@ -595,10 +863,10 @@ mod tests {
     }
 
     #[test]
-    fn catalogue_defaults_name_a_real_key() {
+    fn test_list_defaults_name_a_real_key() {
         // A default such as "Ctrl+Alt+1 to 9" parses (its key is "1 to 9") but can never match a press. Every key must be a
         // single character or one of the names canonical_key knows (it returns a known name unchanged).
-        for def in ACTIONS {
+        for def in test_actions() {
             for text in def.windows.iter().chain(def.mac.iter()) {
                 let chord = Chord::parse(text).unwrap();
                 let single = chord.key.chars().count() == 1;
@@ -615,7 +883,7 @@ mod tests {
     }
 
     #[test]
-    fn catalogue_has_no_default_conflicts() {
+    fn test_list_has_no_default_conflicts() {
         assert!(win().conflicts().is_empty(), "{:?}", win().conflicts());
         assert!(mac().conflicts().is_empty(), "{:?}", mac().conflicts());
     }
@@ -691,7 +959,44 @@ mod tests {
         );
         assert_eq!(
             press("Up", true, false, false).chips(Platform::Mac, Style::Symbols),
-            vec!["Cmd", "↑"]
+            vec!["⌘", "↑"]
+        );
+    }
+
+    #[test]
+    fn chips_use_mac_symbols_for_modifiers_and_named_keys_only_on_mac() {
+        assert_eq!(
+            press("D", true, true, true).chips(Platform::Mac, Style::Symbols),
+            vec!["⌘", "⌥", "⇧", "D"]
+        );
+        assert_eq!(
+            press("Enter", false, false, false).chips(Platform::Mac, Style::Symbols),
+            vec!["⏎"]
+        );
+        assert_eq!(
+            press("Backspace", false, false, false).chips(Platform::Mac, Style::Symbols),
+            vec!["⌫"]
+        );
+        assert_eq!(
+            press("Delete", false, false, false).chips(Platform::Mac, Style::Symbols),
+            vec!["⌦"]
+        );
+        assert_eq!(
+            press("Escape", false, false, false).chips(Platform::Mac, Style::Symbols),
+            vec!["⎋"]
+        );
+        assert_eq!(
+            press("Tab", false, false, true).chips(Platform::Mac, Style::Symbols),
+            vec!["⇧", "⇥"]
+        );
+        // Windows and Linux keep the words whatever the style.
+        assert_eq!(
+            press("D", true, true, true).chips(Platform::Other, Style::Symbols),
+            vec!["Ctrl", "Alt", "Shift", "D"]
+        );
+        assert_eq!(
+            press("Enter", false, false, false).chips(Platform::Other, Style::Symbols),
+            vec!["Enter"]
         );
     }
 
@@ -723,11 +1028,18 @@ mod tests {
     }
 
     #[test]
-    fn lookup_treats_ctrl_and_cmd_as_the_primary_modifier() {
-        // The editor reads Ctrl and Cmd both as `control || meta`, so one chord covers both platforms.
-        let chord = press("A", true, false, true);
-        assert_eq!(mac().lookup(&["editor"], &chord), Some("editor.select"));
-        assert_eq!(win().lookup(&["editor"], &chord), Some("editor.select"));
+    fn lookup_uses_cmd_on_mac_and_ctrl_elsewhere() {
+        // The same catalogue chord (Ctrl+Shift+A) is Cmd+Shift+A on macOS and Ctrl+Shift+A on Windows and Linux.
+        // Physical Ctrl+Shift+A: the primary on Windows and Linux, nothing on macOS.
+        let ctrl_on_win = press_chord("A", true, false, true, false, Platform::Other);
+        assert_eq!(win().lookup(&["editor"], &ctrl_on_win), Some("editor.select"));
+        let ctrl_on_mac = press_chord("A", true, false, true, false, Platform::Mac);
+        assert_eq!(mac().lookup(&["editor"], &ctrl_on_mac), None);
+        // Physical Meta (Cmd / Windows key)+Shift+A: the primary on macOS, nothing elsewhere.
+        let cmd_on_mac = press_chord("A", false, false, true, true, Platform::Mac);
+        assert_eq!(mac().lookup(&["editor"], &cmd_on_mac), Some("editor.select"));
+        let meta_on_win = press_chord("A", false, false, true, true, Platform::Other);
+        assert_eq!(win().lookup(&["editor"], &meta_on_win), None);
     }
 
     #[test]
@@ -831,7 +1143,10 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].scope, "editor");
         assert_eq!(found[0].chord, press("Backspace", true, false, true));
-        assert_eq!(found[0].actions, vec!["editor.select", "editor.delete"]);
+        assert_eq!(
+            found[0].actions,
+            vec!["editor.select".to_string(), "editor.delete".to_string()]
+        );
 
         // The same chord in another scope is not a conflict.
         let mut other = win();
@@ -868,6 +1183,13 @@ mod tests {
     }
 
     #[test]
+    fn empty_keymap_matches_nothing() {
+        let keymap = Keymap::new(Vec::new(), Platform::Other);
+        assert_eq!(keymap.lookup(&["global"], &press("K", true, false, false)), None);
+        assert_eq!(keymap.text("global.command-palette"), "");
+    }
+
+    #[test]
     fn default_editor_keys_match_the_editor_before_the_keymap() {
         let keymap = win();
         let cases = [
@@ -895,7 +1217,7 @@ mod tests {
     fn dialog_sections_group_rows_by_scope_group_in_order() {
         let keymap = mac();
         let sections = keymap.dialog_sections(&["global", "editor"]);
-        let titles: Vec<&str> = sections.iter().map(|s| s.title).collect();
+        let titles: Vec<&str> = sections.iter().map(|s| s.title.as_str()).collect();
         assert!(titles.contains(&"Panes"));
         assert_eq!(titles.last(), Some(&"Editor"));
         let editor = sections.iter().find(|s| s.title == "Editor").unwrap();
@@ -904,7 +1226,7 @@ mod tests {
             .iter()
             .find(|r| r.id == "editor.select")
             .unwrap();
-        assert_eq!(select.bindings, vec![vec!["Cmd", "Shift", "A"]]);
+        assert_eq!(select.bindings, vec![vec!["⌘", "⇧", "A"]]);
     }
 
     #[test]
@@ -918,5 +1240,304 @@ mod tests {
             .find(|r| r.id == "editor.select")
             .unwrap();
         assert!(row.bindings.is_empty());
+    }
+
+    #[test]
+    fn plus_and_question_mark_ignore_shift() {
+        // Shift+= types "+" and Shift+/ types "?" on US layouts: the press is the character.
+        assert_eq!(
+            press("+", true, false, true),
+            press("+", true, false, false)
+        );
+        assert_eq!(press("?", false, false, true), Chord::parse("?").unwrap());
+        // Other keys keep Shift.
+        assert!(press("=", true, false, true).mods.shift);
+    }
+
+    #[test]
+    fn key_name_reads_slint_key_text() {
+        assert_eq!(key_name("\u{001b}"), "Escape");
+        assert_eq!(key_name("\u{F702}"), "Left");
+        assert_eq!(key_name("\u{F70E}"), "F11");
+        assert_eq!(key_name("\u{F70F}"), "F12");
+        assert_eq!(key_name("\u{F748}"), "Back");
+        assert_eq!(key_name("\n"), "Enter");
+        assert_eq!(key_name(" "), "Space");
+        assert_eq!(key_name("\u{F72D}"), "PgDn");
+        // A printable key is its own text.
+        assert_eq!(key_name("k"), "k");
+        assert_eq!(key_name("?"), "?");
+    }
+
+    #[test]
+    fn press_chord_makes_cmd_primary_on_mac_only() {
+        // Mac: Cmd (meta) is the primary modifier; Ctrl is not, so Ctrl+K is left to the OS and text fields.
+        assert_eq!(
+            press_chord("k", false, false, false, true, Platform::Mac),
+            press("k", true, false, false)
+        );
+        assert_eq!(
+            press_chord("k", true, false, false, false, Platform::Mac),
+            press("k", false, false, false)
+        );
+        assert_eq!(
+            press_chord("a", true, false, false, false, Platform::Mac),
+            press("a", false, false, false)
+        );
+        // Windows and Linux: Ctrl is primary; the Windows key (meta) is not.
+        assert_eq!(
+            press_chord("k", true, false, false, false, Platform::Other),
+            press("k", true, false, false)
+        );
+        assert_eq!(
+            press_chord("k", false, false, false, true, Platform::Other),
+            press("k", false, false, false)
+        );
+    }
+
+    #[test]
+    fn ctrl_keys_are_not_shortcuts_on_mac() {
+        // Ctrl+K opens the palette on Windows, but on macOS Ctrl+K is free (Cmd+K is the palette there).
+        let win_palette = press_chord("k", true, false, false, false, Platform::Other);
+        assert_eq!(
+            win().lookup(&["global"], &win_palette),
+            Some("global.command-palette")
+        );
+        let ctrl_k_on_mac = press_chord("k", true, false, false, false, Platform::Mac);
+        assert_eq!(mac().lookup(&["global"], &ctrl_k_on_mac), None);
+        let cmd_k_on_mac = press_chord("k", false, false, false, true, Platform::Mac);
+        assert_eq!(
+            mac().lookup(&["global"], &cmd_k_on_mac),
+            Some("global.command-palette")
+        );
+        // Ctrl+A on macOS is not the editor's select either, even though Ctrl+Shift+A is on Windows.
+        let ctrl_shift_a_on_mac = press_chord("A", true, false, true, false, Platform::Mac);
+        assert_eq!(mac().lookup(&["editor"], &ctrl_shift_a_on_mac), None);
+    }
+
+    #[test]
+    fn press_chord_reads_backtab_and_group_separator() {
+        assert_eq!(
+            press_chord("\u{0019}", false, false, false, false, Platform::Other),
+            press("Tab", false, false, true)
+        );
+        // Ctrl+] is the group separator on Windows and Linux, and `]` on the chord.
+        assert_eq!(
+            press_chord("\u{001d}", true, false, false, false, Platform::Other),
+            press("]", true, false, false)
+        );
+    }
+
+    #[test]
+    fn zoom_accepts_both_plus_spellings_and_ignores_shift_for_plus() {
+        let win = win();
+        let zoom_in = Some("global.zoom-in");
+        // Ctrl+= and Ctrl+Shift+= (which types "+") both zoom in, and so does Ctrl++.
+        assert_eq!(
+            win.lookup(
+                &["global"],
+                &press_chord("=", true, false, false, false, Platform::Other)
+            ),
+            zoom_in
+        );
+        assert_eq!(
+            win.lookup(
+                &["global"],
+                &press_chord("+", true, false, true, false, Platform::Other)
+            ),
+            zoom_in
+        );
+        assert_eq!(
+            win.lookup(
+                &["global"],
+                &press_chord("+", true, false, false, false, Platform::Other)
+            ),
+            zoom_in
+        );
+        assert_eq!(
+            win.lookup(
+                &["global"],
+                &press_chord("-", true, false, false, false, Platform::Other)
+            ),
+            Some("global.zoom-out")
+        );
+        // Cmd works for zoom on macOS.
+        assert_eq!(
+            mac().lookup(
+                &["global"],
+                &press_chord("=", false, false, false, true, Platform::Mac)
+            ),
+            zoom_in
+        );
+    }
+
+    #[test]
+    fn shift_matches_only_an_exact_chord() {
+        let keymap = win();
+        // Shift+Left and Left are both seeks (Shift makes the step 30 seconds); both are bindings of their own.
+        assert_eq!(
+            keymap.lookup(&["player"], &press("Left", false, false, true)),
+            Some("player.seek-back")
+        );
+        assert_eq!(
+            keymap.lookup(&["player"], &press("Left", false, false, false)),
+            Some("player.seek-back")
+        );
+        // Shift+G is its own binding (subtitle size), not the plain G (subtitle delay).
+        assert_eq!(
+            keymap.lookup(&["player"], &press("G", false, false, true)),
+            Some("player.subs-smaller")
+        );
+        assert_eq!(
+            keymap.lookup(&["player"], &press("G", false, false, false)),
+            Some("player.subs-earlier")
+        );
+        // Ctrl+Shift+Z is redo; Ctrl+Z is undo.
+        assert_eq!(
+            keymap.lookup(&["text"], &press("Z", true, false, true)),
+            Some("text.redo")
+        );
+        assert_eq!(
+            keymap.lookup(&["text"], &press("Z", true, false, false)),
+            Some("text.undo")
+        );
+        // A shifted chord with no binding of its own matches nothing; the plain chord does not answer for it.
+        assert_eq!(keymap.lookup(&["player"], &press("K", false, false, true)), None);
+        assert_eq!(keymap.lookup(&["player"], &press("Space", false, false, true)), None);
+        assert_eq!(keymap.lookup(&["text"], &press("Q", true, false, true)), None);
+        // Ctrl+Shift+S is its own binding (Save as) on the image and text tabs.
+        assert_eq!(
+            keymap.lookup(&["text"], &press("S", true, false, true)),
+            Some("text.save-as")
+        );
+        assert_eq!(
+            keymap.lookup(&["image"], &press("S", true, false, true)),
+            Some("image.save-as")
+        );
+        assert_eq!(
+            keymap.lookup(&["image"], &press("S", true, false, false)),
+            Some("image.save")
+        );
+    }
+
+    fn settings_row<'a>(sections: &'a [SettingsSection], id: &str) -> &'a SettingsRow {
+        sections
+            .iter()
+            .flat_map(|section| section.rows.iter())
+            .find(|row| row.id == id)
+            .unwrap_or_else(|| panic!("no settings row {id}"))
+    }
+
+    #[test]
+    fn settings_rows_show_every_action_with_its_keys_and_default_state() {
+        let keymap = win();
+        let sections = keymap.settings_sections("");
+        let total: usize = sections.iter().map(|section| section.rows.len()).sum();
+        assert_eq!(total, keymap.actions().len());
+        let select = settings_row(&sections, "editor.select");
+        assert!(select.is_default);
+        assert!(select.conflict.is_empty());
+        assert_eq!(select.chords, vec![vec!["Ctrl", "Shift", "A"]]);
+        // A sectioned group keeps its dialog title.
+        assert!(sections.iter().any(|section| section.title == "Editor"));
+    }
+
+    #[test]
+    fn settings_row_warns_about_a_same_scope_conflict_and_is_not_default() {
+        let mut keymap = win();
+        keymap
+            .set_binding("editor.select", vec![press("D", true, false, true)])
+            .unwrap();
+        let sections = keymap.settings_sections("");
+        let select = settings_row(&sections, "editor.select");
+        assert!(!select.is_default);
+        assert_eq!(select.conflict, "Also used by Duplicate below.");
+        assert_eq!(select.chords, vec![vec!["Ctrl", "Shift", "D"]]);
+        // The other action of the pair names the first one back.
+        let duplicate = settings_row(&sections, "editor.duplicate-below");
+        assert_eq!(duplicate.conflict, "Also used by Select the block.");
+        assert!(keymap.any_overridden());
+    }
+
+    #[test]
+    fn settings_search_filters_by_label_group_and_key_text() {
+        let keymap = win();
+        let by_label = keymap.settings_sections("  PALETTE ");
+        let ids: Vec<&str> = by_label
+            .iter()
+            .flat_map(|section| section.rows.iter())
+            .map(|row| row.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["global.command-palette"]);
+        // A key's text finds the rows that use it (Ctrl+Shift+D: duplicate below only).
+        let by_key = keymap.settings_sections("ctrl+shift+d");
+        let found: Vec<&str> = by_key
+            .iter()
+            .flat_map(|section| section.rows.iter())
+            .map(|row| row.id.as_str())
+            .collect();
+        assert_eq!(found, vec!["editor.duplicate-below"]);
+        // A group name finds its rows; no match gives no sections at all.
+        assert!(keymap.settings_sections("zzz-no-match").is_empty());
+        assert!(keymap.settings_sections("window").iter().all(|s| !s.rows.is_empty()));
+    }
+
+    #[test]
+    fn settings_row_of_a_reset_action_is_default_again() {
+        let mut keymap = win();
+        keymap.set_binding("editor.select", Vec::new()).unwrap();
+        assert!(!settings_row(&keymap.settings_sections(""), "editor.select").is_default);
+        keymap.reset("editor.select");
+        assert!(settings_row(&keymap.settings_sections(""), "editor.select").is_default);
+        assert!(!keymap.any_overridden());
+    }
+
+    #[test]
+    fn overrides_save_to_a_file_and_load_back() {
+        let dir = std::env::temp_dir().join(format!("rimelight-keymap-save-{}", std::process::id()));
+        let path = dir.join("keybindings.json");
+        let mut keymap = win();
+        keymap
+            .set_binding("editor.select", vec![press("J", true, false, true)])
+            .unwrap();
+        keymap.set_binding("editor.delete", Vec::new()).unwrap();
+        save_overrides(&keymap, &path).unwrap();
+
+        let mut loaded = win();
+        loaded
+            .load_overrides(&std::fs::read_to_string(&path).unwrap())
+            .unwrap();
+        assert_eq!(loaded.bindings("editor.select"), keymap.bindings("editor.select"));
+        assert!(loaded.bindings("editor.delete").is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn change_current_saves_and_becomes_the_running_keymap_only_on_success() {
+        let dir = std::env::temp_dir().join(format!("rimelight-keymap-change-{}", std::process::id()));
+        let path = dir.join("keybindings.json");
+        set_current(win());
+        change_current(&path, |keymap| {
+            keymap.set_binding("editor.comment", vec![press("J", true, true, false)])
+        })
+        .unwrap();
+        assert_eq!(
+            current().bindings("editor.comment"),
+            vec![press("J", true, true, false)]
+        );
+        assert!(std::fs::read_to_string(&path).unwrap().contains("editor.comment"));
+
+        // An unknown action is refused: nothing changes in the running keymap or the file.
+        let before = std::fs::read_to_string(&path).unwrap();
+        let refused = change_current(&path, |keymap| {
+            keymap.set_binding("no.such.action", Vec::new())
+        });
+        assert!(refused.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        assert_eq!(
+            current().bindings("editor.comment"),
+            vec![press("J", true, true, false)]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

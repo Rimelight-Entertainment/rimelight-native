@@ -28,6 +28,11 @@ pub mod routes;
 pub mod scope;
 pub mod view;
 
+/// The id prefix of the page editor's actions in the Space keymap (`space.editor.duplicate-below`). Space adds
+/// `rimelight_editor::editor_actions(EDITOR_KEY_PREFIX)` to its catalogue, and the page passes the same prefix to the
+/// controller, so a rebinding in Space is looked up under it.
+pub const EDITOR_KEY_PREFIX: &str = "space.editor.";
+
 /// The content markup: `@space_area_content/<file>.slint` (the app compiles it).
 pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 

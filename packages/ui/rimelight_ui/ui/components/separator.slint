@@ -5,7 +5,6 @@
 //
 // Not met in Slint (for the spec owner):
 // - `avatar`: Slint loads images from compiled paths, not from a URL string, so no avatar is drawn.
-// - `type` dashed and dotted: Slint has no border dash style, so every line type draws solid.
 // - `decorative: false`: Slint has no separator role to announce, so the rule is never announced.
 import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -28,7 +27,8 @@ export component Separator {
     in property <UiPalette> color: UiPalette.primary;
     // Size token for the label and the rule thickness.
     in property <Size> size: Size.md;
-    // Line style. Every type draws solid; see the header.
+    // Line style. Slint has no border dash style, so a dashed or dotted rule is drawn as segments: a dash is two
+    // thicknesses long with one between (as the web draws it), a dot is one thickness, round, with one between.
     in property <SeparatorType> type: SeparatorType.solid;
     // Where the middle item sits.
     in property <SeparatorPosition> position: SeparatorPosition.center;
@@ -102,6 +102,10 @@ export component Separator {
     property <UiTextStyle> label-style: Ui.text("separator", "label", root.variant-key,
         root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
 
+    property <bool> broken: root.type != SeparatorType.solid;
+    property <length> segment: root.type == SeparatorType.dotted ? root.thickness : 2 * root.thickness;
+    property <length> pitch: root.type == SeparatorType.dotted ? 2 * root.thickness : 3 * root.thickness;
+
     // The rule thickness: the border width on the rule's own side, from the size variant.
     property <length> thickness: root.is-vertical ? border-style.border-width-left : border-style.border-width-top;
     property <length> middle-height: Math.max(Math.max(label-style.line-height, icon-style.height), root.thickness);
@@ -130,7 +134,16 @@ export component Separator {
                 y: (parent.height - self.height) / 2;
                 width: parent.width;
                 height: root.thickness;
-                background: border-style.border-color;
+                background: root.broken ? transparent : border-style.border-color;
+                clip: root.broken;
+
+                for i in root.broken && root.pitch > 0px ? Math.ceil(self.width / root.pitch) : 0 : Rectangle {
+                    x: i * root.pitch;
+                    width: root.segment;
+                    height: parent.height;
+                    border-radius: root.type == SeparatorType.dotted ? self.height / 2 : 0px;
+                    background: border-style.border-color;
+                }
             }
         }
         // The container's margins sit outside its box, as on the web, so they are fixed-width gaps either side of it.
@@ -175,7 +188,16 @@ export component Separator {
                 y: (parent.height - self.height) / 2;
                 width: parent.width;
                 height: root.thickness;
-                background: border-style.border-color;
+                background: root.broken ? transparent : border-style.border-color;
+                clip: root.broken;
+
+                for i in root.broken && root.pitch > 0px ? Math.ceil(self.width / root.pitch) : 0 : Rectangle {
+                    x: i * root.pitch;
+                    width: root.segment;
+                    height: parent.height;
+                    border-radius: root.type == SeparatorType.dotted ? self.height / 2 : 0px;
+                    background: border-style.border-color;
+                }
             }
         }
     }
@@ -190,7 +212,16 @@ export component Separator {
                 x: (parent.width - self.width) / 2;
                 height: parent.height;
                 width: root.thickness;
-                background: border-style.border-color;
+                background: root.broken ? transparent : border-style.border-color;
+                clip: root.broken;
+
+                for i in root.broken && root.pitch > 0px ? Math.ceil(self.height / root.pitch) : 0 : Rectangle {
+                    y: i * root.pitch;
+                    height: root.segment;
+                    width: parent.width;
+                    border-radius: root.type == SeparatorType.dotted ? self.width / 2 : 0px;
+                    background: border-style.border-color;
+                }
             }
         }
         if root.has-middle : Rectangle {
@@ -233,7 +264,16 @@ export component Separator {
                 x: (parent.width - self.width) / 2;
                 height: parent.height;
                 width: root.thickness;
-                background: border-style.border-color;
+                background: root.broken ? transparent : border-style.border-color;
+                clip: root.broken;
+
+                for i in root.broken && root.pitch > 0px ? Math.ceil(self.height / root.pitch) : 0 : Rectangle {
+                    y: i * root.pitch;
+                    height: root.segment;
+                    width: parent.width;
+                    border-radius: root.type == SeparatorType.dotted ? self.width / 2 : 0px;
+                    background: border-style.border-color;
+                }
             }
         }
     }

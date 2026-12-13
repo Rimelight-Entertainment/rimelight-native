@@ -567,6 +567,62 @@ pub fn run_after_render(ui: &ComponentInstance, options: &Options) {
             }
         }
     }
+    // The forced states named by the story data. A first render lays the window out so the nodes have their positions.
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = ui.window().take_snapshot();
+        apply_forced_states(ui);
+    }
+}
+
+/// Applies the forced states of the story (parity plan 5.5): the story data names a node as hovered or focused, and the
+/// generated markup gives that node the id `forced-<state>-<n>`. A hover moves the pointer to the node's centre, an active
+/// state presses there, and a focus sends Tab (the node is the first thing the keyboard reaches in its story). Only one
+/// pointer state can hold at a time, so the last node wins. Needs the Slint debug info for the ids.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn apply_forced_states(ui: &ComponentInstance) {
+    use i_slint_backend_testing::ElementRoot as _;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use std::ops::ControlFlow;
+
+    let mut forced: Vec<(String, f32, f32)> = Vec::new();
+    ui.root_element().visit_descendants(|element| {
+        if let Some(id) = element.id() {
+            if let Some((_, local)) = id.as_str().split_once("::") {
+                if local.starts_with("forced-") {
+                    let position = element.absolute_position();
+                    let size = element.size();
+                    forced.push((
+                        local.to_string(),
+                        position.x + size.width / 2.0,
+                        position.y + size.height / 2.0,
+                    ));
+                }
+            }
+        }
+        ControlFlow::<()>::Continue(())
+    });
+    for (local, x, y) in forced {
+        let at = slint::LogicalPosition::new(x, y);
+        let window = ui.window();
+        match local.split('-').nth(1).unwrap_or("") {
+            "hover" => window.dispatch_event(WindowEvent::PointerMoved { position: at }),
+            "active" => {
+                window.dispatch_event(WindowEvent::PointerMoved { position: at });
+                window.dispatch_event(WindowEvent::PointerPressed {
+                    position: at,
+                    button: PointerEventButton::Left,
+                });
+            }
+            "focus" => {
+                window.dispatch_event(WindowEvent::KeyPressed { text: "	".into() });
+                window.dispatch_event(WindowEvent::KeyReleased { text: "	".into() });
+            }
+            _ => {}
+        }
+        // One render settles the state before the next node or the snapshot.
+        let _ = window.take_snapshot();
+    }
 }
 
 /// The options the window shows now: its current story, variant and toolbar choices, read back from the window. The app

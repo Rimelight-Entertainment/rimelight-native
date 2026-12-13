@@ -2,7 +2,6 @@
 // (Button, Button, Switch, Slider, Card, ToolbarRow, ActionRow, ToolDivider, FileKindTile, RecentList, Dialog) comes
 // from @rimelight_ui. The kept pieces and why:
 // - Choice: the row struct the track and subtitle lists fill (Rust builds it, ui::Choice).
-// - StageIconButton: the light-on-dark button for the picture and capture stage (the shared Button cannot take a tint).
 // - ConfirmDialog: an inline overlay with Cancel on the left, as Media's save prompt (the shared Dialog is a popup that
 //   needs open() and right-aligned footer actions).
 // - EmptyState: Open and New buttons, a file-kind tile and the Recent list in one fixed layout (the shared EmptyState has
@@ -16,9 +15,6 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
-import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
-import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { RecentList, RecentItem, FileKindStyle, FileKindStyles } from "@rimelight_ui/components/recent-list.slint";
 import { StatusButton, StatusLanguage, StatusPin } from "@rimelight_shell/components/status-bar.slint";
@@ -27,58 +23,6 @@ export struct Choice {
     label: string,
     detail: string,
     selected: bool,
-}
-
-// An icon button on the dark picture and capture stage: the light icon, with the stage's hover and pressed fills. The
-// shared Button's colours cannot be changed, so the stage keeps its own. The tooltip is the shared Tooltip.
-export component StageIconButton inherits Rectangle {
-    in property <image> icon;
-    in property <string> label;
-    in property <bool> active: false;
-    in property <bool> enabled: true;
-    in property <length> size: Tokens.size-control-md;
-    in property <length> icon-size: Tokens.icon-medium;
-    in property <TooltipPlacement> tooltip-placement: TooltipPlacement.bottom;
-    callback clicked();
-
-    width: root.size;
-    height: root.size;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
-
-    // The tooltip wraps the stage button (its trigger slot). The paint and the icon are the trigger's.
-    tip := Tooltip {
-        body: root.label;
-        placement: root.tooltip-placement;
-        width: root.size;
-        height: root.size;
-
-        trigger << PopoverTrigger {
-            width: root.size;
-            height: root.size;
-            border-radius: Tokens.radius-control;
-            background: !root.enabled ? transparent
-                : root.active ? #FFFFFF33
-                : ta.pressed ? #FFFFFF2A
-                : ta.has-hover ? Tokens.extension-media-stage-control-hover : transparent;
-
-            Image {
-                source: root.icon;
-                width: root.icon-size;
-                height: root.icon-size;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                colorize: root.enabled ? Tokens.extension-media-text-on-stage : Tokens.text-faint;
-            }
-
-            ta := TouchArea {
-                enabled: root.enabled;
-                mouse-cursor: pointer;
-                clicked => { root.clicked(); }
-            }
-        }
-    }
 }
 
 // A modal question over the window: a dimmed overlay and a card with a title, a name and the buttons. The overlay takes

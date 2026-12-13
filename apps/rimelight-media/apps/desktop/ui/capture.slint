@@ -1,7 +1,9 @@
 // Capture windows: the full-screen snip overlay, the small recording bar and the tray icon.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
-import { StageIconButton, ColourLoupe } from "widgets.slint";
+import { ButtonVariant, ButtonActiveVariant, TooltipPlacement } from "@rimelight_design/generated/enums.slint";
+import { ColourLoupe } from "widgets.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
 import { ShellTray, TrayAction } from "@rimelight_shell/components/tray.slint";
 
 // A window on screen, as fractions of the frozen screenshot.
@@ -231,13 +233,97 @@ export component SnipWindow inherits Window {
         bar := HorizontalLayout {
             padding: 8px;
             spacing: 4px;
-            StageIconButton { icon: Icons.scan; label: "Rectangle"; active: root.mode == "region"; clicked => { root.set-mode("region"); } }
-            if root.purpose == "snip": StageIconButton { icon: Icons.lasso; label: "Freeform"; active: root.mode == "free"; clicked => { root.set-mode("free"); } }
-            StageIconButton { icon: Icons.app-window; label: "Window"; active: root.mode == "window"; clicked => { root.set-mode("window"); } }
-            StageIconButton { icon: Icons.monitor; label: "Whole screen"; active: root.mode == "screen"; clicked => { root.set-mode("screen"); } }
+            Tooltip {
+                body: "Rectangle";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "scan";
+                    tooltip: "Rectangle";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: root.mode == "region";
+                    class: root.mode == "region" ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                    click => { root.set-mode("region"); }
+                }
+            }
+            if root.purpose == "snip": Tooltip {
+                body: "Freeform";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "lasso";
+                    tooltip: "Freeform";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: root.mode == "free";
+                    class: root.mode == "free" ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                    click => { root.set-mode("free"); }
+                }
+            }
+            Tooltip {
+                body: "Window";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "app-window";
+                    tooltip: "Window";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: root.mode == "window";
+                    class: root.mode == "window" ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                    click => { root.set-mode("window"); }
+                }
+            }
+            Tooltip {
+                body: "Whole screen";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "monitor";
+                    tooltip: "Whole screen";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: root.mode == "screen";
+                    class: root.mode == "screen" ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                    click => { root.set-mode("screen"); }
+                }
+            }
             if root.purpose == "snip": Rectangle { width: 9px; Rectangle { width: 1px; height: 20px; background: #2F3540; } }
-            if root.purpose == "snip": StageIconButton { icon: Icons.pipette; label: "Colour picker"; active: root.mode == "color"; clicked => { root.set-mode("color"); } }
-            if root.purpose == "snip": StageIconButton { icon: Icons.text-scan; label: "Copy text (text extractor)"; active: root.mode == "text"; clicked => { root.set-mode("text"); } }
+            if root.purpose == "snip": Tooltip {
+                body: "Colour picker";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "pipette";
+                    tooltip: "Colour picker";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: root.mode == "color";
+                    class: root.mode == "color" ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                    click => { root.set-mode("color"); }
+                }
+            }
+            if root.purpose == "snip": Tooltip {
+                body: "Copy text (text extractor)";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "rimelight:text-scan";
+                    tooltip: "Copy text (text extractor)";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: root.mode == "text";
+                    class: root.mode == "text" ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                    click => { root.set-mode("text"); }
+                }
+            }
             Rectangle { width: 9px; Rectangle { width: 1px; height: 20px; background: #2F3540; } }
             Text {
                 text: root.purpose == "record"
@@ -253,7 +339,20 @@ export component SnipWindow inherits Window {
                 vertical-alignment: center;
             }
             Rectangle { width: 4px; }
-            StageIconButton { icon: Icons.x; label: "Cancel (Esc)"; clicked => { root.cancel(); } }
+            Tooltip {
+                body: "Cancel (Esc)";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "x";
+                    tooltip: "Cancel (Esc)";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                    click => { root.cancel(); }
+                }
+            }
         }
     }
 }
@@ -308,7 +407,20 @@ export component RecBar inherits Window {
             Text { text: root.what; color: #9AA4B2; font-size: 11px; overflow: elide; }
         }
         Rectangle { horizontal-stretch: 1; }
-        StageIconButton { icon: Icons.trash; label: "Discard"; clicked => { root.discard(); } }
+        Tooltip {
+            body: "Discard";
+            placement: TooltipPlacement.bottom;
+            width: Tokens.size-control-md;
+            height: Tokens.size-control-md;
+            trigger << Button {
+                icon: "trash";
+                tooltip: "Discard";
+                variant: ButtonVariant.ghost;
+                active-variant: ButtonActiveVariant.ghost;
+                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                click => { root.discard(); }
+            }
+        }
         Rectangle {
             width: 76px;
             border-radius: 6px;

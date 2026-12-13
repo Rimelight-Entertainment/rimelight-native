@@ -1,13 +1,13 @@
 // The picture viewer and editor: zoom and pan, folder browsing, crop, rotate, flip, resize and markup.
 import { LineEdit } from "std-widgets.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, ButtonShape, Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { MediaTokens } from "media-tokens.slint";
-import { StageIconButton, MediaStatusBar, EmptyState, ColourLoupe } from "widgets.slint";
+import { MediaStatusBar, EmptyState, ColourLoupe } from "widgets.slint";
+import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -56,34 +56,6 @@ component Handle inherits Rectangle {
         moved => {
             if self.pressed { root.drag(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
         }
-    }
-}
-
-// A percentage pill in the resize row: a small pill, centred on its row. Clickable, so it is not the library Chip (a removable tag).
-component PercentPill inherits Rectangle {
-    in property <string> text;
-    callback clicked();
-    width: 46px;
-    height: Tokens.size-control-md;
-    Rectangle {
-        width: parent.width;
-        height: 24px;
-        y: (parent.height - self.height) / 2;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        background: ta.pressed ? Tokens.surface-pressed : ta.has-hover ? Tokens.surface-hover : transparent;
-        Text {
-            text: root.text;
-            color: Tokens.text-muted;
-            font-size: Type.caption.size;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
     }
 }
 
@@ -263,11 +235,11 @@ export component ImagePage inherits Rectangle {
                 active: Viewer.resize-keep;
                 click => { Viewer.resize-keep = !Viewer.resize-keep; }}
             ToolDivider { }
-            PercentPill { text: "25%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.25) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.25) + ""; } }
-            PercentPill { text: "50%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.5) + ""; } }
-            PercentPill { text: "75%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 0.75) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.75) + ""; } }
-            PercentPill { text: "150%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 1.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 1.5) + ""; } }
-            PercentPill { text: "200%"; clicked => { Viewer.resize-w = round(Viewer.pic-w * 2) + ""; Viewer.resize-h = round(Viewer.pic-h * 2) + ""; } }
+            Button { variant: ButtonVariant.outline; color: UiPalette.neutral; size: Size.xs; shape: ButtonShape.pill; label: "25%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.25) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.25) + ""; } }
+            Button { variant: ButtonVariant.outline; color: UiPalette.neutral; size: Size.xs; shape: ButtonShape.pill; label: "50%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.5) + ""; } }
+            Button { variant: ButtonVariant.outline; color: UiPalette.neutral; size: Size.xs; shape: ButtonShape.pill; label: "75%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.75) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.75) + ""; } }
+            Button { variant: ButtonVariant.outline; color: UiPalette.neutral; size: Size.xs; shape: ButtonShape.pill; label: "150%"; click => { Viewer.resize-w = round(Viewer.pic-w * 1.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 1.5) + ""; } }
+            Button { variant: ButtonVariant.outline; color: UiPalette.neutral; size: Size.xs; shape: ButtonShape.pill; label: "200%"; click => { Viewer.resize-w = round(Viewer.pic-w * 2) + ""; Viewer.resize-h = round(Viewer.pic-h * 2) + ""; } }
         }
 
         if Viewer.mode == "markup" && !Shell.full-screen: ActionRow {
@@ -868,25 +840,39 @@ export component ImagePage inherits Rectangle {
                 }
 
                 // Previous and next in the folder.
-                if Viewer.mode == "" && Viewer.has-prev: StageIconButton {
+                if Viewer.mode == "" && Viewer.has-prev: Tooltip {
                     x: Tokens.space-3;
                     y: (parent.height - self.height) / 2;
-                    size: 44px;
-                    icon-size: MediaTokens.icon-large;
-                    icon: Icons.chevron-left;
-                    label: "Previous (Left)";
-                    background: #00000060;
-                    clicked => { Viewer.prev(); }
+                    width: 44px;
+                    height: 44px;
+                    body: "Previous (Left)";
+                    placement: TooltipPlacement.bottom;
+                    trigger << Button {
+                        icon: "chevron-left";
+                        tooltip: "Previous (Left)";
+                        variant: ButtonVariant.ghost;
+                        active-variant: ButtonActiveVariant.ghost;
+                        ui: { root: "", label: "", leading-icon: "w-[24px]", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                        class: "h-[44px] w-[44px] bg-[#00000060] text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                        click => { Viewer.prev(); }
+                    }
                 }
-                if Viewer.mode == "" && Viewer.has-next: StageIconButton {
+                if Viewer.mode == "" && Viewer.has-next: Tooltip {
                     x: parent.width - self.width - Tokens.space-3;
                     y: (parent.height - self.height) / 2;
-                    size: 44px;
-                    icon-size: MediaTokens.icon-large;
-                    icon: Icons.chevron-right;
-                    label: "Next (Right)";
-                    background: #00000060;
-                    clicked => { Viewer.next(); }
+                    width: 44px;
+                    height: 44px;
+                    body: "Next (Right)";
+                    placement: TooltipPlacement.bottom;
+                    trigger << Button {
+                        icon: "chevron-right";
+                        tooltip: "Next (Right)";
+                        variant: ButtonVariant.ghost;
+                        active-variant: ButtonActiveVariant.ghost;
+                        ui: { root: "", label: "", leading-icon: "w-[24px]", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                        class: "h-[44px] w-[44px] bg-[#00000060] text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                        click => { Viewer.next(); }
+                    }
                 }
                 // Side-by-side comparison of the pictures picked in the filmstrip.
                 // The checked pictures in a grid, like Windows Photos.

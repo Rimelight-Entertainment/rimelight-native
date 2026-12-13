@@ -6,9 +6,10 @@ import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/gene
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Choice, StageIconButton, MediaStatusBar } from "widgets.slint";
+import { Choice, MediaStatusBar } from "widgets.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_ui/components/action-row.slint";
@@ -613,18 +614,107 @@ export component MediaPage inherits Rectangle {
                         height: parent.height;
                         spacing: Tokens.space-2;
                         // Previous and Next: the other files in the playlist (disabled at either end).
-                        StageIconButton { icon: Icons.chevron-left; label: "Previous file"; enabled: Player.has-prev; clicked => { Player.play-prev(); } }
-                        StageIconButton { icon: Icons.chevron-right; label: "Next file"; enabled: Player.has-next; clicked => { Player.play-next(); } }
-                        StageIconButton {
-                            icon: Player.playing ? Icons.pause : Icons.play;
-                            label: Player.playing ? "Pause (Space)" : "Play (Space)";
-                            clicked => { Player.toggle-play(); }
+                        Tooltip {
+                            body: "Previous file";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "chevron-left";
+                                tooltip: "Previous file";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                disabled: !Player.has-prev;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.play-prev(); }
+                            }
                         }
-                        StageIconButton { icon: Icons.undo-2; label: "Back 10 s (Left)"; clicked => { Player.skip(-10); } }
-                        StageIconButton { icon: Icons.redo-2; label: "Forward 10 s (Right)"; clicked => { Player.skip(10); } }
+                        Tooltip {
+                            body: "Next file";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "chevron-right";
+                                tooltip: "Next file";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                disabled: !Player.has-next;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.play-next(); }
+                            }
+                        }
+                        Tooltip {
+                            body: Player.playing ? "Pause (Space)" : "Play (Space)";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: Player.playing ? "pause" : "play";
+                                tooltip: Player.playing ? "Pause (Space)" : "Play (Space)";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.toggle-play(); }
+                            }
+                        }
+                        Tooltip {
+                            body: "Back 10 s (Left)";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "undo-2";
+                                tooltip: "Back 10 s (Left)";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.skip(-10); }
+                            }
+                        }
+                        Tooltip {
+                            body: "Forward 10 s (Right)";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "redo-2";
+                                tooltip: "Forward 10 s (Right)";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.skip(10); }
+                            }
+                        }
                         // Frame steps (video only): pause and move one frame.
-                        if Player.has-video: StageIconButton { icon: Icons.step-back; label: "Previous frame (,)"; clicked => { Player.step-frame(false); } }
-                        if Player.has-video: StageIconButton { icon: Icons.step-forward; label: "Next frame (.)"; clicked => { Player.step-frame(true); } }
+                        if Player.has-video: Tooltip {
+                            body: "Previous frame (,)";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "step-back";
+                                tooltip: "Previous frame (,)";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.step-frame(false); }
+                            }
+                        }
+                        if Player.has-video: Tooltip {
+                            body: "Next frame (.)";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "step-forward";
+                                tooltip: "Next frame (.)";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.step-frame(true); }
+                            }
+                        }
                     }
                     ctrl-time := Text {
                         x: (parent.width - self.width) / 2;
@@ -645,10 +735,19 @@ export component MediaPage inherits Rectangle {
                         width: self.preferred-width;
                         height: parent.height;
                         spacing: Tokens.space-2;
-                        StageIconButton {
-                            icon: Player.muted || Player.volume == 0 ? Icons.volume-x : Icons.volume-2;
-                            label: "Mute (M)";
-                            clicked => { Player.toggle-mute(); }
+                        Tooltip {
+                            body: "Mute (M)";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: Player.muted || Player.volume == 0 ? "volume-x" : "volume-2";
+                                tooltip: "Mute (M)";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.toggle-mute(); }
+                            }
                         }
                         Slider {
                             on-stage: true;
@@ -682,44 +781,89 @@ export component MediaPage inherits Rectangle {
                             speed-ta := TouchArea { mouse-cursor: pointer; clicked => { speed-popup.show(); } }
                         }
                         ToolDivider { }
-                        audio-btn := StageIconButton {
-                            icon: Icons.languages;
-                            label: "Audio track";
-                            enabled: Player.audio-tracks.length > 0;
-                            clicked => { audio-popup.show(); }
+                        audio-btn := Tooltip {
+                            body: "Audio track";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "languages";
+                                tooltip: "Audio track";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                disabled: !(Player.audio-tracks.length > 0);
+                                class: "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { audio-popup.show(); }
+                            }
                         }
-                        sub-btn := StageIconButton {
-                            icon: Icons.captions;
-                            label: "Subtitles";
-                            enabled: Player.has-video;
-                            active: Player.subtitle != "";
-                            clicked => { sub-popup.show(); }
+                        sub-btn := Tooltip {
+                            body: "Subtitles";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "captions";
+                                tooltip: "Subtitles";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                active: Player.subtitle != "";
+                                disabled: !Player.has-video;
+                                class: Player.subtitle != "" ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { sub-popup.show(); }
+                            }
                         }
                         ToolDivider { }
                         Rectangle {
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
-                            StageIconButton {
-                                icon: Icons.repeat;
-                                label: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
-                                active: Player.loop-mode > 0;
-                                clicked => { Player.toggle-loop(); }
+                            Tooltip {
+                                body: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
+                                placement: TooltipPlacement.bottom;
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
+                                trigger << Button {
+                                    icon: "repeat";
+                                    tooltip: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
+                                    variant: ButtonVariant.ghost;
+                                    active-variant: ButtonActiveVariant.ghost;
+                                    active: Player.loop-mode > 0;
+                                    class: Player.loop-mode > 0 ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                    click => { Player.toggle-loop(); }
+                                }
                             }
                             if Player.loop-mode == 1: Text { x: 21px; y: 2px; text: "1"; color: Tokens.accent-default; font-size: 10px; font-weight: 700; }
                         }
-                        StageIconButton {
-                            icon: Icons.skip-forward;
-                            label: "Continue to the next file";
-                            active: Player.auto-next;
-                            enabled: Player.playlist.length > 1;
-                            clicked => { Player.toggle-auto-next(); }
+                        Tooltip {
+                            body: "Continue to the next file";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "skip-forward";
+                                tooltip: "Continue to the next file";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                active: Player.auto-next;
+                                disabled: !(Player.playlist.length > 1);
+                                class: Player.auto-next ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.toggle-auto-next(); }
+                            }
                         }
-                        StageIconButton {
-                            icon: Icons.audio-lines;
-                            label: "Show the waveform";
-                            active: Player.wave-seek;
-                            enabled: Player.has-wave;
-                            clicked => { Player.wave-seek = !Player.wave-seek; }
+                        Tooltip {
+                            body: "Show the waveform";
+                            placement: TooltipPlacement.bottom;
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            trigger << Button {
+                                icon: "audio-lines";
+                                tooltip: "Show the waveform";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost;
+                                active: Player.wave-seek;
+                                disabled: !Player.has-wave;
+                                class: Player.wave-seek ? "text-[#F2F1EE] disabled:text-faint bg-[#FFFFFF33] hover:bg-[#FFFFFF33] active:bg-[#FFFFFF33] disabled:bg-transparent" : "text-[#F2F1EE] disabled:text-faint hover:bg-[#FFFFFF22] active:bg-[#FFFFFF2A] disabled:bg-transparent";
+                                click => { Player.wave-seek = !Player.wave-seek; }
+                            }
                         }
                     }
                 }

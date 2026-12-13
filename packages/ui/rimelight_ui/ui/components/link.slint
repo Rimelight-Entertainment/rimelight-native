@@ -117,23 +117,32 @@ export component Link {
         VerticalLayout {
             alignment: center;
 
-            if root.label != "" : label := Text {
+            // The part `label` is the line box (the pinned height); the Text inside is as tall as its glyphs, centred in it, so
+            // a descender is not cut at the line box (a Text clips to its own box).
+            if root.label != "" : label := Rectangle {
                 visible: label-style.visible;
-                text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
-                font-family: label-style.font-family;
-                font-italic: label-style.font-italic;
-                color: label-style.color;
-                font-size: label-style.font-size;
-                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
-                font-weight: label-style.font-weight;
-                letter-spacing: label-style.letter-spacing;
-                wrap: label-style.wrap;
-                overflow: label-style.overflow;
-                horizontal-alignment: label-style.horizontal-alignment;
-                vertical-alignment: center;
                 // A layout reads a Text's minimum as its natural line height, taller than the theme line height, so the box is pinned with min and max (Slint rejects `height` with `min-height`).
-                min-height: label-style.line-height > 0px ? label-style.line-height : self.preferred-height;
+                min-height: label-style.line-height > 0px ? label-style.line-height : label-text.preferred-height;
                 max-height: self.min-height;
+                preferred-width: label-text.preferred-width;
+
+                label-text := Text {
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
+                    font-family: label-style.font-family;
+                    font-italic: label-style.font-italic;
+                    color: label-style.color;
+                    font-size: label-style.font-size;
+                    line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                    font-weight: label-style.font-weight;
+                    letter-spacing: label-style.letter-spacing;
+                    wrap: label-style.wrap;
+                    overflow: label-style.overflow;
+                    horizontal-alignment: label-style.horizontal-alignment;
+                    vertical-alignment: center;
+                }
             }
         }
 

@@ -577,7 +577,7 @@ pub fn run_after_render(ui: &ComponentInstance, options: &Options) {
 
 /// Applies the forced states of the story (parity plan 5.5): the story data names a node as hovered or focused, and the
 /// generated markup gives that node the id `forced-<state>-<n>`. A hover moves the pointer to the node's centre, an active
-/// state presses there, and a focus sends Tab (the node is the first thing the keyboard reaches in its story). Only one
+/// state presses there, and a focus sends one Tab for each enabled control before it, and one more. Only one
 /// pointer state can hold at a time, so the last node wins. Needs the Slint debug info for the ids.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn apply_forced_states(ui: &ComponentInstance) {
@@ -585,24 +585,47 @@ pub fn apply_forced_states(ui: &ComponentInstance) {
     use slint::platform::{PointerEventButton, WindowEvent};
     use std::ops::ControlFlow;
 
-    let mut forced: Vec<(String, f32, f32)> = Vec::new();
+    // The number of enabled controls the keyboard reaches before each node, in tree order: a focus is that many Tabs and one.
+    let mut before = 0usize;
+    let mut forced: Vec<(String, f32, f32, usize)> = Vec::new();
     ui.root_element().visit_descendants(|element| {
-        if let Some(id) = element.id() {
-            if let Some((_, local)) = id.as_str().split_once("::") {
-                if local.starts_with("forced-") {
-                    let position = element.absolute_position();
-                    let size = element.size();
-                    forced.push((
-                        local.to_string(),
-                        position.x + size.width / 2.0,
-                        position.y + size.height / 2.0,
-                    ));
-                }
-            }
+        let marker = element.id().and_then(|id| {
+            id.as_str()
+                .split_once("::")
+                .filter(|(_, local)| local.starts_with("forced-"))
+                .map(|(_, local)| local.to_string())
+        });
+        if let Some(local) = marker {
+            let position = element.absolute_position();
+            let size = element.size();
+            forced.push((
+                local,
+                position.x + size.width / 2.0,
+                position.y + size.height / 2.0,
+                before,
+            ));
+        } else if element.accessible_enabled().unwrap_or(false)
+            && element.accessible_role().is_some_and(|role| {
+                use i_slint_backend_testing::AccessibleRole as Role;
+                matches!(
+                    role,
+                    Role::Button
+                        | Role::Checkbox
+                        | Role::Switch
+                        | Role::RadioButton
+                        | Role::Slider
+                        | Role::Spinbox
+                        | Role::Combobox
+                        | Role::TextInput
+                        | Role::Tab
+                )
+            })
+        {
+            before += 1;
         }
         ControlFlow::<()>::Continue(())
     });
-    for (local, x, y) in forced {
+    for (local, x, y, tabs_before) in forced {
         let at = slint::LogicalPosition::new(x, y);
         let window = ui.window();
         match local.split('-').nth(1).unwrap_or("") {
@@ -615,8 +638,10 @@ pub fn apply_forced_states(ui: &ComponentInstance) {
                 });
             }
             "focus" => {
-                window.dispatch_event(WindowEvent::KeyPressed { text: "	".into() });
-                window.dispatch_event(WindowEvent::KeyReleased { text: "	".into() });
+                for _ in 0..=tabs_before {
+                    window.dispatch_event(WindowEvent::KeyPressed { text: "	".into() });
+                    window.dispatch_event(WindowEvent::KeyReleased { text: "	".into() });
+                }
             }
             _ => {}
         }

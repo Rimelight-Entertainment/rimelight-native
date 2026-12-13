@@ -48,21 +48,29 @@ export component Label {
         padding-bottom: root-style.padding-bottom;
         alignment: start;
 
-        if root.text != "" : label-text := Text {
+        // The line box is exactly the theme's line height (`leading-none` is one em), as a CSS line box is. A layout reads a
+        // Text's minimum as its natural line height (about 1.36 em), taller than that, so the box is pinned. The Text inside is as
+        // tall as its glyphs and centred in the line box, so a descender is not cut (a Text clips to its own box).
+        if root.text != "" : label-line := Rectangle {
             visible: text-style.visible;
-            // The line box is exactly the theme's line height (`leading-none` is one em), as a CSS line box is. A layout
-            // reads a Text's minimum as its natural line height (about 1.36 em), which is taller than that.
             min-height: text-style.line-height;
             max-height: text-style.line-height;
-            text: text-style.uppercase ? root.text.to-uppercase() : (text-style.lowercase ? root.text.to-lowercase() : root.text);
-            color: text-style.color;
-            font-family: text-style.font-family;
-            font-italic: text-style.font-italic;
-            font-size: text-style.font-size;
-            font-weight: text-style.font-weight;
-            line-height-factor: UiText.line-height-factor(text-style.line-height, text-style.font-size);
-            letter-spacing: text-style.letter-spacing;
-            vertical-alignment: center;
+            preferred-width: label-text.preferred-width;
+
+            label-text := Text {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: self.preferred-height;
+                text: text-style.uppercase ? root.text.to-uppercase() : (text-style.lowercase ? root.text.to-lowercase() : root.text);
+                color: text-style.color;
+                font-family: text-style.font-family;
+                font-italic: text-style.font-italic;
+                font-size: text-style.font-size;
+                font-weight: text-style.font-weight;
+                line-height-factor: UiText.line-height-factor(text-style.line-height, text-style.font-size);
+                letter-spacing: text-style.letter-spacing;
+                vertical-alignment: center;
+            }
         }
 
         @children

@@ -65,9 +65,11 @@ export component Spinner {
     // An animation runs only when the property changes, so the angle starts at 0deg and is set to 360deg once the
     // spinner is shown. The animation then repeats forever (iteration-count -1). A constant binding never animates.
     property <angle> spin: 0deg;
+    // Under reduced motion the loop length is 0 ms, and an endless animation of no length leaves the angle undefined (the
+    // ring is not drawn): the animation is then one 1 ms run to the parked angle.
     animate spin {
-        duration: Tokens.motion-loop;
-        iteration-count: -1;
+        duration: Tokens.reduced-motion ? 1ms : Tokens.motion-loop;
+        iteration-count: Tokens.reduced-motion ? 1 : -1;
         easing: linear;
     }
     // The motion setting can change after the spinner is built (the gallery sets it once its window exists), so the angle

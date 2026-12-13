@@ -27,6 +27,9 @@ import { TooltipTriggerContext } from "@rimelight_design/generated/slots.slint";
 export global TooltipBounds {
     in-out property <length> width: 0px;
     in-out property <length> height: 0px;
+    // The smallest x and y a tooltip is pushed to (0 for the window edge; the parity capture lowers them).
+    in-out property <length> left: 0px;
+    in-out property <length> top: 0px;
 }
 
 // The one rule for every tooltip. The window-level handlers and the controls report into this global, and every Tooltip
@@ -130,14 +133,14 @@ component TooltipPart inherits Rectangle {
             ? root.anchor-x - root.gap - root.width
             : root.anchor-x + root.anchor-width + root.gap);
     property <length> placed-x: root.bounded
-        ? Math.max(0px, Math.min(root.desired-x, TooltipBounds.width - root.width))
+        ? Math.max(TooltipBounds.left, Math.min(root.desired-x, TooltipBounds.width - root.width))
         : root.desired-x;
     // Vertical: above or below a top or bottom anchor, centred on a left or right one; then pushed inside the window.
     property <length> desired-y: root.is-vertical
         ? root.anchor-y + (root.show-top ? -(root.height + root.gap) : root.anchor-height + root.gap)
         : root.anchor-y + (root.anchor-height - root.height) / 2;
     property <length> placed-y: root.bounded
-        ? Math.max(0px, Math.min(root.desired-y, TooltipBounds.height - root.height))
+        ? Math.max(TooltipBounds.top, Math.min(root.desired-y, TooltipBounds.height - root.height))
         : root.desired-y;
 
     x: root.placed-x - root.origin-x;

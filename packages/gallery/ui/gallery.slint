@@ -125,8 +125,15 @@ export component GalleryWindow inherits Window {
     init => {
         TooltipBounds.width = root.width;
         TooltipBounds.height = root.height;
+        // Chrome off (the parity capture): the web capture has no window edge, so a tooltip is not pushed in at the left or top.
+        TooltipBounds.left = root.chrome ? 0px : -10000px;
+        TooltipBounds.top = root.chrome ? 0px : -10000px;
     }
     changed width => { TooltipBounds.width = root.width; }
+    changed chrome => {
+        TooltipBounds.left = root.chrome ? 0px : -10000px;
+        TooltipBounds.top = root.chrome ? 0px : -10000px;
+    }
     changed height => { TooltipBounds.height = root.height; }
 
     // Sidebar rows, set by Rust from the registry.
@@ -378,11 +385,7 @@ export component GalleryWindow inherits Window {
 
                     VerticalLayout {
                         width: content.width;
-                        // Chrome off (the parity capture): room to the left of the card for a tooltip centred on a trigger at its edge,
-                        // so the window clamp does not move it (the web capture has no window edge).
                         padding: Tokens.space-6;
-                        padding-left: root.chrome ? Tokens.space-6 : Tokens.space-12;
-                        padding-right: root.chrome ? Tokens.space-6 : 0px;
                         alignment: start;
 
                         story-card := Rectangle {

@@ -118,30 +118,42 @@ export component Chip {
             spacing: root-style.spacing;
             alignment: center;
 
-            label := Text {
-                text: root.label;
-                color: label-style.color;
-                font-family: label-style.font-family;
-                font-size: label-style.font-size;
-                font-weight: label-style.font-weight;
-                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
-                vertical-alignment: center;
+            // The label is as tall as its line (the web label span is one line-height tall), centred in the chip's height.
+            VerticalLayout {
+                alignment: center;
+
+                label := Text {
+                    text: root.label;
+                    color: label-style.color;
+                    font-family: label-style.font-family;
+                    font-size: label-style.font-size;
+                    font-weight: label-style.font-weight;
+                    line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                    // A layout reads a Text's minimum as its natural line height, taller than the theme line height, so the box is pinned with min and max (Slint rejects `height` with `min-height`).
+                    min-height: label-style.line-height > 0px ? label-style.line-height : self.preferred-height;
+                    max-height: self.min-height;
+                }
             }
 
             // Only a removable chip has the remove button, as on the web.
             // The web draws it as a ghost neutral xs icon button (RLButton), so the sizes (24 box, 16 icon), the focus ring
             // and the keys are the Button component's. The chip's `remove` slot gives its opacity.
-            if root.removable : remove := Button {
-                variant: ButtonVariant.ghost;
-                color: UiPalette.neutral;
-                size: Size.xs;
-                icon: "x";
-                aria-label: root.remove-label != "" ? root.remove-label : UiStrings.chip-remove;
-                disabled: root.disabled;
-                class: root.ui.remove;
-                opacity: remove-style.opacity;
-                click => {
-                    root.remove();
+            // The button keeps its own height and sits in the middle of the chip, as the web `items-center` row places it.
+            if root.removable : VerticalLayout {
+                alignment: center;
+
+                remove := Button {
+                    variant: ButtonVariant.ghost;
+                    color: UiPalette.neutral;
+                    size: Size.xs;
+                    icon: "x";
+                    aria-label: root.remove-label != "" ? root.remove-label : UiStrings.chip-remove;
+                    disabled: root.disabled;
+                    class: root.ui.remove;
+                    opacity: remove-style.opacity;
+                    click => {
+                        root.remove();
+                    }
                 }
             }
         }

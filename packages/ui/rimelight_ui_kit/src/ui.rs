@@ -1447,6 +1447,9 @@ struct Acc {
     /// The font size before the zoom and text scale (the `text-*` size).
     font_px: f32,
     leading: Option<Leading>,
+    /// A `leading-*` class. It wins over the line height of any `text-*` size whatever the class order, as in CSS
+    /// (`leading-*` sets `--tw-leading`, which the size's line height reads).
+    leading_set: Option<Leading>,
     tracking: Option<f32>,
     inset: bool,
     shadow: Option<ShadowLayer>,
@@ -1478,6 +1481,7 @@ impl Acc {
             t: text_default(),
             font_px: TEXT_SM,
             leading: None,
+            leading_set: None,
             tracking: None,
             inset: false,
             shadow: None,
@@ -1667,8 +1671,8 @@ impl Acc {
                 }
             }
             ("font-weight", Val::Num(weight)) => self.t.font_weight = weight as i32,
-            ("leading", Val::Len(px)) => self.leading = Some(Leading::Px(px)),
-            ("leading", Val::Num(multiple)) => self.leading = Some(Leading::Multiple(multiple)),
+            ("leading", Val::Len(px)) => self.leading_set = Some(Leading::Px(px)),
+            ("leading", Val::Num(multiple)) => self.leading_set = Some(Leading::Multiple(multiple)),
             ("tracking", Val::Em(em)) => self.tracking = Some(em),
             ("z-index", Val::Num(index)) => self.b.z_index = index as i32,
             ("pointer-events", Val::Css(css)) => self.b.pointer_events = css != "none",
@@ -1730,7 +1734,7 @@ impl Acc {
             None => b.shadow_color = transparent(),
         }
         t.font_size = self.font_px * z * self.text_scale;
-        t.line_height = match self.leading {
+        t.line_height = match self.leading_set.or(self.leading) {
             Some(Leading::Px(px)) => px * z * self.text_scale,
             Some(Leading::Multiple(multiple)) => multiple * t.font_size,
             None => 0.0,
@@ -2351,6 +2355,26 @@ mod tests {
     }
 
     #[test]
+    fn separator_compounds_set_thickness_and_margin() {
+        let variants = "orientation=horizontal color=primary size=md type=solid position=center";
+        let rule = resolve_box("separator", "border", variants, "", &idle(), &idle(), &light());
+        assert_eq!(rule.border_sides, [3.0, 0.0, 0.0, 0.0]);
+        let middle = resolve_box("separator", "container", variants, "", &idle(), &idle(), &light());
+        assert_eq!(middle.margin, [0.0, 12.0, 0.0, 12.0]);
+        let vertical = "orientation=vertical color=primary size=md type=solid position=center";
+        let rule = resolve_box("separator", "border", vertical, "", &idle(), &idle(), &light());
+        assert_eq!(rule.border_sides, [0.0, 0.0, 0.0, 3.0]);
+    }
+
+    #[test]
+    fn kbd_min_width_and_label_leading() {
+        let key = resolve_box("kbd", "root", "variant=outline color=primary size=md", "", &idle(), &idle(), &light());
+        assert_eq!((key.min_width, key.height), (20.0, 20.0));
+        let label = resolve_text("label", "root", "size=md", "", &idle(), &idle(), &light());
+        assert_eq!((label.font_size, label.line_height), (14.0, 14.0));
+    }
+
+    #[test]
     fn corner_groups_cover_their_corners() {
         let style = box_of("rounded-tl-lg rounded-b-xl");
         assert_eq!(style.radius_top_left, 8.0);
@@ -2386,6 +2410,9 @@ mod tests {
         let mono = text_of("font-mono leading-tight");
         assert_eq!(mono.font_family, "JetBrains Mono");
         assert_eq!(mono.line_height, 1.25 * 14.0);
+        // `leading-*` wins over a `text-*` size's line height in either order.
+        assert_eq!(text_of("leading-none text-sm").line_height, 14.0);
+        assert_eq!(text_of("text-sm leading-none").line_height, 14.0);
         // `tracking` is shared: `tracking-wider` is 0.05em, so 0.7px at 14px.
         assert!((text_of("tracking-wider").letter_spacing - 0.7).abs() < 1e-4);
     }

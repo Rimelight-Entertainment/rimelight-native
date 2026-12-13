@@ -73,20 +73,6 @@ export component AvatarGroup {
     width: root.slots > 0 ? root.d + (root.slots - 1) * root.step : 0px;
     height: root.d > 0px ? root.d : Tokens.size-avatar-md;
 
-    // Only the shown avatars exist, each in its `base`, as on the web.
-    for i in root.shown : base := Rectangle {
-        x: i * root.step;
-        width: root.d > 0px ? root.d : Tokens.size-avatar-md;
-        height: root.d > 0px ? root.d : Tokens.size-avatar-md;
-
-        Avatar {
-            text: root.items[i].text;
-            alt: root.items[i].alt;
-            size: root.size;
-            color: root.items[i].color == UiPalette.none ? root.color : root.items[i].color;
-        }
-    }
-
     // The overflow count after the shown avatars. Hidden when everything is shown.
     slot more << more-default := Rectangle {
         x: root.shown * root.step;
@@ -119,4 +105,31 @@ export component AvatarGroup {
     }
 
     more {}
+
+    // Only the shown avatars exist, each in its `base`. The web row is `flex-row-reverse` and its DOM holds the overflow
+    // count first and then the avatars last to first, so the tree order here is the same and the first avatar lies on top.
+    for i in root.shown : base := Rectangle {
+        x: (root.shown - 1 - i) * root.step;
+        width: root.d > 0px ? root.d : Tokens.size-avatar-md;
+        height: root.d > 0px ? root.d : Tokens.size-avatar-md;
+
+        // The ring (the theme's ring-2 ring-default), drawn outside the avatar.
+        base-ring := Rectangle {
+            x: -(base-style.outline-offset + base-style.outline-width);
+            y: -(base-style.outline-offset + base-style.outline-width);
+            width: parent.width + 2 * (base-style.outline-offset + base-style.outline-width);
+            height: parent.height + 2 * (base-style.outline-offset + base-style.outline-width);
+            visible: base-style.outline-width > 0px;
+            border-width: base-style.outline-width;
+            border-color: base-style.outline-color;
+            border-radius: self.height / 2;
+        }
+
+        Avatar {
+            text: root.items[root.shown - 1 - i].text;
+            alt: root.items[root.shown - 1 - i].alt;
+            size: root.size;
+            color: root.items[root.shown - 1 - i].color == UiPalette.none ? root.color : root.items[root.shown - 1 - i].color;
+        }
+    }
 }

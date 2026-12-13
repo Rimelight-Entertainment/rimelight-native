@@ -103,11 +103,14 @@ export component Badge {
     slot leading << leading-default := Rectangle {
         visible: root.leading-shown;
         width: self.visible ? root.leading-size + root.leading-gap : 0px;
-        height: root.leading-size;
+        // The slot takes the row height and its icon sits in the middle of it, as the web `items-center` row places it.
+        min-height: self.visible ? root.leading-size : 0px;
 
         if root.avatar.width > 0 : leading-avatar := Image {
             visible: root.avatar.width > 0;
             source: root.avatar;
+            x: 0px;
+            y: (parent.height - self.height) / 2;
             width: root.leading-size;
             height: root.leading-size;
             image-fit: cover;
@@ -116,6 +119,8 @@ export component Badge {
             visible: root.avatar.width <= 0 && root.leading-icon != "";
             source: Icons.icon-for(root.leading-icon);
             colorize: label-style.color;
+            x: 0px;
+            y: (parent.height - self.height) / 2;
             width: root.leading-size;
             height: root.leading-size;
         }
@@ -124,12 +129,13 @@ export component Badge {
     slot trailing << trailing-default := Rectangle {
         visible: root.trailing-shown;
         width: self.visible ? root.trailing-size + root.trailing-gap : 0px;
-        height: root.trailing-size;
+        min-height: self.visible ? root.trailing-size : 0px;
 
         if root.trailing-icon != "" : trailing-icon := Image {
             source: Icons.icon-for(root.trailing-icon);
             colorize: label-style.color;
             x: root.trailing-gap;
+            y: (parent.height - self.height) / 2;
             width: root.trailing-size;
             height: root.trailing-size;
         }

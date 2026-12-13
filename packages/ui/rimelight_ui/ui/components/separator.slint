@@ -133,9 +133,12 @@ export component Separator {
                 background: border-style.border-color;
             }
         }
+        // The container's margins sit outside its box, as on the web, so they are fixed-width gaps either side of it.
+        if root.has-middle : Rectangle {
+            min-width: container-style.margin-left;
+            max-width: container-style.margin-left;
+        }
         if root.has-middle : container := HorizontalLayout {
-            padding-left: container-style.margin-left;
-            padding-right: container-style.margin-right;
             spacing: 0px;
 
             if root.icon != "" : icon := Image {
@@ -155,6 +158,10 @@ export component Separator {
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
+        }
+        if root.has-middle : Rectangle {
+            min-width: container-style.margin-right;
+            max-width: container-style.margin-right;
         }
         if root.has-middle && root.position != SeparatorPosition.end : Rectangle {
             horizontal-stretch: 1;
@@ -180,9 +187,11 @@ export component Separator {
                 background: border-style.border-color;
             }
         }
+        if root.has-middle : Rectangle {
+            min-height: container-style.margin-top;
+            max-height: container-style.margin-top;
+        }
         if root.has-middle : container-2 := VerticalLayout {
-            padding-top: container-style.margin-top;
-            padding-bottom: container-style.margin-bottom;
             spacing: 0px;
 
             if root.icon != "" : icon-2 := Image {
@@ -202,6 +211,10 @@ export component Separator {
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
+        }
+        if root.has-middle : Rectangle {
+            min-height: container-style.margin-bottom;
+            max-height: container-style.margin-bottom;
         }
         if root.has-middle && root.position != SeparatorPosition.end : Rectangle {
             vertical-stretch: 1;

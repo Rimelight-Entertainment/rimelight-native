@@ -11,6 +11,7 @@ import { Ui, UiState, BoxStyle, UiTextStyle, Router, UiText, UiCursor } from "..
 import { ButtonVariant, ButtonShape, ButtonJustify, ButtonActiveVariant, ButtonType, ButtonCurrentType, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { TooltipHub } from "tooltip.slint";
 import { ButtonUi } from "@rimelight_design/generated/structs.slint";
 
@@ -139,6 +140,10 @@ export component Button {
     property <string> leading-name: root.loading ? root.loading-icon
         : (root.leading-icon != "" ? root.leading-icon : (root.icon-only ? root.icon : ""));
     property <string> external-name: root.external ? root.external-icon : "";
+    // The trailing icon: the caller's, else the external icon (not on an icon-only button), as on the web.
+    property <string> trailing-name: root.trailing-icon != "" ? root.trailing-icon : (root.icon-only ? "" : root.external-name);
+    // The web hint for assistive tech: the "opens in a new tab" text, only for a link without an aria-label.
+    property <bool> hint-shown: root.href != "" && root.external && root.aria-label == "" && (root.target == "" || root.target == "_blank");
 
     property <UiState> ui-state: {
         hovered: ta.has-hover && root.actionable,
@@ -161,18 +166,21 @@ export component Button {
 
     // The theme sets the height (`h-control-*`); a height of 0 is not set.
     property <length> control-height: root-style.height;
-    // Icon sizes are tokens, not paint: the theme's leading and trailing icon classes set a width when given.
-    property <length> icon-size: leading-style.width > 0px ? leading-style.width
-        : ((root.size == Size.lg || root.size == Size.xl) ? Tokens.icon-medium : Tokens.icon-small);
-    property <length> trailing-icon-size: trailing-style.width > 0px ? trailing-style.width
-        : ((root.size == Size.lg || root.size == Size.xl) ? Tokens.icon-medium : Tokens.icon-small);
+    // Icon sizes are tokens, not paint: the theme's leading and trailing icon classes set a width when given. Otherwise the
+    // icon is the Icon size the web picks (xs and sm: sm, md and lg: md, xl: lg), 16, 20 and 24 px.
+    property <length> default-icon-size: (root.size == Size.xs || root.size == Size.sm) ? Tokens.icon-small
+        : (root.size == Size.xl ? Tokens.icon-large : Tokens.icon-medium);
+    property <length> icon-size: leading-style.width > 0px ? leading-style.width : root.default-icon-size;
+    property <length> trailing-icon-size: trailing-style.width > 0px ? trailing-style.width : root.default-icon-size;
 
     min-height: root.control-height;
     max-height: root.control-height;
-    min-width: root.effective-shape == ButtonShape.square ? root.control-height
+    // A square button is as wide as it is tall (CSS `aspect-square`), unless its content is wider: the ratio does not shrink
+    // the content, so a labelled square button is as wide as its label.
+    min-width: root.effective-shape == ButtonShape.square ? Math.max(root.control-height, content.preferred-width)
         : (root-style.width > 0px ? root-style.width
         : (root-style.min-width > 0px ? root-style.min-width : content.preferred-width));
-    max-width: root.effective-shape == ButtonShape.square ? root.control-height
+    max-width: root.effective-shape == ButtonShape.square ? Math.max(root.control-height, content.preferred-width)
         : (root-style.width > 0px ? root-style.width
         : (root-style.max-width > 0px ? root-style.max-width
         : (root-style.fill-width ? 100000px : content.preferred-width)));
@@ -204,11 +212,9 @@ export component Button {
     // The theme's gap (CSS gap) sits only between parts that are drawn: the row has no spacing of its own, because a layout
     // counts the empty slots as items. Each icon slot carries the gap between it and what is next to it.
     property <bool> leading-shown: leading-style.visible && root.leading-name != "";
-    property <bool> trailing-shown: trailing-style.visible && root.trailing-icon != "";
-    property <bool> external-shown: root.external-name != "";
-    property <length> leading-gap: root.leading-shown && (root.label != "" || root.trailing-shown || root.external-shown) ? root-style.spacing : 0px;
+    property <bool> trailing-shown: trailing-style.visible && root.trailing-name != "";
+    property <length> leading-gap: root.leading-shown && (root.label != "" || root.trailing-shown) ? root-style.spacing : 0px;
     property <length> trailing-gap: root.trailing-shown && (root.label != "" || root.leading-shown) ? root-style.spacing : 0px;
-    property <length> external-gap: root.external-shown && (root.label != "" || root.leading-shown || root.trailing-shown) ? root-style.spacing : 0px;
 
     // The leading slot: the icon. A caller who fills the slot replaces this default content.
     slot leading << leading-default := Rectangle {
@@ -218,6 +224,7 @@ export component Button {
         if root.leading-name != "" : leading-icon := Image {
             source: Icons.icon-for(root.leading-name);
             colorize: label-style.color;
+            x: 0px;
             width: root.icon-size;
             height: root.icon-size;
             y: (parent.height - self.height) / 2;
@@ -229,8 +236,8 @@ export component Button {
         visible: root.trailing-shown;
         width: self.visible ? root.trailing-icon-size + root.trailing-gap : 0px;
 
-        if root.trailing-icon != "" : trailing-icon := Image {
-            source: Icons.icon-for(root.trailing-icon);
+        if root.trailing-name != "" : trailing-icon := Image {
+            source: Icons.icon-for(root.trailing-name);
             colorize: label-style.color;
             x: root.trailing-gap;
             width: root.trailing-icon-size;
@@ -306,21 +313,19 @@ export component Button {
                 @children
 
                 trailing {}
-
-                if root.external-shown : external-hint := Rectangle {
-                    visible: external-style.visible;
-                    width: root.external-gap + root.icon-size;
-
-                    Image {
-                        source: Icons.icon-for(root.external-name);
-                        colorize: label-style.color;
-                        x: root.external-gap;
-                        width: root.icon-size;
-                        height: root.icon-size;
-                        y: (parent.height - self.height) / 2;
-                    }
-                }
             }
+        }
+
+        // The screen-reader text (the theme makes it sr-only): a 1 px box placed as the web places it, one pixel out of
+        // the content box, in the middle of its height.
+        if root.hint-shown : external-hint := Rectangle {
+            visible: external-style.visible;
+            accessible-role: text;
+            accessible-label: UiStrings.link-opens-in-new-tab;
+            x: root-style.padding-left - 1px;
+            y: (parent.height - 1px) / 2;
+            width: 1px;
+            height: 1px;
         }
     }
 

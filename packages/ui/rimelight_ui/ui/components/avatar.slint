@@ -84,6 +84,14 @@ export component Avatar {
 
     // The icon size is the Icon component's (the web draws RLIcon at its default md size), not a fraction of the avatar.
     property <BoxStyle> icon-theme-style: Ui.box("icon", "root", "size=md", "", root.rest, root.rest, Ui.env);
+    property <length> icon-w: icon-style.width > 0px ? icon-style.width : root.icon-theme-style.width;
+    // The line box of the fallback span: the strut's ascent and descent are the font's, rounded to whole pixels as the
+    // browser does (Noto Sans: 1.069 and 0.293 em), and the line height splits the rest equally. The icon sits on the
+    // baseline, so the space below it is the descent plus that half-leading.
+    property <float> strut-ascent: Math.round(1.069 * fallback-style.font-size / 1px);
+    property <float> strut-descent: Math.round(0.293 * fallback-style.font-size / 1px);
+    property <float> strut-line: fallback-style.line-height > 0px ? fallback-style.line-height / 1px : strut-ascent + strut-descent;
+    property <length> strut-below: (strut-descent + (strut-line - strut-ascent - strut-descent) / 2) * 1px;
     // The avatar's diameter: the theme's size, or the medium token when the theme sets none.
     property <length> d: root-style.width > 0px ? root-style.width : Tokens.size-avatar-md;
     // The corner overlay sizes: the bubble is its text plus the theme's padding.
@@ -135,27 +143,47 @@ export component Avatar {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                // No image and no text: the icon, or the user icon when none is given (as the web).
-                if root.src.width <= 0 && root.text == "" : icon := Image {
-                    source: Icons.icon-for(root.icon != "" ? root.icon : "user");
-                    colorize: fallback-style.color;
-                    width: icon-style.width > 0px ? icon-style.width : root.icon-theme-style.width;
-                    height: self.width;
+                // No image and no text: the part `fallback` is the span around the icon (one line box, so the icon sits on its
+                // baseline with the strut's descent below), centred in the disc. The icon is the user icon when none is given (as the web).
+                if root.src.width <= 0 && root.text == "" : fallback-2 := Rectangle {
+                    width: root.icon-w;
+                    height: root.icon-w + root.strut-below;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
+
+                    icon := Image {
+                        source: Icons.icon-for(root.icon != "" ? root.icon : "user");
+                        colorize: fallback-style.color;
+                        width: root.icon-w;
+                        height: self.width;
+                        x: 0px;
+                        y: 0px;
+                    }
                 }
             }
 
-            // The badge on the top right corner, centred on the corner edge.
+            // The badge on the bottom right corner (the theme's bottom-0 right-0 translate-x-1/2 translate-y-1/2), centred on the corner edge.
             badge-bubble := Rectangle {
                 visible: root.badge != "";
                 x: root.d - self.width / 2;
-                y: -self.height / 2;
+                y: root.d - self.height / 2;
                 width: root.badge-w;
                 height: root.badge-h;
                 border-radius: self.height / 2;
                 background: badge-style.background;
                 accessible-role: none;
+
+                // The ring (the theme's ring-2 ring-default), drawn outside the bubble.
+                badge-ring := Rectangle {
+                    x: -(badge-style.outline-offset + badge-style.outline-width);
+                    y: -(badge-style.outline-offset + badge-style.outline-width);
+                    width: parent.width + 2 * (badge-style.outline-offset + badge-style.outline-width);
+                    height: parent.height + 2 * (badge-style.outline-offset + badge-style.outline-width);
+                    visible: badge-style.outline-width > 0px;
+                    border-width: badge-style.outline-width;
+                    border-color: badge-style.outline-color;
+                    border-radius: self.height / 2;
+                }
 
                 // The part of the spec, present only with a badge (the bubble is always there to size `badge-text`).
                 if root.badge != "" : badge := Rectangle {
@@ -191,6 +219,18 @@ export component Avatar {
                 background: indicator-style.background;
                 accessible-role: none;
 
+                // The ring (the theme's ring-2 ring-default), drawn outside the bubble.
+                indicator-ring := Rectangle {
+                    x: -(indicator-style.outline-offset + indicator-style.outline-width);
+                    y: -(indicator-style.outline-offset + indicator-style.outline-width);
+                    width: parent.width + 2 * (indicator-style.outline-offset + indicator-style.outline-width);
+                    height: parent.height + 2 * (indicator-style.outline-offset + indicator-style.outline-width);
+                    visible: indicator-style.outline-width > 0px;
+                    border-width: indicator-style.outline-width;
+                    border-color: indicator-style.outline-color;
+                    border-radius: self.height / 2;
+                }
+
                 if root.indicator != "" : indicator := Rectangle {
                     width: parent.width;
                     height: parent.height;
@@ -210,16 +250,21 @@ export component Avatar {
             }
         }
 
-        if root.title != "" || root.subtitle != "" : wrapper := VerticalLayout {
+        if root.title != "" || root.subtitle != "" : VerticalLayout {
             alignment: center;
 
             text := VerticalLayout {
+                // Each line is as tall as its line height (the web leading-tight), and the minimum is bound too: the
+                // layout would raise the height to the Text's derived minimum, its natural line height.
                 if root.title != "" : title := Text {
                     text: root.title;
                     color: title-style.color;
                     font-family: title-style.font-family;
                     font-size: title-style.font-size;
                     font-weight: title-style.font-weight;
+                    line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+                    min-height: title-style.line-height > 0px ? title-style.line-height : self.preferred-height;
+                    max-height: self.min-height;
                 }
                 if root.subtitle != "" : subtitle := Text {
                     text: root.subtitle;
@@ -227,9 +272,18 @@ export component Avatar {
                     font-family: subtitle-style.font-family;
                     font-size: subtitle-style.font-size;
                     font-weight: subtitle-style.font-weight;
+                    line-height-factor: UiText.line-height-factor(subtitle-style.line-height, subtitle-style.font-size);
+                    min-height: subtitle-style.line-height > 0px ? subtitle-style.line-height : self.preferred-height;
+                    max-height: self.min-height;
                 }
             }
         }
+    }
+
+    // The part `wrapper` is the whole row (the web div around the avatar and its text), present only with a title or subtitle.
+    if root.title != "" || root.subtitle != "" : wrapper := Rectangle {
+        width: parent.width;
+        height: parent.height;
     }
 
     width: wrap.preferred-width;

@@ -40,8 +40,9 @@ export component Kbd {
 
     // Takes its own width and no more: a layout beside it (a row's text) must not give it the free space.
     horizontal-stretch: 0;
-    width: root-style.width > 0px ? root-style.width : content.preferred-width;
-    height: root-style.height > 0px ? root-style.height : content.preferred-height;
+    // The theme's `min-w-*` is a floor under the content width, as on the web, so a one-character key is a square cap.
+    width: root-style.width > 0px ? root-style.width : Math.max(root-style.min-width, content.preferred-width);
+    height: root-style.height > 0px ? root-style.height : Math.max(root-style.min-height, content.preferred-height);
 
     box := Rectangle {
         x: 0px;

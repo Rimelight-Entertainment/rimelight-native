@@ -177,12 +177,38 @@ fn align_name(align: &kit::Align) -> &'static str {
     }
 }
 
-/// The `BoxStyle` struct value (the thirty fields of `ui.slint`, in its names).
+/// The `CursorKind` variant of a resolved cursor name, as `ui_wire!` maps it.
+fn cursor_name(cursor: &str) -> &'static str {
+    match cursor {
+        "arrow" | "default" => "arrow",
+        "pointer" => "pointer",
+        "wait" => "wait",
+        "text" => "text",
+        "move" => "move",
+        "help" => "help",
+        "not-allowed" => "not-allowed",
+        "none" => "hidden",
+        "grab" => "grab",
+        "grabbing" => "grabbing",
+        "crosshair" => "crosshair",
+        "col-resize" => "col-resize",
+        "row-resize" => "row-resize",
+        "ew-resize" => "ew-resize",
+        "ns-resize" => "ns-resize",
+        _ => "auto",
+    }
+}
+
+/// The `BoxStyle` struct value (every field of `ui.slint`, in its names).
 fn box_value(s: &kit::BoxStyle) -> Value {
     record([
         ("background", colour_value(s.background)),
         ("border-color", colour_value(s.border_color)),
         ("border-width", real(s.border_width)),
+        ("border-width-top", real(s.border_sides[0])),
+        ("border-width-right", real(s.border_sides[1])),
+        ("border-width-bottom", real(s.border_sides[2])),
+        ("border-width-left", real(s.border_sides[3])),
         ("radius-top-left", real(s.radius_top_left)),
         ("radius-top-right", real(s.radius_top_right)),
         ("radius-bottom-left", real(s.radius_bottom_left)),
@@ -191,21 +217,30 @@ fn box_value(s: &kit::BoxStyle) -> Value {
         ("padding-top", real(s.padding_top)),
         ("padding-right", real(s.padding_right)),
         ("padding-bottom", real(s.padding_bottom)),
+        ("margin-top", real(s.margin[0])),
+        ("margin-right", real(s.margin[1])),
+        ("margin-bottom", real(s.margin[2])),
+        ("margin-left", real(s.margin[3])),
         ("spacing", real(s.spacing)),
         ("fill-width", Value::Bool(s.fill_width)),
         ("fill-height", Value::Bool(s.fill_height)),
         ("width", real(s.width)),
         ("height", real(s.height)),
+        ("width-fraction", real(s.width_fraction)),
+        ("height-fraction", real(s.height_fraction)),
         ("min-width", real(s.min_width)),
         ("min-height", real(s.min_height)),
         ("max-width", real(s.max_width)),
         ("max-height", real(s.max_height)),
+        ("aspect-ratio", real(s.aspect_ratio)),
         ("outline-color", colour_value(s.outline_color)),
         ("outline-width", real(s.outline_width)),
         ("outline-offset", real(s.outline_offset)),
+        ("ring-offset-color", colour_value(s.ring_offset_color)),
         ("shadow-color", colour_value(s.shadow_color)),
         ("shadow-blur", real(s.shadow_blur)),
         ("shadow-offset-y", real(s.shadow_offset_y)),
+        ("shadow-spread", real(s.shadow_spread)),
         ("opacity", real(s.opacity)),
         ("visible", Value::Bool(s.visible)),
         (
@@ -216,10 +251,32 @@ fn box_value(s: &kit::BoxStyle) -> Value {
             "cross-alignment",
             enumeration("LayoutAlignment", align_name(&s.cross_alignment)),
         ),
+        ("column", Value::Bool(s.column)),
+        ("flex-grow", real(s.flex_grow)),
+        ("flex-shrink", real(s.flex_shrink)),
+        ("flex-basis", real(s.flex_basis)),
+        ("flex-basis-fraction", real(s.flex_basis_fraction)),
+        ("clip-x", Value::Bool(s.clip_x)),
+        ("clip-y", Value::Bool(s.clip_y)),
+        ("z-index", Value::Number(f64::from(s.z_index))),
+        ("pointer-events", Value::Bool(s.pointer_events)),
+        ("cursor", enumeration("CursorKind", cursor_name(s.cursor))),
+        ("translate-x", real(s.translate[0])),
+        ("translate-y", real(s.translate[1])),
+        ("translate-fraction-x", real(s.translate_fraction[0])),
+        ("translate-fraction-y", real(s.translate_fraction[1])),
+        ("scale", real(s.scale)),
+        ("rotate", real(s.rotate)),
+        ("transform-origin-x", real(s.transform_origin[0])),
+        ("transform-origin-y", real(s.transform_origin[1])),
+        ("backdrop-blur", real(s.backdrop_blur)),
+        ("fill", colour_value(s.fill)),
+        ("stroke", colour_value(s.stroke)),
+        ("stroke-width", real(s.stroke_width)),
     ])
 }
 
-/// The `TextStyle` struct value (the ten fields of `ui.slint`, in its names).
+/// The `UiTextStyle` struct value (every field of `ui.slint`, in its names).
 fn text_value(s: &kit::TextStyle) -> Value {
     let wrap = match s.wrap {
         kit::Wrap::NoWrap => "no-wrap",
@@ -238,11 +295,18 @@ fn text_value(s: &kit::TextStyle) -> Value {
         ("color", colour_value(s.color)),
         ("font-size", real(s.font_size)),
         ("font-weight", Value::Number(f64::from(s.font_weight))),
+        ("font-family", Value::String(s.font_family.into())),
+        ("font-italic", Value::Bool(s.italic)),
         ("letter-spacing", real(s.letter_spacing)),
         ("line-height", real(s.line_height)),
         ("wrap", enumeration("TextWrap", wrap)),
         ("overflow", enumeration("TextOverflow", overflow)),
+        ("line-clamp", Value::Number(f64::from(s.line_clamp))),
         ("uppercase", Value::Bool(s.uppercase)),
+        ("lowercase", Value::Bool(s.lowercase)),
+        ("capitalize", Value::Bool(s.capitalize)),
+        ("underline", Value::Bool(s.underline)),
+        ("line-through", Value::Bool(s.line_through)),
         (
             "horizontal-alignment",
             enumeration("TextHorizontalAlignment", align),

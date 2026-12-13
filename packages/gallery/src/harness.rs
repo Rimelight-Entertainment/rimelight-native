@@ -980,7 +980,17 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> Vec<(String, Rect)> 
             .map(|name| name.as_str())
             .filter(|name| !BUILT_IN_TYPES.contains(name));
         let is_instance_root = type_name.is_some_and(|name| design_slots(name).is_some());
-        if is_instance_root {
+        // An instance that the owning component names after one of its own slots (the Chip's `remove` Button) is that
+        // slot, not a `root`: the web overrides the nested component's `data-part` the same way.
+        let names_owner_slot = is_instance_root
+            && element.id().is_some_and(|id| {
+                id.as_str().split_once("::").is_some_and(|(owner, _)| {
+                    design_slots(owner)
+                        .and_then(|slots| part_name(id.as_str(), owner, slots))
+                        .is_some_and(|part| part != "root")
+                })
+            });
+        if is_instance_root && !names_owner_slot {
             ordered.push(("root", rect));
             has_own_root |= type_name.is_some_and(|name| normalise(name) == wanted);
         }

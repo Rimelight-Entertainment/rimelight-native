@@ -50,6 +50,10 @@ export component Label {
 
         if root.text != "" : label-text := Text {
             visible: text-style.visible;
+            // The line box is exactly the theme's line height (`leading-none` is one em), as a CSS line box is. A layout
+            // reads a Text's minimum as its natural line height (about 1.36 em), which is taller than that.
+            min-height: text-style.line-height;
+            max-height: text-style.line-height;
             text: text-style.uppercase ? root.text.to-uppercase() : (text-style.lowercase ? root.text.to-lowercase() : root.text);
             color: text-style.color;
             font-family: text-style.font-family;

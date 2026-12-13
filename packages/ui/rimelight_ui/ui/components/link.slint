@@ -7,6 +7,8 @@ import { Ui, UiState, BoxStyle, UiTextStyle, Router, UiText, UiCursor } from "..
 import { LinkCurrentType } from "@rimelight_design/generated/enums.slint";
 import { LinkUi } from "@rimelight_design/generated/structs.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 
 export component Link {
     in property <string> label;
@@ -34,6 +36,10 @@ export component Link {
     property <string> variant-key: "active=" + (root.active ? "true" : "false")
         + " disabled=" + (root.disabled ? "true" : "false");
     property <string> external-name: root.external ? root.external-icon : "";
+    // An external link shows its icon as the trailing icon, unless the caller sets one (web `showTrailingIcon`).
+    property <string> trailing-name: root.trailing-icon != "" ? root.trailing-icon : root.external-name;
+    // The web hint for assistive tech: the "opens in a new tab" text, only when the link has no aria-label.
+    property <bool> hint-shown: root.external && root.aria-label == "" && (root.target == "" || root.target == "_blank");
 
     property <UiState> ui-state: {
         hovered: ta.has-hover && root.actionable,
@@ -44,21 +50,21 @@ export component Link {
 
     property <BoxStyle> root-style: Ui.box("link", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
     property <BoxStyle> leading-style: Ui.box("link", "leading-icon", root.variant-key, root.ui.leading-icon, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> external-style: Ui.box("link", "external-hint", root.variant-key, root.ui.external-hint, root.ui-state, root.ui-state, Ui.env);
     property <BoxStyle> trailing-style: Ui.box("link", "trailing-icon", root.variant-key, root.ui.trailing-icon, root.ui-state, root.ui-state, Ui.env);
     // Text inherits from the root slot (CSS inheritance on the web): the resolver folds the root's classes first.
     property <UiTextStyle> label-style: Ui.text("link", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
 
-    property <length> icon-size: label-style.font-size;
+    // The icons are Icon size sm (size-4), whatever the text size.
+    property <length> icon-size: Tokens.icon-small;
 
     // The theme's gap (CSS gap) sits only between parts that are drawn: the row has no spacing of its own, because a layout
-    // counts the empty slots as items. Each icon slot carries the gap between it and what is before it (the trailing and
-    // external icons) or after it (the leading icon).
+    // counts the empty slots as items. Each icon slot carries the gap between it and what is before it (the trailing icon)
+    // or after it (the leading icon).
     property <bool> leading-shown: leading-style.visible && root.leading-icon != "";
-    property <bool> trailing-shown: trailing-style.visible && root.trailing-icon != "";
-    property <bool> external-shown: root.external-name != "";
-    property <length> leading-gap: root.leading-shown && (root.label != "" || root.trailing-shown || root.external-shown) ? root-style.spacing : 0px;
+    property <bool> trailing-shown: trailing-style.visible && root.trailing-name != "";
+    property <length> leading-gap: root.leading-shown && (root.label != "" || root.trailing-shown) ? root-style.spacing : 0px;
     property <length> trailing-gap: root.trailing-shown && (root.label != "" || root.leading-shown) ? root-style.spacing : 0px;
-    property <length> external-gap: root.external-shown && (root.label != "" || root.leading-shown || root.trailing-shown) ? root-style.spacing : 0px;
 
     function activate() {
         if (!root.actionable) {
@@ -106,49 +112,47 @@ export component Link {
 
         leading {}
 
-        if root.label != "" : label := Text {
-            visible: label-style.visible;
-            text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
-            font-family: label-style.font-family;
-            font-italic: label-style.font-italic;
-            color: label-style.color;
-            font-size: label-style.font-size;
-            line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
-            font-weight: label-style.font-weight;
-            letter-spacing: label-style.letter-spacing;
-            wrap: label-style.wrap;
-            overflow: label-style.overflow;
-            horizontal-alignment: label-style.horizontal-alignment;
-            vertical-alignment: center;
+        // The label is as tall as its line (the web label span is one line-height tall), centred in the row, so an icon taller
+        // than the line does not stretch it.
+        VerticalLayout {
+            alignment: center;
+
+            if root.label != "" : label := Text {
+                visible: label-style.visible;
+                text: label-style.uppercase ? root.label.to-uppercase() : (label-style.lowercase ? root.label.to-lowercase() : root.label);
+                font-family: label-style.font-family;
+                font-italic: label-style.font-italic;
+                color: label-style.color;
+                font-size: label-style.font-size;
+                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                font-weight: label-style.font-weight;
+                letter-spacing: label-style.letter-spacing;
+                wrap: label-style.wrap;
+                overflow: label-style.overflow;
+                horizontal-alignment: label-style.horizontal-alignment;
+                vertical-alignment: center;
+                // A layout reads a Text's minimum as its natural line height, taller than the theme line height, so the box is pinned with min and max (Slint rejects `height` with `min-height`).
+                min-height: label-style.line-height > 0px ? label-style.line-height : self.preferred-height;
+                max-height: self.min-height;
+            }
         }
 
         trailing {}
-
-        if root.external-shown : external-hint := Rectangle {
-            width: root.external-gap + root.icon-size;
-
-            Image {
-                source: Icons.icon-for(root.external-name);
-                colorize: label-style.color;
-                x: root.external-gap;
-                width: root.icon-size;
-                height: root.icon-size;
-                y: (parent.height - self.height) / 2;
-            }
-        }
     }
 
     // The leading slot: the icon. A caller who fills the slot replaces this default content.
     slot leading << leading-default := Rectangle {
         visible: root.leading-shown;
         width: self.visible ? root.icon-size + root.leading-gap : 0px;
+        min-height: self.visible ? root.icon-size : 0px;
 
         if root.leading-icon != "" : leading-icon := Image {
             source: Icons.icon-for(root.leading-icon);
             colorize: label-style.color;
+            x: 0px;
             width: root.icon-size;
             height: root.icon-size;
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - self.height) / 2 + leading-style.translate-y;
         }
     }
 
@@ -156,15 +160,28 @@ export component Link {
     slot trailing << trailing-default := Rectangle {
         visible: root.trailing-shown;
         width: self.visible ? root.icon-size + root.trailing-gap : 0px;
+        min-height: self.visible ? root.icon-size : 0px;
 
-        if root.trailing-icon != "" : trailing-icon := Image {
-            source: Icons.icon-for(root.trailing-icon);
+        if root.trailing-name != "" : trailing-icon := Image {
+            source: Icons.icon-for(root.trailing-name);
             colorize: label-style.color;
             x: root.trailing-gap;
             width: root.icon-size;
             height: root.icon-size;
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - self.height) / 2 + trailing-style.translate-y;
         }
+    }
+
+    // The screen-reader text (the theme makes it sr-only): a 1 px box placed as the web places it, at the start of the
+    // root, one pixel out, in the middle of its height.
+    if root.hint-shown : external-hint := Rectangle {
+        visible: external-style.visible;
+        accessible-role: text;
+        accessible-label: UiStrings.link-opens-in-new-tab;
+        x: -1px;
+        y: (root.height - 1px) / 2;
+        width: 1px;
+        height: 1px;
     }
 
     ta := TouchArea {

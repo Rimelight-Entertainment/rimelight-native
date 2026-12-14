@@ -23,6 +23,8 @@ export component Avatar {
     in property <Size> size: Size.md;
     // Palette for the fallback background.
     in property <UiPalette> color: UiPalette.primary;
+    // Colour that overrides the palette background of the circle. Transparent (the default) uses the palette.
+    in property <color> tint: transparent;
     // Primary text when the avatar is shown with its wrapper text.
     in property <string> title;
     // Secondary text under `title`.
@@ -120,7 +122,7 @@ export component Avatar {
                 width: parent.width;
                 height: parent.height;
                 border-radius: self.height / 2;
-                background: root-style.background;
+                background: root.tint.alpha > 0 ? root.tint : root-style.background;
                 clip: root.src.width > 0;
 
                 if root.src.width > 0 : image := Image {

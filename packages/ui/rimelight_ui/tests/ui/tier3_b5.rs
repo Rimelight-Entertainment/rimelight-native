@@ -36,8 +36,8 @@ fn list_model() -> Rc<VecModel<ListRow>> {
     ))
 }
 
-fn table_row(cells: [String; 4]) -> TableRow {
-    TableRow {
+fn table_row(cells: [String; 4]) -> TableDataRow {
+    TableDataRow {
         cells: ModelRc::new(VecModel::from(
             cells
                 .into_iter()
@@ -51,7 +51,7 @@ fn table_row(cells: [String; 4]) -> TableRow {
     }
 }
 
-fn table_model() -> Rc<VecModel<TableRow>> {
+fn table_model() -> Rc<VecModel<TableDataRow>> {
     Rc::new(VecModel::from(
         sample_rows(ROWS)
             .into_iter()
@@ -122,7 +122,7 @@ fn apply_list_flags(model: &VecModel<ListRow>, flags: &[bool]) {
     }
 }
 
-fn apply_table_flags(model: &VecModel<TableRow>, flags: &[bool]) {
+fn apply_table_flags(model: &VecModel<TableDataRow>, flags: &[bool]) {
     for (index, flag) in flags.iter().enumerate() {
         if let Some(mut row) = model.row_data(index)
             && row.selected != *flag
@@ -141,7 +141,7 @@ fn selected_indices(flags: impl Iterator<Item = bool>) -> Vec<usize> {
         .collect()
 }
 
-fn cell(model: &VecModel<TableRow>, row: usize, column: usize) -> String {
+fn cell(model: &VecModel<TableDataRow>, row: usize, column: usize) -> String {
     model
         .row_data(row)
         .and_then(|r| r.cells.row_data(column))
@@ -194,7 +194,7 @@ pub fn tier3_batch5_list_and_table() {
             let column = column as usize;
             let next = state.get().request(column);
             state.set(next);
-            let rows: Vec<TableRow> = model.iter().collect();
+            let rows: Vec<TableDataRow> = model.iter().collect();
             model.set_vec(sort_rows(
                 &rows,
                 |row| row.cells.row_data(column).unwrap_or_default().to_string(),

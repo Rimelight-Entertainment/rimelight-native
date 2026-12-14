@@ -64,7 +64,7 @@ The gaps below that name a moved component (Button, Table, Tabs and so on) are c
 - ScrollArea's thumb is drawn, not draggable, and the area has no horizontal scrolling. Its scrolling uses ScrollView, which Slint 1.18.1 deprecates `viewport-*` names for; the area uses `content-*`.
 - Splitter resizes the width only (no vertical panel) and does not save the size.
 - FilterBar's clear-search button is a Tab stop of Search, so Tab from the field reaches it before the chips.
-- DescriptionList splits columns by item count, so a long value does not move an item to the other column. It has no `dl` or table semantics for screen readers.
+- DescriptionList is one column. Each DescriptionItem is a term caption above its children (the value); there is no `dl` or table semantics for screen readers.
 - Stat's delta icon is a rotated chevron (Icons has no up arrow), and the caller must format the numbers.
 - Timeline and ActivityFeed take their times as text; Slint 1.18.1 has no relative-time formatting. The Timeline has no grouping by day and no scroll; the caller limits the events.
 - ActivityFeed's actor name is not bold (no rich text in one Text), and the feed has no per-row action or focus. Its "Load more" button is the only Tab stop.

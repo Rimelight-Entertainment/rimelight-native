@@ -5,6 +5,16 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 fn main() {
+    // Slint 1.19's compiler recurses deeper than the default build-script stack on Windows for this UI.
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(compile_slint)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn compile_slint() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=slint-project.json");
     println!("cargo::rerun-if-changed=ui");

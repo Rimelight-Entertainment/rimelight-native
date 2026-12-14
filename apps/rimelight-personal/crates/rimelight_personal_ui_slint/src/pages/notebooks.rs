@@ -2,7 +2,7 @@
 //! the NotebooksState global of `ui/pages/notebooks.slint`. The transport is the Notes page's (`super::notes`).
 
 use crate::generated::{
-    AppWindow, NotebookEntryRow, NotebooksState, PageLoadState, TableColumn, TableRow,
+    AppWindow, NotebookEntryRow, NotebooksState, PageLoadState, TableColumn, TableDataRow,
 };
 
 // The Notebooks page glue: `notebooks_glue::NotebooksPage`, `show_view` and `wire`, for this window.
@@ -12,7 +12,7 @@ notebook_ui::wire_notebooks!(
     NotebookEntryRow,
     PageLoadState,
     TableColumn,
-    TableRow
+    TableDataRow
 );
 
 #[cfg(test)]

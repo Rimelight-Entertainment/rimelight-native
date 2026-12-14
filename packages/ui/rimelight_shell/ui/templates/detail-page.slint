@@ -2,7 +2,7 @@
 // `tabs` is not empty, the body, and a side panel of label and value pairs.
 //
 // The body is the children. The caller places its sections there (Section, Card, DescriptionList, ...), and the body scrolls.
-// The side panel is data, not a slot: `side-items` is shown as a DescriptionList in a Card to the right of the body. It shows
+// The side panel is data, not a slot: `side-items` is shown as DescriptionItem parts in a Card to the right of the body. It shows
 // only when `wide` is set (the caller decides from the window width) and `side-items` is not empty.
 //
 // The load state comes from `state`, through PageState. "Not found" is the empty state, with `empty-title` and
@@ -39,7 +39,8 @@ export component DetailPage inherits Rectangle {
     in-out property <int> active-tab: 0;
     // The side panel: its title and its label and value pairs. Shown when `wide` is set and there is at least one pair.
     in property <string> side-title: "Details";
-    in property <[DescriptionItem]> side-items;
+    // Label and value pairs of the side panel. The value is text; a panel that needs richer values is a Card with its own content.
+    in property <[{ term: string, value: string }]> side-items;
     in property <bool> wide: true;
 
     callback opened();
@@ -149,8 +150,17 @@ export component DetailPage inherits Rectangle {
                 vertical-stretch: 0;
 
                 DescriptionList {
-                    items: root.side-items;
-                    columns: 1;
+                    for pair in root.side-items : DescriptionItem {
+                        term: pair.term;
+                        Text {
+                            text: pair.value;
+                            color: Tokens.text-primary;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                            font-weight: Type.body.weight;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
             }
         }

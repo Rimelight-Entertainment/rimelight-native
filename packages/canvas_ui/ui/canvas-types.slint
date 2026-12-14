@@ -5,6 +5,7 @@
 // area's top left). Angles are in degrees, clockwise.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
+import { AvatarItem } from "@rimelight_design/generated/structs.slint";
 
 // One panel of the canvas menu, in SCREEN px within the canvas area (drawn behind its rows).
 export struct CanvasMenuPanel { x: float, y: float, w: float, h: float }
@@ -224,6 +225,9 @@ export global CanvasState {
 
     // Presence (CV.10). Peers are the other people in the room; peer-boxes are their selection outlines (SCREEN px).
     in-out property <[CanvasPeer]> peers;
+    // The same people as the avatar group's items (name, initials, colour as the tint, following as the active ring). Rust
+    // fills it from the peers, in the same order, so an index into one is the same person in the other.
+    in-out property <[AvatarItem]> peer-avatars;
     in-out property <[CanvasPeerBox]> peer-boxes;
     callback follow(string /*conn-id, "" stops following*/);
 

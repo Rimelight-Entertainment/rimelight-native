@@ -69,7 +69,7 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 macro_rules! __canvas_state_models {
     (
         $W:ty, $G:ty, $Guide:ident, $Panel:ident, $MenuRow:ident, $Hierarchy:ident,
-        $Peer:ident, $PeerBox:ident, $VideoControl:ident, $AssetRow:ident, $WindowItem:ident
+        $Peer:ident, $PeerBox:ident, $VideoControl:ident, $AssetRow:ident, $WindowItem:ident, $Avatar:ident
     ) => {
         impl $crate::window::CanvasPageState for $W {
             fn set_load_state(&self, state: $crate::space_page_kit::load::LoadState) {
@@ -188,6 +188,17 @@ macro_rules! __canvas_state_models {
 
             fn sync_peers(&self, rows: Vec<$crate::window::PeerView>) {
                 let g = $crate::__slint::ComponentHandle::global::<$G>(self);
+                // The avatar group's items: the same people in the same order, the colour as the tint and the follow as the ring.
+                let avatars: Vec<$Avatar> = rows
+                    .iter()
+                    .map(|r| $Avatar {
+                        alt: r.name.as_str().into(),
+                        text: r.initials.as_str().into(),
+                        tint: r.color,
+                        active: r.following,
+                        ..Default::default()
+                    })
+                    .collect();
                 let rows: Vec<$Peer> = rows
                     .into_iter()
                     .map(|r| $Peer {
@@ -202,6 +213,9 @@ macro_rules! __canvas_state_models {
                     })
                     .collect();
                 $crate::window::sync_model(&g.get_peers(), rows, |m| g.set_peers(m));
+                $crate::window::sync_model(&g.get_peer_avatars(), avatars, |m| {
+                    g.set_peer_avatars(m)
+                });
             }
 
             fn sync_peer_boxes(&self, rows: Vec<$crate::window::PeerBoxView>) {
@@ -284,15 +298,16 @@ macro_rules! __canvas_state_models {
 ///
 /// The arguments are the generated types, in this order: the main window, `CanvasPopout`, `PageLoadState`, `CanvasState`,
 /// `CanvasItemView`, `CanvasGuide`, `CanvasMenuPanel`, `CanvasMenuRow`, `CanvasHierarchyRow`, `CanvasPeer`, `CanvasPeerBox`,
-/// `CanvasVideoControl`, `CanvasAssetRow`, `CanvasWindowItem`, `CanvasListState`, `TableColumn`, `TableRow` and `SelectOption`.
+/// `CanvasVideoControl`, `CanvasAssetRow`, `CanvasWindowItem`, `CanvasListState`, `TableColumn`, `TableDataRow`, `SelectOption`
+/// and `AvatarItem` (the presence avatar group's item, from the design system's structs).
 #[macro_export]
 macro_rules! wire_canvas {
     (
         $AppWindow:ident, $CanvasPopout:ident, $PageLoadState:ident, $CanvasState:ident, $CanvasItemView:ident,
         $CanvasGuide:ident, $CanvasMenuPanel:ident, $CanvasMenuRow:ident, $CanvasHierarchyRow:ident,
         $CanvasPeer:ident, $CanvasPeerBox:ident, $CanvasVideoControl:ident, $CanvasAssetRow:ident,
-        $CanvasWindowItem:ident, $CanvasListState:ident, $TableColumn:ident, $TableRow:ident,
-        $SelectOption:ident $(,)?
+        $CanvasWindowItem:ident, $CanvasListState:ident, $TableColumn:ident, $TableDataRow:ident,
+        $SelectOption:ident, $AvatarItem:ident $(,)?
     ) => {
         /// The item rows' model, the load-state mapping and the row conversions of the canvas glue.
         pub mod canvas_glue {
@@ -385,8 +400,8 @@ macro_rules! wire_canvas {
             }
 
             /// The generated row of plain cells and a selected flag.
-            pub fn table_row(cells: Vec<String>, selected: bool) -> $TableRow {
-                $TableRow {
+            pub fn table_row(cells: Vec<String>, selected: bool) -> $TableDataRow {
+                $TableDataRow {
                     cells: ModelRc::new(VecModel::from(
                         cells
                             .into_iter()
@@ -401,7 +416,7 @@ macro_rules! wire_canvas {
             }
 
             /// The Table model of plain rows (no row is selected).
-            pub fn plain_rows(rows: Vec<Vec<String>>) -> ModelRc<$TableRow> {
+            pub fn plain_rows(rows: Vec<Vec<String>>) -> ModelRc<$TableDataRow> {
                 ModelRc::new(VecModel::from(
                     rows.into_iter()
                         .map(|cells| table_row(cells, false))
@@ -417,11 +432,11 @@ macro_rules! wire_canvas {
         // The page's models, for both windows.
         $crate::__canvas_state_models!(
             $AppWindow, $CanvasState, $CanvasGuide, $CanvasMenuPanel, $CanvasMenuRow, $CanvasHierarchyRow,
-            $CanvasPeer, $CanvasPeerBox, $CanvasVideoControl, $CanvasAssetRow, $CanvasWindowItem
+            $CanvasPeer, $CanvasPeerBox, $CanvasVideoControl, $CanvasAssetRow, $CanvasWindowItem, $AvatarItem
         );
         $crate::__canvas_state_models!(
             $CanvasPopout, $CanvasState, $CanvasGuide, $CanvasMenuPanel, $CanvasMenuRow, $CanvasHierarchyRow,
-            $CanvasPeer, $CanvasPeerBox, $CanvasVideoControl, $CanvasAssetRow, $CanvasWindowItem
+            $CanvasPeer, $CanvasPeerBox, $CanvasVideoControl, $CanvasAssetRow, $CanvasWindowItem, $AvatarItem
         );
 
         impl $crate::window::CanvasWindow for $AppWindow {
@@ -536,14 +551,14 @@ macro_rules! wire_canvas {
             fn set_table_rows(&self, rows: Vec<$crate::window::ListRow>) {
                 use $crate::__slint::Model as _;
                 let g = $crate::__slint::ComponentHandle::global::<$CanvasListState>(self);
-                let rows: Vec<$TableRow> = rows
+                let rows: Vec<$TableDataRow> = rows
                     .into_iter()
                     .map(|r| canvas_glue::table_row(r.cells, r.selected))
                     .collect();
                 let model = g.get_table_rows();
                 match model
                     .as_any()
-                    .downcast_ref::<$crate::__slint::VecModel<$TableRow>>()
+                    .downcast_ref::<$crate::__slint::VecModel<$TableDataRow>>()
                 {
                     Some(table) => table.set_vec(rows),
                     None => g.set_table_rows($crate::__slint::ModelRc::new(
@@ -558,7 +573,7 @@ macro_rules! wire_canvas {
                 let model = g.get_table_rows();
                 model
                     .as_any()
-                    .downcast_ref::<$crate::__slint::VecModel<$TableRow>>()
+                    .downcast_ref::<$crate::__slint::VecModel<$TableDataRow>>()
                     .and_then(|table| table.row_data(index))
                     .map(|row| row.selected)
             }
@@ -569,7 +584,7 @@ macro_rules! wire_canvas {
                 let model = g.get_table_rows();
                 if let Some(table) = model
                     .as_any()
-                    .downcast_ref::<$crate::__slint::VecModel<$TableRow>>()
+                    .downcast_ref::<$crate::__slint::VecModel<$TableDataRow>>()
                     && let Some(mut row) = table.row_data(index)
                 {
                     row.selected = selected;

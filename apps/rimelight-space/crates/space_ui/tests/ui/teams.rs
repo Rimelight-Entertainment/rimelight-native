@@ -101,7 +101,7 @@ fn wait(ms: u64) {
 }
 
 /// The cell texts of row `i` of a table's rows.
-fn cells(rows: &slint::ModelRc<space_ui::slint_ui::TableRow>, i: usize) -> Vec<String> {
+fn cells(rows: &slint::ModelRc<space_ui::slint_ui::TableDataRow>, i: usize) -> Vec<String> {
     let row = rows.row_data(i).expect("row");
     (0..row.cells.row_count())
         .map(|c| row.cells.row_data(c).expect("cell").to_string())

@@ -10,6 +10,8 @@ import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { SwitchRow } from "@rimelight_ui/components/switch.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
+import { Section } from "@rimelight_ui/components/section.slint";
+import { Label } from "@rimelight_ui/components/label.slint";
 import { ModalDialog } from "@rimelight_shell/about.slint";
 import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
@@ -66,21 +68,6 @@ export global SettingsState {
     callback keyboard-reset-all(string);
 }
 
-// A section of the modal: its heading, then its content.
-component SettingsSection inherits VerticalLayout {
-    in property <string> title;
-    spacing: Tokens.space-3;
-    Text { text: root.title; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; wrap: word-wrap; }
-    @children
-}
-
-// A small label over a group inside a section.
-component SettingsSubheader inherits Text {
-    color: Tokens.text-primary;
-    font-size: Type.body.size;
-    font-weight: 600;
-}
-
 export component SettingsModal inherits ModalDialog {
     title: @tr("Settings");
     aria-label: @tr("Close Settings");
@@ -107,10 +94,10 @@ export component SettingsModal inherits ModalDialog {
                 font-size: Type.caption.size;
             }
 
-            SettingsSection {
+            Section {
                 title: @tr("Appearance");
 
-                SettingsSubheader { text: @tr("Theme"); }
+                Label { text: @tr("Theme"); }
                 // The theme values are "system", "light" and "dark", in this display order.
                 FieldGroup {
                     Button {
@@ -163,7 +150,7 @@ export component SettingsModal inherits ModalDialog {
                 }
             }
 
-            SettingsSection {
+            Section {
                 title: @tr("Time zone");
 
                 Field {
@@ -179,7 +166,7 @@ export component SettingsModal inherits ModalDialog {
                 }
             }
 
-            SettingsSection {
+            Section {
                 title: @tr("Notifications");
 
                 SwitchRow {
@@ -209,7 +196,7 @@ export component SettingsModal inherits ModalDialog {
                 }
             }
 
-            SettingsSection {
+            Section {
                 title: @tr("Keyboard shortcuts");
 
                 KeyboardShortcutsSettings {

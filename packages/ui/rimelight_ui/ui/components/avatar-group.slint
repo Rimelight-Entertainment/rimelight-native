@@ -5,6 +5,9 @@
 //
 // `max` is the number of avatars shown (0 shows all); the overflow count is the `more` slot, placed after them. The web
 // `src` of each item is not drawn: Slint cannot load an image from a runtime string, so the items show their initials.
+//
+// Each item's `tint` overrides its palette background (transparent uses the palette); its `active` draws the theme slot
+// "active" ring. `select(index)` fires when an avatar is clicked or activated with Enter or Space.
 import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size } from "@rimelight_design/generated/enums.slint";
@@ -24,6 +27,9 @@ export component AvatarGroup {
     in property <string> class;
     // Per-slot utility strings (web `ui` prop).
     in property <AvatarGroupUi> ui;
+    // Called with the index in `items` of the avatar that was activated (click, Enter or Space). Each avatar is a
+    // keyboard-focusable button named by its `alt`.
+    callback select(int);
 
     pure function size-name(s: Size) -> string {
         if (s == Size.xs) { return "xs"; }
@@ -59,6 +65,8 @@ export component AvatarGroup {
 
     property <BoxStyle> root-style: Ui.box("avatar-group", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
     property <BoxStyle> base-style: Ui.box("avatar-group", "base", root.variant-key, root.ui.base, root.rest, root.rest, Ui.env);
+    // The ring of an `active` avatar (the theme slot "active").
+    property <BoxStyle> active-style: Ui.box("avatar-group", "active", root.variant-key, root.ui.active, root.rest, root.rest, Ui.env);
     property <BoxStyle> more-style: Ui.box("avatar-group", "more", root.variant-key, root.ui.more, root.rest, root.rest, Ui.env);
     property <UiTextStyle> more-text-style: Ui.text("avatar-group", "more", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.more, root.rest, root.rest, Ui.env);
 
@@ -121,6 +129,13 @@ export component AvatarGroup {
     // Only the shown avatars exist, each in its `base`. The web row is `flex-row-reverse` and its DOM holds the overflow
     // count first and then the avatars last to first, so the tree order here is the same and the first avatar lies on top.
     for i in root.shown : base := Rectangle {
+        // The item this avatar shows (the tree runs last to first, as the web row does), its index in `items`, and whether it
+        // draws the accent ring.
+        property <int> index: root.shown - 1 - i;
+        property <bool> active: root.items[self.index].active;
+        accessible-role: button;
+        accessible-label: root.items[self.index].alt;
+
         x: (root.shown - 1 - i) * root.step;
         width: root.d > 0px ? root.d : Tokens.size-avatar-md;
         height: root.d > 0px ? root.d : Tokens.size-avatar-md;
@@ -131,17 +146,39 @@ export component AvatarGroup {
             y: -(base-style.outline-offset + base-style.outline-width);
             width: parent.width + 2 * (base-style.outline-offset + base-style.outline-width);
             height: parent.height + 2 * (base-style.outline-offset + base-style.outline-width);
-            visible: base-style.outline-width > 0px;
-            border-width: base-style.outline-width;
-            border-color: base-style.outline-color;
+            visible: (parent.active ? active-style.outline-width : base-style.outline-width) > 0px;
+            border-width: parent.active ? active-style.outline-width : base-style.outline-width;
+            border-color: parent.active ? active-style.outline-color : base-style.outline-color;
             border-radius: self.height / 2;
         }
 
         Avatar {
-            text: root.items[root.shown - 1 - i].text;
-            alt: root.items[root.shown - 1 - i].alt;
+            text: root.items[parent.index].text;
+            alt: root.items[parent.index].alt;
             size: root.size;
-            color: root.items[root.shown - 1 - i].color == UiPalette.none ? root.color : root.items[root.shown - 1 - i].color;
+            color: root.items[parent.index].color == UiPalette.none ? root.color : root.items[parent.index].color;
+            tint: root.items[parent.index].tint;
+        }
+
+        // Click and key handling on this avatar only. Enter and Space activate it, as a button does.
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            mouse-cursor: pointer;
+            clicked => {
+                root.select(parent.index);
+            }
+        }
+        FocusScope {
+            width: parent.width;
+            height: parent.height;
+            key-pressed(event) => {
+                if (event.text == " " || event.text == "\n") {
+                    root.select(parent.index);
+                    return accept;
+                }
+                return reject;
+            }
         }
     }
 }

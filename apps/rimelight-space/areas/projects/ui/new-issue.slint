@@ -17,22 +17,7 @@ import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
-
-// A labelled control of the field panel.
-component PanelField inherits VerticalLayout {
-    in property <string> label;
-    spacing: Tokens.space-1;
-
-    Text {
-        text: root.label;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
-
-    @children
-}
+import { Field } from "@rimelight_ui/components/field.slint";
 
 export component NewIssueDialog inherits Rectangle {
     // The window the dialog covers (its popup is clipped to it).
@@ -199,7 +184,7 @@ export component NewIssueDialog inherits Rectangle {
                     width: 200px;
                     spacing: Tokens.space-3;
 
-                    if !root.edit-mode : PanelField {
+                    if !root.edit-mode : Field {
                         label: "Project";
                         Select {
                             value <=> root.project;
@@ -208,7 +193,7 @@ export component NewIssueDialog inherits Rectangle {
                             enabled: !root.creating;
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "Type";
                         Select {
                             value <=> root.issue-type;
@@ -217,7 +202,7 @@ export component NewIssueDialog inherits Rectangle {
                             enabled: !root.creating;
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "State";
                         Select {
                             value <=> root.state;
@@ -226,7 +211,7 @@ export component NewIssueDialog inherits Rectangle {
                             enabled: !root.creating;
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "Priority";
                         Select {
                             value <=> root.priority;
@@ -235,7 +220,7 @@ export component NewIssueDialog inherits Rectangle {
                             enabled: !root.creating;
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "Assignee";
                         Select {
                             value <=> root.assignee;
@@ -244,7 +229,7 @@ export component NewIssueDialog inherits Rectangle {
                             enabled: !root.creating;
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "Estimation";
                         Input {
                             text <=> root.estimate;
@@ -253,7 +238,7 @@ export component NewIssueDialog inherits Rectangle {
                             enabled: !root.creating;
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "Sprint";
                         Select {
                             value <=> root.sprint;
@@ -262,7 +247,7 @@ export component NewIssueDialog inherits Rectangle {
                             enabled: !root.creating;
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "Due date";
                         DatePicker {
                             text: root.due-date;
@@ -279,7 +264,7 @@ export component NewIssueDialog inherits Rectangle {
                             }
                         }
                     }
-                    PanelField {
+                    Field {
                         label: "Area";
                         MultiSelect {
                             // The picker fills its panel field (MultiSelect hugs its picked names by default).

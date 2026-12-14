@@ -14,7 +14,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::clipboard;
 use crate::generated::{
-    AppWindow, PageLoadState as SlintPageLoad, SelectOption, TableColumn, TableRow,
+    AppWindow, PageLoadState as SlintPageLoad, SelectOption, TableColumn, TableDataRow,
     WatchlistCategory, WatchlistColumn, WatchlistState,
 };
 
@@ -111,10 +111,10 @@ fn show_view(ui: &AppWindow, view: &WatchlistView) {
     state.set_sort_column(view.sort_column.map(|c| c as i32).unwrap_or(-1));
     state.set_sort_descending(view.sort_descending);
 
-    let rows: Vec<TableRow> = view
+    let rows: Vec<TableDataRow> = view
         .rows
         .iter()
-        .map(|row| TableRow {
+        .map(|row| TableDataRow {
             cells: ModelRc::new(VecModel::from(
                 row.cells
                     .iter()

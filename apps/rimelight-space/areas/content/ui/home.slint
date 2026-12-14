@@ -13,7 +13,7 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
-import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -35,7 +35,7 @@ export global ContentHomeState {
     in-out property <string> type-summary;
     // One entry per table row, by the row's index.
     in-out property <[ListRowItem]> rows;
-    in-out property <[TableRow]> table-rows;
+    in-out property <[TableDataRow]> table-rows;
     in-out property <string> notice;
     in-out property <bool> new-open: false;
     // The page types the New page dialog offers, as the Type select's options.
@@ -105,7 +105,7 @@ component Modal inherits Rectangle {
         border-width: 1px;
         border-color: Tokens.border-subtle;
         drop-shadow-blur: 24px;
-        drop-shadow-color: #0003;
+        drop-shadow-color: Tokens.shadow-overlay;
         TouchArea { }
         body := VerticalLayout {
             padding: 20px;

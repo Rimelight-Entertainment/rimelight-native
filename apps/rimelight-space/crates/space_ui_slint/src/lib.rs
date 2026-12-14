@@ -18,7 +18,7 @@ space_area_company::wire_company!(
     AppWindow,
     PageLoadState,
     TableColumn,
-    TableRow,
+    TableDataRow,
     SelectNav,
     SelectOption,
     EmployeesTable,
@@ -51,7 +51,7 @@ space_area_admin::wire_admin!(
     PageLoadState,
     SelectOption,
     TableColumn,
-    TableRow,
+    TableDataRow,
     CalendarDay,
     AdminRow,
     AdminOrgState,
@@ -81,7 +81,7 @@ notebook_ui::wire_notebooks!(
     NotebookEntryRow,
     PageLoadState,
     TableColumn,
-    TableRow
+    TableDataRow
 );
 
 // Home > Mail window glue (`/mail`): the shared Mail page's rows, state and events (`packages/mail_ui`, through space_area_home).
@@ -153,8 +153,9 @@ canvas_ui::wire_canvas!(
     CanvasWindowItem,
     CanvasListState,
     TableColumn,
-    TableRow,
+    TableDataRow,
     SelectOption,
+    AvatarItem,
 );
 // The sharing parts of the canvas list (Share, Move to project): Space places them; Personal does not.
 canvas_ui::wire_canvas_sharing!(AppWindow, CanvasListState, SelectOption);
@@ -167,7 +168,7 @@ space_area_content::wire_content!(
     ContentPageState,
     ContentCollectionsState,
     ContentReviewsState,
-    TableRow,
+    TableDataRow,
     ListRowItem,
     MultiOption,
     ChoiceItem,

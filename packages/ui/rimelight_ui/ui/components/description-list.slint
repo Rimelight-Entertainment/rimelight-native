@@ -1,74 +1,34 @@
-// DescriptionList (P0.17 batch 4). Term and value pairs, in one column or in two. In two columns the first half of the
-// items fills the left column and the rest fill the right one, so the reading order runs down each column.
+// DescriptionList and DescriptionItem (composed parts). DescriptionList is a vertical container. Each DescriptionItem
+// shows its `term` as a caption above its children, which are the value: any content (text, a Button, chips, a link).
+// The value's colour and type are set by the child that holds it, so a plain text value sets its own colour.
 //
-// Keyboard: none. The list is not interactive: it has no focus stop and handles no keys. A screen reader reads each term
-// and then its value, in item order.
+// Keyboard: none from the list. The items are not focus stops; a Button or link value takes focus as usual.
+// A screen reader reads each term, then its value, in item order.
 //
-// Limits: `columns` other than 2 is one column. The two-column split is by item count, not by measured height, so a
-// long value in the left column does not move items to the right.
+// Limits: one column. The children of an item are one element, so the list cannot split an item across two columns;
+// a consumer that needs two columns places two DescriptionList parts side by side.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 
-export struct DescriptionItem {
-    term: string,
-    value: string,
+export component DescriptionList inherits VerticalLayout {
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    @children
 }
 
-// One term above its value.
-component DescriptionRow inherits VerticalLayout {
-    in property <DescriptionItem> item;
+export component DescriptionItem inherits VerticalLayout {
+    in property <string> term;
     spacing: Tokens.space-1;
-    padding-bottom: Tokens.space-4;
     alignment: start;
 
     Text {
-        text: root.item.term;
+        text: root.term;
         color: Tokens.text-muted;
         font-family: Type.caption.family;
         font-size: Type.caption.size;
         font-weight: Type.caption.weight;
         wrap: word-wrap;
     }
-    Text {
-        text: root.item.value;
-        color: Tokens.text-primary;
-        font-family: Type.body.family;
-        font-size: Type.body.size;
-        font-weight: Type.body.weight;
-        wrap: word-wrap;
-    }
-}
-
-export component DescriptionList inherits HorizontalLayout {
-    in property <[DescriptionItem]> items;
-    // 2 for two columns. Any other value gives one column.
-    in property <int> columns: 1;
-
-    property <bool> two: root.columns == 2;
-    // The first item index that goes in the right column.
-    property <int> split: root.two ? (root.items.length + 1) / 2 : root.items.length;
-
-    spacing: Tokens.space-6;
-    alignment: start;
-
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: start;
-        for entry[i] in root.items : VerticalLayout {
-            // An item outside this column has no child, so it takes no height.
-            if i < root.split : DescriptionRow {
-                item: entry;
-            }
-        }
-    }
-    VerticalLayout {
-        horizontal-stretch: root.two ? 1 : 0;
-        alignment: start;
-        visible: root.two;
-        for entry[i] in root.items : VerticalLayout {
-            if i >= root.split : DescriptionRow {
-                item: entry;
-            }
-        }
-    }
+    @children
 }

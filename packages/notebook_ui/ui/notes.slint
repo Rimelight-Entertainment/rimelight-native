@@ -33,17 +33,17 @@ export struct NoteCard {
     selected: bool,
 }
 
-// The fill and edge of a note colour. Tokens has no note palette, so the colours are the status tokens. The commentary,
-// ideation and source colours are literals because the token set has no hue for them; they belong in the design tokens later.
+// The fill, edge and dot of a note colour. The status tokens cover info, success, warning and error; the commentary,
+// ideation and source colours come from their palette tokens.
 export global NotePalette {
     public pure function fill(name: string) -> color {
         return name == "info" ? Tokens.status-info-surface
             : name == "success" ? Tokens.status-success-surface
             : name == "warning" ? Tokens.status-warning-surface
             : name == "error" ? Tokens.status-danger-surface
-            : name == "commentary" ? #2E1530
-            : name == "ideation" ? #22173D
-            : name == "source" ? #0F2B27
+            : name == "commentary" ? Tokens.palette-commentary-soft
+            : name == "ideation" ? Tokens.palette-ideation-soft
+            : name == "source" ? Tokens.palette-source-soft
             : Tokens.surface-raised;
     }
     public pure function edge(name: string) -> color {
@@ -51,9 +51,9 @@ export global NotePalette {
             : name == "success" ? Tokens.status-success-border
             : name == "warning" ? Tokens.status-warning-border
             : name == "error" ? Tokens.status-danger-border
-            : name == "commentary" ? #A21CAF
-            : name == "ideation" ? #6D28D9
-            : name == "source" ? #0F766E
+            : name == "commentary" ? Tokens.palette-commentary-border
+            : name == "ideation" ? Tokens.palette-ideation-border
+            : name == "source" ? Tokens.palette-source-border
             : Tokens.border-strong;
     }
     public pure function dot(name: string) -> color {
@@ -61,9 +61,9 @@ export global NotePalette {
             : name == "success" ? Tokens.status-success
             : name == "warning" ? Tokens.status-warning
             : name == "error" ? Tokens.status-danger
-            : name == "commentary" ? #E879F9
-            : name == "ideation" ? #A78BFA
-            : name == "source" ? #2DD4BF
+            : name == "commentary" ? Tokens.palette-commentary-text
+            : name == "ideation" ? Tokens.palette-ideation-text
+            : name == "source" ? Tokens.palette-source-text
             : Tokens.text-muted;
     }
 }

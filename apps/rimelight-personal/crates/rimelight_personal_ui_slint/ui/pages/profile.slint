@@ -10,6 +10,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
+import { PresenceDot, Presence } from "@rimelight_ui/components/presence-dot.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 
 export global ProfileState {
@@ -31,18 +32,6 @@ export global ProfileState {
 
     callback presence-picked(int);
     callback save-requested(string, string);
-}
-
-// The coloured mark of one presence value. Colour is not the only cue: the button beside it names the state.
-component ProfilePresenceDot inherits Rectangle {
-    in property <int> value;
-
-    width: Tokens.size-presence-dot;
-    height: Tokens.size-presence-dot;
-    border-radius: Tokens.radius-pill;
-    background: root.value == 0 ? Tokens.status-success
-        : (root.value == 1 ? Tokens.status-warning
-        : (root.value == 2 ? Tokens.status-danger : Tokens.border-strong));
 }
 
 export component ProfileRoute inherits VerticalLayout {
@@ -176,8 +165,11 @@ export component ProfileRoute inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     alignment: start;
 
-                    ProfilePresenceDot {
-                        value: ProfileState.presence;
+                    PresenceDot {
+                        presence: ProfileState.presence == 0 ? Presence.online
+                            : (ProfileState.presence == 1 ? Presence.away : Presence.busy);
+                        accessible-name: ProfileState.presence == 0 ? @tr("Online")
+                            : (ProfileState.presence == 1 ? @tr("Away") : @tr("Busy"));
                         y: (parent.height - self.height) / 2;
                     }
                     Text {

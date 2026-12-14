@@ -4,16 +4,17 @@ import { Stat, DeltaDirection } from "@rimelight_ui/components/stat.slint";
 import { Timeline, TimelineEvent } from "@rimelight_ui/components/timeline.slint";
 import { ActivityFeed, ActivityItem } from "@rimelight_ui/components/activity-feed.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-export { DescriptionItem, TimelineEvent, ActivityItem, UiPalette }
+export { TimelineEvent, ActivityItem, UiPalette }
 
 export component B4Form inherits Window {
     width: 480px;
     height: 900px;
 
-    in property <[DescriptionItem]> pairs;
-    in property <int> columns: 2;
+    in property <[string]> terms;
+    in property <[string]> values;
     in property <[TimelineEvent]> events;
     in property <[ActivityItem]> feed;
     in-out property <bool> more: true;
@@ -25,8 +26,10 @@ export component B4Form inherits Window {
 
         DescriptionList {
             width: 440px;
-            items: root.pairs;
-            columns: root.columns;
+            for label[i] in root.terms : DescriptionItem {
+                term: label;
+                Text { text: root.values[i]; wrap: word-wrap; color: Tokens.text-primary; }
+            }
         }
         Stat {
             width: 200px;

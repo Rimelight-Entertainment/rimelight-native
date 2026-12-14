@@ -90,7 +90,7 @@ Add to the `with_library_paths(HashMap::from([...]))` list, after the `space_are
 ```
 
 Also the main.slint line 48 comment says `(src/pages/canvas/)`; it may say `packages/canvas_ui/` now. `CanvasState`, `CanvasPopout`,
-`CanvasListState`, `PageLoadState`, `TableColumn`, `TableRow` and `SelectOption` must all be exported (they are).
+`CanvasListState`, `PageLoadState`, `TableColumn`, `TableDataRow` and `SelectOption` must all be exported (they are).
 
 ### 6. `crates/space_ui_slint/src/lib.rs`: the `wire_canvas!` invocation
 
@@ -115,14 +115,14 @@ canvas_ui::wire_canvas!(
     CanvasWindowItem,
     CanvasListState,
     TableColumn,
-    TableRow,
+    TableDataRow,
     SelectOption,
 );
 ```
 
 Argument types in order: the main window, `CanvasPopout`, `PageLoadState`, `CanvasState`, `CanvasItemView`, `CanvasGuide`,
 `CanvasMenuPanel`, `CanvasMenuRow`, `CanvasHierarchyRow`, `CanvasPeer`, `CanvasPeerBox`, `CanvasVideoControl`,
-`CanvasAssetRow`, `CanvasWindowItem`, `CanvasListState`, `TableColumn`, `TableRow`, `SelectOption`. It emits the module
+`CanvasAssetRow`, `CanvasWindowItem`, `CanvasListState`, `TableColumn`, `TableDataRow`, `SelectOption`. It emits the module
 `canvas_glue` and the trait implementations; nothing else in the app calls it.
 
 ### 7. `crates/space_ui/src/slint_ui/app_shell.rs` (call sites)

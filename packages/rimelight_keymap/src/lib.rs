@@ -263,7 +263,8 @@ pub fn key_name(text: &str) -> String {
     let (Some(only), None) = (chars.next(), chars.next()) else {
         return text.to_string();
     };
-    let name = match only {
+
+    match only {
         '\u{0008}' => "Backspace".to_string(),
         // Backtab (U+0019) is Tab; `press_chord` adds the Shift.
         '\u{0009}' | '\u{0019}' => "Tab".to_string(),
@@ -282,9 +283,8 @@ pub fn key_name(text: &str) -> String {
         '\u{F72C}' => "PgUp".to_string(),
         '\u{F72D}' => "PgDn".to_string(),
         '\u{F748}' => "Back".to_string(),
-        _ => return text.to_string(),
-    };
-    name
+        _ => text.to_string(),
+    }
 }
 
 /// The chord of a key press as an app reads it from Slint: the key's text, and the modifiers held down. The primary
@@ -636,7 +636,11 @@ impl Keymap {
                     // ("ctrl+shift") lists every chord using them; once a key is typed, the chord must be exactly that.
                     let text = chord.display(self.platform, Style::Text).to_lowercase();
                     let mut keys: Vec<&str> = text.split('+').collect();
-                    let mut typed: Vec<&str> = needle.split('+').map(str::trim).filter(|k| !k.is_empty()).collect();
+                    let mut typed: Vec<&str> = needle
+                        .split('+')
+                        .map(str::trim)
+                        .filter(|k| !k.is_empty())
+                        .collect();
                     const MODIFIERS: [&str; 6] = ["ctrl", "cmd", "alt", "option", "shift", "meta"];
                     let only_modifiers = typed.iter().all(|k| MODIFIERS.contains(k));
                     if !needle.contains('+') {
@@ -662,7 +666,10 @@ impl Keymap {
                 is_default: !self.is_overridden(&def.id),
                 conflict: self.conflict_text(&def.id),
             };
-            match sections.iter().position(|section| section.title == def.group) {
+            match sections
+                .iter()
+                .position(|section| section.title == def.group)
+            {
                 Some(index) => sections[index].rows.push(row),
                 None => sections.push(SettingsSection {
                     title: def.group.clone(),
@@ -788,44 +795,310 @@ mod tests {
     /// A small action list for the engine's tests. Apps build their own catalogues; the engine knows none.
     fn test_actions() -> Vec<ActionDef> {
         vec![
-            ActionDef::new("global.command-palette", "global", "Navigation", "Open the palette", &["Ctrl+K"], &["Ctrl+K"]),
-            ActionDef::new("global.show-shortcuts", "global", "Navigation", "Show this list", &["?"], &["?"]),
-            ActionDef::new("global.switch-workspace-1", "global", "Navigation", "Switch to workspace 1", &["Ctrl+Alt+1"], &["Ctrl+Alt+1"]),
-            ActionDef::new("global.switch-workspace-9", "global", "Navigation", "Switch to workspace 9", &["Ctrl+Alt+9"], &["Ctrl+Alt+9"]),
-            ActionDef::new("global.zoom-in", "global", "Window", "Zoom in", &["Ctrl+=", "Ctrl++"], &["Ctrl+=", "Ctrl++"]),
-            ActionDef::new("global.zoom-out", "global", "Window", "Zoom out", &["Ctrl+-"], &["Ctrl+-"]),
-            ActionDef::new("global.back", "global", "Panes", "Back", &["Alt+Left"], &["Alt+Left", "Ctrl+["]),
-            ActionDef::new("global.forward", "global", "Panes", "Forward", &["Alt+Right", "Ctrl+]"], &["Alt+Right", "Ctrl+]"]),
-            ActionDef::new("global.reopen-tab", "global", "Panes", "Reopen the last tab", &["Ctrl+Alt+Shift+T"], &["Ctrl+Alt+Shift+T"]),
-            ActionDef::new("global.new-workspace", "global", "Create", "New workspace", &["Ctrl+Alt+T"], &["Ctrl+Alt+T"]),
-            ActionDef::new("global.close-workspace", "global", "Panes", "Close the workspace", &["Ctrl+Alt+W"], &["Ctrl+Alt+W"]),
-            ActionDef::new("global.reopen-workspace", "global", "Panes", "Reopen the workspace", &["Ctrl+Alt+Shift+W"], &["Ctrl+Alt+Shift+W"]),
-            ActionDef::new("global.quick-action", "global", "Create", "Quick action", &["Ctrl+Alt+N"], &["Ctrl+Alt+N"]),
-            ActionDef::new("global.fullscreen", "global", "Window", "Fullscreen", &["F11"], &["F11"]),
-            ActionDef::new("global.pin-on-top", "global", "Window", "Pin on top", &["F12"], &["F12"]),
-            ActionDef::new("global.system-back", "global", "Navigation", "Android Back", &["Back"], &["Back"]),
-            ActionDef::new("editor.select", "editor", "Editor", "Select the block", &["Ctrl+Shift+A"], &["Ctrl+Shift+A"]),
-            ActionDef::new("editor.comment", "editor", "Editor", "Comment", &["Ctrl+Alt+M"], &["Ctrl+Alt+M"]),
-            ActionDef::new("editor.move-up", "editor", "Editor", "Move up", &["Ctrl+Shift+Up"], &["Ctrl+Shift+Up"]),
-            ActionDef::new("editor.move-down", "editor", "Editor", "Move down", &["Ctrl+Shift+Down"], &["Ctrl+Shift+Down"]),
-            ActionDef::new("editor.add-above", "editor", "Editor", "Add above", &["Ctrl+Alt+Up"], &["Ctrl+Alt+Up"]),
-            ActionDef::new("editor.add-below", "editor", "Editor", "Add below", &["Ctrl+Alt+Down"], &["Ctrl+Alt+Down"]),
-            ActionDef::new("editor.duplicate-below", "editor", "Editor", "Duplicate below", &["Ctrl+Shift+D"], &["Ctrl+Shift+D"]),
-            ActionDef::new("editor.duplicate-above", "editor", "Editor", "Duplicate above", &["Ctrl+Alt+Shift+D"], &["Ctrl+Alt+Shift+D"]),
-            ActionDef::new("editor.delete", "editor", "Editor", "Delete", &["Ctrl+Shift+Backspace"], &["Ctrl+Shift+Backspace"]),
-            ActionDef::new("editor.add-block-end", "editor", "Editor", "Add at end", &["Ctrl+Shift+Enter"], &["Ctrl+Shift+Enter"]),
-            ActionDef::new("system.snip-region", "system", "Screenshots", "Snip", &["Print Screen"], &["Print Screen"]),
-            ActionDef::new("personal.cancel-quick-add", "personal", "Editing", "Close quick add", &["Escape"], &["Escape"]),
-            ActionDef::new("image.save", "image", "Image", "Save", &["Ctrl+S"], &["Ctrl+S"]),
-            ActionDef::new("image.save-as", "image", "Image", "Save as", &["Ctrl+Shift+S"], &["Ctrl+Shift+S"]),
-            ActionDef::new("player.toggle-play", "player", "Audio", "Play or pause", &["Space", "K"], &["Space", "K"]),
-            ActionDef::new("player.seek-back", "player", "Audio", "Back", &["Left", "Shift+Left"], &["Left", "Shift+Left"]),
-            ActionDef::new("player.seek-forward", "player", "Audio", "Forward", &["Right", "Shift+Right"], &["Right", "Shift+Right"]),
-            ActionDef::new("player.subs-earlier", "player", "Audio", "Subtitles earlier", &["G"], &["G"]),
-            ActionDef::new("player.subs-smaller", "player", "Audio", "Subtitle text smaller", &["Shift+G"], &["Shift+G"]),
-            ActionDef::new("text.save-as", "text", "Text", "Save as", &["Ctrl+Shift+S"], &["Ctrl+Shift+S"]),
-            ActionDef::new("text.undo", "text", "Text", "Undo", &["Ctrl+Z"], &["Ctrl+Z"]),
-            ActionDef::new("text.redo", "text", "Text", "Redo", &["Ctrl+Shift+Z", "Ctrl+Y"], &["Ctrl+Shift+Z", "Ctrl+Y"]),
+            ActionDef::new(
+                "global.command-palette",
+                "global",
+                "Navigation",
+                "Open the palette",
+                &["Ctrl+K"],
+                &["Ctrl+K"],
+            ),
+            ActionDef::new(
+                "global.show-shortcuts",
+                "global",
+                "Navigation",
+                "Show this list",
+                &["?"],
+                &["?"],
+            ),
+            ActionDef::new(
+                "global.switch-workspace-1",
+                "global",
+                "Navigation",
+                "Switch to workspace 1",
+                &["Ctrl+Alt+1"],
+                &["Ctrl+Alt+1"],
+            ),
+            ActionDef::new(
+                "global.switch-workspace-9",
+                "global",
+                "Navigation",
+                "Switch to workspace 9",
+                &["Ctrl+Alt+9"],
+                &["Ctrl+Alt+9"],
+            ),
+            ActionDef::new(
+                "global.zoom-in",
+                "global",
+                "Window",
+                "Zoom in",
+                &["Ctrl+=", "Ctrl++"],
+                &["Ctrl+=", "Ctrl++"],
+            ),
+            ActionDef::new(
+                "global.zoom-out",
+                "global",
+                "Window",
+                "Zoom out",
+                &["Ctrl+-"],
+                &["Ctrl+-"],
+            ),
+            ActionDef::new(
+                "global.back",
+                "global",
+                "Panes",
+                "Back",
+                &["Alt+Left"],
+                &["Alt+Left", "Ctrl+["],
+            ),
+            ActionDef::new(
+                "global.forward",
+                "global",
+                "Panes",
+                "Forward",
+                &["Alt+Right", "Ctrl+]"],
+                &["Alt+Right", "Ctrl+]"],
+            ),
+            ActionDef::new(
+                "global.reopen-tab",
+                "global",
+                "Panes",
+                "Reopen the last tab",
+                &["Ctrl+Alt+Shift+T"],
+                &["Ctrl+Alt+Shift+T"],
+            ),
+            ActionDef::new(
+                "global.new-workspace",
+                "global",
+                "Create",
+                "New workspace",
+                &["Ctrl+Alt+T"],
+                &["Ctrl+Alt+T"],
+            ),
+            ActionDef::new(
+                "global.close-workspace",
+                "global",
+                "Panes",
+                "Close the workspace",
+                &["Ctrl+Alt+W"],
+                &["Ctrl+Alt+W"],
+            ),
+            ActionDef::new(
+                "global.reopen-workspace",
+                "global",
+                "Panes",
+                "Reopen the workspace",
+                &["Ctrl+Alt+Shift+W"],
+                &["Ctrl+Alt+Shift+W"],
+            ),
+            ActionDef::new(
+                "global.quick-action",
+                "global",
+                "Create",
+                "Quick action",
+                &["Ctrl+Alt+N"],
+                &["Ctrl+Alt+N"],
+            ),
+            ActionDef::new(
+                "global.fullscreen",
+                "global",
+                "Window",
+                "Fullscreen",
+                &["F11"],
+                &["F11"],
+            ),
+            ActionDef::new(
+                "global.pin-on-top",
+                "global",
+                "Window",
+                "Pin on top",
+                &["F12"],
+                &["F12"],
+            ),
+            ActionDef::new(
+                "global.system-back",
+                "global",
+                "Navigation",
+                "Android Back",
+                &["Back"],
+                &["Back"],
+            ),
+            ActionDef::new(
+                "editor.select",
+                "editor",
+                "Editor",
+                "Select the block",
+                &["Ctrl+Shift+A"],
+                &["Ctrl+Shift+A"],
+            ),
+            ActionDef::new(
+                "editor.comment",
+                "editor",
+                "Editor",
+                "Comment",
+                &["Ctrl+Alt+M"],
+                &["Ctrl+Alt+M"],
+            ),
+            ActionDef::new(
+                "editor.move-up",
+                "editor",
+                "Editor",
+                "Move up",
+                &["Ctrl+Shift+Up"],
+                &["Ctrl+Shift+Up"],
+            ),
+            ActionDef::new(
+                "editor.move-down",
+                "editor",
+                "Editor",
+                "Move down",
+                &["Ctrl+Shift+Down"],
+                &["Ctrl+Shift+Down"],
+            ),
+            ActionDef::new(
+                "editor.add-above",
+                "editor",
+                "Editor",
+                "Add above",
+                &["Ctrl+Alt+Up"],
+                &["Ctrl+Alt+Up"],
+            ),
+            ActionDef::new(
+                "editor.add-below",
+                "editor",
+                "Editor",
+                "Add below",
+                &["Ctrl+Alt+Down"],
+                &["Ctrl+Alt+Down"],
+            ),
+            ActionDef::new(
+                "editor.duplicate-below",
+                "editor",
+                "Editor",
+                "Duplicate below",
+                &["Ctrl+Shift+D"],
+                &["Ctrl+Shift+D"],
+            ),
+            ActionDef::new(
+                "editor.duplicate-above",
+                "editor",
+                "Editor",
+                "Duplicate above",
+                &["Ctrl+Alt+Shift+D"],
+                &["Ctrl+Alt+Shift+D"],
+            ),
+            ActionDef::new(
+                "editor.delete",
+                "editor",
+                "Editor",
+                "Delete",
+                &["Ctrl+Shift+Backspace"],
+                &["Ctrl+Shift+Backspace"],
+            ),
+            ActionDef::new(
+                "editor.add-block-end",
+                "editor",
+                "Editor",
+                "Add at end",
+                &["Ctrl+Shift+Enter"],
+                &["Ctrl+Shift+Enter"],
+            ),
+            ActionDef::new(
+                "system.snip-region",
+                "system",
+                "Screenshots",
+                "Snip",
+                &["Print Screen"],
+                &["Print Screen"],
+            ),
+            ActionDef::new(
+                "personal.cancel-quick-add",
+                "personal",
+                "Editing",
+                "Close quick add",
+                &["Escape"],
+                &["Escape"],
+            ),
+            ActionDef::new(
+                "image.save",
+                "image",
+                "Image",
+                "Save",
+                &["Ctrl+S"],
+                &["Ctrl+S"],
+            ),
+            ActionDef::new(
+                "image.save-as",
+                "image",
+                "Image",
+                "Save as",
+                &["Ctrl+Shift+S"],
+                &["Ctrl+Shift+S"],
+            ),
+            ActionDef::new(
+                "player.toggle-play",
+                "player",
+                "Audio",
+                "Play or pause",
+                &["Space", "K"],
+                &["Space", "K"],
+            ),
+            ActionDef::new(
+                "player.seek-back",
+                "player",
+                "Audio",
+                "Back",
+                &["Left", "Shift+Left"],
+                &["Left", "Shift+Left"],
+            ),
+            ActionDef::new(
+                "player.seek-forward",
+                "player",
+                "Audio",
+                "Forward",
+                &["Right", "Shift+Right"],
+                &["Right", "Shift+Right"],
+            ),
+            ActionDef::new(
+                "player.subs-earlier",
+                "player",
+                "Audio",
+                "Subtitles earlier",
+                &["G"],
+                &["G"],
+            ),
+            ActionDef::new(
+                "player.subs-smaller",
+                "player",
+                "Audio",
+                "Subtitle text smaller",
+                &["Shift+G"],
+                &["Shift+G"],
+            ),
+            ActionDef::new(
+                "text.save-as",
+                "text",
+                "Text",
+                "Save as",
+                &["Ctrl+Shift+S"],
+                &["Ctrl+Shift+S"],
+            ),
+            ActionDef::new(
+                "text.undo",
+                "text",
+                "Text",
+                "Undo",
+                &["Ctrl+Z"],
+                &["Ctrl+Z"],
+            ),
+            ActionDef::new(
+                "text.redo",
+                "text",
+                "Text",
+                "Redo",
+                &["Ctrl+Shift+Z", "Ctrl+Y"],
+                &["Ctrl+Shift+Z", "Ctrl+Y"],
+            ),
         ]
     }
 
@@ -1032,12 +1305,18 @@ mod tests {
         // The same catalogue chord (Ctrl+Shift+A) is Cmd+Shift+A on macOS and Ctrl+Shift+A on Windows and Linux.
         // Physical Ctrl+Shift+A: the primary on Windows and Linux, nothing on macOS.
         let ctrl_on_win = press_chord("A", true, false, true, false, Platform::Other);
-        assert_eq!(win().lookup(&["editor"], &ctrl_on_win), Some("editor.select"));
+        assert_eq!(
+            win().lookup(&["editor"], &ctrl_on_win),
+            Some("editor.select")
+        );
         let ctrl_on_mac = press_chord("A", true, false, true, false, Platform::Mac);
         assert_eq!(mac().lookup(&["editor"], &ctrl_on_mac), None);
         // Physical Meta (Cmd / Windows key)+Shift+A: the primary on macOS, nothing elsewhere.
         let cmd_on_mac = press_chord("A", false, false, true, true, Platform::Mac);
-        assert_eq!(mac().lookup(&["editor"], &cmd_on_mac), Some("editor.select"));
+        assert_eq!(
+            mac().lookup(&["editor"], &cmd_on_mac),
+            Some("editor.select")
+        );
         let meta_on_win = press_chord("A", false, false, true, true, Platform::Other);
         assert_eq!(win().lookup(&["editor"], &meta_on_win), None);
     }
@@ -1185,7 +1464,10 @@ mod tests {
     #[test]
     fn empty_keymap_matches_nothing() {
         let keymap = Keymap::new(Vec::new(), Platform::Other);
-        assert_eq!(keymap.lookup(&["global"], &press("K", true, false, false)), None);
+        assert_eq!(
+            keymap.lookup(&["global"], &press("K", true, false, false)),
+            None
+        );
         assert_eq!(keymap.text("global.command-palette"), "");
     }
 
@@ -1402,9 +1684,18 @@ mod tests {
             Some("text.undo")
         );
         // A shifted chord with no binding of its own matches nothing; the plain chord does not answer for it.
-        assert_eq!(keymap.lookup(&["player"], &press("K", false, false, true)), None);
-        assert_eq!(keymap.lookup(&["player"], &press("Space", false, false, true)), None);
-        assert_eq!(keymap.lookup(&["text"], &press("Q", true, false, true)), None);
+        assert_eq!(
+            keymap.lookup(&["player"], &press("K", false, false, true)),
+            None
+        );
+        assert_eq!(
+            keymap.lookup(&["player"], &press("Space", false, false, true)),
+            None
+        );
+        assert_eq!(
+            keymap.lookup(&["text"], &press("Q", true, false, true)),
+            None
+        );
         // Ctrl+Shift+S is its own binding (Save as) on the image and text tabs.
         assert_eq!(
             keymap.lookup(&["text"], &press("S", true, false, true)),
@@ -1479,7 +1770,12 @@ mod tests {
         assert_eq!(found, vec!["editor.duplicate-below"]);
         // A group name finds its rows; no match gives no sections at all.
         assert!(keymap.settings_sections("zzz-no-match").is_empty());
-        assert!(keymap.settings_sections("window").iter().all(|s| !s.rows.is_empty()));
+        assert!(
+            keymap
+                .settings_sections("window")
+                .iter()
+                .all(|s| !s.rows.is_empty())
+        );
     }
 
     #[test]
@@ -1494,7 +1790,8 @@ mod tests {
 
     #[test]
     fn overrides_save_to_a_file_and_load_back() {
-        let dir = std::env::temp_dir().join(format!("rimelight-keymap-save-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("rimelight-keymap-save-{}", std::process::id()));
         let path = dir.join("keybindings.json");
         let mut keymap = win();
         keymap
@@ -1507,14 +1804,18 @@ mod tests {
         loaded
             .load_overrides(&std::fs::read_to_string(&path).unwrap())
             .unwrap();
-        assert_eq!(loaded.bindings("editor.select"), keymap.bindings("editor.select"));
+        assert_eq!(
+            loaded.bindings("editor.select"),
+            keymap.bindings("editor.select")
+        );
         assert!(loaded.bindings("editor.delete").is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn change_current_saves_and_becomes_the_running_keymap_only_on_success() {
-        let dir = std::env::temp_dir().join(format!("rimelight-keymap-change-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("rimelight-keymap-change-{}", std::process::id()));
         let path = dir.join("keybindings.json");
         set_current(win());
         change_current(&path, |keymap| {
@@ -1525,7 +1826,11 @@ mod tests {
             current().bindings("editor.comment"),
             vec![press("J", true, true, false)]
         );
-        assert!(std::fs::read_to_string(&path).unwrap().contains("editor.comment"));
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("editor.comment")
+        );
 
         // An unknown action is refused: nothing changes in the running keymap or the file.
         let before = std::fs::read_to_string(&path).unwrap();

@@ -1,5 +1,6 @@
 // Test markup for tests/ui/shell_chrome.rs, compiled once by crates/space_ui_test_slint (decision 0037, BT.4).
 import { ProfileMenu, UserPresence } from "@rimelight_shell/components/account-menu.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
 export { UserPresence }
 
 export component ProfileForm inherits Window {
@@ -9,6 +10,9 @@ export component ProfileForm inherits Window {
     in-out property <UserPresence> presence: UserPresence.online;
     menu := ProfileMenu {
         presence <=> root.presence;
+        trigger << Button {
+            aria-label: "Account";
+        }
     }
 
     // A click on the presence row `value` (the menu's test hook does what the row's handler does).

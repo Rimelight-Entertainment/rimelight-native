@@ -8,13 +8,14 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { TableRow } from "@rimelight_ui/components/table.slint";
+import { TableDataRow } from "@rimelight_ui/components/table.slint";
 import { DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar, DriveDialogs, DrivePendingKind, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem, DriveTargetOption, TreeRow } from "@drive_ui/drive.slint";
 import { DriveTagsEditor, DriveRolesEditor, DriveAssignmentsEditor, DriveTagItem, DriveRoleItem, DrivePermissionItem, DriveAssignmentItem } from "@drive_ui/admin.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { AuditPanel, AuditFilterBar, AuditSavedFilters, AuditExportButtons, AuditVerifyPanel, AuditSwitch, AuditLogTable, AuditStatsPanel, AuditRetentionEditor, AuditRulesEditor, AuditSchedulesEditor, AuditPurgeRow } from "@audit_ui/audit.slint";
+import { AuditPanel, AuditFilterBar, AuditSavedFilters, AuditExportButtons, AuditVerifyPanel,AuditLogTable, AuditStatsPanel, AuditRetentionEditor, AuditRulesEditor, AuditSchedulesEditor, AuditPurgeRow } from "@audit_ui/audit.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -43,7 +44,7 @@ export global AssetsState {
     in-out property <[DriveFolderItem]> folders;
     in-out property <[DriveFileItem]> files;
     // The list view's rows: one per folder, then one per file, built by the Rust glue.
-    in-out property <[TableRow]> table-rows;
+    in-out property <[TableDataRow]> table-rows;
     // The list view's row icons and drop targets, one entry per row, built by the Rust glue with `table-rows`.
     in-out property <[image]> table-icons;
     in-out property <[bool]> table-drop-targets;
@@ -565,10 +566,11 @@ export component AdminAuditPage inherits VerticalLayout {
             AuditExportButtons {
                 picked(format) => { AuditPanel.export-picked(format); }
             }
-            AuditSwitch {
-                label: @tr("Live");
+            Switch {
+                text: @tr("Live");
+                accessible-name: @tr("Live");
                 checked <=> AuditPanel.live;
-                toggled(on) => { AuditPanel.live-changed(on); }
+                changed(on) => { AuditPanel.live-changed(on); }
             }
         }
         AuditVerifyPanel {
@@ -646,10 +648,11 @@ export component AdminAuditPage inherits VerticalLayout {
                 rows: AuditPanel.retention;
                 set-days(area, days) => { AuditPanel.retention-set(area, days); }
             }
-            AuditSwitch {
-                label: @tr("Record reads of data");
+            Switch {
+                text: @tr("Record reads of data");
+                accessible-name: @tr("Record reads of data");
                 checked: AuditPanel.log-reads;
-                toggled(on) => { AuditPanel.log-reads-set(on); }
+                changed(on) => { AuditPanel.log-reads-set(on); }
             }
             AuditRulesEditor {
                 rules: AuditPanel.rules;

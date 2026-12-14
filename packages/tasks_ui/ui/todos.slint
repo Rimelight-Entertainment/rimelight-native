@@ -14,7 +14,8 @@ import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
-import { Size } from "@rimelight_design/generated/enums.slint";
+import { Size, UiPalette, BadgeVariant } from "@rimelight_design/generated/enums.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
 
@@ -38,15 +39,6 @@ export struct TodoRow {
     due-today: bool,
 }
 
-// The priority word a row shows (and a section heading), translated.
-component PriorityWord {
-    in property <string> value;
-    out property <string> text: root.value == "urgent" ? @tr("Urgent")
-        : root.value == "high" ? @tr("High")
-        : root.value == "low" ? @tr("Low")
-        : @tr("Medium");
-}
-
 // One row, sized like a notebook topic row (a raised card, space-3 padding and spacing, the row as tall as its content).
 // Each cell sits in a VerticalLayout that centres it, so every cell is vertically centred. The columns have fixed widths
 // (the title column stretches), so each field sits at the same x position in every row. A click on the row, off the
@@ -64,10 +56,6 @@ component TodoRowItem inherits Rectangle {
     border-radius: Tokens.radius-surface;
     clip: true;
     min-height: row-body.preferred-height;
-
-    priority-word := PriorityWord {
-        value: root.task.priority;
-    }
 
     // Under the cells, so a press on a control does not select the row.
     TouchArea {
@@ -145,15 +133,13 @@ component TodoRowItem inherits Rectangle {
         VerticalLayout {
             width: Tokens.size-control-md;
             alignment: center;
-            Text {
-                width: parent.width;
-                text: priority-word.text;
-                overflow: elide;
-                vertical-alignment: center;
-                color: root.task.priority == "urgent" || root.task.priority == "high" ? Tokens.status-danger : Tokens.text-muted;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body-strong.weight;
+            Badge {
+                label: root.task.priority == "urgent" ? @tr("Urgent")
+                    : root.task.priority == "high" ? @tr("High")
+                    : root.task.priority == "low" ? @tr("Low")
+                    : @tr("Medium");
+                color: root.task.priority == "urgent" || root.task.priority == "high" ? UiPalette.error : UiPalette.neutral;
+                variant: BadgeVariant.subtle;
             }
         }
         // Delete: an icon-only ghost button, as the canvas popout's icon buttons.

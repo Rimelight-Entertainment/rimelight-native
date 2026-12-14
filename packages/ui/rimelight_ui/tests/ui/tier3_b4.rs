@@ -1,4 +1,4 @@
-//! P0.17 batch 4 tests: DescriptionList, Stat, Timeline and ActivityFeed. Everything runs in one test function, because the
+//! P0.17 batch 4 tests: DescriptionList (with DescriptionItem parts), Stat, Timeline and ActivityFeed. Everything runs in one test function, because the
 //! testing backend can be installed once per process (as in `tier2_b3.rs`).
 //!
 //! The form draws all four components and shows them. Only the ActivityFeed handles input: its "Load more" button is
@@ -9,13 +9,6 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 pub use rimelight_ui_test_slint::tier3_b4::*;
-
-fn pair(term: &str, value: &str) -> DescriptionItem {
-    DescriptionItem {
-        term: SharedString::from(term),
-        value: SharedString::from(value),
-    }
-}
 
 fn event(when: &str, title: &str, body: &str, tone: UiPalette) -> TimelineEvent {
     TimelineEvent {
@@ -47,13 +40,20 @@ pub fn tier3_batch4_components_draw_and_load_more() {
     crate::support::init();
     let ui = B4Form::new().expect("create the form");
 
-    // Five pairs: in two columns the left one takes the first three.
-    ui.set_pairs(ModelRc::new(VecModel::from(vec![
-        pair("Owner", "Ana Ruiz"),
-        pair("Status", "Open"),
-        pair("Due", "14 Nov 2026"),
-        pair("Project", "Rimelight Space"),
-        pair("Labels", "ui, tier 3"),
+    // Five terms, each with its value as the item's child text.
+    ui.set_terms(ModelRc::new(VecModel::from(vec![
+        SharedString::from("Owner"),
+        SharedString::from("Status"),
+        SharedString::from("Due"),
+        SharedString::from("Project"),
+        SharedString::from("Labels"),
+    ])));
+    ui.set_values(ModelRc::new(VecModel::from(vec![
+        SharedString::from("Ana Ruiz"),
+        SharedString::from("Open"),
+        SharedString::from("14 Nov 2026"),
+        SharedString::from("Rimelight Space"),
+        SharedString::from("ui, tier 3"),
     ])));
     ui.set_events(ModelRc::new(VecModel::from(vec![
         event(
@@ -98,8 +98,6 @@ pub fn tier3_batch4_components_draw_and_load_more() {
         "the button goes when has-more is false"
     );
 
-    // One column: the same items draw without the split (no callback is involved).
-    ui.set_columns(1);
     ui.set_more(true);
     assert!(ui.invoke_button_shown(), "the button comes back");
     assert_eq!(ui.get_loads(), 3);

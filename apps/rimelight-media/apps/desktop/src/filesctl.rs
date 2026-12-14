@@ -1725,7 +1725,7 @@ fn batch_start(app: &Rc<App>) {
     explorer(app).batch.clear();
     open_dialog(app, 3, "{name}-{n}");
     let f = files_global(app);
-    f.set_batch_rows(ModelRc::new(VecModel::from(Vec::<ui::TableRow>::new())));
+    f.set_batch_rows(ModelRc::new(VecModel::from(Vec::<ui::TableDataRow>::new())));
     f.set_batch_summary("Type a pattern to see the new names.".into());
     f.set_batch_ok(false);
 }
@@ -1776,7 +1776,7 @@ fn batch_preview(app: &Rc<App>, pattern: &str, find: &str, replace: &str, start:
     let paths = selected_paths(&explorer(app));
     let plan = fileops::plan_batch(&paths, &rule);
     let problems = plan.iter().filter(|p| p.error.is_some()).count();
-    let rows: Vec<ui::TableRow> = plan
+    let rows: Vec<ui::TableDataRow> = plan
         .iter()
         .map(|p| {
             let old = p
@@ -1784,7 +1784,7 @@ fn batch_preview(app: &Rc<App>, pattern: &str, find: &str, replace: &str, start:
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            ui::TableRow {
+            ui::TableDataRow {
                 cells: ModelRc::new(VecModel::from(vec![
                     SharedString::from(old.as_str()),
                     SharedString::from(p.new_name.as_str()),

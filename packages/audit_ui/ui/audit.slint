@@ -15,6 +15,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
@@ -185,30 +186,6 @@ export global AuditPanel {
 // Filters
 // ---------------------------------------------------------------------------------------------------------------------
 
-// One labelled filter field. Enter reports `submitted`. The app reads `value` when it applies the filter.
-export component AuditFilterField inherits VerticalLayout {
-    in property <string> label;
-    in property <string> placeholder;
-    in-out property <string> value;
-    callback submitted();
-
-    horizontal-stretch: 1;
-    spacing: Tokens.space-1;
-
-    Text {
-        text: root.label;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-    }
-    Input {
-        text <=> root.value;
-        placeholder: root.placeholder;
-        accessible-name: root.label;
-        submitted(entered) => { root.submitted(); }
-    }
-}
-
 // The filter fields of the log, with Apply and Clear. Every field is here: the servers honour all of them. `error` is the
 // message for a malformed filter.
 export component AuditFilterBar inherits VerticalLayout {
@@ -230,65 +207,101 @@ export component AuditFilterBar inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: Tokens.space-2;
-        AuditFilterField {
+        Field {
             label: @tr("Area");
-            placeholder: @tr("for example drive-admin");
-            value <=> root.area;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.area;
+                placeholder: @tr("for example drive-admin");
+                accessible-name: @tr("Area");
+                submitted => { root.apply(); }
+            }
         }
-        AuditFilterField {
+        Field {
             label: @tr("Action");
-            placeholder: @tr("for example tag.create");
-            value <=> root.action;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.action;
+                placeholder: @tr("for example tag.create");
+                accessible-name: @tr("Action");
+                submitted => { root.apply(); }
+            }
         }
-        AuditFilterField {
+        Field {
             label: @tr("Actor");
-            placeholder: @tr("user id (UUID)");
-            value <=> root.actor;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.actor;
+                placeholder: @tr("user id (UUID)");
+                accessible-name: @tr("Actor");
+                submitted => { root.apply(); }
+            }
         }
-        AuditFilterField {
+        Field {
             label: @tr("Scope");
-            placeholder: @tr("for example org:org");
-            value <=> root.scope;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.scope;
+                placeholder: @tr("for example org:org");
+                accessible-name: @tr("Scope");
+                submitted => { root.apply(); }
+            }
         }
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
-        AuditFilterField {
+        Field {
             label: @tr("Target kind");
-            placeholder: @tr("for example file");
-            value <=> root.target-kind;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.target-kind;
+                placeholder: @tr("for example file");
+                accessible-name: @tr("Target kind");
+                submitted => { root.apply(); }
+            }
         }
-        AuditFilterField {
+        Field {
             label: @tr("Target id");
-            placeholder: @tr("the target's id");
-            value <=> root.target-id;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.target-id;
+                placeholder: @tr("the target's id");
+                accessible-name: @tr("Target id");
+                submitted => { root.apply(); }
+            }
         }
-        AuditFilterField {
+        Field {
             label: @tr("Search");
-            placeholder: @tr("text in the detail");
-            value <=> root.query;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.query;
+                placeholder: @tr("text in the detail");
+                accessible-name: @tr("Search");
+                submitted => { root.apply(); }
+            }
         }
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
-        AuditFilterField {
+        Field {
             label: @tr("After");
-            placeholder: @tr("2026-12-01T00:00:00Z");
-            value <=> root.after;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.after;
+                placeholder: @tr("2026-12-01T00:00:00Z");
+                accessible-name: @tr("After");
+                submitted => { root.apply(); }
+            }
         }
-        AuditFilterField {
+        Field {
             label: @tr("Before");
-            placeholder: @tr("2026-12-08T00:00:00Z");
-            value <=> root.before;
-            submitted => { root.apply(); }
+            horizontal-stretch: 1;
+            Input {
+                text <=> root.before;
+                placeholder: @tr("2026-12-08T00:00:00Z");
+                accessible-name: @tr("Before");
+                submitted => { root.apply(); }
+            }
         }
     }
 
@@ -406,22 +419,6 @@ export component AuditVerifyPanel inherits VerticalLayout {
         description: root.ok
             ? "\{root.checked} events checked."
             : "\{root.checked} events checked. The first bad event is number \{root.bad-seq}.";
-    }
-}
-
-// A labelled on/off switch. `toggled` reports the new state.
-export component AuditSwitch inherits HorizontalLayout {
-    in property <string> label;
-    in-out property <bool> checked;
-    callback toggled(bool);
-
-    spacing: Tokens.space-2;
-
-    Switch {
-        text: root.label;
-        accessible-name: root.label;
-        checked <=> root.checked;
-        changed(on) => { root.toggled(on); }
     }
 }
 
@@ -846,10 +843,11 @@ export component AuditRulesEditor inherits VerticalLayout {
             font-size: Type.caption.size;
             overflow: elide;
         }
-        AuditSwitch {
-            label: @tr("On");
+        Switch {
+            text: @tr("On");
+            accessible-name: @tr("On");
             checked: rule.enabled;
-            toggled(on) => { root.toggled(rule.id, on); }
+            changed(on) => { root.toggled(rule.id, on); }
         }
         Button {
             label: @tr("Edit");
@@ -949,10 +947,11 @@ export component AuditSchedulesEditor inherits VerticalLayout {
             font-size: Type.caption.size;
             overflow: elide;
         }
-        AuditSwitch {
-            label: @tr("On");
+        Switch {
+            text: @tr("On");
+            accessible-name: @tr("On");
             checked: schedule.enabled;
-            toggled(on) => { root.toggled(schedule.id, on); }
+            changed(on) => { root.toggled(schedule.id, on); }
         }
         Button {
             label: @tr("Edit");

@@ -86,7 +86,7 @@ space_area_admin::wire_admin!(
     PageLoadState,
     SelectOption,
     TableColumn,
-    TableRow,
+    TableDataRow,
     CalendarDay,
     AdminRow,
     AdminOrgState,
@@ -100,7 +100,7 @@ space_area_admin::wire_admin!(
 );
 ```
 
-Argument order matches the macro: window, `PageLoadState`, `SelectOption`, `TableColumn`, `TableRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUserRow`, `AdminUsersState`, `AdminRolesState`, `RolePerson`, `AdminTypesTagsState`, `TypeRow`, `AreaRow`. All are exported from `main.slint` already.
+Argument order matches the macro: window, `PageLoadState`, `SelectOption`, `TableColumn`, `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUserRow`, `AdminUsersState`, `AdminRolesState`, `RolePerson`, `AdminTypesTagsState`, `TypeRow`, `AreaRow`. All are exported from `main.slint` already.
 
 The macro also implements `AdminCompany` for `AppWindow`, using the window's `employees-state`, `profile-state`, `teams-state`, `team-state`, `dept-state` and their `invoke_*_retry` methods (the same ones the old `refresh_company` called). Nothing else in `space_ui` needs `refresh_company` any more.
 

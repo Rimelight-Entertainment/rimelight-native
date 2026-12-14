@@ -1,7 +1,8 @@
 // Canvas overlays (CV.7 to CV.13). Each component reads CanvasState and is placed by the canvas page. The layers without input
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
-// (grid, peers, crop) draw only; the avatars, hierarchy, slideshow and dialogs take their own input and call CanvasState.
+// (grid, peers, crop) draw only; the hierarchy, slideshow and dialogs take their own input and call CanvasState. The presence
+// avatars are the shared AvatarGroup, placed by canvas.slint.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -92,7 +93,7 @@ export component CanvasPeersLayer inherits Rectangle {
                 viewbox-height: 18;
                 commands: "M 0 0 L 0 16 L 4 12.5 L 7 18 L 9.5 17 L 6.5 11.5 L 11.5 11.5 Z";
                 fill: p.color;
-                stroke: #ffffff;
+                stroke: Tokens.ramp-neutral-0;
                 stroke-width: 1px;
             }
 
@@ -108,58 +109,10 @@ export component CanvasPeersLayer inherits Rectangle {
                     x: 5px;
                     y: (parent.height - self.height) / 2;
                     text: p.name;
-                    color: #ffffff;
+                    color: Tokens.ramp-neutral-0;
                     font-family: Type.caption.family;
                     font-size: Type.caption.size;
                     font-weight: Type.caption.weight;
-                }
-            }
-        }
-    }
-}
-
-// Avatars (CV.10): one 28px circle per peer with their initials, at the top right of the canvas. A ring marks the person
-// being followed. A click follows that person; a click on the one being followed stops (follow "").
-export component CanvasAvatars inherits Rectangle {
-    height: 28px;
-    width: row.preferred-width;
-
-    row := HorizontalLayout {
-        x: 0px;
-        y: 0px;
-        height: parent.height;
-        width: parent.width;
-        spacing: Tokens.space-1;
-        alignment: start;
-
-        for p in CanvasState.peers : Rectangle {
-            width: 28px;
-            height: 28px;
-            border-radius: 14px;
-            background: p.color;
-            border-width: p.following ? 2px : 0px;
-            border-color: Tokens.accent-default;
-
-            Text {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                text: p.initials;
-                color: #ffffff;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
-            }
-
-            TouchArea {
-                x: 0px;
-                y: 0px;
-                mouse-cursor: pointer;
-                clicked => {
-                    CanvasState.follow(p.following ? "" : p.conn-id);
                 }
             }
         }
@@ -190,28 +143,28 @@ export component CanvasCropLayer inherits Rectangle {
             y: 0px;
             width: parent.width;
             height: max(0px, parent.cy);
-            background: #000000.with-alpha(0.5);
+            background: Tokens.ramp-neutral-1000.with-alpha(0.5);
         }
         Rectangle {
             x: 0px;
             y: max(0px, parent.cy + parent.ch);
             width: parent.width;
             height: max(0px, parent.height - parent.cy - parent.ch);
-            background: #000000.with-alpha(0.5);
+            background: Tokens.ramp-neutral-1000.with-alpha(0.5);
         }
         Rectangle {
             x: 0px;
             y: parent.cy;
             width: max(0px, parent.cx);
             height: parent.ch;
-            background: #000000.with-alpha(0.5);
+            background: Tokens.ramp-neutral-1000.with-alpha(0.5);
         }
         Rectangle {
             x: parent.cx + parent.cw;
             y: parent.cy;
             width: max(0px, parent.width - parent.cx - parent.cw);
             height: parent.ch;
-            background: #000000.with-alpha(0.5);
+            background: Tokens.ramp-neutral-1000.with-alpha(0.5);
         }
 
         // The crop window outline.
@@ -230,7 +183,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -239,7 +192,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -248,7 +201,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -257,7 +210,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy + parent.ch / 2 - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -266,7 +219,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy + parent.ch - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -275,7 +228,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy + parent.ch - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -284,7 +237,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy + parent.ch - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -293,7 +246,7 @@ export component CanvasCropLayer inherits Rectangle {
             y: parent.cy + parent.ch / 2 - 4px;
             width: 8px;
             height: 8px;
-            background: #ffffff;
+            background: Tokens.ramp-neutral-0;
             border-width: 1px;
             border-color: Tokens.accent-default;
         }
@@ -413,7 +366,7 @@ export component CanvasHierarchyPanel inherits Rectangle {
 // Slideshow (Alt+S): a full overlay, black at 92 %, the picture fitted with its caption under it. Left and Right step,
 // Space plays or pauses, Escape closes. The overlay takes focus when it opens.
 export component CanvasSlideshow inherits Rectangle {
-    background: #000000.with-alpha(0.92);
+    background: Tokens.ramp-neutral-1000.with-alpha(0.92);
 
     // Swallows the pointer so the canvas below gets no clicks.
     TouchArea {
@@ -436,7 +389,7 @@ export component CanvasSlideshow inherits Rectangle {
         width: parent.width - 96px;
         height: 24px;
         text: CanvasState.slideshow-caption;
-        color: #ffffff;
+        color: Tokens.ramp-neutral-0;
         horizontal-alignment: center;
         overflow: elide;
         font-family: Type.body.family;

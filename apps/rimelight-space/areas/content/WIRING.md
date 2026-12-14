@@ -272,7 +272,7 @@ space_area_content::wire_content!(
     ContentPageState,
     ContentCollectionsState,
     ContentReviewsState,
-    TableRow,
+    TableDataRow,
     ListRowItem,
     MultiOption,
     ChoiceItem,

@@ -19,6 +19,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
 import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
+import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 
 // An area chip: the area's name on its colour, with the ink (black or white) that reads on that colour.
 export struct AreaChip {
@@ -118,51 +119,6 @@ export struct AttachmentRow {
     name: string,
     size: string,
     changeable: bool,
-}
-
-// One field of the right-hand panel: the label above its value.
-component PanelRow inherits VerticalLayout {
-    in property <string> label;
-    spacing: Tokens.space-1;
-    alignment: start;
-
-    Text {
-        text: root.label;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
-    @children
-}
-
-
-// A panel value in the accent colour. A click opens the field's edit control (when `clickable`).
-component PanelValue inherits Rectangle {
-    in property <string> text;
-    in property <bool> clickable: true;
-    callback clicked();
-
-    horizontal-stretch: 1;
-    height: value-text.preferred-height;
-
-    value-text := Text {
-        width: root.width;
-        text: root.text;
-        wrap: word-wrap;
-        color: Tokens.accent-text;
-        font-family: Type.body.family;
-        font-size: Type.body.size;
-        font-weight: Type.body.weight;
-    }
-
-    TouchArea {
-        enabled: root.clickable;
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
 }
 
 export component IssueDetailPage inherits Rectangle {
@@ -1018,56 +974,37 @@ export component IssueDetailPage inherits Rectangle {
                             spacing: Tokens.space-3;
                             alignment: start;
 
-                            PanelRow {
-                                label: "Project";
-                                PanelValue {
-                                    text: root.view.project-name;
-                                    clickable: false;
-                                }
+                            DescriptionList {
+                            DescriptionItem {
+                                term: "Project";
+                                Text { text: root.view.project-name; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                             }
-                            PanelRow {
-                                label: "Type";
-                                PanelValue {
-                                    text: root.view.issue-type;
-                                    clickable: false;
-                                }
+                            DescriptionItem {
+                                term: "Type";
+                                Text { text: root.view.issue-type; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                             }
-                            PanelRow {
-                                label: "State";
-                                PanelValue {
-                                    text: root.view.state-name;
-                                    clickable: false;
-                                }
+                            DescriptionItem {
+                                term: "State";
+                                Text { text: root.view.state-name; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                             }
-                            PanelRow {
-                                label: "Priority";
-                                PanelValue {
-                                    text: root.view.priority;
-                                    clickable: false;
-                                }
+                            DescriptionItem {
+                                term: "Priority";
+                                Text { text: root.view.priority; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                             }
-                            PanelRow {
-                                label: "Assignee";
-                                PanelValue {
-                                    text: root.view.assignee-name;
-                                    clickable: false;
-                                }
+                            DescriptionItem {
+                                term: "Assignee";
+                                Text { text: root.view.assignee-name; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                             }
-                            PanelRow {
-                                label: "Estimation";
-                                PanelValue {
-                                    text: root.view.estimate != "" ? root.view.estimate + " points" : "None";
-                                    clickable: false;
-                                }
+                            DescriptionItem {
+                                term: "Estimation";
+                                Text { text: root.view.estimate != "" ? root.view.estimate + " points" : "None"; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                             }
-                            PanelRow {
-                                label: "Spent time";
+                            DescriptionItem {
+                                term: "Spent time";
                                 HorizontalLayout {
                                     spacing: Tokens.space-2;
-                                    PanelValue {
-                                        text: root.view.spent;
-                                        clickable: false;
-                                    }
+                                    alignment: start;
+                                    Text { text: root.view.spent; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                                     if root.can-edit : Button {
                                         icon: "plus";
                                         aria-label: "Log spent time";
@@ -1079,23 +1016,17 @@ export component IssueDetailPage inherits Rectangle {
                                         }}
                                 }
                             }
-                            PanelRow {
-                                label: "Due date";
-                                PanelValue {
-                                    text: root.view.due-date != "" ? root.view.due-date : "None";
-                                    clickable: false;
-                                }
+                            DescriptionItem {
+                                term: "Due date";
+                                Text { text: root.view.due-date != "" ? root.view.due-date : "None"; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                             }
-                            PanelRow {
-                                label: "Area";
+                            DescriptionItem {
+                                term: "Area";
                                 VerticalLayout {
                                     spacing: Tokens.space-2;
                                     horizontal-stretch: 1;
                                     alignment: start;
-                                    if root.view.area-chips.length == 0 : PanelValue {
-                                        text: "None";
-                                        clickable: false;
-                                    }
+                                    if root.view.area-chips.length == 0 : Text { text: "None"; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
                                     // Each area is a chip in its own colour (the colour the admin gave it).
                                     for chip in root.view.area-chips : Rectangle {
                                         height: Tokens.size-tag-height;
@@ -1117,12 +1048,10 @@ export component IssueDetailPage inherits Rectangle {
                                     }
                                 }
                             }
-                            PanelRow {
-                                label: "Sprint";
-                                PanelValue {
-                                    text: root.view.sprint-name;
-                                    clickable: false;
-                                }
+                            DescriptionItem {
+                                term: "Sprint";
+                                Text { text: root.view.sprint-name; color: Tokens.accent-text; wrap: word-wrap; horizontal-stretch: 1; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+                            }
                             }
                         }
                     }

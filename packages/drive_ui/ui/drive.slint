@@ -24,6 +24,7 @@ import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
 export { TreeRow }
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
+import { Meter } from "@rimelight_ui/components/meter.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
@@ -32,7 +33,7 @@ import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
-import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Data
@@ -886,7 +887,7 @@ export component DriveGrid inherits VerticalLayout {
 export component DriveList inherits VerticalLayout {
     in property <[DriveFolderItem]> folders;
     in property <[DriveFileItem]> files;
-    in property <[TableRow]> rows;
+    in property <[TableDataRow]> rows;
     in property <[image]> row-icons;
     in property <[bool]> row-drop-targets;
     // The sort the Sort chips show: 0 Name, 1 Size, 2 Date, and whether it is descending.
@@ -1277,11 +1278,13 @@ export component DriveUsageBar inherits HorizontalLayout {
         font-family: Type.caption.family;
         font-size: Type.caption.size;
     }
-    Progress {
+    Meter {
         horizontal-stretch: 1;
+        min: 0;
         max: 1;
         value: root.limit > 0 ? root.usage / root.limit : 0;
         color: root.limit > 0 && root.usage / root.limit >= 0.9 ? UiPalette.warning : UiPalette.primary;
+        aria-label: root.label;
     }
     Text {
         text: root.limit > 0 ? root.usage-text + " / " + root.limit-text : root.usage-text;

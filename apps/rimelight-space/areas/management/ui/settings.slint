@@ -8,6 +8,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
@@ -32,22 +33,6 @@ export global ProjectSettingsState {
     callback retry();
     callback save();
     callback pick-icon();
-}
-
-// A labelled control of the form.
-component FormField inherits VerticalLayout {
-    in property <string> label;
-    spacing: Tokens.space-1;
-
-    Text {
-        text: root.label;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
-
-    @children
 }
 
 export component ProjectSettingsPage inherits Rectangle {
@@ -97,7 +82,7 @@ export component ProjectSettingsPage inherits Rectangle {
                 spacing: Tokens.space-4;
                 alignment: start;
 
-                FormField {
+                Field {
                     label: "Icon";
                     HorizontalLayout {
                         spacing: Tokens.space-3;
@@ -124,7 +109,7 @@ export component ProjectSettingsPage inherits Rectangle {
                             }}
                     }
                 }
-                FormField {
+                Field {
                     label: "Key";
                     Input {
                         text <=> ProjectSettingsState.key;
@@ -134,7 +119,7 @@ export component ProjectSettingsPage inherits Rectangle {
                     }
                 }
 
-                FormField {
+                Field {
                     label: "Name";
                     Input {
                         text <=> ProjectSettingsState.name;
@@ -144,7 +129,7 @@ export component ProjectSettingsPage inherits Rectangle {
                     }
                 }
 
-                FormField {
+                Field {
                     label: "Description";
                     Textarea {
                         text <=> ProjectSettingsState.description;

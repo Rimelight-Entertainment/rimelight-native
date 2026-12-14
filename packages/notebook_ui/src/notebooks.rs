@@ -1204,12 +1204,12 @@ impl NotebooksController {
 /// Expands, in the app crate, the Notebooks page's window glue: `notebooks_glue::NotebooksPage` (the controller bound to the
 /// window), `notebooks_glue::show_view` and `notebooks_glue::wire`. The arguments are the generated types, in this order: the
 /// window, the `NotebooksState` global, the `NotebookEntryRow` struct, the `PageLoadState` enum, and the `TableColumn` and
-/// `TableRow` structs. The app crate depends on `slint`. Expand it where those types are in scope.
+/// `TableDataRow` structs. The app crate depends on `slint`. Expand it where those types are in scope.
 #[macro_export]
 macro_rules! wire_notebooks {
     (
         $AppWindow:ident, $NotebooksState:ident, $NotebookEntryRow:ident, $PageLoadState:ident, $TableColumn:ident,
-        $TableRow:ident $(,)?
+        $TableDataRow:ident $(,)?
     ) => {
         /// The Notebooks page glue (expanded in the app crate).
         pub mod notebooks_glue {
@@ -1312,12 +1312,12 @@ macro_rules! wire_notebooks {
             }
 
             /// One table row per notebook, pinned first. Each row has one cell per column.
-            fn rows(view: &NotebooksView) -> ModelRc<$TableRow> {
-                let items: Vec<$TableRow> = view
+            fn rows(view: &NotebooksView) -> ModelRc<$TableDataRow> {
+                let items: Vec<$TableDataRow> = view
                     .pinned
                     .iter()
                     .chain(view.others.iter())
-                    .map(|card| $TableRow {
+                    .map(|card| $TableDataRow {
                         cells: strings(&[
                             card.title.clone(),
                             card.count.clone(),

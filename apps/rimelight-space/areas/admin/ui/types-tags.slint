@@ -2,10 +2,11 @@
 // an admin can pick. An admin adds an area here; the New issue dialog only picks from this list. The data and the actions come from
 // src/types_tags.rs through the `AdminTypesTagsState` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Label } from "@rimelight_ui/components/label.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
@@ -13,6 +14,7 @@ import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
 import { ColorField, ColorMath } from "@rimelight_ui/components/color-picker.slint";
+import { TableRow, TableCell } from "@rimelight_ui/components/table.slint";
 
 // One issue type in its table. `name` is the stored value, and `label` shows it as stored.
 export struct TypeRow {
@@ -50,33 +52,6 @@ export global AdminTypesTagsState {
     callback set-area-colour(string, string);
     // Sets an issue type's colour: the stored name, then the hex colour (#RRGGBB).
     callback set-type-colour(string, string);
-}
-
-component SectionTitle inherits Text {
-    color: Tokens.text-primary;
-    font-family: Type.heading.family;
-    font-size: Type.heading.size;
-    font-weight: Type.heading.weight;
-}
-
-// A column title in a table header: caption size, muted.
-component ColumnTitle inherits Text {
-    color: Tokens.text-muted;
-    font-family: Type.caption.family;
-    font-size: Type.caption.size;
-    font-weight: Type.caption.weight;
-    vertical-alignment: center;
-    overflow: elide;
-}
-
-// A body cell's text.
-component CellText inherits Text {
-    color: Tokens.text-primary;
-    font-family: Type.body.family;
-    font-size: Type.body.size;
-    font-weight: Type.body.weight;
-    vertical-alignment: center;
-    overflow: elide;
 }
 
 export component AdminTypesTagsPage inherits Rectangle {
@@ -160,8 +135,10 @@ export component AdminTypesTagsPage inherits Rectangle {
                 // Issue types: a name and a colour per row.
                 VerticalLayout {
                     spacing: Tokens.space-2;
-                    SectionTitle {
+                    Label {
+                        size: Size.lg;
                         text: "Issue types";
+                        class: "text-primary font-semibold";
                     }
                     Text {
                         text: "Built in. Every project uses these. Pick a colour for each type.";
@@ -172,42 +149,33 @@ export component AdminTypesTagsPage inherits Rectangle {
                         wrap: word-wrap;
                     }
                     // Column titles.
-                    HorizontalLayout {
-                        height: Tokens.size-control-md;
-                        spacing: Tokens.space-3;
-                        ColumnTitle {
+                    TableRow {
+                        TableCell {
                             horizontal-stretch: 1;
                             text: "Name";
+                            header: true;
                         }
-                        ColumnTitle {
+                        TableCell {
                             width: 200px;
                             text: "Colour";
+                            header: true;
                         }
                     }
-                    Rectangle {
-                        height: 1px;
-                        background: Tokens.border-subtle;
-                    }
-                    for type-row in AdminTypesTagsState.type-rows : VerticalLayout {
-                        HorizontalLayout {
-                            height: Tokens.size-control-md;
-                            spacing: Tokens.space-3;
-                            CellText {
-                                horizontal-stretch: 1;
-                                text: type-row.label;
-                            }
+                    for type-row in AdminTypesTagsState.type-rows : TableRow {
+                        TableCell {
+                            horizontal-stretch: 1;
+                            text: type-row.label;
+                        }
+                        TableCell {
+                            width: 200px;
                             ColorField {
-                                width: 200px;
+                                horizontal-stretch: 1;
                                 color: type-row.shade;
                                 accessible-name: "Colour of " + type-row.label;
                                 changed(c) => {
                                     AdminTypesTagsState.set-type-colour(type-row.name, ColorMath.color-to-hex(c));
                                 }
                             }
-                        }
-                        Rectangle {
-                            height: 1px;
-                            background: Tokens.border-subtle;
                         }
                     }
                 }
@@ -216,8 +184,10 @@ export component AdminTypesTagsPage inherits Rectangle {
                 VerticalLayout {
                     spacing: Tokens.space-2;
                     HorizontalLayout {
-                        SectionTitle {
+                        Label {
+                            size: Size.lg;
                             text: "Areas";
+                            class: "text-primary font-semibold";
                         }
                         Rectangle {
                             horizontal-stretch: 1;
@@ -238,57 +208,53 @@ export component AdminTypesTagsPage inherits Rectangle {
                         font-weight: Type.body.weight;
                         wrap: word-wrap;
                     }
-                    if AdminTypesTagsState.areas.length == 0 : CellText {
+                    if AdminTypesTagsState.areas.length == 0 : Text {
                         text: "No areas yet.";
                         color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
                     }
-                    if AdminTypesTagsState.areas.length > 0 : HorizontalLayout {
-                        height: Tokens.size-control-md;
-                        spacing: Tokens.space-3;
-                        ColumnTitle {
+                    if AdminTypesTagsState.areas.length > 0 : TableRow {
+                        TableCell {
                             horizontal-stretch: 1;
                             text: "Name";
+                            header: true;
                         }
-                        ColumnTitle {
+                        TableCell {
                             width: 200px;
                             text: "Colour";
+                            header: true;
                         }
-                        ColumnTitle {
+                        TableCell {
                             width: 96px;
                         }
                     }
-                    if AdminTypesTagsState.areas.length > 0 : Rectangle {
-                        height: 1px;
-                        background: Tokens.border-subtle;
-                    }
-                    for area in AdminTypesTagsState.areas : VerticalLayout {
-                        HorizontalLayout {
-                            height: Tokens.size-control-md;
-                            spacing: Tokens.space-3;
-                            CellText {
-                                horizontal-stretch: 1;
-                                text: area.name;
-                            }
+                    for area in AdminTypesTagsState.areas : TableRow {
+                        TableCell {
+                            horizontal-stretch: 1;
+                            text: area.name;
+                        }
+                        TableCell {
+                            width: 200px;
                             ColorField {
-                                width: 200px;
+                                horizontal-stretch: 1;
                                 color: area.shade;
                                 accessible-name: "Colour of " + area.name;
                                 changed(c) => {
                                     AdminTypesTagsState.set-area-colour(area.id, ColorMath.color-to-hex(c));
                                 }
                             }
+                        }
+                        TableCell {
+                            width: 96px;
                             Button {
-                                width: 96px;
                                 label: "Remove";
                                 variant: ButtonVariant.ghost;
                                 aria-label: "Remove " + area.name;
                                 click => {
                                     AdminTypesTagsState.remove(area.id);
                                 }}
-                        }
-                        Rectangle {
-                            height: 1px;
-                            background: Tokens.border-subtle;
                         }
                     }
                 }

@@ -10,6 +10,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Link } from "@rimelight_ui/components/link.slint";
+import { Chip } from "@rimelight_ui/components/chip.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -40,7 +41,7 @@ import { Stat, DeltaDirection } from "@rimelight_ui/components/stat.slint";
 import { Timeline, TimelineEvent } from "@rimelight_ui/components/timeline.slint";
 import { ActivityFeed, ActivityItem } from "@rimelight_ui/components/activity-feed.slint";
 import { List, ListRow } from "@rimelight_ui/components/list.slint";
-import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
 import { Skeleton } from "@rimelight_ui/components/skeleton.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
@@ -1966,27 +1967,56 @@ export component SplitterStory inherits VerticalLayout {
     }
 }
 
-// DescriptionList (P0.17 batch 4): four pairs in one column, then in two.
+// DescriptionList: terms with text values, then values that are a Button, chips and a link.
 export component DescriptionListStory inherits VerticalLayout {
     in property <bool> pt: false;
     in property <int> variant: 0;
     spacing: Tokens.space-6;
     alignment: start;
 
-    property <[DescriptionItem]> pairs: [
-        { term: "Owner", value: "Ana Ruiz" },
-        { term: "Status", value: "Open" },
-        { term: "Due", value: "14 Nov 2026" },
-        { term: "Project", value: "Rimelight Space" },
-    ];
-
     StoryHeading { text: "Description list"; }
 
-    CaptionRow { caption: "One column";
-        DescriptionList { width: 320px; items: root.pairs; columns: 1; }
+    CaptionRow { caption: "Terms and values";
+        DescriptionList {
+            width: 320px;
+            DescriptionItem {
+                term: "Owner";
+                Text { text: "Ana Ruiz"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+            DescriptionItem {
+                term: "Status";
+                Text { text: "Open"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+            DescriptionItem {
+                term: "Due";
+                Text { text: "14 Nov 2026"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+            DescriptionItem {
+                term: "Project";
+                Text { text: "Rimelight Space"; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; }
+            }
+        }
     }
-    CaptionRow { caption: "Two columns";
-        DescriptionList { width: 440px; items: root.pairs; columns: 2; }
+    CaptionRow { caption: "Custom values";
+        DescriptionList {
+            width: 320px;
+            DescriptionItem {
+                term: "Assignee";
+                Button { label: "Ana Ruiz"; variant: ButtonVariant.link; size: Size.sm; }
+            }
+            DescriptionItem {
+                term: "Labels";
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Chip { label: "ui"; }
+                    Chip { label: "tier 3"; color: UiPalette.primary; }
+                }
+            }
+            DescriptionItem {
+                term: "Link";
+                Link { label: "Open in Space"; href: "#"; }
+            }
+        }
     }
 }
 
@@ -2074,7 +2104,7 @@ export component TableStory inherits VerticalLayout {
     in property <bool> pt: false;
     in property <int> variant: 0;
     in property <[TableColumn]> columns;
-    in property <[TableRow]> rows;
+    in property <[TableDataRow]> rows;
     spacing: Tokens.space-6;
     alignment: start;
 

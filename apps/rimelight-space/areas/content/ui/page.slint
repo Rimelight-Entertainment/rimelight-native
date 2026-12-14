@@ -8,14 +8,17 @@
 // The document is the shared block editor (`rimelight_editor` BlockEditor), which the app places in the slot
 // (`@children`). The editor's state, the block inspector and the comment panel read the `EditorBridge` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette, BadgeVariant, SeparatorOrientation } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Separator } from "@rimelight_ui/components/separator.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
+import { Field } from "@rimelight_ui/components/field.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { EditorBridge, LocaleSwitcher, CommentPanel, Inspector } from "@rimelight_editor/block-editor.slint";
@@ -56,84 +59,6 @@ export global ContentPageState {
     callback move-chosen(int);
     callback delete-requested();
     callback property-changed(string, string);
-}
-
-// A thin divider between toolbar groups: as tall as the toolbar's controls (the caller centres it on the bar).
-component ToolbarRule inherits Rectangle {
-    width: 1px;
-    height: Tokens.size-control-sm;
-    background: Tokens.border-subtle;
-}
-
-// A text format button (B, I, U, S, code): a small square with its glyph.
-component FormatButton inherits Rectangle {
-    in property <string> glyph;
-    in property <string> tip;
-    in property <int> weight: 600;
-    in property <bool> italic: false;
-    callback clicked();
-    // Takes the toolbar's height and draws a 28px button in its middle.
-    width: 28px;
-    accessible-role: button;
-    accessible-label: root.tip;
-    Rectangle {
-        y: (parent.height - 28px) / 2;
-        height: 28px;
-        border-radius: Tokens.radius-control;
-        background: touch.has-hover ? Tokens.surface-hover : transparent;
-    }
-    Text {
-        text: root.glyph;
-        font-family: Type.body.family;
-        font-size: 14px;
-        font-weight: root.weight;
-        font-italic: root.italic;
-        color: Tokens.text-primary;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    touch := TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-// One labelled setting in the page panel.
-component PanelField inherits VerticalLayout {
-    in property <string> label;
-    spacing: 6px;
-    Text {
-        text: root.label;
-        font-family: Type.label.family;
-        font-size: Type.label.size;
-        font-weight: 600;
-        color: Tokens.text-muted;
-    }
-    @children
-}
-
-component StatusTag inherits Rectangle {
-    in property <string> status;
-    property <color> ink: root.status == "published" ? Tokens.palette-success-text
-        : root.status == "in review" || root.status == "scheduled" ? Tokens.palette-warning-text
-        : Tokens.text-muted;
-    property <color> fill: root.status == "published" ? Tokens.palette-success-soft
-        : root.status == "in review" || root.status == "scheduled" ? Tokens.palette-warning-soft
-        : Tokens.surface-sunken;
-    height: 22px;
-    width: label.preferred-width + 16px;
-    border-radius: Tokens.radius-pill;
-    background: root.fill;
-    label := Text {
-        text: root.status;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: 600;
-        color: root.ink;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
 }
 
 export component ContentPageView inherits Rectangle {
@@ -214,7 +139,14 @@ export component ContentPageView inherits Rectangle {
                     }
                     Rectangle {
                         width: tag.width;
-                        tag := StatusTag { y: (parent.height - self.height) / 2; status: root.editing ? "draft" : ContentPageState.header.status; }
+                        tag := Badge {
+                            y: (parent.height - self.height) / 2;
+                            label: root.editing ? "draft" : ContentPageState.header.status;
+                            variant: BadgeVariant.soft;
+                            color: !root.editing && ContentPageState.header.status == "published" ? UiPalette.success
+                                : (!root.editing && (ContentPageState.header.status == "in review" || ContentPageState.header.status == "scheduled") ? UiPalette.warning
+                                : UiPalette.neutral);
+                        }
                     }
                     if ContentPageState.connection != "" : Text {
                         text: ContentPageState.connection;
@@ -236,13 +168,53 @@ export component ContentPageView inherits Rectangle {
                             variant: ButtonVariant.ghost;
                             size: Size.sm;
                             click => { EditorBridge.toolbar("insert"); }}
-                        ToolbarRule { cross-axis-self-alignment: center; }
+                        Separator { orientation: SeparatorOrientation.vertical; }
                         // The format buttons give way first on narrow windows (their shortcuts and the selection toolbar remain).
-                        if !root.compact : FormatButton { glyph: "B"; tip: "Bold (Ctrl+B)"; weight: 800; clicked => { EditorBridge.toolbar("bold"); } }
-                        if !root.compact : FormatButton { glyph: "I"; tip: "Italic (Ctrl+I)"; italic: true; clicked => { EditorBridge.toolbar("italic"); } }
-                        if !root.compact : FormatButton { glyph: "U"; tip: "Underline (Ctrl+U)"; clicked => { EditorBridge.toolbar("underline"); } }
-                        if !root.compact : FormatButton { glyph: "S"; tip: "Strikethrough (Ctrl+Shift+X)"; clicked => { EditorBridge.toolbar("strike"); } }
-                        if !root.compact : FormatButton { glyph: "</>"; tip: "Code (Ctrl+E)"; weight: 500; clicked => { EditorBridge.toolbar("code"); } }
+                        if !root.compact : Button {
+                            cross-axis-self-alignment: center;
+                            label: "B";
+                            aria-label: "Bold (Ctrl+B)";
+                            tooltip: "Bold (Ctrl+B)";
+                            variant: ButtonVariant.ghost;
+                            size: Size.sm;
+                            class: "font-extrabold";
+                            click => { EditorBridge.toolbar("bold"); }}
+                        if !root.compact : Button {
+                            cross-axis-self-alignment: center;
+                            label: "I";
+                            aria-label: "Italic (Ctrl+I)";
+                            tooltip: "Italic (Ctrl+I)";
+                            variant: ButtonVariant.ghost;
+                            size: Size.sm;
+                            class: "italic font-semibold";
+                            click => { EditorBridge.toolbar("italic"); }}
+                        if !root.compact : Button {
+                            cross-axis-self-alignment: center;
+                            label: "U";
+                            aria-label: "Underline (Ctrl+U)";
+                            tooltip: "Underline (Ctrl+U)";
+                            variant: ButtonVariant.ghost;
+                            size: Size.sm;
+                            class: "font-semibold";
+                            click => { EditorBridge.toolbar("underline"); }}
+                        if !root.compact : Button {
+                            cross-axis-self-alignment: center;
+                            label: "S";
+                            aria-label: "Strikethrough (Ctrl+Shift+X)";
+                            tooltip: "Strikethrough (Ctrl+Shift+X)";
+                            variant: ButtonVariant.ghost;
+                            size: Size.sm;
+                            class: "font-semibold";
+                            click => { EditorBridge.toolbar("strike"); }}
+                        if !root.compact : Button {
+                            cross-axis-self-alignment: center;
+                            label: "</>";
+                            aria-label: "Code (Ctrl+E)";
+                            tooltip: "Code (Ctrl+E)";
+                            variant: ButtonVariant.ghost;
+                            size: Size.sm;
+                            class: "font-medium";
+                            click => { EditorBridge.toolbar("code"); }}
                         if !root.compact : Button {
                             cross-axis-self-alignment: center;
                             icon: "link";
@@ -259,7 +231,7 @@ export component ContentPageView inherits Rectangle {
                             variant: ButtonVariant.ghost;
                             size: Size.sm;
                             click => { EditorBridge.toolbar("mention"); }}
-                        if !root.compact : ToolbarRule { cross-axis-self-alignment: center; }
+                        if !root.compact : Separator { orientation: SeparatorOrientation.vertical; }
                         Button {
                             cross-axis-self-alignment: center;
                             icon: "undo-2";
@@ -276,7 +248,7 @@ export component ContentPageView inherits Rectangle {
                             variant: ButtonVariant.ghost;
                             size: Size.sm;
                             click => { EditorBridge.toolbar("redo"); }}
-                        ToolbarRule { cross-axis-self-alignment: center; }
+                        Separator { orientation: SeparatorOrientation.vertical; }
                     }
 
                     // Co-editors in this draft.
@@ -437,13 +409,13 @@ export component ContentPageView inherits Rectangle {
                                 padding-right: 24px;
                                 spacing: 16px;
 
-                                PanelField {
+                                Field {
                                     label: "Collection";
                                     Text { text: ContentPageState.header.collection; font-family: Type.body.family; font-size: Type.body.size; color: Tokens.text-primary; }
                                 }
                                 // The title and description are the page's own, shared with the editor's inline fields: both
                                 // bind to EditorBridge and write through title-edited / description-edited.
-                                PanelField {
+                                Field {
                                     label: "Title";
                                     Input {
                                         text <=> EditorBridge.title;
@@ -452,7 +424,7 @@ export component ContentPageView inherits Rectangle {
                                         changed(text) => { EditorBridge.title-edited(text); }
                                     }
                                 }
-                                PanelField {
+                                Field {
                                     label: "Description";
                                     Textarea {
                                         text <=> EditorBridge.description;
@@ -462,7 +434,7 @@ export component ContentPageView inherits Rectangle {
                                         changed(text) => { EditorBridge.description-edited(text); }
                                     }
                                 }
-                                PanelField {
+                                Field {
                                     label: "Address";
                                     Input {
                                         text: ContentPageState.slug;
@@ -471,14 +443,14 @@ export component ContentPageView inherits Rectangle {
                                         submitted(text) => { ContentPageState.slug-changed(text); }
                                     }
                                 }
-                                if EditorBridge.locales.length > 0 : PanelField {
+                                if EditorBridge.locales.length > 0 : Field {
                                     label: "Language";
                                     LocaleSwitcher {
                                         locales: EditorBridge.locales;
                                         chosen(code) => { EditorBridge.locale-chosen(code); }
                                     }
                                 }
-                                PanelField {
+                                Field {
                                     label: "Visibility";
                                     Switch {
                                         text: ContentPageState.public ? "Public on the website" : "Internal to Space";
@@ -487,7 +459,7 @@ export component ContentPageView inherits Rectangle {
                                         changed(on) => { ContentPageState.visibility-changed(on); }
                                     }
                                 }
-                                PanelField {
+                                Field {
                                     label: "Location";
                                     if ContentPageState.move-open : VerticalLayout {
                                         spacing: 4px;
@@ -548,7 +520,7 @@ export component ContentPageView inherits Rectangle {
                                         font-weight: Type.body-strong.weight;
                                         color: Tokens.text-primary;
                                     }
-                                    for prop in ContentPageState.properties : PanelField {
+                                    for prop in ContentPageState.properties : Field {
                                         label: prop.label;
                                         if prop.kind == "boolean" : Switch {
                                             text: prop.value == "true" ? "Yes" : "No";
@@ -586,7 +558,7 @@ export component ContentPageView inherits Rectangle {
                                 if root.editing : VerticalLayout {
                                     spacing: 12px;
                                     Rectangle { height: 1px; background: Tokens.border-subtle; }
-                                    PanelField {
+                                    Field {
                                         label: "Change summary";
                                         Textarea {
                                             text: ContentPageState.summary;

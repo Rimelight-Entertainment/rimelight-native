@@ -10,7 +10,7 @@ use space_client::canvas_live::LiveEvent;
 use space_proto::canvases::{
     AssetView, CanvasView, Hello, ItemState, OpAction, RoomCanvas, ServerMessage, You,
 };
-use space_ui::slint_ui::{CanvasListState, CanvasState, PageLoadState, TableRow, app_shell};
+use space_ui::slint_ui::{CanvasListState, CanvasState, PageLoadState, TableDataRow, app_shell};
 use space_ui::theme::ThemeMode;
 
 const CANVAS: &str = "11111111-1111-4111-8111-111111111111";
@@ -380,7 +380,7 @@ pub fn canvas_list_double_click_survives_pick() {
             canvas_view(TEXT, "Sketches", "2026-11-17T08:05:00Z"),
         ]),
     );
-    let names_of = |rows: &ModelRc<TableRow>| -> Vec<String> {
+    let names_of = |rows: &ModelRc<TableDataRow>| -> Vec<String> {
         (0..rows.row_count())
             .map(|i| {
                 rows.row_data(i)
@@ -406,11 +406,11 @@ pub fn canvas_list_double_click_survives_pick() {
     let rows_after = state.get_table_rows();
     let before_model = rows_before
         .as_any()
-        .downcast_ref::<VecModel<TableRow>>()
+        .downcast_ref::<VecModel<TableDataRow>>()
         .expect("the rows are the page's one model");
     let after_model = rows_after
         .as_any()
-        .downcast_ref::<VecModel<TableRow>>()
+        .downcast_ref::<VecModel<TableDataRow>>()
         .expect("the rows are the page's one model");
     assert!(
         std::ptr::eq(before_model, after_model),

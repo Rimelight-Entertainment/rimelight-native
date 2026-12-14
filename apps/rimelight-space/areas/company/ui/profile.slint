@@ -19,7 +19,7 @@ import { Field } from "@rimelight_ui/components/field.slint";
 import { Chip } from "@rimelight_ui/components/chip.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { DescriptionList } from "@rimelight_ui/components/description-list.slint";
+import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 
@@ -423,18 +423,53 @@ export component ProfilePage inherits Rectangle {
             Section {
                 title: "Work";
                 description: root.own ? "Managed by your admin." : "";
-                DescriptionList {
-                    columns: 2;
-                    items: [
-                        { term:"Title", value:root.view.title != "" ? root.view.title : "Not set" },
-                        { term:"Team", value:root.view.team != "" ? root.view.team : "Not set" },
-                        { term:"Department", value:root.view.department != "" ? root.view.department : "Not set" },
-                        { term:"Start date", value:root.view.start-date != "" ? root.view.start-date : "Not set" },
-                        { term:"Email", value:root.view.email != "" ? root.view.email : "Not set" },
-                        { term:"Work phone", value:root.view.work-phone != "" ? root.view.work-phone : "Not set" },
-                        { term:"Location", value:root.view.location != "" ? root.view.location : "Not set" },
-                        { term:"Timezone", value:root.view.timezone-label != "" ? root.view.timezone-label : "Not set" },
-                    ];
+                HorizontalLayout {
+                    spacing: Tokens.space-6;
+                    alignment: start;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        DescriptionList {
+                            DescriptionItem {
+                                term: "Title";
+                                Text { text: (root.view.title != "" ? root.view.title : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Team";
+                                Text { text: (root.view.team != "" ? root.view.team : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Department";
+                                Text { text: (root.view.department != "" ? root.view.department : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Start date";
+                                Text { text: (root.view.start-date != "" ? root.view.start-date : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        DescriptionList {
+                            DescriptionItem {
+                                term: "Email";
+                                Text { text: (root.view.email != "" ? root.view.email : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Work phone";
+                                Text { text: (root.view.work-phone != "" ? root.view.work-phone : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Location";
+                                Text { text: (root.view.location != "" ? root.view.location : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Timezone";
+                                Text { text: (root.view.timezone-label != "" ? root.view.timezone-label : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                        }
+                    }
                 }
                 Text {
                     text: "Reporting line";
@@ -486,15 +521,41 @@ export component ProfilePage inherits Rectangle {
             if !root.editing && root.view.has-personal : Section {
                 title: "Personal";
                 description: "Shown only to you, your manager chain, and HR or admins.";
-                DescriptionList {
-                    columns: 2;
-                    items: [
-                        { term:"Personal phone", value:root.view.personal-phone != "" ? root.view.personal-phone : "Not set" },
-                        { term:"Personal email", value:root.view.personal-email != "" ? root.view.personal-email : "Not set" },
-                        { term:"Address", value:root.view.address != "" ? root.view.address : "Not set" },
-                        { term:"Birthday", value:root.view.birthday != "" ? root.view.birthday : "Not set" },
-                        { term:"Emergency contact", value:root.view.emergency-contact != "" ? root.view.emergency-contact : "Not set" },
-                    ];
+                HorizontalLayout {
+                    spacing: Tokens.space-6;
+                    alignment: start;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        DescriptionList {
+                            DescriptionItem {
+                                term: "Personal phone";
+                                Text { text: (root.view.personal-phone != "" ? root.view.personal-phone : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Personal email";
+                                Text { text: (root.view.personal-email != "" ? root.view.personal-email : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Address";
+                                Text { text: (root.view.address != "" ? root.view.address : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        DescriptionList {
+                            DescriptionItem {
+                                term: "Birthday";
+                                Text { text: (root.view.birthday != "" ? root.view.birthday : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                            DescriptionItem {
+                                term: "Emergency contact";
+                                Text { text: (root.view.emergency-contact != "" ? root.view.emergency-contact : "Not set"); color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                            }
+                        }
+                    }
                 }
             }
 

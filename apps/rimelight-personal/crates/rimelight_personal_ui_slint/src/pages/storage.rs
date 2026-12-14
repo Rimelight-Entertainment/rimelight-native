@@ -26,7 +26,8 @@ use slint::{
 use crate::AppWindow;
 use crate::generated::{
     AssetsState, DriveCrumb, DriveFileItem, DriveFolderItem, DrivePendingKind, DriveRefItem,
-    DriveTagOption, DriveTargetOption, DriveUploadItem, Icons, TableRow, TransfersState, TreeRow,
+    DriveTagOption, DriveTargetOption, DriveUploadItem, Icons, TableDataRow, TransfersState,
+    TreeRow,
 };
 
 rimelight_ui_kit::wire_clipboard!(crate::AppWindow);
@@ -472,7 +473,7 @@ fn tree_selected(view: &DriveView) -> i32 {
 /// Maps the drive view, the upload queue and the thumbnails onto the page. Runs on the event loop.
 /// The list view's rows: a row per folder, then a row per file, in the order the grid's cards use. The cells are name,
 /// size, modified and type.
-fn table_rows(view: &DriveView) -> Vec<TableRow> {
+fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
     let folders = view.folders.iter().map(|row| {
         let cells: Vec<SharedString> = vec![
             text(&row.folder.name),
@@ -480,7 +481,7 @@ fn table_rows(view: &DriveView) -> Vec<TableRow> {
             text(&format_date(row.folder.created_at)),
             text("Folder"),
         ];
-        TableRow {
+        TableDataRow {
             cells: model(cells),
             selected: row.selected,
             indent: 0,
@@ -496,7 +497,7 @@ fn table_rows(view: &DriveView) -> Vec<TableRow> {
             text(&format_date(file.created_at)),
             text(&drive_ui::file_type_label(&file.name)),
         ];
-        TableRow {
+        TableDataRow {
             cells: model(cells),
             selected: row.selected,
             indent: 0,

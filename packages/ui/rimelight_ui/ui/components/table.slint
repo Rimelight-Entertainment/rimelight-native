@@ -50,7 +50,7 @@ export struct TableColumn {
     sortable: bool,
 }
 
-export struct TableRow {
+export struct TableDataRow {
     // One text per column, in column order.
     cells: [string],
     selected: bool,
@@ -62,9 +62,50 @@ export struct TableRow {
     expanded: bool,
 }
 
+// Composed table parts (the web's TableRow and TableCell). They are for a small table whose cells hold controls, where the
+// `Table` above takes text cells only. The caller sets each cell's width (or horizontal-stretch). A cell with no `text` shows
+// no text, so its children fill it. The header look lives on the cell: set `header` on each cell of a column-title row.
+
+// One row of cells, laid out left to right. `divider` draws the 1px line under it.
+export component TableRow inherits VerticalLayout {
+    in property <bool> divider: true;
+
+    HorizontalLayout {
+        height: Tokens.size-control-md;
+        spacing: Tokens.space-3;
+        @children
+    }
+
+    if root.divider : Rectangle {
+        height: 1px;
+        background: Tokens.border-subtle;
+    }
+}
+
+// One cell of a row: its text, elided when it does not fit, then any controls after it.
+export component TableCell inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> header: false;
+
+    spacing: Tokens.space-2;
+
+    if root.text != "" : Text {
+        horizontal-stretch: 1;
+        text: root.text;
+        color: root.header ? Tokens.text-muted : Tokens.text-primary;
+        font-family: root.header ? Type.caption.family : Type.body.family;
+        font-size: root.header ? Type.caption.size : Type.body.size;
+        font-weight: root.header ? Type.caption.weight : Type.body.weight;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    @children
+}
+
 export component Table inherits Rectangle {
     in property <[TableColumn]> columns;
-    in property <[TableRow]> rows;
+    in property <[TableDataRow]> rows;
     // Accessible name of the table.
     in property <string> accessible-name;
     // The row with the keyboard focus in the body. Two-way, so the caller can read or move it.

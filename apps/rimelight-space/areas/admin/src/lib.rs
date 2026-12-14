@@ -72,7 +72,7 @@ pub trait AdminCompany {
 /// the generated window, and the `admin_glue` helpers (load state, select options, table rows and columns, models).
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectOption`, `TableColumn`,
-/// `TableRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUserRow`, `AdminUsersState`, `AdminRolesState`, `RolePerson`,
+/// `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUserRow`, `AdminUsersState`, `AdminRolesState`, `RolePerson`,
 /// `AdminTypesTagsState`, `TypeRow` and `AreaRow`.
 ///
 /// The Company properties of [`AdminCompany`] (`employees-state`, `profile-state`, `teams-state`, `team-state`, `dept-state`
@@ -80,7 +80,7 @@ pub trait AdminCompany {
 #[macro_export]
 macro_rules! wire_admin {
     (
-        $AppWindow:ident, $PageLoadState:ident, $SelectOption:ident, $TableColumn:ident, $TableRow:ident, $CalendarDay:ident,
+        $AppWindow:ident, $PageLoadState:ident, $SelectOption:ident, $TableColumn:ident, $TableDataRow:ident, $CalendarDay:ident,
         $AdminRow:ident, $AdminOrgState:ident, $AdminUserRow:ident, $AdminUsersState:ident, $AdminRolesState:ident,
         $RolePerson:ident, $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident,
         $AdminMailInboxRow:ident, $AdminMailAliasRow:ident, $AdminMailTeamPick:ident, $AdminMailState:ident $(,)?
@@ -92,7 +92,7 @@ macro_rules! wire_admin {
             use super::*;
             $crate::space_page_kit::load_glue!($PageLoadState);
             $crate::space_page_kit::picker_glue!($SelectOption);
-            $crate::space_page_kit::table_glue!($TableColumn, $TableRow);
+            $crate::space_page_kit::table_glue!($TableColumn, $TableDataRow);
 
             /// A plain list as the window's model.
             pub fn model<T: Clone + 'static>(

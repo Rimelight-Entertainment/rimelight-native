@@ -9,10 +9,10 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
-import { Table, TableColumn, TableRow } from "@rimelight_ui/components/table.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
-import { DescriptionList } from "@rimelight_ui/components/description-list.slint";
+import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { MediaStatusBar, ConfirmDialog } from "widgets.slint";
@@ -72,7 +72,7 @@ export global Files {
     // The field's starting text (a name or a pattern), or the item named in the delete question.
     in property <string> dialog-text;
     in property <string> dialog-error;
-    in property <[TableRow]> batch-rows;
+    in property <[TableDataRow]> batch-rows;
     in property <string> batch-summary;
     in property <bool> batch-ok: false;
     // The details panel.
@@ -510,14 +510,30 @@ export component FilesPage inherits Rectangle {
                     }
                     Rectangle { height: Tokens.space-2; }
                     DescriptionList {
-                        items: [
-                            { term: "Type", value: Files.details-kind },
-                            { term: "Location", value: Files.details-path },
-                            { term: "Size", value: Files.details-size },
-                            { term: "Items", value: Files.details-items },
-                            { term: "Modified", value: Files.details-modified },
-                            { term: "Created", value: Files.details-created }
-                        ];
+                        DescriptionItem {
+                            term: "Type";
+                            Text { text: Files.details-kind; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                        }
+                        DescriptionItem {
+                            term: "Location";
+                            Text { text: Files.details-path; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                        }
+                        DescriptionItem {
+                            term: "Size";
+                            Text { text: Files.details-size; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                        }
+                        DescriptionItem {
+                            term: "Items";
+                            Text { text: Files.details-items; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                        }
+                        DescriptionItem {
+                            term: "Modified";
+                            Text { text: Files.details-modified; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                        }
+                        DescriptionItem {
+                            term: "Created";
+                            Text { text: Files.details-created; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; font-weight: Type.body.weight; wrap: word-wrap; }
+                        }
                     }
                 }
             }

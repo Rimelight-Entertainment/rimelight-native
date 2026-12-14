@@ -6,11 +6,12 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { DriveTagsEditor, DriveTagItem } from "@drive_ui/admin.slint";
 import {
-    AuditPanel, AuditFilterBar, AuditSavedFilters, AuditExportButtons, AuditVerifyPanel, AuditSwitch, AuditLogTable,
+    AuditPanel, AuditFilterBar, AuditSavedFilters, AuditExportButtons, AuditVerifyPanel,AuditLogTable,
     AuditStatsPanel, AuditRetentionEditor, AuditRulesEditor, AuditSchedulesEditor, AuditPurgeRow
 } from "@audit_ui/audit.slint";
 
@@ -108,10 +109,11 @@ export component AdminAuditRoute inherits VerticalLayout {
             AuditExportButtons {
                 picked(format) => { AuditPanel.export-picked(format); }
             }
-            AuditSwitch {
-                label: @tr("Live");
+            Switch {
+                text: @tr("Live");
+                accessible-name: @tr("Live");
                 checked <=> AuditPanel.live;
-                toggled(on) => { AuditPanel.live-changed(on); }
+                changed(on) => { AuditPanel.live-changed(on); }
             }
         }
         AuditVerifyPanel {
@@ -196,10 +198,11 @@ export component AdminAuditRoute inherits VerticalLayout {
                 rows: AuditPanel.retention;
                 set-days(area, days) => { AuditPanel.retention-set(area, days); }
             }
-            AuditSwitch {
-                label: @tr("Record reads of data");
+            Switch {
+                text: @tr("Record reads of data");
+                accessible-name: @tr("Record reads of data");
                 checked: AuditPanel.log-reads;
-                toggled(on) => { AuditPanel.log-reads-set(on); }
+                changed(on) => { AuditPanel.log-reads-set(on); }
             }
             AuditRulesEditor {
                 rules: AuditPanel.rules;

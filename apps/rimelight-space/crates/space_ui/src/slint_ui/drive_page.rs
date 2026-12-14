@@ -50,7 +50,7 @@ use crate::slint_ui::{
     AuditRetentionItem, AuditRowItem, AuditRuleItem, AuditScheduleItem, DriveAssignmentItem,
     DriveCrumb, DriveFileItem, DriveFolderItem, DrivePendingKind, DrivePermissionItem,
     DriveRefItem, DriveRoleItem, DriveTagItem, DriveTagOption, DriveTargetOption, DriveUploadItem,
-    Icons, SelectOption, TableRow, TransfersState, TreeRow,
+    Icons, SelectOption, TableDataRow, TransfersState, TreeRow,
 };
 
 /// How many decoded thumbnails are kept. When there are more, the ones the window no longer shows are dropped.
@@ -1274,7 +1274,7 @@ fn tree_selected(view: &DriveView) -> i32 {
 
 /// The list view's rows: a row per folder, then a row per file, in the order the grid's cards use. The cells are name,
 /// size, modified and type.
-fn table_rows(view: &DriveView) -> Vec<TableRow> {
+fn table_rows(view: &DriveView) -> Vec<TableDataRow> {
     let folders = view.folders.iter().map(|row| {
         let cells: Vec<SharedString> = vec![
             row.folder.name.clone().into(),
@@ -1282,7 +1282,7 @@ fn table_rows(view: &DriveView) -> Vec<TableRow> {
             date_text(row.folder.created_at).into(),
             "Folder".into(),
         ];
-        TableRow {
+        TableDataRow {
             cells: model(cells),
             selected: row.selected,
             indent: 0,
@@ -1297,7 +1297,7 @@ fn table_rows(view: &DriveView) -> Vec<TableRow> {
             date_text(row.file.updated_at).into(),
             drive_ui::file_type_label(&row.file.name).into(),
         ];
-        TableRow {
+        TableDataRow {
             cells: model(cells),
             selected: row.selected,
             indent: 0,

@@ -12,16 +12,18 @@
 // The text editor sits above the input layer so its TextInput receives the pointer (the input layer would otherwise cover it).
 // In a pop-out window (embedded: true) the same page draws the canvas; the main window shows only the placeholder while it is open.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, BadgeVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Badge } from "@rimelight_ui/components/badge.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
+import { AvatarGroup } from "@rimelight_ui/components/avatar-group.slint";
 import { Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { CanvasItem } from "canvas-item.slint";
 import {
-    CanvasGridLayer, CanvasPeersLayer, CanvasCropLayer, CanvasAvatars, CanvasHierarchyPanel, CanvasSlideshow,
+    CanvasGridLayer, CanvasPeersLayer, CanvasCropLayer, CanvasHierarchyPanel, CanvasSlideshow,
     CanvasAssetsDialog, CanvasWindowPicker, CanvasPoppedOut
 } from "canvas-overlays.slint";
 
@@ -32,82 +34,9 @@ export { CanvasItemView, CanvasGuide, CanvasPalette, CanvasState, CanvasMenuPane
 component CanvasHandle inherits Rectangle {
     width: 8px;
     height: 8px;
-    background: #ffffff;
+    background: Tokens.ramp-neutral-0;
     border-width: 1px;
     border-color: Tokens.accent-default;
-}
-
-// A status chip at the bottom left ("View only", "Connecting...").
-component CanvasChip inherits Rectangle {
-    in property <string> text;
-    height: Tokens.size-tag-height;
-    width: chip-label.preferred-width + 2 * Tokens.space-2;
-    background: Tokens.surface-raised;
-    border-width: 1px;
-    border-color: Tokens.border-subtle;
-    border-radius: Tokens.radius-r6;
-
-    chip-label := Text {
-        x: Tokens.space-2;
-        y: (parent.height - self.height) / 2;
-        text: root.text;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-    }
-}
-
-// A busy chip at the bottom left: a spinner and the work in progress ("Adding 3 images...").
-component CanvasBusyChip inherits Rectangle {
-    in property <string> text;
-    height: Tokens.size-tag-height;
-    width: busy-row.preferred-width;
-    background: Tokens.surface-raised;
-    border-width: 1px;
-    border-color: Tokens.border-subtle;
-    border-radius: Tokens.radius-r6;
-
-    busy-row := HorizontalLayout {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
-        padding-left: Tokens.space-2;
-        padding-right: Tokens.space-2;
-        spacing: Tokens.space-2;
-        alignment: start;
-
-        // The spinner sits in a full-height box so it centres on the text line.
-        Rectangle {
-            width: busy-spinner.preferred-width;
-            busy-spinner := Spinner {
-                y: (parent.height - self.height) / 2;
-                size: Size.sm;
-                color: UiPalette.neutral;
-            }
-        }
-        Text {
-            text: root.text;
-            color: Tokens.text-muted;
-            vertical-alignment: center;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-        }
-    }
-}
-
-// A drawing tool button in the toolbar: active while the page is in that tool, and a click selects it.
-component CanvasToolButton inherits Button {
-    // The tool name Rust knows ("rect", "ellipse", ...).
-    in property <string> tool-name;
-    variant: ButtonVariant.ghost;
-    active-variant: ButtonActiveVariant.ghost;
-    active: CanvasState.tool == root.tool-name;
-    click => {
-        CanvasState.set-tool(root.tool-name);
-    }
 }
 
 export component CanvasPage inherits Rectangle {
@@ -216,7 +145,7 @@ export component CanvasPage inherits Rectangle {
                 width: 10px;
                 height: 10px;
                 border-radius: 5px;
-                background: #ffffff;
+                background: Tokens.ramp-neutral-0;
                 border-width: 1px;
                 border-color: Tokens.accent-default;
             }
@@ -329,7 +258,7 @@ export component CanvasPage inherits Rectangle {
                 width: 48px;
                 height: 48px;
                 border-radius: 24px;
-                background: #000000.with-alpha(0.55);
+                background: Tokens.ramp-neutral-1000.with-alpha(0.55);
 
                 Image {
                     x: (parent.width - self.width) / 2;
@@ -337,7 +266,7 @@ export component CanvasPage inherits Rectangle {
                     width: 22px;
                     height: 22px;
                     source: Icons.play;
-                    colorize: #ffffff;
+                    colorize: Tokens.ramp-neutral-0;
                 }
                 TouchArea {
                     clicked => {
@@ -362,13 +291,13 @@ export component CanvasPage inherits Rectangle {
                 width: 128px;
                 height: 32px;
                 border-radius: 16px;
-                background: #000000.with-alpha(0.55);
+                background: Tokens.ramp-neutral-1000.with-alpha(0.55);
 
                 Text {
                     width: parent.width;
                     height: parent.height;
                     text: "Loading…";
-                    color: #ffffff;
+                    color: Tokens.ramp-neutral-0;
                     font-family: Type.caption.family;
                     font-size: 12px;
                     horizontal-alignment: center;
@@ -381,7 +310,7 @@ export component CanvasPage inherits Rectangle {
                 y: parent.height - self.height;
                 width: max(160px, parent.width);
                 height: 32px;
-                background: #000000.with-alpha(0.6);
+                background: Tokens.ramp-neutral-1000.with-alpha(0.6);
 
                 HorizontalLayout {
                     width: parent.width;
@@ -402,7 +331,7 @@ export component CanvasPage inherits Rectangle {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                             source: v.playing ? Icons.pause : Icons.play;
-                            colorize: #ffffff;
+                            colorize: Tokens.ramp-neutral-0;
                         }
                         TouchArea {
                             clicked => {
@@ -422,7 +351,7 @@ export component CanvasPage inherits Rectangle {
                             width: parent.width;
                             height: 4px;
                             border-radius: 2px;
-                            background: #ffffff.with-alpha(0.3);
+                            background: Tokens.ramp-neutral-0.with-alpha(0.3);
                             Rectangle {
                                 x: 0px;
                                 y: 0px;
@@ -450,7 +379,7 @@ export component CanvasPage inherits Rectangle {
                     Text {
                         vertical-alignment: center;
                         text: v.time-text;
-                        color: #ffffff;
+                        color: Tokens.ramp-neutral-0;
                         font-family: Type.caption.family;
                         font-size: 12px;
                     }
@@ -467,7 +396,7 @@ export component CanvasPage inherits Rectangle {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                             source: Icons.users;
-                            colorize: v.following ? Tokens.accent-default : #ffffff.with-alpha(0.6);
+                            colorize: v.following ? Tokens.accent-default : Tokens.ramp-neutral-0.with-alpha(0.6);
                         }
                         TouchArea {
                             clicked => {
@@ -487,7 +416,7 @@ export component CanvasPage inherits Rectangle {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                             source: Icons.repeat;
-                            colorize: v.looping ? Tokens.accent-default : #ffffff.with-alpha(0.6);
+                            colorize: v.looping ? Tokens.accent-default : Tokens.ramp-neutral-0.with-alpha(0.6);
                         }
                         TouchArea {
                             clicked => {
@@ -507,7 +436,7 @@ export component CanvasPage inherits Rectangle {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                             source: v.muted ? Icons.volume-x : Icons.volume-2;
-                            colorize: #ffffff;
+                            colorize: Tokens.ramp-neutral-0;
                         }
                         TouchArea {
                             clicked => {
@@ -644,53 +573,93 @@ export component CanvasPage inherits Rectangle {
                     height: Tokens.icon-large;
                     background: Tokens.border-subtle;
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Rectangle";
                     tooltip: "Rectangle";
                     icon: "square";
-                    tool-name: "rect";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "rect";
+                    click => {
+                        CanvasState.set-tool("rect");
+                    }
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Ellipse";
                     tooltip: "Ellipse";
                     icon: "circle";
-                    tool-name: "ellipse";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "ellipse";
+                    click => {
+                        CanvasState.set-tool("ellipse");
+                    }
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Diamond";
                     tooltip: "Diamond";
                     icon: "diamond";
-                    tool-name: "diamond";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "diamond";
+                    click => {
+                        CanvasState.set-tool("diamond");
+                    }
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Line";
                     tooltip: "Line";
                     icon: "slash";
-                    tool-name: "line";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "line";
+                    click => {
+                        CanvasState.set-tool("line");
+                    }
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Arrow";
                     tooltip: "Arrow";
                     icon: "move-up-right";
-                    tool-name: "arrow";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "arrow";
+                    click => {
+                        CanvasState.set-tool("arrow");
+                    }
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Pen";
                     tooltip: "Pen";
                     icon: "pen-tool";
-                    tool-name: "pen";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "pen";
+                    click => {
+                        CanvasState.set-tool("pen");
+                    }
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Eraser";
                     tooltip: "Eraser";
                     icon: "eraser";
-                    tool-name: "eraser";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "eraser";
+                    click => {
+                        CanvasState.set-tool("eraser");
+                    }
                 }
-                if !CanvasState.read-only : CanvasToolButton {
+                if !CanvasState.read-only : Button {
                     label: "Frame";
                     tooltip: "Frame";
                     icon: "frame";
-                    tool-name: "frame";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: CanvasState.tool == "frame";
+                    click => {
+                        CanvasState.set-tool("frame");
+                    }
                 }
                 if !CanvasState.read-only : Rectangle {
                     width: 1px;
@@ -909,8 +878,17 @@ export component CanvasPage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
 
-                if CanvasState.busy-text != "" : CanvasBusyChip {
-                    text: CanvasState.busy-text;
+                if CanvasState.busy-text != "" : HorizontalLayout {
+                    spacing: Tokens.space-1;
+                    Spinner {
+                        size: Size.sm;
+                        color: UiPalette.neutral;
+                    }
+                    Badge {
+                        label: CanvasState.busy-text;
+                        color: UiPalette.neutral;
+                        variant: BadgeVariant.outline;
+                    }
                 }
             }
 
@@ -918,22 +896,35 @@ export component CanvasPage inherits Rectangle {
                 alignment: start;
                 spacing: Tokens.space-1;
 
-                if CanvasState.read-only : CanvasChip {
-                    text: "View only";
+                if CanvasState.read-only : Badge {
+                    label: "View only";
+                    color: UiPalette.neutral;
+                    variant: BadgeVariant.outline;
                 }
-                if CanvasState.connection == "reconnecting" : CanvasChip {
-                    text: "Reconnecting...";
+                if CanvasState.connection == "reconnecting" : Badge {
+                    label: "Reconnecting...";
+                    color: UiPalette.neutral;
+                    variant: BadgeVariant.outline;
                 }
-                if CanvasState.connection == "connecting" : CanvasChip {
-                    text: "Connecting...";
+                if CanvasState.connection == "connecting" : Badge {
+                    label: "Connecting...";
+                    color: UiPalette.neutral;
+                    variant: BadgeVariant.outline;
                 }
             }
         }
 
-        // 14. Presence avatars, top right (CV.10). Kept 12px from the edges; the zoom controls are at the bottom right.
-        if CanvasState.peers.length > 0 : CanvasAvatars {
+        // 14. Presence avatars, top right (CV.10). Kept 12px from the edges; the zoom controls are at the bottom right. A
+        // peer's colour is the tint, the person being followed has the active ring, and a click follows (a second click on
+        // the one being followed stops).
+        if CanvasState.peers.length > 0 : AvatarGroup {
+            items: CanvasState.peer-avatars;
+            size: Size.sm;
             x: parent.width - self.width - 12px;
             y: 12px;
+            select(index) => {
+                CanvasState.follow(CanvasState.peers[index].following ? "" : CanvasState.peers[index].conn-id);
+            }
         }
 
         // 15. Hierarchy panel (Ctrl+J), down the right edge below the top bar.

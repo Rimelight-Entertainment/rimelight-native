@@ -1,6 +1,6 @@
 //! Self-update for installed copies (REL.2 and REL.3, decision 0047). The updater, the feed, the minimum-version check and the
 //! start-up window's logic are the shared crate `rimelight_update` (rimelight-rs). This module keeps what is Space's own: the
-//! feed, the channel, the start-up window (`space_update_slint::UpdateWindow`) and the three entry points `main` calls.
+//! feed, the channel, the start-up window (`rimelight_update_slint::UpdateWindow`) and the three entry points `main` calls.
 //!
 //! An installed copy is one that `Setup.exe` (Velopack) put under `%LOCALAPPDATA%`. `gate` runs before the app shell opens:
 //! it checks the feed, and when a newer version exists it downloads it, applies it and restarts into it, so nobody
@@ -19,8 +19,17 @@ use rimelight_update::{DEFAULT_WATCH_INTERVAL, Updater};
 /// The update feed. `RIMELIGHT_UPDATE_URL` overrides it (a local folder served over HTTP, or staging).
 const DEFAULT_FEED_URL: &str = "https://rimelight.com/v1/releases/win";
 
-// The start-up window: defines `start_up_gate(Option<Arc<Updater>>) -> bool` in this module.
-rimelight_update::update_window_gate!(space_update_slint::UpdateWindow, "Rimelight Space");
+// The start-up window: defines `start_up_gate(Option<Arc<Updater>>) -> bool` in this module. The icon is compiled into the
+// binary, so an installed copy has it.
+rimelight_update::update_window_gate!(
+    rimelight_update_slint::UpdateWindow,
+    "Rimelight Space",
+    slint::Image::load_from_svg_data(include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/logo/logo_color.svg"
+    )))
+    .unwrap_or_default(),
+);
 
 /// Runs the Velopack install, update and uninstall hooks. Must be the first call in `main`: for a hook run it does its
 /// work and exits the process. Velopack makes the shortcuts (see the pack command), so there is no hook work of our own.

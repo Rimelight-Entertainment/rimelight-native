@@ -2,6 +2,7 @@
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Error } from "@rimelight_ui/components/error.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { ActionButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 
@@ -14,10 +15,10 @@ export component FeedbackForm inherits Window {
 
     VerticalLayout {
         empty := Empty {
-            icon: Icons.mail;
+            icon: "mail";
             title: "No messages";
             description: "New messages show up here.";
-            action-label: "Compose";
+            actions: [{ label: "Compose", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "compose" }];
             action => { root.action-count += 1; }
         }
         err := Error {
@@ -31,6 +32,6 @@ export component FeedbackForm inherits Window {
     }
 
     // Test hooks: fire each button's own callback, as its click does.
-    public function click-compose() { empty.action(); }
+    public function click-compose() { empty.action("compose"); }
     public function click-retry() { err.retry(); }
 }

@@ -6,13 +6,16 @@
 use std::path::PathBuf;
 
 use rimelight_editor::editor_actions;
-use rimelight_keymap::{ActionDef, Keymap, KeymapError, Platform, SettingsRow, SettingsSection, press_chord};
+use rimelight_keymap::{
+    ActionDef, Keymap, KeymapError, Platform, SettingsRow, SettingsSection, press_chord,
+};
 use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 use space_area_content::EDITOR_KEY_PREFIX;
 
 use super::workspace::APP_FOLDER;
 use super::{
-    AppWindow, KeyboardShortcutChord, KeyboardShortcutRow, KeyboardShortcutSection, ShortcutItem, ShortcutSection,
+    AppWindow, KeyboardShortcutChord, KeyboardShortcutRow, KeyboardShortcutSection, ShortcutItem,
+    ShortcutSection,
 };
 
 /// The scope of the window's own keys. Only the Space window activates it.
@@ -57,13 +60,7 @@ fn window_actions() -> Vec<ActionDef> {
         let local = format!("switch-workspace-{number}");
         let label = format!("Switch to workspace {number}");
         let chord = format!("Ctrl+Alt+{number}");
-        actions.push(action(
-            &local,
-            "Navigation",
-            &label,
-            &[&chord],
-            &[&chord],
-        ));
+        actions.push(action(&local, "Navigation", &label, &[&chord], &[&chord]));
     }
     actions.extend([
         action(
@@ -139,20 +136,8 @@ fn window_actions() -> Vec<ActionDef> {
             &["Ctrl+Alt+Shift+W"],
             &["Ctrl+Alt+Shift+W"],
         ),
-        action(
-            "fullscreen",
-            "Window",
-            "Fullscreen",
-            &["F11"],
-            &["F11"],
-        ),
-        action(
-            "pin-on-top",
-            "Window",
-            "Pin on top",
-            &["F12"],
-            &["F12"],
-        ),
+        action("fullscreen", "Window", "Fullscreen", &["F11"], &["F11"]),
+        action("pin-on-top", "Window", "Pin on top", &["F12"], &["F12"]),
         // Android's Back key closes the topmost overlay, then steps the page history back.
         action(
             "system-back",
@@ -197,7 +182,8 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 
 /// The keybindings file in the Space app-data folder. None without an app-data folder (the defaults apply).
 fn keybindings_file() -> Option<PathBuf> {
-    rimelight_shell::workspace::app_data_dir().map(|dir| dir.join(APP_FOLDER).join("keybindings.json"))
+    rimelight_shell::workspace::app_data_dir()
+        .map(|dir| dir.join(APP_FOLDER).join("keybindings.json"))
 }
 
 /// Makes the running keymap Space's catalogue with the user's overrides on top. Call once at startup, before any window
@@ -215,7 +201,9 @@ pub fn load() {
 
 /// Makes a change to the running keymap and saves it to `keybindings.json`. Without an app-data folder the change lasts for
 /// this run only.
-fn apply_change(change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>) -> std::io::Result<()> {
+fn apply_change(
+    change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>,
+) -> std::io::Result<()> {
     match keybindings_file() {
         Some(path) => rimelight_keymap::change_current(&path, change),
         None => {
@@ -264,7 +252,11 @@ fn settings_row(row: SettingsRow) -> KeyboardShortcutRow {
 }
 
 /// Applies a keyboard change from the Settings sheet, then shows the list again with the search text it had.
-fn change_keys(ui: &AppWindow, query: &str, change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>) {
+fn change_keys(
+    ui: &AppWindow,
+    query: &str,
+    change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>,
+) {
     if let Err(err) = apply_change(change) {
         rimelight_ui_kit::toast::announce(
             rimelight_ui_kit::toast::Tone::Danger,
@@ -333,7 +325,11 @@ mod tests {
     fn defaults_parse() {
         for def in catalogue() {
             for text in def.windows.iter().chain(def.mac.iter()) {
-                assert!(Chord::parse(text).is_some(), "{} has an unparsable default {text}", def.id);
+                assert!(
+                    Chord::parse(text).is_some(),
+                    "{} has an unparsable default {text}",
+                    def.id
+                );
             }
         }
     }
@@ -349,8 +345,17 @@ mod tests {
     #[test]
     fn every_action_is_space_s_own() {
         for def in catalogue() {
-            assert!(def.id.starts_with("space."), "{} is not a space action", def.id);
-            assert!(def.scope.starts_with("space."), "{} has scope {}", def.id, def.scope);
+            assert!(
+                def.id.starts_with("space."),
+                "{} is not a space action",
+                def.id
+            );
+            assert!(
+                def.scope.starts_with("space."),
+                "{} has scope {}",
+                def.id,
+                def.scope
+            );
         }
     }
 }

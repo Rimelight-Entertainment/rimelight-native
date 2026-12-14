@@ -22,7 +22,7 @@ use rimelight_personal_nav::parse;
 use rimelight_personal_ui_slint::shell::{BackendStep, BackendUpdate, route_from_link};
 use rimelight_ui_kit::theme::Mode;
 
-// The Slint windows (ui/app.slint, compiled by build.rs): the set-up window and, on Windows, the start-up update window.
+// The Slint windows (ui/app.slint, compiled by build.rs): the set-up window.
 #[allow(unsafe_code)]
 mod windows_ui {
     slint::include_modules!();

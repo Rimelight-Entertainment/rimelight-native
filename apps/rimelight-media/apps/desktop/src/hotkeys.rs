@@ -110,7 +110,9 @@ pub fn code_of(key: &str) -> Option<Code> {
     let mut chars = key.chars();
     if let (Some(only), None) = (chars.next(), chars.next()) {
         return match only {
-            'A'..='Z' | 'a'..='z' => Some(LETTERS[(only.to_ascii_uppercase() as u8 - b'A') as usize]),
+            'A'..='Z' | 'a'..='z' => {
+                Some(LETTERS[(only.to_ascii_uppercase() as u8 - b'A') as usize])
+            }
             '0'..='9' => Some(DIGITS[(only as u8 - b'0') as usize]),
             '`' => Some(Code::Backquote),
             '-' => Some(Code::Minus),
@@ -327,7 +329,10 @@ mod tests {
     #[test]
     fn primary_modifier_is_cmd_on_mac_and_ctrl_elsewhere() {
         let chord = chord("Ctrl+Print Screen");
-        assert_eq!(modifiers_of(&chord, Platform::Other), Some(Modifiers::CONTROL));
+        assert_eq!(
+            modifiers_of(&chord, Platform::Other),
+            Some(Modifiers::CONTROL)
+        );
         assert_eq!(modifiers_of(&chord, Platform::Mac), Some(Modifiers::SUPER));
     }
 
@@ -339,8 +344,14 @@ mod tests {
             modifiers_of(&all_mods, Platform::Other),
             Some(all | Modifiers::CONTROL)
         );
-        assert_eq!(modifiers_of(&chord(" Alt+Left"), Platform::Mac), Some(Modifiers::ALT));
-        assert_eq!(modifiers_of(&chord("Shift+Tab"), Platform::Other), Some(Modifiers::SHIFT));
+        assert_eq!(
+            modifiers_of(&chord(" Alt+Left"), Platform::Mac),
+            Some(Modifiers::ALT)
+        );
+        assert_eq!(
+            modifiers_of(&chord("Shift+Tab"), Platform::Other),
+            Some(Modifiers::SHIFT)
+        );
         assert_eq!(modifiers_of(&chord("F5"), Platform::Other), None);
     }
 
@@ -365,7 +376,10 @@ mod tests {
     #[test]
     fn every_default_system_chord_maps() {
         let actions = crate::keymap::catalogue();
-        for def in actions.iter().filter(|def| def.scope == crate::keymap::SYSTEM_SCOPE) {
+        for def in actions
+            .iter()
+            .filter(|def| def.scope == crate::keymap::SYSTEM_SCOPE)
+        {
             for text in def.windows.iter().chain(def.mac.iter()) {
                 for platform in [Platform::Other, Platform::Mac] {
                     assert!(

@@ -170,7 +170,11 @@ fn keyboard_change(
     change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>,
 ) {
     if let Err(err) = rimelight_keymap::change_current(&crate::keymap::keybindings_file(), change) {
-        toast(Tone::Danger, "Couldn't save keyboard shortcuts", err.to_string());
+        toast(
+            Tone::Danger,
+            "Couldn't save keyboard shortcuts",
+            err.to_string(),
+        );
     }
     // start_hotkeys refreshes the page's other values, not the list, so the list is rebuilt after it (with the search text).
     crate::app::start_hotkeys(app);

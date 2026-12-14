@@ -689,7 +689,11 @@ pub fn editor_actions(prefix: &str) -> Vec<ActionDef> {
             &["Ctrl+Shift+Down"],
         ),
         action("add-above", "Add a block above the block", &["Ctrl+Alt+Up"]),
-        action("add-below", "Add a block below the block", &["Ctrl+Alt+Down"]),
+        action(
+            "add-below",
+            "Add a block below the block",
+            &["Ctrl+Alt+Down"],
+        ),
         action(
             "duplicate-below",
             "Duplicate the block below",
@@ -1052,7 +1056,8 @@ impl EditorController {
 
     /// The keys of a block action as the block menu shows them, from the keymap (`Ctrl+Shift+D`, or `Cmd+Shift+D` on macOS).
     pub fn block_action_shortcut(&self, action: BlockAction) -> String {
-        self.keymap.text(&format!("{}{}", self.prefix, action.local_id()))
+        self.keymap
+            .text(&format!("{}{}", self.prefix, action.local_id()))
     }
 
     pub fn locale(&self) -> &str {

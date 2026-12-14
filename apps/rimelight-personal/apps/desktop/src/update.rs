@@ -1,5 +1,6 @@
 //! Self-update for installed Windows copies. The updater, the feed and the start-up window's logic are the shared crate
-//! `rimelight_update`; this module names the Rimelight Personal feed and the window and gives `main` its three entry points.
+//! `rimelight_update`, and the window is the shared crate `rimelight_update_slint`; this module names the Rimelight Personal feed,
+//! the icon and gives `main` its three entry points.
 //!
 //! The feed is not set yet: `RIMELIGHT_PERSONAL_UPDATE_URL` names it (a Velopack HTTP feed). Until it is set, the updater is `None`
 //! and the gate lets the app start, the same as a copy run from `cargo run`.
@@ -10,9 +11,17 @@ use rimelight_update::{DEFAULT_WATCH_INTERVAL, Updater};
 
 /// The environment variable that names the update feed.
 const FEED_ENV: &str = "RIMELIGHT_PERSONAL_UPDATE_URL";
-
-// Defines `start_up_gate(Option<Arc<Updater>>) -> bool` in this module. The window is `crate::windows_ui::UpdateWindow`.
-rimelight_update::update_window_gate!(crate::windows_ui::UpdateWindow, "Rimelight Personal");
+// Defines `start_up_gate(Option<Arc<Updater>>) -> bool` in this module. The icon is compiled into the binary, so an
+// installed copy has it.
+rimelight_update::update_window_gate!(
+    rimelight_update_slint::UpdateWindow,
+    "Rimelight Personal",
+    slint::Image::load_from_svg_data(include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/logo/logo_color.svg"
+    )))
+    .unwrap_or_default(),
+);
 
 /// Runs the Velopack install, update and uninstall hooks. Must be the first call in `main`. Velopack makes the shortcuts
 /// (see the pack command), so there is no hook work of our own.

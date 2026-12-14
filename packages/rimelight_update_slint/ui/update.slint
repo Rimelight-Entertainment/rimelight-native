@@ -1,10 +1,12 @@
-// The window shown while the desktop app checks for, downloads and applies an update before it opens (REL.3).
-// It uses the system palette of the Slint style, not the app's design tokens: it runs before the app shell exists.
+// The start-up update window, shared by the Rimelight desktop apps (Space and Personal). It is shown while the app checks for,
+// downloads and applies an update before it opens (REL.3). The app sets `heading` and `app-icon` (see rimelight_update's
+// update_window_gate!). It uses the system palette of the Slint style, not the app's design tokens: it runs before the app shell
+// exists, so the design tokens are not available yet.
 import { Button, Palette, ProgressIndicator } from "std-widgets.slint";
 
 export component UpdateWindow inherits Window {
-    icon: @image-url("../../../assets/logo/logo_color.svg");
-    in property <string> heading: "Rimelight Space";
+    in property <image> app-icon;
+    in property <string> heading;
     in property <string> status: "Checking for updates";
     // 0 to 1; a negative value shows an indeterminate bar.
     in property <float> progress: -1;
@@ -12,7 +14,11 @@ export component UpdateWindow inherits Window {
     callback retry();
     callback quit();
 
-    title: "Rimelight Space";
+    // This window runs before the design tokens exist, so the failed-state colour is named here. It is the only raw colour.
+    property <color> failed-color: #d14343;
+
+    icon: root.app-icon;
+    title: root.heading;
     preferred-width: 440px;
     preferred-height: 220px;
     min-width: 440px;
@@ -35,7 +41,7 @@ export component UpdateWindow inherits Window {
             text: root.status;
             wrap: word-wrap;
             font-size: 14px;
-            color: root.failed ? #d14343 : Palette.foreground;
+            color: root.failed ? root.failed-color : Palette.foreground;
         }
 
         if !root.failed: ProgressIndicator {

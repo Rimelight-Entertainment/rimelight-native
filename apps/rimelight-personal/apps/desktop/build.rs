@@ -1,13 +1,12 @@
-// Compiles the start-up update window (ui/update.slint) on Windows, the only Slint markup this app ships. The app shell and
-// every page are compiled by crates/rimelight_personal_ui_slint.
+// Compiles the set-up window (ui/setup.slint) on Windows. The start-up update window is the shared crate rimelight_update_slint,
+// and the app shell and every page are compiled by crates/rimelight_personal_ui_slint.
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=slint-project.json");
-    println!("cargo::rerun-if-changed=ui/update.slint");
     println!("cargo::rerun-if-changed=ui/setup.slint");
     println!("cargo::rerun-if-changed=ui/app.slint");
-    // Both windows are compiled from ui/app.slint, so one generated module holds them. The project file names that entry
-    // and sets the edition and the experimental features.
+    // The window is compiled from ui/app.slint. The project file names that entry and sets the edition and the
+    // experimental features.
     slint_build::compile_with_config(
         "slint-project.json",
         slint_build::CompilerConfiguration::new(),

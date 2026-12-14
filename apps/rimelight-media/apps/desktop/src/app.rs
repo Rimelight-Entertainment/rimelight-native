@@ -695,10 +695,10 @@ fn on_key(app: &Rc<App>, text: &str, ctrl: bool, shift: bool, alt: bool, meta: b
         return true;
     }
     let page = app.ui.global::<ui::Shell>().get_page();
-    if let Some(id) = window_id {
-        if media_key(app, id, page.as_str(), chord.mods.shift) {
-            return true;
-        }
+    if let Some(id) = window_id
+        && media_key(app, id, page.as_str(), chord.mods.shift)
+    {
+        return true;
     }
     match page.as_str() {
         "image" => viewer::on_key(app, &chord),

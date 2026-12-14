@@ -850,12 +850,10 @@ const ORDER: &[Entry] = &[
         id: "shell/shortcuts-dialog",
         title: "Shortcuts dialog",
         section: Section::Shell,
-        variants: &[
-            Variant {
-                name: "open",
-                after_render: AfterRender::OpenPopover,
-            },
-        ],
+        variants: &[Variant {
+            name: "open",
+            after_render: AfterRender::OpenPopover,
+        }],
     }),
     Entry::Own(Story {
         id: "shell/more-drawer",

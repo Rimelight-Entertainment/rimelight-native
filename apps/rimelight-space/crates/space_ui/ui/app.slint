@@ -11,7 +11,7 @@
 //
 // Draw order. The top bar is drawn after the page area, so its tooltips and popovers draw over the tab strip and the page.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Rail, RailItem, RailBadge } from "@rimelight_shell/components/rail.slint";
 import { Sidebar, SidebarItem, ProjectChoice, SidebarSize } from "@rimelight_shell/components/sidebar.slint";
@@ -1462,20 +1462,20 @@ export component AppWindow inherits Window {
                             // No workspace open (B2): the empty state offers one. Nothing else is shown in the page area.
                             if !root.overlay-open && root.no-workspace : Empty {
                                 vertical-stretch: 1;
-                                icon: Icons.app-window;
+                                icon: "app-window";
                                 title: "No workspace open";
                                 description: "Open a workspace to start working.";
-                                action-label: "New workspace";
+                                actions: [{ label: "New workspace", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "new-workspace" }];
                                 action => { root.new-workspace-requested(); }
                             }
 
                             // No open tab: the empty state below stands in for the page header and body.
                             if !root.overlay-open && !root.no-workspace && root.open-tabs.length == 0 : Empty {
                                 vertical-stretch: 1;
-                                icon: Icons.app-window;
+                                icon: "app-window";
                                 title: "No open pages";
                                 description: "Open a page from the rail, the sidebar or Ctrl+K.";
-                                action-label: "Open Dashboard";
+                                actions: [{ label: "Open Dashboard", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "open-dashboard" }];
                                 action => { root.open-home-clicked(); }
                             }
 
@@ -1543,10 +1543,11 @@ export component AppWindow inherits Window {
                                             width: parent.body-width;
                                             icon: tile.icon;
                                             title: root.empty-title;
-                                            description: root.empty-description;
                                             // A short group keeps the icon and the title only, so the card never overruns the group.
-                                            // The header takes about 180px above the body, so a group under about 380px keeps the short card.
-                                            compact: (tile.h * 1px - Tokens.size-control-md) < 380px;
+                                            // The header takes about 180px above the body, so a group under about 380px gets the short card:
+                                            // a tighter class, and no description.
+                                            class: (tile.h * 1px - Tokens.size-control-md) < 380px ? "p-2 gap-2" : "";
+                                            description: (tile.h * 1px - Tokens.size-control-md) < 380px ? "" : root.empty-description;
                                         }
 
                                         // Home > Dashboard (S2): the cards that have a backend today. It loads when it appears.

@@ -2209,10 +2209,11 @@ pub fn on_key(app: &Rc<App>, chord: &Chord) -> bool {
             }
             return true;
         }
-        if mode == "markup" && app.view.borrow().text_at.is_none() {
-            if let Some(mid) = keymap.lookup(&[crate::keymap::MARKUP_SCOPE], chord) {
-                return markup_key(app, mid);
-            }
+        if mode == "markup"
+            && app.view.borrow().text_at.is_none()
+            && let Some(mid) = keymap.lookup(&[crate::keymap::MARKUP_SCOPE], chord)
+        {
+            return markup_key(app, mid);
         }
         return false;
     }

@@ -221,8 +221,9 @@ impl Updater {
     }
 }
 
-/// Expands to the start-up update window for an app (Rimelight Space, REL.3). `$window` is the app's Slint window type
-/// with the properties `status`, `progress`, `failed` and the callbacks `retry` and `quit` (see its `.slint` file).
+/// Expands to the start-up update window for an app (Rimelight Space and Personal, REL.3). `$window` is the shared
+/// `rimelight_update_slint::UpdateWindow` (`ui/update.slint`). `$product` is the app's name, shown as the window's heading
+/// and title. `$icon` is the app's icon as a `slint::Image`, evaluated each time the gate runs.
 ///
 /// The expansion defines `start_up_gate(updater) -> bool`: with no updater (a copy that is not installed) it returns
 /// `true` at once; otherwise it shows `$window`, runs [`Updater::check_and_apply`] on a worker thread, and returns `true`
@@ -232,11 +233,15 @@ impl Updater {
 /// `::rimelight_platform`):
 ///
 /// ```ignore
-/// rimelight_update::update_window_gate!(rimelight_update_slint::UpdateWindow, "Rimelight Space");
+/// rimelight_update::update_window_gate!(
+///     rimelight_update_slint::UpdateWindow,
+///     "Rimelight Space",
+///     slint::Image::load_from_path(path).unwrap_or_default(),
+/// );
 /// ```
 #[macro_export]
 macro_rules! update_window_gate {
-    ($window:path, $product:expr $(,)?) => {
+    ($window:path, $product:expr, $icon:expr $(,)?) => {
         /// Shows one step of the check in the update window.
         fn __update_show(ui: &$window, step: &$crate::Step) {
             ui.set_failed(false);
@@ -308,6 +313,8 @@ macro_rules! update_window_gate {
                     return false;
                 }
             };
+            window.set_heading($product.into());
+            window.set_app_icon($icon);
             let passed = ::std::sync::Arc::new(::std::sync::atomic::AtomicBool::new(false));
             {
                 let weak = window.as_weak();

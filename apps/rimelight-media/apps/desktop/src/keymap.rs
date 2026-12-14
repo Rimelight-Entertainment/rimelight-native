@@ -47,7 +47,13 @@ pub fn catalogue() -> Vec<ActionDef> {
 
 fn window_actions() -> Vec<ActionDef> {
     vec![
-        same("media.open-file", WINDOW_SCOPE, "Everywhere", "Open a file", &["Ctrl+O"]),
+        same(
+            "media.open-file",
+            WINDOW_SCOPE,
+            "Everywhere",
+            "Open a file",
+            &["Ctrl+O"],
+        ),
         same(
             "media.new-canvas",
             WINDOW_SCOPE,
@@ -62,8 +68,20 @@ fn window_actions() -> Vec<ActionDef> {
             "Paste the clipboard picture as a new canvas",
             &["Ctrl+V"],
         ),
-        same("media.fullscreen", WINDOW_SCOPE, "Everywhere", "Full screen", &["F11"]),
-        same("media.pin", WINDOW_SCOPE, "Everywhere", "Pin the window on top, or unpin it", &["F12"]),
+        same(
+            "media.fullscreen",
+            WINDOW_SCOPE,
+            "Everywhere",
+            "Full screen",
+            &["F11"],
+        ),
+        same(
+            "media.pin",
+            WINDOW_SCOPE,
+            "Everywhere",
+            "Pin the window on top, or unpin it",
+            &["F12"],
+        ),
         same(
             "media.escape",
             WINDOW_SCOPE,
@@ -71,7 +89,13 @@ fn window_actions() -> Vec<ActionDef> {
             "Leave full screen, or leave the mode you are in",
             &["Escape"],
         ),
-        same("media.tab", WINDOW_SCOPE, "Everywhere", "Next or previous tab", &["Tab", "Shift+Tab"]),
+        same(
+            "media.tab",
+            WINDOW_SCOPE,
+            "Everywhere",
+            "Next or previous tab",
+            &["Tab", "Shift+Tab"],
+        ),
         same(
             "media.show-shortcuts",
             WINDOW_SCOPE,
@@ -85,7 +109,13 @@ fn window_actions() -> Vec<ActionDef> {
 /// The picture tab. Shift is part of a chord: a shifted arrow or key with no entry here does nothing.
 fn image_actions() -> Vec<ActionDef> {
     vec![
-        same("media.image.previous", IMAGE_SCOPE, "Image", "Previous picture in the folder", &["Left", "PgUp"]),
+        same(
+            "media.image.previous",
+            IMAGE_SCOPE,
+            "Image",
+            "Previous picture in the folder",
+            &["Left", "PgUp"],
+        ),
         same(
             "media.image.next",
             IMAGE_SCOPE,
@@ -93,20 +123,86 @@ fn image_actions() -> Vec<ActionDef> {
             "Next picture in the folder (animated: Space plays or pauses)",
             &["Right", "PgDn", "Space"],
         ),
-        same("media.image.first", IMAGE_SCOPE, "Image", "First picture in the folder", &["Home"]),
-        same("media.image.last", IMAGE_SCOPE, "Image", "Last picture in the folder", &["End"]),
-        same("media.image.anim-back", IMAGE_SCOPE, "Image", "Previous frame of an animated picture", &[","]),
-        same("media.image.anim-forward", IMAGE_SCOPE, "Image", "Next frame of an animated picture", &["."]),
-        same("media.image.zoom-in", IMAGE_SCOPE, "Image", "Zoom in", &["+", "="]),
-        same("media.image.zoom-out", IMAGE_SCOPE, "Image", "Zoom out", &["-"]),
-        same("media.image.fit", IMAGE_SCOPE, "Image", "Fit to the window", &["0"]),
-        same("media.image.actual-size", IMAGE_SCOPE, "Image", "Actual size (100%)", &["1"]),
+        same(
+            "media.image.first",
+            IMAGE_SCOPE,
+            "Image",
+            "First picture in the folder",
+            &["Home"],
+        ),
+        same(
+            "media.image.last",
+            IMAGE_SCOPE,
+            "Image",
+            "Last picture in the folder",
+            &["End"],
+        ),
+        same(
+            "media.image.anim-back",
+            IMAGE_SCOPE,
+            "Image",
+            "Previous frame of an animated picture",
+            &[","],
+        ),
+        same(
+            "media.image.anim-forward",
+            IMAGE_SCOPE,
+            "Image",
+            "Next frame of an animated picture",
+            &["."],
+        ),
+        same(
+            "media.image.zoom-in",
+            IMAGE_SCOPE,
+            "Image",
+            "Zoom in",
+            &["+", "="],
+        ),
+        same(
+            "media.image.zoom-out",
+            IMAGE_SCOPE,
+            "Image",
+            "Zoom out",
+            &["-"],
+        ),
+        same(
+            "media.image.fit",
+            IMAGE_SCOPE,
+            "Image",
+            "Fit to the window",
+            &["0"],
+        ),
+        same(
+            "media.image.actual-size",
+            IMAGE_SCOPE,
+            "Image",
+            "Actual size (100%)",
+            &["1"],
+        ),
         same("media.image.rotate", IMAGE_SCOPE, "Image", "Rotate", &["R"]),
         same("media.image.crop", IMAGE_SCOPE, "Image", "Crop", &["C"]),
         same("media.image.markup", IMAGE_SCOPE, "Image", "Markup", &["M"]),
-        same("media.image.info", IMAGE_SCOPE, "Image", "Show or hide the details", &["I"]),
-        same("media.image.slideshow", IMAGE_SCOPE, "Image", "Start or stop the slideshow", &["S"]),
-        same("media.image.delete", IMAGE_SCOPE, "Image", "Delete the picture", &["Delete"]),
+        same(
+            "media.image.info",
+            IMAGE_SCOPE,
+            "Image",
+            "Show or hide the details",
+            &["I"],
+        ),
+        same(
+            "media.image.slideshow",
+            IMAGE_SCOPE,
+            "Image",
+            "Start or stop the slideshow",
+            &["S"],
+        ),
+        same(
+            "media.image.delete",
+            IMAGE_SCOPE,
+            "Image",
+            "Delete the picture",
+            &["Delete"],
+        ),
         same(
             "media.image.apply",
             IMAGE_SCOPE,
@@ -114,13 +210,55 @@ fn image_actions() -> Vec<ActionDef> {
             "Apply the crop, markup or resize you are making",
             &["Enter"],
         ),
-        same("media.image.copy", IMAGE_SCOPE, "Image", "Copy the picture", &["Ctrl+C"]),
-        same("media.image.paste", IMAGE_SCOPE, "Image", "Paste a picture or text", &["Ctrl+V"]),
-        same("media.image.save", IMAGE_SCOPE, "Image", "Save", &["Ctrl+S"]),
-        same("media.image.save-as", IMAGE_SCOPE, "Image", "Save as", &["Ctrl+Shift+S"]),
-        same("media.image.undo", IMAGE_SCOPE, "Image", "Undo", &["Ctrl+Z"]),
-        same("media.image.redo", IMAGE_SCOPE, "Image", "Redo", &["Ctrl+Shift+Z", "Ctrl+Y"]),
-        same("media.image.print", IMAGE_SCOPE, "Image", "Print", &["Ctrl+P"]),
+        same(
+            "media.image.copy",
+            IMAGE_SCOPE,
+            "Image",
+            "Copy the picture",
+            &["Ctrl+C"],
+        ),
+        same(
+            "media.image.paste",
+            IMAGE_SCOPE,
+            "Image",
+            "Paste a picture or text",
+            &["Ctrl+V"],
+        ),
+        same(
+            "media.image.save",
+            IMAGE_SCOPE,
+            "Image",
+            "Save",
+            &["Ctrl+S"],
+        ),
+        same(
+            "media.image.save-as",
+            IMAGE_SCOPE,
+            "Image",
+            "Save as",
+            &["Ctrl+Shift+S"],
+        ),
+        same(
+            "media.image.undo",
+            IMAGE_SCOPE,
+            "Image",
+            "Undo",
+            &["Ctrl+Z"],
+        ),
+        same(
+            "media.image.redo",
+            IMAGE_SCOPE,
+            "Image",
+            "Redo",
+            &["Ctrl+Shift+Z", "Ctrl+Y"],
+        ),
+        same(
+            "media.image.print",
+            IMAGE_SCOPE,
+            "Image",
+            "Print",
+            &["Ctrl+P"],
+        ),
     ]
 }
 
@@ -128,20 +266,56 @@ fn image_actions() -> Vec<ActionDef> {
 fn markup_actions() -> Vec<ActionDef> {
     const GROUP: &str = "Markup and canvas tools";
     vec![
-        same("media.markup.delete", MARKUP_SCOPE, GROUP, "Delete the selected mark", &["Delete"]),
+        same(
+            "media.markup.delete",
+            MARKUP_SCOPE,
+            GROUP,
+            "Delete the selected mark",
+            &["Delete"],
+        ),
         same("media.markup.select", MARKUP_SCOPE, GROUP, "Select", &["V"]),
         same("media.markup.hand", MARKUP_SCOPE, GROUP, "Hand", &["H"]),
         same("media.markup.pen", MARKUP_SCOPE, GROUP, "Pen", &["P"]),
-        same("media.markup.highlighter", MARKUP_SCOPE, GROUP, "Highlighter", &["Y"]),
+        same(
+            "media.markup.highlighter",
+            MARKUP_SCOPE,
+            GROUP,
+            "Highlighter",
+            &["Y"],
+        ),
         same("media.markup.arrow", MARKUP_SCOPE, GROUP, "Arrow", &["A"]),
         same("media.markup.box", MARKUP_SCOPE, GROUP, "Box", &["R"]),
-        same("media.markup.ellipse", MARKUP_SCOPE, GROUP, "Ellipse", &["O"]),
+        same(
+            "media.markup.ellipse",
+            MARKUP_SCOPE,
+            GROUP,
+            "Ellipse",
+            &["O"],
+        ),
         same("media.markup.line", MARKUP_SCOPE, GROUP, "Line", &["L"]),
         same("media.markup.text", MARKUP_SCOPE, GROUP, "Text", &["T"]),
         same("media.markup.eraser", MARKUP_SCOPE, GROUP, "Eraser", &["E"]),
-        same("media.markup.eyedropper", MARKUP_SCOPE, GROUP, "Eyedropper", &["I"]),
-        same("media.markup.bucket", MARKUP_SCOPE, GROUP, "Paint bucket", &["G"]),
-        same("media.markup.fill", MARKUP_SCOPE, GROUP, "Fill shapes on or off", &["F"]),
+        same(
+            "media.markup.eyedropper",
+            MARKUP_SCOPE,
+            GROUP,
+            "Eyedropper",
+            &["I"],
+        ),
+        same(
+            "media.markup.bucket",
+            MARKUP_SCOPE,
+            GROUP,
+            "Paint bucket",
+            &["G"],
+        ),
+        same(
+            "media.markup.fill",
+            MARKUP_SCOPE,
+            GROUP,
+            "Fill shapes on or off",
+            &["F"],
+        ),
     ]
 }
 
@@ -149,12 +323,26 @@ fn markup_actions() -> Vec<ActionDef> {
 fn player_actions() -> Vec<ActionDef> {
     const GROUP: &str = "Audio and video";
     let p = |id: &str, label: &str, chords: &[&str]| {
-        same(&format!("media.player.{id}"), PLAYER_SCOPE, GROUP, label, chords)
+        same(
+            &format!("media.player.{id}"),
+            PLAYER_SCOPE,
+            GROUP,
+            label,
+            chords,
+        )
     };
     vec![
         p("toggle-play", "Play or pause", &["Space", "K"]),
-        p("seek-back", "Back 5 seconds (Shift: 30 seconds)", &["Left", "Shift+Left"]),
-        p("seek-forward", "Forward 5 seconds (Shift: 30 seconds)", &["Right", "Shift+Right"]),
+        p(
+            "seek-back",
+            "Back 5 seconds (Shift: 30 seconds)",
+            &["Left", "Shift+Left"],
+        ),
+        p(
+            "seek-forward",
+            "Forward 5 seconds (Shift: 30 seconds)",
+            &["Right", "Shift+Right"],
+        ),
         p("volume-up", "Volume up", &["Up"]),
         p("volume-down", "Volume down", &["Down"]),
         p("slower", "Slower playback", &["[", "-"]),
@@ -182,10 +370,22 @@ fn text_actions() -> Vec<ActionDef> {
     const GROUP: &str = "Text";
     vec![
         same("media.text.save", TEXT_SCOPE, GROUP, "Save", &["Ctrl+S"]),
-        same("media.text.save-as", TEXT_SCOPE, GROUP, "Save as", &["Ctrl+Shift+S"]),
+        same(
+            "media.text.save-as",
+            TEXT_SCOPE,
+            GROUP,
+            "Save as",
+            &["Ctrl+Shift+S"],
+        ),
         same("media.text.find", TEXT_SCOPE, GROUP, "Find", &["Ctrl+F"]),
         same("media.text.undo", TEXT_SCOPE, GROUP, "Undo", &["Ctrl+Z"]),
-        same("media.text.redo", TEXT_SCOPE, GROUP, "Redo", &["Ctrl+Shift+Z", "Ctrl+Y"]),
+        same(
+            "media.text.redo",
+            TEXT_SCOPE,
+            GROUP,
+            "Redo",
+            &["Ctrl+Shift+Z", "Ctrl+Y"],
+        ),
     ]
 }
 
@@ -193,16 +393,64 @@ fn text_actions() -> Vec<ActionDef> {
 fn files_actions() -> Vec<ActionDef> {
     const GROUP: &str = "Files";
     vec![
-        same("media.files.rename", FILES_SCOPE, GROUP, "Rename the selected file", &["F2"]),
-        same("media.files.delete", FILES_SCOPE, GROUP, "Delete to the Recycle Bin", &["Delete"]),
-        same("media.files.up", FILES_SCOPE, GROUP, "Select the row above", &["Up"]),
-        same("media.files.down", FILES_SCOPE, GROUP, "Select the row below", &["Down"]),
-        same("media.files.open", FILES_SCOPE, GROUP, "Open the selected item", &["Enter"]),
-        same("media.files.parent", FILES_SCOPE, GROUP, "Up to the parent folder", &["Backspace"]),
+        same(
+            "media.files.rename",
+            FILES_SCOPE,
+            GROUP,
+            "Rename the selected file",
+            &["F2"],
+        ),
+        same(
+            "media.files.delete",
+            FILES_SCOPE,
+            GROUP,
+            "Delete to the Recycle Bin",
+            &["Delete"],
+        ),
+        same(
+            "media.files.up",
+            FILES_SCOPE,
+            GROUP,
+            "Select the row above",
+            &["Up"],
+        ),
+        same(
+            "media.files.down",
+            FILES_SCOPE,
+            GROUP,
+            "Select the row below",
+            &["Down"],
+        ),
+        same(
+            "media.files.open",
+            FILES_SCOPE,
+            GROUP,
+            "Open the selected item",
+            &["Enter"],
+        ),
+        same(
+            "media.files.parent",
+            FILES_SCOPE,
+            GROUP,
+            "Up to the parent folder",
+            &["Backspace"],
+        ),
         same("media.files.copy", FILES_SCOPE, GROUP, "Copy", &["Ctrl+C"]),
         same("media.files.cut", FILES_SCOPE, GROUP, "Cut", &["Ctrl+X"]),
-        same("media.files.paste", FILES_SCOPE, GROUP, "Paste", &["Ctrl+V"]),
-        same("media.files.undo", FILES_SCOPE, GROUP, "Undo the last file change", &["Ctrl+Z"]),
+        same(
+            "media.files.paste",
+            FILES_SCOPE,
+            GROUP,
+            "Paste",
+            &["Ctrl+V"],
+        ),
+        same(
+            "media.files.undo",
+            FILES_SCOPE,
+            GROUP,
+            "Undo the last file change",
+            &["Ctrl+Z"],
+        ),
     ]
 }
 
@@ -210,7 +458,13 @@ fn files_actions() -> Vec<ActionDef> {
 fn capture_actions() -> Vec<ActionDef> {
     const GROUP: &str = "Snip";
     vec![
-        same("media.capture.cancel", CAPTURE_SCOPE, GROUP, "Cancel the snip", &["Escape"]),
+        same(
+            "media.capture.cancel",
+            CAPTURE_SCOPE,
+            GROUP,
+            "Cancel the snip",
+            &["Escape"],
+        ),
         same(
             "media.capture.confirm",
             CAPTURE_SCOPE,
@@ -232,7 +486,13 @@ fn system_actions() -> Vec<ActionDef> {
             "Snip an area (or a window, or the whole screen)",
             &["Print Screen"],
         ),
-        same("media.system.snip-window", SYSTEM_SCOPE, GROUP, "Snip a window", &["Alt+Print Screen"]),
+        same(
+            "media.system.snip-window",
+            SYSTEM_SCOPE,
+            GROUP,
+            "Snip a window",
+            &["Alt+Print Screen"],
+        ),
         same(
             "media.system.snip-screen",
             SYSTEM_SCOPE,
@@ -293,7 +553,13 @@ pub fn shortcut_sections(page: &str) -> ModelRc<ShortcutSection> {
                 .collect(),
         ),
     };
-    model(keymap.dialog_sections(&scopes).into_iter().map(section_of).collect())
+    model(
+        keymap
+            .dialog_sections(&scopes)
+            .into_iter()
+            .map(section_of)
+            .collect(),
+    )
 }
 
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
@@ -333,7 +599,11 @@ mod tests {
     fn defaults_parse() {
         for def in catalogue() {
             for text in def.windows.iter().chain(def.mac.iter()) {
-                assert!(Chord::parse(text).is_some(), "{} has an unparsable default {text}", def.id);
+                assert!(
+                    Chord::parse(text).is_some(),
+                    "{} has an unparsable default {text}",
+                    def.id
+                );
             }
         }
     }
@@ -349,8 +619,17 @@ mod tests {
     #[test]
     fn every_action_is_media_s_own() {
         for def in catalogue() {
-            assert!(def.id.starts_with("media."), "{} is not a media action", def.id);
-            assert!(def.scope.starts_with("media."), "{} has scope {}", def.id, def.scope);
+            assert!(
+                def.id.starts_with("media."),
+                "{} is not a media action",
+                def.id
+            );
+            assert!(
+                def.scope.starts_with("media."),
+                "{} has scope {}",
+                def.id,
+                def.scope
+            );
         }
     }
 
@@ -358,9 +637,21 @@ mod tests {
     fn the_new_media_scopes_and_redo_are_bound() {
         let keymap = Keymap::new(catalogue(), Platform::Other);
         let shift_z = Chord::parse("Ctrl+Shift+Z").unwrap();
-        assert_eq!(keymap.lookup(&[IMAGE_SCOPE], &shift_z), Some("media.image.redo"));
-        assert_eq!(keymap.lookup(&[FILES_SCOPE], &Chord::parse("Ctrl+C").unwrap()), Some("media.files.copy"));
-        assert_eq!(keymap.lookup(&[CAPTURE_SCOPE], &Chord::parse("Escape").unwrap()), Some("media.capture.cancel"));
-        assert_eq!(keymap.lookup(&[WINDOW_SCOPE], &Chord::parse("Ctrl+?").unwrap()), Some("media.show-shortcuts"));
+        assert_eq!(
+            keymap.lookup(&[IMAGE_SCOPE], &shift_z),
+            Some("media.image.redo")
+        );
+        assert_eq!(
+            keymap.lookup(&[FILES_SCOPE], &Chord::parse("Ctrl+C").unwrap()),
+            Some("media.files.copy")
+        );
+        assert_eq!(
+            keymap.lookup(&[CAPTURE_SCOPE], &Chord::parse("Escape").unwrap()),
+            Some("media.capture.cancel")
+        );
+        assert_eq!(
+            keymap.lookup(&[WINDOW_SCOPE], &Chord::parse("Ctrl+?").unwrap()),
+            Some("media.show-shortcuts")
+        );
     }
 }

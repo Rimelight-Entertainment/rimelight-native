@@ -640,7 +640,6 @@ impl Tabs {
         self.schedule_save();
         let phone = ui.get_phone();
         let (width, height) = self.area.get();
-        let icons = ui.global::<Icons>();
         let mut groups = Vec::new();
         let mut bars = Vec::new();
         let mut handles = Vec::new();
@@ -677,10 +676,11 @@ impl Tabs {
                     let tabs_model = self.group_tab_model(rect.id.0 as i32);
                     replace_rows(&tabs_model, items.clone());
                     let pinned = pages.pinned_count();
-                    let image = pages
+                    // The active page's icon name, which the tile draws through Icons.icon-for.
+                    let icon_name: SharedString = pages
                         .route(pages.active)
                         .and_then(|route| parse(&route))
-                        .map(|matched| icon(&icons, matched.page.icon()))
+                        .map(|matched| matched.page.icon().into())
                         .unwrap_or_default();
                     // The group's own page header, from its active page (the same values `show_route` sets for the focused page).
                     let active_route = pages
@@ -710,7 +710,7 @@ impl Tabs {
                         w: rect.w,
                         h: rect.h,
                         focused: is_focused,
-                        icon: image,
+                        icon: icon_name,
                         tabs: ModelRc::new(tabs_model),
                         active: pages.active as i32,
                         pinned_count: pinned as i32,

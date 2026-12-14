@@ -15,6 +15,7 @@ pub mod layout;
 pub mod view;
 pub mod webview;
 
+pub use controller::editor_actions;
 pub use controller::{
     AddBlockRow, BlockAction, BlockMenuView, CommentPanelView, CommentRequest, CommentRow,
     CommentView, ControllerEffect, DriveFileState, DrivePickerCommand, DrivePickerListing,
@@ -24,7 +25,6 @@ pub use controller::{
     drive_uri, insert_catalogue, parse_drive_uri, registry_field_specs,
 };
 pub use rimelight_content::sync::RemoteCursor;
-pub use controller::editor_actions;
 pub use rimelight_keymap::{ActionDef, Keymap, Platform, current as keymap_current};
 pub use view::{
     DriveBadge, DriveRowView, RadarSeriesView, RadarView, RowView, font_size, to_markdown,

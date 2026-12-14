@@ -2357,18 +2357,50 @@ mod tests {
     #[test]
     fn separator_compounds_set_thickness_and_margin() {
         let variants = "orientation=horizontal color=primary size=md type=solid position=center";
-        let rule = resolve_box("separator", "border", variants, "", &idle(), &idle(), &light());
+        let rule = resolve_box(
+            "separator",
+            "border",
+            variants,
+            "",
+            &idle(),
+            &idle(),
+            &light(),
+        );
         assert_eq!(rule.border_sides, [3.0, 0.0, 0.0, 0.0]);
-        let middle = resolve_box("separator", "container", variants, "", &idle(), &idle(), &light());
+        let middle = resolve_box(
+            "separator",
+            "container",
+            variants,
+            "",
+            &idle(),
+            &idle(),
+            &light(),
+        );
         assert_eq!(middle.margin, [0.0, 12.0, 0.0, 12.0]);
         let vertical = "orientation=vertical color=primary size=md type=solid position=center";
-        let rule = resolve_box("separator", "border", vertical, "", &idle(), &idle(), &light());
+        let rule = resolve_box(
+            "separator",
+            "border",
+            vertical,
+            "",
+            &idle(),
+            &idle(),
+            &light(),
+        );
         assert_eq!(rule.border_sides, [0.0, 0.0, 0.0, 3.0]);
     }
 
     #[test]
     fn kbd_min_width_and_label_leading() {
-        let key = resolve_box("kbd", "root", "variant=outline color=primary size=md", "", &idle(), &idle(), &light());
+        let key = resolve_box(
+            "kbd",
+            "root",
+            "variant=outline color=primary size=md",
+            "",
+            &idle(),
+            &idle(),
+            &light(),
+        );
         assert_eq!((key.min_width, key.height), (20.0, 20.0));
         let label = resolve_text("label", "root", "size=md", "", &idle(), &idle(), &light());
         assert_eq!((label.font_size, label.line_height), (14.0, 14.0));

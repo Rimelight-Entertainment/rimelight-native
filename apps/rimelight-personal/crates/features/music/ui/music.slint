@@ -5,7 +5,7 @@
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and Icons.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ActionButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -329,7 +329,7 @@ export component MusicPage inherits VerticalLayout {
                 if root.exercises.length == 0 : Empty {
                     title: @tr("No exercises added yet");
                     description: @tr("Add drills, scales, and speed exercises to track your BPM progress.");
-                    action-label: @tr("Add First Exercise");
+                    actions: [{ label: @tr("Add First Exercise"), icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "add" }];
                     action => { root.music-exercise-add-requested(); }
                 }
                 for row in root.exercises : HorizontalLayout {
@@ -445,7 +445,7 @@ export component MusicPage inherits VerticalLayout {
                 if root.piece-count == 0 : Empty {
                     title: @tr("No repertoire pieces found");
                     description: @tr("Add classical pieces, songs, solos, or etudes to your repertoire list.");
-                    action-label: @tr("Add First Piece");
+                    actions: [{ label: @tr("Add First Piece"), icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "add" }];
                     action => { root.music-piece-add-requested(); }
                 }
                 if root.piece-count > 0 && root.pieces.length == 0 : Empty {

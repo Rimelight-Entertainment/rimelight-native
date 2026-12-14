@@ -131,13 +131,7 @@ fn window_actions() -> Vec<ActionDef> {
         let local = format!("switch-workspace-{number}");
         let label = format!("Switch to workspace {number}");
         let chord = format!("Ctrl+Alt+{number}");
-        actions.push(action(
-            &local,
-            "Navigation",
-            &label,
-            &[&chord],
-            &[&chord],
-        ));
+        actions.push(action(&local, "Navigation", &label, &[&chord], &[&chord]));
     }
     actions.extend([
         action(
@@ -213,20 +207,8 @@ fn window_actions() -> Vec<ActionDef> {
             &["Ctrl+Alt+Shift+W"],
             &["Ctrl+Alt+Shift+W"],
         ),
-        action(
-            "fullscreen",
-            "Window",
-            "Fullscreen",
-            &["F11"],
-            &["F11"],
-        ),
-        action(
-            "pin-on-top",
-            "Window",
-            "Pin on top",
-            &["F12"],
-            &["F12"],
-        ),
+        action("fullscreen", "Window", "Fullscreen", &["F11"], &["F11"]),
+        action("pin-on-top", "Window", "Pin on top", &["F12"], &["F12"]),
         // Android's Back key closes the topmost overlay, then steps the page history back.
         action(
             "system-back",
@@ -271,7 +253,8 @@ fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
 
 /// The keybindings file in the Personal app-data folder. None without an app-data folder (the defaults apply).
 fn keybindings_file() -> Option<PathBuf> {
-    rimelight_shell::workspace::app_data_dir().map(|dir| dir.join(APP_FOLDER).join("keybindings.json"))
+    rimelight_shell::workspace::app_data_dir()
+        .map(|dir| dir.join(APP_FOLDER).join("keybindings.json"))
 }
 
 /// Makes the running keymap Personal's catalogue with the user's overrides on top. Call once at startup, before any window
@@ -289,7 +272,9 @@ pub fn load() {
 
 /// Makes a change to the running keymap and saves it to `keybindings.json`. Without an app-data folder the change lasts for
 /// this run only.
-fn apply_change(change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>) -> std::io::Result<()> {
+fn apply_change(
+    change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>,
+) -> std::io::Result<()> {
     match keybindings_file() {
         Some(path) => rimelight_keymap::change_current(&path, change),
         None => {
@@ -340,7 +325,11 @@ fn settings_row(row: SettingsRow) -> KeyboardShortcutRow {
 }
 
 /// Applies a keyboard change from the Settings modal, then shows the list again with the search text it had.
-fn change_keys(ui: &AppWindow, query: &str, change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>) {
+fn change_keys(
+    ui: &AppWindow,
+    query: &str,
+    change: impl FnOnce(&mut Keymap) -> Result<(), KeymapError>,
+) {
     if let Err(err) = apply_change(change) {
         rimelight_ui_kit::toast::announce(
             rimelight_ui_kit::toast::Tone::Danger,
@@ -410,7 +399,11 @@ mod tests {
     fn defaults_parse() {
         for def in catalogue() {
             for text in def.windows.iter().chain(def.mac.iter()) {
-                assert!(Chord::parse(text).is_some(), "{} has an unparsable default {text}", def.id);
+                assert!(
+                    Chord::parse(text).is_some(),
+                    "{} has an unparsable default {text}",
+                    def.id
+                );
             }
         }
     }
@@ -428,8 +421,14 @@ mod tests {
         let keymap = Keymap::new(catalogue(), Platform::Other);
         let enter = press_chord("\n", false, false, false, false, Platform::Other);
         let shift_enter = press_chord("\n", false, false, true, false, Platform::Other);
-        assert_eq!(keymap.lookup(&[NOTEBOOK_SCOPE], &enter), Some(NOTEBOOK_SEND));
-        assert_eq!(keymap.lookup(&[NOTEBOOK_SCOPE], &shift_enter), Some(NOTEBOOK_NEW_LINE));
+        assert_eq!(
+            keymap.lookup(&[NOTEBOOK_SCOPE], &enter),
+            Some(NOTEBOOK_SEND)
+        );
+        assert_eq!(
+            keymap.lookup(&[NOTEBOOK_SCOPE], &shift_enter),
+            Some(NOTEBOOK_NEW_LINE)
+        );
         // Enter is not the window's key, and the entry's keys are not active outside its scope.
         assert_eq!(keymap.lookup(&[WINDOW_SCOPE], &enter), None);
     }
@@ -447,14 +446,26 @@ mod tests {
         let enter = press_chord("\n", false, false, false, false, Platform::Mac);
         let cmd_enter = press_chord("\n", false, false, false, true, Platform::Mac);
         assert_eq!(keymap.lookup(&[NOTEBOOK_SCOPE], &enter), None);
-        assert_eq!(keymap.lookup(&[NOTEBOOK_SCOPE], &cmd_enter), Some(NOTEBOOK_SEND));
+        assert_eq!(
+            keymap.lookup(&[NOTEBOOK_SCOPE], &cmd_enter),
+            Some(NOTEBOOK_SEND)
+        );
     }
 
     #[test]
     fn every_action_is_personal_s_own() {
         for def in catalogue() {
-            assert!(def.id.starts_with("personal."), "{} is not a personal action", def.id);
-            assert!(def.scope.starts_with("personal."), "{} has scope {}", def.id, def.scope);
+            assert!(
+                def.id.starts_with("personal."),
+                "{} is not a personal action",
+                def.id
+            );
+            assert!(
+                def.scope.starts_with("personal."),
+                "{} has scope {}",
+                def.id,
+                def.scope
+            );
         }
     }
 }

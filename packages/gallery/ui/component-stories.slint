@@ -1,6 +1,6 @@
 ﻿// Action component stories (S3): Button, FieldGroup, and Link, with every variant,
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 // size and state, in the light and dark themes. The gallery (gallery.slint) shows one at a time, in the order of the Rust
 // registry (apps/gallery/src/registry.rs). The forced states (hover, pressed, focus) are set by the story, not by input, so a
 // capture shows them without a pointer.
@@ -263,10 +263,10 @@ export component EmptyStory inherits VerticalLayout {
         background: Tokens.surface-raised;
         Empty {
             width: 360px;
-            icon: Icons.mail;
+            icon: "mail";
             title: root.pt ? "Nenhuma mensagem" : "No messages";
             description: root.pt ? "Novas mensagens aparecem aqui." : "New messages show up here.";
-            action-label: root.pt ? "Escrever" : "Compose";
+            actions: [{ label: root.pt ? "Escrever" : "Compose", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "compose" }];
         }
     }
 
@@ -278,7 +278,7 @@ export component EmptyStory inherits VerticalLayout {
         background: Tokens.surface-raised;
         Empty {
             width: 360px;
-            icon: Icons.calendar;
+            icon: "calendar";
             title: root.pt ? "Nenhum evento hoje" : "No events today";
             description: root.pt ? "Nada estÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ agendado para hoje." : "Nothing is scheduled for today.";
         }
@@ -2943,7 +2943,7 @@ export component PageStateStory inherits VerticalLayout {
             height: parent.height;
             alignment: center;
             state: root.variant == 1 ? PageLoadState.empty : (root.variant == 2 ? PageLoadState.error : PageLoadState.loading);
-            icon: Icons.folder-open;
+            icon: "folder-open";
             loading-text: root.pt ? "Carregando..." : "Loading...";
             empty-title: root.pt ? "Nada aqui ainda" : "Nothing here yet";
             empty-description: root.pt ? "Os itens criados aparecem aqui." : "Items you create show up here.";

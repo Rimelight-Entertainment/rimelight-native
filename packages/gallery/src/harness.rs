@@ -943,7 +943,10 @@ pub fn themed_owner(owner: &str) -> &str {
 /// Whether an element id (`Separator::icon-instance`) marks the stand-in of a nested component's root (see [`geometry`]).
 pub fn is_instance_marker(element_id: &str) -> bool {
     element_id.split_once("::").is_some_and(|(_, local)| {
-        let local = local.rsplit_once('-').filter(|(_, n)| n.chars().all(|c| c.is_ascii_digit())).map_or(local, |(b, _)| b);
+        let local = local
+            .rsplit_once('-')
+            .filter(|(_, n)| n.chars().all(|c| c.is_ascii_digit()))
+            .map_or(local, |(b, _)| b);
         normalise(local).ends_with("instance")
     })
 }
@@ -1155,7 +1158,8 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> ((f32, f32), Vec<(St
         ordered.insert(0, ("root", rect));
     }
     let (ox, oy) = origin.unwrap_or((0.0, 0.0));
-    let mut counts: std::collections::HashMap<&'static str, usize> = std::collections::HashMap::new();
+    let mut counts: std::collections::HashMap<&'static str, usize> =
+        std::collections::HashMap::new();
     let parts = ordered
         .into_iter()
         .map(|(part, rect)| {
@@ -1195,8 +1199,10 @@ fn write_geometry(
             )
         })
         .collect();
-    let text = serde_json::to_string_pretty(&serde_json::json!({ "origin": { "x": origin.0, "y": origin.1 }, "parts": map }))
-        .map_err(|e| CaptureError::Failed(format!("could not encode {}: {e}", path.display())))?;
+    let text = serde_json::to_string_pretty(
+        &serde_json::json!({ "origin": { "x": origin.0, "y": origin.1 }, "parts": map }),
+    )
+    .map_err(|e| CaptureError::Failed(format!("could not encode {}: {e}", path.display())))?;
     std::fs::write(path, format!("{text}\n"))
         .map_err(|e| CaptureError::Failed(format!("could not write {}: {e}", path.display())))
 }
@@ -1214,7 +1220,10 @@ mod tests {
             Some("leadingIcon")
         );
         assert_eq!(part_name("Button::label", "Button", &slots), Some("label"));
-        assert_eq!(part_name("Button::label-2", "Button", &slots), Some("label"));
+        assert_eq!(
+            part_name("Button::label-2", "Button", &slots),
+            Some("label")
+        );
         assert_eq!(part_name("Button::root", "Button", &slots), Some("root"));
         assert_eq!(part_name("Button::nope", "Button", &slots), None);
         assert_eq!(part_name("Card::label", "Button", &slots), None);

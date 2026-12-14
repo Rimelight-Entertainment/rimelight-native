@@ -806,7 +806,6 @@ impl Tabs {
         self.schedule_save();
         let phone = ui.get_phone();
         let (width, height) = self.area.get();
-        let icons = ui.global::<Icons>();
         let mut groups = Vec::new();
         let mut bars = Vec::new();
         let mut handles = Vec::new();
@@ -858,7 +857,7 @@ impl Tabs {
                         w: rect.w,
                         h: rect.h,
                         focused: is_focused,
-                        icon: icons.invoke_icon_for(icon_of(&route).into()),
+                        icon: icon_of(&route).into(),
                         tabs: ModelRc::new(tabs_model),
                         active: pages.active as i32,
                         pinned_count: pages.pinned_count() as i32,

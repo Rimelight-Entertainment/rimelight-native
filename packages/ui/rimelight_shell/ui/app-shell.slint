@@ -534,7 +534,8 @@ export struct TileGroup {
     w: float,
     h: float,
     focused: bool,
-    icon: image,
+    // The icon name of the active page, looked up by Icons.icon-for.
+    icon: string,
     tabs: [TabItem],
     active: int,
     pinned-count: int,
@@ -713,7 +714,7 @@ export component ShellTileFrame inherits Rectangle {
                                                         width: Tokens.icon-medium * Tokens.text-factor;
                                                         height: Tokens.icon-medium * Tokens.text-factor;
                                                         y: (parent.height - self.height) / 2 + 1px;
-                                                        source: group.icon;
+                                                        source: Icons.icon-for(group.icon);
                                                         colorize: Tokens.text-primary;
                                                     }
                                                 }

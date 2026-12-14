@@ -1,77 +1,224 @@
-// Empty (S4). What a view shows when it has nothing yet: an icon, a title, a description and an
-// optional action button. Own component drawn from the Tokens global.
-// The title is the heading, every string is passed in, and the action
-// is the only control (a tab stop, Enter and Space through Button).
+// Empty (tier 1; spec packages/design/spec/components/Empty.json). What a view shows when it has nothing yet: an icon (or
+// an avatar), a title, a description, the children (the body) and the action buttons. The look comes from the theme slots
+// "root", "header", "leading", "avatar", "icon", "title", "description", "body", "actions" and "footer" through Ui.box and
+// Ui.text. The utility string `class` applies to the root slot, and `ui` (EmptyUi) adds a string per slot.
 //
-// The action is shown only when `action-label` is not empty. `action` fires once per activation.
+// A short space (a tile group too short for the full card) passes a shorter `class` and an empty `description`, and no
+// actions: there is no compact flag. The action buttons are the only controls: a click, Enter or Space on one fires
+// `action` with its `value`.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
-import { Type } from "../typography.slint";
+import { Size, ActionButtonVariant, ButtonVariant, EmptyVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { ActionButton, EmptyUi } from "@rimelight_design/generated/structs.slint";
 import { Button } from "button.slint";
 
 export component Empty inherits VerticalLayout {
-    // The icon, drawn in the muted text colour.
-    in property <image> icon;
+    // Icon name (`set:name` or a Rimelight name), looked up by Icons.icon-for. Empty means none.
+    in property <string> icon;
+    // Image above the title when no icon is set (the web `avatar`). Slint cannot load an image from a runtime string.
+    in property <image> avatar;
     in property <string> title;
     in property <string> description;
-    // Empty hides the action button.
-    in property <string> action-label;
-    // The compact variant, for a space too short for the full card (a short tile group): the icon and the title only, the
-    // title on one elided line, and no description or action. The caller decides from the space it has.
-    in property <bool> compact: false;
+    // Shows the loading icon instead of the icon.
+    in property <bool> loading: false;
+    in property <string> loading-icon: "loader-circle";
+    // The action buttons under the body. Each is pressed through `action`, with its `value`.
+    in property <[ActionButton]> actions;
+    // Visual style and size (the theme's variant axes).
+    in property <EmptyVariant> variant: EmptyVariant.outline;
+    in property <Size> size: Size.md;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <EmptyUi> ui;
 
-    // Fired by a click, Enter or Space on the action button.
-    callback action();
+    // Fired by a click, Enter or Space on an action button, with the button's value.
+    callback action(string);
 
-    padding-top: root.compact ? Tokens.space-2 : Tokens.space-8;
-    padding-bottom: root.compact ? Tokens.space-2 : Tokens.space-8;
-    padding-left: Tokens.space-4;
-    padding-right: Tokens.space-4;
-    spacing: root.compact ? Tokens.space-2 : Tokens.space-3;
-    // A compact card starts at the top of its body, so it stays in view when the body is short.
-    alignment: root.compact ? start : center;
+    pure function variant-name(v: EmptyVariant) -> string {
+        if (v == EmptyVariant.solid) { return "solid"; }
+        if (v == EmptyVariant.outline) { return "outline"; }
+        if (v == EmptyVariant.soft) { return "soft"; }
+        if (v == EmptyVariant.subtle) { return "subtle"; }
+        return "ghost";
+    }
 
-    HorizontalLayout {
-        alignment: center;
-        Image {
-            source: root.icon;
-            colorize: Tokens.text-muted;
-            width: root.compact ? Tokens.icon-medium * Tokens.text-factor : Tokens.icon-large * Tokens.text-factor;
-            height: root.compact ? Tokens.icon-medium * Tokens.text-factor : Tokens.icon-large * Tokens.text-factor;
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // An action's variant, as the button draws it (the two enums name the same six looks).
+    pure function button-variant(v: ActionButtonVariant) -> ButtonVariant {
+        if (v == ActionButtonVariant.solid) { return ButtonVariant.solid; }
+        if (v == ActionButtonVariant.outline) { return ButtonVariant.outline; }
+        if (v == ActionButtonVariant.soft) { return ButtonVariant.soft; }
+        if (v == ActionButtonVariant.subtle) { return ButtonVariant.subtle; }
+        if (v == ActionButtonVariant.ghost) { return ButtonVariant.ghost; }
+        return ButtonVariant.link;
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant) + " size=" + root.size-name(root.size);
+
+    // An empty state takes no pointer or keyboard input: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("empty", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("empty", "header", root.variant-key, root.ui.header, root.rest, root.rest, Ui.env);
+    property <BoxStyle> avatar-style: Ui.box("empty", "avatar", root.variant-key, root.ui.avatar, root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("empty", "body", root.variant-key, root.ui.body, root.rest, root.rest, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("empty", "actions", root.variant-key, root.ui.actions, root.rest, root.rest, Ui.env);
+    property <BoxStyle> footer-style: Ui.box("empty", "footer", root.variant-key, root.ui.footer, root.rest, root.rest, Ui.env);
+    // The icon's colour comes from its text style, which inherits the root's text colour as the web icon does.
+    property <UiTextStyle> icon-style: Ui.text("empty", "icon", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.icon, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("empty", "title", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.title, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("empty", "description", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.description, root.rest, root.rest, Ui.env);
+
+    // The icon or avatar is drawn at the avatar's width, or the Icon size token (the web size-10 to size-12 range).
+    property <length> avatar-size: avatar-style.width > 0px ? avatar-style.width : Tokens.icon-large;
+    property <bool> icon-shown: root.loading || root.icon != "";
+    property <bool> avatar-shown: !root.icon-shown && root.avatar.width > 0;
+    property <bool> leading-shown: avatar-style.visible && (root.icon-shown || root.avatar-shown);
+    // The action buttons are a smaller size in a small empty state, as on the web.
+    property <Size> button-size: (root.size == Size.xs || root.size == Size.sm) ? Size.xs : Size.sm;
+
+    // The icon or avatar: the default content of the `leading` slot, which custom content replaces.
+    slot leading << leading-default := Rectangle {
+        visible: root.leading-shown;
+        width: self.visible ? root.avatar-size : 0px;
+        height: self.visible ? root.avatar-size : 0px;
+
+        if root.icon-shown : Image {
+            visible: root.icon-shown;
+            source: Icons.icon-for(root.loading ? root.loading-icon : root.icon);
+            colorize: icon-style.color;
+            width: root.avatar-size;
+            height: root.avatar-size;
+        }
+        if root.avatar-shown : Image {
+            visible: root.avatar-shown;
+            source: root.avatar;
+            width: root.avatar-size;
+            height: root.avatar-size;
+            image-fit: cover;
         }
     }
 
-    Text {
-        text: root.title;
-        color: Tokens.text-primary;
-        font-family: Type.subheading.family;
-        font-size: Type.subheading.size;
-        font-weight: Type.subheading.weight;
-        horizontal-alignment: center;
-        wrap: root.compact ? no-wrap : word-wrap;
-        overflow: root.compact ? elide : clip;
-        accessible-role: text;
-        accessible-label: root.title;
+    // The footer's default content is empty, so the footer takes no room until the caller fills it.
+    slot footer << footer-default := Rectangle {
+        height: 0px;
     }
 
-    // An empty description takes no space: the layout spacing is only added around a drawn Text.
-    if !root.compact && root.description != "" : Text {
-        text: root.description;
-        color: Tokens.text-muted;
-        font-family: Type.body.family;
-        font-size: Type.body.size;
-        font-weight: Type.body.weight;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-        accessible-role: text;
+    // The visible root: the theme's root box, which fills the layout the caller places the empty state in.
+    box := Rectangle {
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        vertical-stretch: 1;
+        horizontal-stretch: 1;
+
+        content := VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: root-style.padding-left;
+            padding-top: root-style.padding-top;
+            padding-right: root-style.padding-right;
+            padding-bottom: root-style.padding-bottom;
+            spacing: root-style.spacing;
+            alignment: root-style.alignment;
+
+            // The header: the icon (or avatar), the title and the description, centred and at most the theme's width.
+            HorizontalLayout {
+                alignment: center;
+
+                header := VerticalLayout {
+                    max-width: header-style.max-width > 0px ? header-style.max-width : 16384px;
+                    spacing: header-style.spacing;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        alignment: center;
+                        // The icon or avatar. Custom content (the `leading` slot) replaces it.
+                        leading {}
+                    }
+
+                    if root.title != "" : Text {
+                        text: root.title;
+                        visible: title-style.visible;
+                        font-family: title-style.font-family;
+                        font-italic: title-style.font-italic;
+                        color: title-style.color;
+                        font-size: title-style.font-size;
+                        line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+                        font-weight: title-style.font-weight;
+                        letter-spacing: title-style.letter-spacing;
+                        wrap: title-style.wrap;
+                        overflow: title-style.overflow;
+                        horizontal-alignment: center;
+                        accessible-role: text;
+                        accessible-label: root.title;
+                    }
+
+                    if root.description != "" : Text {
+                        text: root.description;
+                        visible: description-style.visible;
+                        font-family: description-style.font-family;
+                        font-italic: description-style.font-italic;
+                        color: description-style.color;
+                        font-size: description-style.font-size;
+                        line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+                        font-weight: description-style.font-weight;
+                        letter-spacing: description-style.letter-spacing;
+                        wrap: word-wrap;
+                        overflow: description-style.overflow;
+                        horizontal-alignment: center;
+                        accessible-role: text;
+                    }
+                }
+            }
+
+            // The body: the children, under the description.
+            HorizontalLayout {
+                alignment: center;
+
+                body := VerticalLayout {
+                    max-width: body-style.max-width > 0px ? body-style.max-width : 16384px;
+                    spacing: body-style.spacing;
+                    alignment: center;
+                    @children
+                }
+            }
+
+            // The action buttons, one per entry of `actions`.
+            if root.actions.length > 0 : HorizontalLayout {
+                alignment: center;
+                spacing: actions-style.spacing;
+
+                for action in root.actions : Button {
+                    label: action.label;
+                    icon: action.icon;
+                    color: action.color;
+                    variant: root.button-variant(action.variant);
+                    size: root.button-size;
+                    href: action.href;
+                    click => { root.action(action.value); }
+                }
+            }
+
+            // The footer: content at the bottom. Its default is empty.
+            footer {}
+        }
     }
 
-    if root.action-label != "" && !root.compact : HorizontalLayout {
-        alignment: center;
-        Button {
-            label: root.action-label;
-            variant: ButtonVariant.solid;
-            click => { root.action(); }}
-    }
 }

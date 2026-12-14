@@ -29,13 +29,17 @@ fn main() {
             .iter()
             .map(|name| {
                 let (markup, out, ui_crate) = (&markup, &out, &ui_crate);
-                s.spawn(move || {
-                    compile(
-                        &markup.join(format!("{name}.slint")),
-                        &out.join(format!("{name}.rs")),
-                        ui_crate,
-                    )
-                })
+                // Slint's compiler recurses deeper than the default thread stack for the larger markup files.
+                thread::Builder::new()
+                    .stack_size(256 << 20)
+                    .spawn_scoped(s, move || {
+                        compile(
+                            &markup.join(format!("{name}.slint")),
+                            &out.join(format!("{name}.rs")),
+                            ui_crate,
+                        )
+                    })
+                    .expect("spawn the slint compile thread")
             })
             .collect();
         jobs.into_iter()

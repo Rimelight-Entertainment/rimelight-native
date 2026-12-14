@@ -1,5 +1,5 @@
 // The help menu's dialogs and Settings, the same in all three apps: About (the version, the updates, the licensing), Give
-// Feedback and Report Issue (forms that open a new GitHub issue in the browser). They are the shared Dialog (rimelight_ui),
+// Feedback and Report Issue (forms that open a new GitHub issue in the browser). They are the shared Modal (rimelight_ui),
 // so they open and close like every other dialog. Drawn from the Tokens global only, so it follows light and dark.
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
@@ -8,7 +8,7 @@ import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
@@ -34,11 +34,11 @@ export global FormOptions {
     ];
 }
 
-// A modal dialog: the shared Dialog (rimelight_ui), with a title, a close control and the body (@children). Its
-// open() and close() are the shared Dialog's, so these dialogs follow the same rules as every other dialog in the apps.
+// A modal dialog: the shared Modal (rimelight_ui), with a title in its ModalHeader and the body (@children) in its
+// ModalBody. Its open() and close() are the shared Modal's, so these dialogs follow the same rules as every other dialog in the apps.
 export component ModalDialog inherits Rectangle {
     in property <string> title;
-    in property <DialogSize> size: DialogSize.lg;
+    in property <Size> size: Size.lg;
     in property <string> aria-label: UiStrings.modal-close;
     out property <bool> is-open: dlg.is-open;
     callback closed();
@@ -57,13 +57,18 @@ export component ModalDialog inherits Rectangle {
     width: 0px;
     height: 0px;
 
-    dlg := Dialog {
-        title: root.title;
+    dlg := Modal {
         size: root.size;
         aria-label: root.aria-label;
         closed => { root.closed(); }
 
-        @children
+        ModalHeader {
+            title: root.title;
+        }
+
+        ModalBody {
+            @children
+        }
     }
 }
 

@@ -4,7 +4,7 @@
 // adds New subpage, Move under… and Move up/Move down. The data comes from src/home.rs through the ContentHomeState global. The
 // page reports `opened` from its `init`, so its lists load whenever its route becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
@@ -18,7 +18,7 @@ import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { ChoiceItem, ListRowItem } from "types.slint";
 
 // The scope home's state and callbacks. `reload` is set by Rust after a change; `navigate-requested` is in the app shell.
@@ -84,42 +84,6 @@ export global ContentHomeState {
     callback row-move-under(string, string);
     // The page id and the direction (-1 up, 1 down).
     callback row-move-step(string, int);
-}
-
-// A modal card that sizes to its content, over a scrim.
-component Modal inherits Rectangle {
-    in property <string> title;
-    in property <length> card-width: 440px;
-    callback dismissed();
-    background: Tokens.scrim;
-    TouchArea {
-        clicked => { root.dismissed(); }
-    }
-    Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: max(40px, (parent.height - self.height) / 3);
-        width: root.card-width;
-        height: body.preferred-height;
-        background: Tokens.surface-raised;
-        border-radius: Tokens.radius-surface;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: Tokens.shadow-overlay;
-        TouchArea { }
-        body := VerticalLayout {
-            padding: 20px;
-            spacing: 16px;
-            Text {
-                text: root.title;
-                font-family: Type.heading.family;
-                font-size: Type.subheading.size;
-                font-weight: 700;
-                color: Tokens.text-primary;
-            }
-            @children
-        }
-    }
 }
 
 // The scope home page.
@@ -461,38 +425,64 @@ export component ContentHomePage inherits Rectangle {
         }
     }
 
+    // The three dialogs below stay in the tree and follow these flags: a Modal is never inside an `if`, since removing an
+    // open popup from the tree leaves it shown.
+    property <bool> move-open: ContentHomeState.move-page != "";
+    property <bool> move-under-open: ContentHomeState.move-under-page != "";
+    property <bool> new-page-open: ContentHomeState.new-open;
+    changed move-open => {
+        if root.move-open { move-dlg.open(); } else { move-dlg.close(); }
+    }
+    changed move-under-open => {
+        if root.move-under-open { move-under-dlg.open(); } else { move-under-dlg.close(); }
+    }
+    changed new-page-open => {
+        if root.new-page-open { new-dlg.open(); } else { new-dlg.close(); }
+    }
+
     // Move dialog: the places the app offers (Company, projects, teams, departments).
-    if ContentHomeState.move-page != "" : Modal {
-        title: "Move to another place";
-        card-width: 380px;
-        dismissed => { ContentHomeState.move-page = ""; }
-        VerticalLayout {
-            spacing: 2px;
-            if ContentHomeState.move-labels.length == 0 : Text { text: "Loading places…"; color: Tokens.text-muted; }
-            for label[i] in ContentHomeState.move-labels : Rectangle {
-                height: 34px;
-                border-radius: Tokens.radius-control;
-                background: move-touch.has-hover ? Tokens.surface-hover : transparent;
-                Text { x: 10px; text: label; vertical-alignment: center; color: Tokens.text-primary; }
-                move-touch := TouchArea {
-                    clicked => {
-                        ContentHomeState.row-move(ContentHomeState.move-page, i);
-                        ContentHomeState.move-page = "";
+    move-dlg := Modal {
+        size: Size.sm;
+        closed => { ContentHomeState.move-page = ""; }
+
+        ModalHeader {
+            title: "Move to another place";
+        }
+
+        ModalBody {
+            VerticalLayout {
+                spacing: 2px;
+                if ContentHomeState.move-labels.length == 0 : Text { text: "Loading places…"; color: Tokens.text-muted; }
+                for label[i] in ContentHomeState.move-labels : Rectangle {
+                    height: 34px;
+                    border-radius: Tokens.radius-control;
+                    background: move-touch.has-hover ? Tokens.surface-hover : transparent;
+                    Text { x: 10px; text: label; vertical-alignment: center; color: Tokens.text-primary; }
+                    move-touch := TouchArea {
+                        clicked => {
+                            ContentHomeState.row-move(ContentHomeState.move-page, i);
+                            ContentHomeState.move-page = "";
+                        }
                     }
                 }
             }
         }
-        HorizontalLayout {
-            alignment: end;
+
+        ModalFooter {
             Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.move-page = ""; }}
         }
     }
 
     // Move under dialog: the page's new parent. The top level comes first (its value is empty).
-    if ContentHomeState.move-under-page != "" : Modal {
-        title: "Move under";
-        card-width: 380px;
-        dismissed => { ContentHomeState.move-under-page = ""; }
+    move-under-dlg := Modal {
+        size: Size.sm;
+        closed => { ContentHomeState.move-under-page = ""; }
+
+        ModalHeader {
+            title: "Move under";
+        }
+
+        ModalBody {
         if ContentHomeState.move-under-choices.length == 0 : Text { text: "Loading pages…"; color: Tokens.text-muted; }
         if ContentHomeState.move-under-choices.length > 0 : ScrollView {
             height: min(320px, under-list.preferred-height);
@@ -516,22 +506,27 @@ export component ContentHomePage inherits Rectangle {
                 }
             }
         }
-        HorizontalLayout {
-            alignment: end;
+        }
+
+        ModalFooter {
             Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.move-under-page = ""; }}
         }
     }
 
     // New page dialog: collection, template, title and address (from the title when left empty).
-    if ContentHomeState.new-open : Modal {
-        title: "New page";
-        dismissed => { ContentHomeState.new-cancel(); }
-
-        if ContentHomeState.new-parent-label != "" : Text {
-            text: "Under \{ContentHomeState.new-parent-label}";
-            color: Tokens.text-muted;
-            font-size: Type.caption.size;
+    new-dlg := Modal {
+        closed => {
+            if ContentHomeState.new-open {
+                ContentHomeState.new-cancel();
+            }
         }
+
+        ModalHeader {
+            title: "New page";
+            description: ContentHomeState.new-parent-label != "" ? "Under \{ContentHomeState.new-parent-label}" : "";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: 8px;
             Text { text: "Type"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
@@ -570,10 +565,9 @@ export component ContentHomePage inherits Rectangle {
         }
 
         if ContentHomeState.new-error != "" : Text { text: ContentHomeState.new-error; color: Tokens.palette-error-text; wrap: word-wrap; }
+        }
 
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: end;
+        ModalFooter {
             Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.new-cancel(); }}
             Button {
                 label: "Create page";
@@ -587,9 +581,10 @@ export component ContentHomePage inherits Rectangle {
     // Permanent delete: the confirmation the Trashed row menu opens.
     delete-dlg := Confirm {
         title: "Delete page permanently?";
-        message: "The page and its history are deleted for good. This cannot be undone.";
-        confirm-label: "Delete permanently";
-        danger: true;
-        confirmed => { ContentHomeState.row-delete(root.pending-delete); }
+        description: "The page and its history are deleted for good. This cannot be undone.";
+        action-label: "Delete permanently";
+        color: UiPalette.error;
+        size: Size.sm;
+        confirm => { ContentHomeState.row-delete(root.pending-delete); }
     }
 }

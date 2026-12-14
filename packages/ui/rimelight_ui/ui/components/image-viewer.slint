@@ -1,10 +1,10 @@
 // ImageViewer (new). A modal that shows one image of a list at a time, scaled to fit the window, over a dimmed backdrop.
 // Drawn from the Tokens global.
 //
-// Layer and focus: the same model as Dialog (ui/components/dialog.slint): a PopupWindow sized to the host window and
+// Layer and focus: the same model as Modal (ui/components/modal.slint): a PopupWindow sized to the host window and
 // placed at its top left, so it covers the window and takes every press, with a focus scope as its first stop. Core
 // gives the focus back to the opener when it closes. Caller contract: focus the opener before `is-open` becomes true, as
-// the Dialog trigger does. A page can place one anywhere: the component is zero-sized in the layout and its popup covers
+// the Modal trigger does. A page can place one anywhere: the component is zero-sized in the layout and its popup covers
 // the window.
 //
 // Dismissal. Escape, Android Back, the close control and a backdrop click close it. Left and Right move to the previous
@@ -38,7 +38,7 @@ export component ImageViewer inherits Rectangle {
     in property <string> aria-label: UiStrings.image-viewer-close;
     in property <string> previous-label: "Previous image";
     in property <string> next-label: "Next image";
-    // Size of the window the viewer covers. The popup is clipped to the window (see dialog.slint). Defaults to the window
+    // Size of the window the viewer covers. The popup is clipped to the window (see modal.slint). Defaults to the window
     // size from TooltipBounds, which the window root MUST set. Pass host-width and host-height to override it.
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;

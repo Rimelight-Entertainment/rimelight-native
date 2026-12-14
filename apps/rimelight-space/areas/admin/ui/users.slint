@@ -17,7 +17,7 @@ import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.sl
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 
 // One person in the list. `status` is "Active" or "Deactivated"; `roles` is the role names joined ("Admin, HR") or empty.
@@ -127,7 +127,7 @@ export component AdminUsersPage inherits Rectangle {
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
-    // The add and detail dialogs stay in the tree and follow these flags. Removing an open Dialog from the tree does not
+    // The add and detail dialogs stay in the tree and follow these flags. Removing an open Modal from the tree does not
     // close its popup, so a flag that Rust clears (after an add or a delete) has to call close().
     property <bool> add-shown: !AdminUsersState.denied && AdminUsersState.add-open;
     property <bool> detail-shown: !AdminUsersState.denied && AdminUsersState.detail-open;
@@ -376,12 +376,10 @@ export component AdminUsersPage inherits Rectangle {
 
     // The dialogs below are zero-sized in the page. Each popup covers the window (see the organisation page's dialog).
     // The add form: opened by the header's Add user button, closed by its close control or by Rust after a save.
-    add-dlg := Dialog {
+    add-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: "Add a person";
-        description: "They sign in with this email and the temporary password shown after you add them.";
-        size: DialogSize.lg;
+        size: Size.lg;
         aria-label: "Close add form";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -389,6 +387,12 @@ export component AdminUsersPage inherits Rectangle {
             AdminUsersState.add-open = false;
         }
 
+        ModalHeader {
+            title: "Add a person";
+            description: "They sign in with this email and the temporary password shown after you add them.";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -475,14 +479,13 @@ export component AdminUsersPage inherits Rectangle {
                     }}
             }
         }
+        }
     }
 
     // Shown after a person is added: their temporary password, once. Done closes it and clears the password.
-    created-dlg := Dialog {
+    created-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: "User added";
-        description: AdminUsersState.created-name + " · " + AdminUsersState.created-email;
         aria-label: "Close user added";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -491,6 +494,12 @@ export component AdminUsersPage inherits Rectangle {
             AdminUsersState.created-password = "";
         }
 
+        ModalHeader {
+            title: "User added";
+            description: AdminUsersState.created-name + " · " + AdminUsersState.created-email;
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -525,16 +534,15 @@ export component AdminUsersPage inherits Rectangle {
                     }}
             }
         }
+        }
     }
 
     // The person's edit modal. It follows `detail-open`: set when a row is picked, cleared by
     // its close control or by Rust after a delete.
-    detail-dlg := Dialog {
+    detail-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: AdminUsersState.detail-name;
-        description: AdminUsersState.detail-email + " · " + AdminUsersState.detail-status + " · Roles: " + AdminUsersState.detail-roles;
-        size: DialogSize.lg;
+        size: Size.lg;
         aria-label: "Close person";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -542,6 +550,12 @@ export component AdminUsersPage inherits Rectangle {
             AdminUsersState.detail-open = false;
         }
 
+        ModalHeader {
+            title: AdminUsersState.detail-name;
+            description: AdminUsersState.detail-email + " · " + AdminUsersState.detail-status + " · Roles: " + AdminUsersState.detail-roles;
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -660,15 +674,14 @@ export component AdminUsersPage inherits Rectangle {
                     }}
             }
         }
+        }
     }
 
     // Asks before a person is deleted, and where their new mail goes when they have an active mail inbox. It is a root
     // child, so its popup is not nested in the detail modal. It is always in the tree; `delete-shown` opens and closes it.
-    delete-dlg := Dialog {
+    delete-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: "Delete this person?";
-        description: "Their account and sign-in are removed. You can add them again with the same email.";
         aria-label: "Close delete";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -677,6 +690,12 @@ export component AdminUsersPage inherits Rectangle {
             AdminUsersState.delete-closed();
         }
 
+        ModalHeader {
+            title: "Delete this person?";
+            description: "Their account and sign-in are removed. You can add them again with the same email.";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -752,6 +771,7 @@ export component AdminUsersPage inherits Rectangle {
                         delete-dlg.close();
                     }}
             }
+        }
         }
     }
 }

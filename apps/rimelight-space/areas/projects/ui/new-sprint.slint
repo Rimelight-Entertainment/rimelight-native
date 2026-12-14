@@ -1,6 +1,6 @@
 // New sprint dialog. Opened by the Issues page's New sprint button (src/pages/projects/new_sprint.rs), which fills the
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 // date pickers' grids and answers the callbacks. The markup holds no logic. Create and Cancel are the footer.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -8,7 +8,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 
 export component NewSprintDialog inherits Rectangle {
     in property <length> host-width: TooltipBounds.width;
@@ -50,14 +50,18 @@ export component NewSprintDialog inherits Rectangle {
     width: 0px;
     height: 0px;
 
-    dlg := Dialog {
-        title: "New sprint";
-        size: DialogSize.lg;
+    dlg := Modal {
+        size: Size.lg;
         dismissible: !root.creating;
         aria-label: "Close new sprint";
         host-width: root.host-width;
         host-height: root.host-height;
 
+        ModalHeader {
+            title: "New sprint";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-4;
 
@@ -130,28 +134,24 @@ export component NewSprintDialog inherits Rectangle {
                 font-size: Type.caption.size;
                 font-weight: Type.caption.weight;
             }
+        }
+        }
 
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                }
-                Button {
-                    label: "Cancel";
-                    disabled: !(!root.creating);
-                    click => {
-                        dlg.close();
-                    }}
-                Button {
-                    label: "Create";
-                    variant: ButtonVariant.solid;
-                    disabled: !(!root.creating);
-                    loading: root.creating;
-                    click => {
-                        root.create();
-                    }}
-            }
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                disabled: !(!root.creating);
+                click => {
+                    dlg.close();
+                }}
+            Button {
+                label: "Create";
+                variant: ButtonVariant.solid;
+                disabled: !(!root.creating);
+                loading: root.creating;
+                click => {
+                    root.create();
+                }}
         }
     }
 }

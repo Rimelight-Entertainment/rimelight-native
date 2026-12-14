@@ -187,7 +187,7 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
     assert!(ui.get_open(), "a press on the panel does not close it");
 
     // A footer action reports its index; the dialog stays open until the caller closes it.
-    ui.invoke_click_save();
+    click_labelled(&ui, "Save");
     settle();
     assert_eq!(ui.get_last_action(), 1, "Save reports index 1");
     assert!(
@@ -199,7 +199,7 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
     assert!(!ui.get_open(), "the caller closes the dialog from Rust");
     assert!(ui.get_trigger_focused(), "focus returns to the opener");
 
-    // dismissible(false): Escape and a scrim click do nothing; the close control still closes.
+    // dismissible(false): Escape and a scrim click do nothing, and the close control is hidden; close() still closes.
     let locked = DialogForm::new().expect("create the locked form");
     style::install_ui(&locked, |_| {});
     style::install_ui_strings(&locked, false);
@@ -223,7 +223,7 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
     settle();
     assert!(
         !locked.get_open(),
-        "the close control closes even when not dismissible"
+        "close() closes even when not dismissible"
     );
     assert_eq!(locked.get_closes(), 1);
 

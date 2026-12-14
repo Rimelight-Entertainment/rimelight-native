@@ -49,7 +49,7 @@ import { Size } from "@rimelight_design/generated/enums.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Error } from "@rimelight_ui/components/error.slint";
-import { Dialog, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { Slideover, SlideoverPlacement } from "@rimelight_ui/components/slideover.slint";
 import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
@@ -1298,7 +1298,7 @@ export component ContextMenuStory inherits VerticalLayout {
     }
 }
 
-// Dialog (S8): a trigger Button and the Dialog, which covers the window when open. Each open variant opens after the
+// Modal (S8): a trigger Button and the Modal, which covers the window when open. Each open variant opens after the
 // first layout (AfterRender::OpenPopover). The trigger takes focus before the dialog opens (the caller contract).
 component DialogDemo inherits Rectangle {
     in property <bool> pt: false;
@@ -1328,33 +1328,45 @@ component DialogDemo inherits Rectangle {
             dlg.open();
         }}
 
-    dlg := Dialog {
-        title: root.pt ? "Renomear projeto" : "Rename project";
-        description: root.pt ? "O nome aparece na lista de projetos." : "The name shows in the project list.";
+    dlg := Modal {
         dismissible: root.dismissible;
         host-width: root.host-width;
         host-height: root.host-height;
-        actions: [
-            { text: root.pt ? "Cancelar" : "Cancel", variant: ButtonVariant.outline },
-            { text: root.pt ? "Salvar" : "Save", variant: ButtonVariant.solid },
-        ];
 
-        action-clicked(index) => {
-            dlg.close();
+        ModalHeader {
+            title: root.pt ? "Renomear projeto" : "Rename project";
+            description: root.pt ? "O nome aparece na lista de projetos." : "The name shows in the project list.";
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
-            Input {
-                text: root.name;
-                placeholder: root.pt ? "Nome" : "Name";
-                accessible-name: root.pt ? "Nome" : "Name";
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
+                Input {
+                    text: root.name;
+                    placeholder: root.pt ? "Nome" : "Name";
+                    accessible-name: root.pt ? "Nome" : "Name";
+                }
+                Input {
+                    text: root.name;
+                    placeholder: root.pt ? "Descricao" : "Description";
+                    accessible-name: root.pt ? "Descricao" : "Description";
+                }
             }
-            Input {
-                text: root.name;
-                placeholder: root.pt ? "Descricao" : "Description";
-                accessible-name: root.pt ? "Descricao" : "Description";
-            }
+        }
+
+        ModalFooter {
+            Button {
+                label: root.pt ? "Cancelar" : "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    dlg.close();
+                }}
+            Button {
+                label: root.pt ? "Salvar" : "Save";
+                variant: ButtonVariant.solid;
+                click => {
+                    dlg.close();
+                }}
         }
     }
 }
@@ -1388,10 +1400,10 @@ component ConfirmDemo inherits Rectangle {
 
     dlg := Confirm {
         title: root.pt ? "Excluir arquivo?" : "Delete file?";
-        message: root.pt ? "O arquivo sera removido. Esta acao nao pode ser desfeita." : "The file will be removed. This cannot be undone.";
-        confirm-label: root.pt ? "Excluir" : "Delete";
+        description: root.pt ? "O arquivo sera removido. Esta acao nao pode ser desfeita." : "The file will be removed. This cannot be undone.";
+        action-label: root.pt ? "Excluir" : "Delete";
         cancel-label: root.pt ? "Cancelar" : "Cancel";
-        danger: true;
+        color: UiPalette.error;
         host-width: root.host-width;
         host-height: root.host-height;
     }

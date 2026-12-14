@@ -1,6 +1,6 @@
 // Project > Members (`/p/:key/members`). The project's team as a table: a Name and a Roles column, a role Select per row and a
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 // remove action per row. A person is added from the organisation in a dialog (Add people), with a picker, a role and Add. A
 // project admin may change the roles; anyone else sees the list read-only. The data and the actions come from
 // crates/areas/management/src/members.rs through the `ProjectMembersState` global.
@@ -13,7 +13,7 @@ import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 
 // One member of the project.
 export struct MemberRow {
@@ -245,30 +245,22 @@ export component ProjectMembersPage inherits Rectangle {
 
     // The Add people dialog: a person picker, a role and the footer Cancel and Add. Zero-sized in the page; the popup it opens
     // covers the window.
-    add-dlg := Dialog {
-        title: "Add people";
-        description: "Choose a person from the organisation and the role they take on this project.";
-        size: DialogSize.sm;
+    add-dlg := Modal {
+        size: Size.sm;
         aria-label: "Close add people";
         host-width: root.host-width;
         host-height: root.host-height;
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Add", variant: ButtonVariant.solid },
-        ];
-
-        action-clicked(index) => {
-            if (index == 0) {
-                ProjectMembersState.close-add();
-            } else {
-                ProjectMembersState.add();
-            }
-        }
 
         closed => {
             ProjectMembersState.close-add();
         }
 
+        ModalHeader {
+            title: "Add people";
+            description: "Choose a person from the organisation and the role they take on this project.";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-4;
 
@@ -308,6 +300,23 @@ export component ProjectMembersPage inherits Rectangle {
                     enabled: ProjectMembersState.can-edit;
                 }
             }
+        }
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    ProjectMembersState.close-add();
+                }}
+
+            Button {
+                label: "Add";
+                variant: ButtonVariant.solid;
+                click => {
+                    ProjectMembersState.add();
+                }}
         }
     }
 }

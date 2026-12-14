@@ -1,7 +1,7 @@
 // Admin > Organisation (SP.3e). Five tabs: Departments, Teams, Positions, Seats and Budgets. Each tab lists its rows. "New" and a
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
-// row's edit action open the form as a modal dialog over the page (the same Dialog as the create-project dialog); Cancel, Escape
+// row's edit action open the form as a modal dialog over the page (the same Modal as the create-project dialog); Cancel, Escape
 // and the close control close it, and a save or delete that succeeds closes it too. The form creates or saves the selected item,
 // and Delete removes it (the server refuses with 409 and a message while the item is in use, shown in the dialog). The data and
 // actions come from src/organisation.rs through the `AdminOrgState` global. The page reports `opened` from its `init`.
@@ -17,7 +17,7 @@ import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 
 // One row of the current tab. `detail` is a short line under the title.
 export struct AdminRow {
@@ -192,10 +192,9 @@ export component AdminOrganisationPage inherits Rectangle {
     }
 
     // Zero-sized in the page. The popup it opens covers the window (see the dialog header).
-    dlg := Dialog {
+    dlg := Modal {
         x: 0px;
         y: 0px;
-        title: AdminOrgState.form-title;
         aria-label: "Close form";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -203,6 +202,11 @@ export component AdminOrganisationPage inherits Rectangle {
             AdminOrgState.form-open = false;
         }
 
+        ModalHeader {
+            title: AdminOrgState.form-title;
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -343,6 +347,7 @@ export component AdminOrganisationPage inherits Rectangle {
                         AdminOrgState.delete-item();
                     }}
             }
+        }
         }
     }
 }

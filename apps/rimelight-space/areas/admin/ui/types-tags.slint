@@ -11,7 +11,7 @@ import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { ColorField, ColorMath } from "@rimelight_ui/components/color-picker.slint";
 import { TableRow, TableCell } from "@rimelight_ui/components/table.slint";
 
@@ -55,35 +55,47 @@ export global AdminTypesTagsState {
 
 export component AdminTypesTagsPage inherits Rectangle {
     // New area: a modal with the name. Add creates it and closes; a failure shows in the banner.
-    area-dlg := Dialog {
-        title: "New area";
-        description: "An area is a tag an issue can carry. Admins add them here.";
-        size: DialogSize.sm;
+    area-dlg := Modal {
+        size: Size.sm;
         aria-label: "Close new area";
         host-width: root.width;
         host-height: root.height;
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Add", variant: ButtonVariant.solid },
-        ];
-        action-clicked(index) => {
-            if index == 1 {
-                AdminTypesTagsState.add();
-            }
-            area-dlg.close();
+
+        ModalHeader {
+            title: "New area";
+            description: "An area is a tag an issue can carry. Admins add them here.";
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-2;
-            Input {
-                text <=> AdminTypesTagsState.new-name;
-                placeholder: "Area name";
-                accessible-name: "Area name";
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                Input {
+                    text <=> AdminTypesTagsState.new-name;
+                    placeholder: "Area name";
+                    accessible-name: "Area name";
+                }
+                ColorField {
+                    accessible-name: "Area colour";
+                    color <=> AdminTypesTagsState.new-colour;
+                }
             }
-            ColorField {
-                accessible-name: "Area colour";
-                color <=> AdminTypesTagsState.new-colour;
-            }
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    area-dlg.close();
+                }}
+
+            Button {
+                label: "Add";
+                variant: ButtonVariant.solid;
+                click => {
+                    AdminTypesTagsState.add();
+                    area-dlg.close();
+                }}
         }
     }
 

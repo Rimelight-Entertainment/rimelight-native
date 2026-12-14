@@ -13,7 +13,7 @@ import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 
 // The locations page's state, set by crates/areas/company/src/locations.rs. `can-manage` is true for an admin: only then do New, the
 // row's edit and the form work. `ids` holds the location id of each table row, in the same order as the rows. `selected` is
@@ -149,10 +149,9 @@ export component LocationsPage inherits Rectangle {
     }
 
     // Zero-sized in the page. The popup it opens covers the window (see the dialog header).
-    dlg := Dialog {
+    dlg := Modal {
         x: 0px;
         y: 0px;
-        title: LocationsState.form-title;
         aria-label: "Close form";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -160,6 +159,11 @@ export component LocationsPage inherits Rectangle {
             LocationsState.form-open = false;
         }
 
+        ModalHeader {
+            title: LocationsState.form-title;
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -259,6 +263,7 @@ export component LocationsPage inherits Rectangle {
                         LocationsState.confirming = false;
                     }}
             }
+        }
         }
     }
 }

@@ -15,7 +15,8 @@ import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { MediaStatusBar, ConfirmDialog } from "widgets.slint";
+import { MediaStatusBar } from "widgets.slint";
+import { Confirm } from "@rimelight_ui/components/modal.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
 export struct FileRow {
@@ -696,22 +697,14 @@ export component FilesPage inherits Rectangle {
     }
 
     // Delete: to the Recycle Bin.
-    if Files.dialog == 6: ConfirmDialog {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
+    // The description (built in filesctl.rs) names the file or the item count.
+    if Files.dialog == 6: delete-confirm := Confirm {
         title: "Delete to the Recycle Bin?";
-        name: Files.dialog-text;
-        detail: "You can restore the items from the Recycle Bin.";
-        primary-text: "Delete";
-        secondary-text: "";
-        answer(choice) => {
-            if choice == 0 {
-                Files.delete-submit();
-            } else {
-                Files.dialog-cancel();
-            }
-        }
+        description: Files.dialog-text;
+        action-label: "Delete";
+        cancel-label: "Cancel";
+        init => { delete-confirm.open(); }
+        confirm => { Files.delete-submit(); }
+        cancel => { Files.dialog-cancel(); }
     }
 }

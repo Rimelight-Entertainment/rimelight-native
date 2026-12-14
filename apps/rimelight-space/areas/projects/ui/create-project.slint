@@ -1,16 +1,16 @@
-// Create project dialog. A small Dialog with the Key, Name and Description fields and Cancel / Create project. The markup
+// Create project dialog. A small Modal with the Key, Name and Description fields and Cancel / Create project. The markup
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 // holds no logic: the shell shows it through `show`, and Rust (src/pages/projects/create_project.rs) checks the values and
 // sends the create when `save` fires. The values are passed with `save`, so Rust does not read the properties back.
 //
-// The dialog is a Dialog (components/dialog.slint), so it traps focus, closes on Escape and covers the window.
+// The dialog is a Modal (components/modal.slint), so it traps focus, closes on Escape and covers the window.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 
 export component CreateProjectDialog inherits Rectangle {
     // The window the dialog covers (its popup is clipped to it).
@@ -53,8 +53,7 @@ export component CreateProjectDialog inherits Rectangle {
     width: 0px;
     height: 0px;
 
-    dlg := Dialog {
-        title: "Create project";
+    dlg := Modal {
         dismissible: !root.creating;
         aria-label: "Close create project";
         host-width: root.host-width;
@@ -63,6 +62,11 @@ export component CreateProjectDialog inherits Rectangle {
             root.dismissed();
         }
 
+        ModalHeader {
+            title: "Create project";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-4;
 
@@ -133,26 +137,24 @@ export component CreateProjectDialog inherits Rectangle {
                 font-size: Type.caption.size;
                 font-weight: Type.caption.weight;
             }
+        }
+        }
 
-            HorizontalLayout {
-                alignment: end;
-                spacing: Tokens.space-2;
-
-                Button {
-                    label: "Cancel";
-                    disabled: !(!root.creating);
-                    click => {
-                        root.cancel();
-                    }}
-                Button {
-                    label: "Create project";
-                    variant: ButtonVariant.solid;
-                    disabled: !(!root.creating);
-                    loading: root.creating;
-                    click => {
-                        root.save(root.project-key, root.project-name, root.project-description);
-                    }}
-            }
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                disabled: !(!root.creating);
+                click => {
+                    root.cancel();
+                }}
+            Button {
+                label: "Create project";
+                variant: ButtonVariant.solid;
+                disabled: !(!root.creating);
+                loading: root.creating;
+                click => {
+                    root.save(root.project-key, root.project-name, root.project-description);
+                }}
         }
     }
 }

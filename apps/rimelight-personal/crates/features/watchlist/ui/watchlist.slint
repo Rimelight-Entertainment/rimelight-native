@@ -12,7 +12,7 @@ import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
-import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
@@ -215,62 +215,69 @@ export component WatchlistPage inherits Rectangle {
     }
 
     // Manage Categories: an add row, the existing categories, and Done.
-    category-dlg := Dialog {
-        title: root.category-title;
-        description: @tr("Organize your library collections and groupings");
+    category-dlg := Modal {
         closed => { root.category-closed(); }
 
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-
-            Input {
-                placeholder: @tr("New Category (e.g. Favorites, Re-watch)...");
-                accessible-name: @tr("New category");
-                text <=> root.new-category;
-            }
-            Button {
-                label: @tr("Add");
-                aria-label: @tr("Add category");
-                variant: ButtonVariant.solid;
-                click => { root.category-add-requested(root.new-category); }}
+        ModalHeader {
+            title: root.category-title;
+            description: @tr("Organize your library collections and groupings");
         }
-        Text {
-            text: root.categories-count-label;
-            color: Tokens.text-primary;
-            font-family: Type.body-strong.family;
-            font-size: Type.body-strong.size;
-            font-weight: Type.body-strong.weight;
-        }
-        for category in root.category-rows : HorizontalLayout {
-            spacing: Tokens.space-2;
 
-            Text {
-                horizontal-stretch: 1;
-                text: category.label;
-                vertical-alignment: center;
-                color: Tokens.text-primary;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-            }
-            Text {
-                text: category.count-text;
-                vertical-alignment: center;
-                color: Tokens.text-muted;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-            }
-            Button {
-                label: @tr("Delete category");
-                aria-label: @tr("Delete category {}", category.label);
-                variant: ButtonVariant.ghost;
-                size: Size.sm;
-                click => { root.category-delete-requested(category.id); }}
-        }
-        HorizontalLayout {
-            alignment: end;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-4;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
 
+                    Input {
+                        placeholder: @tr("New Category (e.g. Favorites, Re-watch)...");
+                        accessible-name: @tr("New category");
+                        text <=> root.new-category;
+                    }
+                    Button {
+                        label: @tr("Add");
+                        aria-label: @tr("Add category");
+                        variant: ButtonVariant.solid;
+                        click => { root.category-add-requested(root.new-category); }}
+                }
+                Text {
+                    text: root.categories-count-label;
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                for category in root.category-rows : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: category.label;
+                        vertical-alignment: center;
+                        color: Tokens.text-primary;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    Text {
+                        text: category.count-text;
+                        vertical-alignment: center;
+                        color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    Button {
+                        label: @tr("Delete category");
+                        aria-label: @tr("Delete category {}", category.label);
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => { root.category-delete-requested(category.id); }}
+                }
+            }
+        }
+
+        ModalFooter {
             Button {
                 label: @tr("Done");
                 aria-label: @tr("Done");
@@ -281,240 +288,242 @@ export component WatchlistPage inherits Rectangle {
     // Delete a category: the confirm the Solid app asks before it removes a category and its items.
     confirm-dlg := Confirm {
         title: @tr("Delete category");
-        message: @tr("Are you sure you want to delete this category and all its media items?");
-        confirm-label: @tr("Delete");
+        description: @tr("Are you sure you want to delete this category and all its media items?");
+        action-label: @tr("Delete");
         cancel-label: @tr("Cancel");
-        danger: true;
-        confirmed => { root.confirm-answered(true); }
-        cancelled => { root.confirm-answered(false); }
+        color: UiPalette.error;
+        confirm => { root.confirm-answered(true); }
+        cancel => { root.confirm-answered(false); }
     }
 
     // The add form and the edit form (the same dialog). Media Type and Category are hidden or disabled as in egui.
-    form-dlg := Dialog {
-        title: root.form-title;
-        description: root.form-description;
-        size: DialogSize.lg;
+    form-dlg := Modal {
+        size: Size.lg;
         dismissible: !root.form-busy;
         closed => { root.form-closed(); }
 
-        VerticalLayout {
-            spacing: Tokens.space-2;
+        ModalHeader {
+            title: root.form-title;
+            description: root.form-description;
+        }
 
-            if !root.form-editing : Text {
-                text: @tr("Media Type");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            if !root.form-editing : Select {
-                accessible-name: @tr("Media Type");
-                options: root.section-options;
-                value <=> root.form-section;
-                changed(value) => { root.form-section-requested(value); }
-            }
-
-            Text {
-                text: @tr("Category");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Select {
-                accessible-name: @tr("Category");
-                placeholder: @tr("No category");
-                options: root.form-category-options;
-                value <=> root.form-category;
-                enabled: !root.form-editing && root.form-category-options.length > 0;
-                changed(value) => { root.form-category-requested(value); }
-            }
-            if root.form-no-category-hint : Text {
-                text: @tr("Create a category first, then add items to it.");
-                color: Tokens.text-muted;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-            }
-
-            Text {
-                text: @tr("Title *");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Input {
-                placeholder: @tr("e.g. Interstellar, Severance, Neuromancer...");
-                accessible-name: @tr("Title");
-                text <=> root.draft-title;
-            }
-
-            Text {
-                text: root.form-section == "books" ? @tr("Author") : @tr("Director / Creator");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Input {
-                accessible-name: root.form-section == "books" ? @tr("Author") : @tr("Director / Creator");
-                text <=> root.draft-creator;
-            }
-
-            Text {
-                text: @tr("Status");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Select {
-                accessible-name: @tr("Status");
-                options: root.form-status-options;
-                value <=> root.draft-status;
-            }
-
-            Text {
-                text: @tr("Rating");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Input {
-                placeholder: "9.5";
-                accessible-name: @tr("Rating");
-                text <=> root.draft-rating;
-            }
-
-            Text {
-                text: @tr("Genre");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Input {
-                placeholder: @tr("Sci-Fi, Cyberpunk...");
-                accessible-name: @tr("Genre");
-                text <=> root.draft-genre;
-            }
-
-            Text {
-                text: @tr("Release Year");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Input {
-                placeholder: "2024";
-                accessible-name: @tr("Release Year");
-                text <=> root.draft-year;
-            }
-
-            if root.form-section == "movies" : VerticalLayout {
+        ModalBody {
+            VerticalLayout {
                 spacing: Tokens.space-2;
 
+                if !root.form-editing : Text {
+                    text: @tr("Media Type");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                if !root.form-editing : Select {
+                    accessible-name: @tr("Media Type");
+                    options: root.section-options;
+                    value <=> root.form-section;
+                    changed(value) => { root.form-section-requested(value); }
+                }
+
                 Text {
-                    text: @tr("Duration");
+                    text: @tr("Category");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Select {
+                    accessible-name: @tr("Category");
+                    placeholder: @tr("No category");
+                    options: root.form-category-options;
+                    value <=> root.form-category;
+                    enabled: !root.form-editing && root.form-category-options.length > 0;
+                    changed(value) => { root.form-category-requested(value); }
+                }
+                if root.form-no-category-hint : Text {
+                    text: @tr("Create a category first, then add items to it.");
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+
+                Text {
+                    text: @tr("Title *");
                     color: Tokens.text-primary;
                     font-family: Type.body-strong.family;
                     font-size: Type.body-strong.size;
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    placeholder: @tr("e.g. 164m, 2h 44m");
-                    accessible-name: @tr("Duration");
-                    text <=> root.draft-duration;
+                    placeholder: @tr("e.g. Interstellar, Severance, Neuromancer...");
+                    accessible-name: @tr("Title");
+                    text <=> root.draft-title;
                 }
-            }
-
-            if root.form-section == "series" : VerticalLayout {
-                spacing: Tokens.space-2;
 
                 Text {
-                    text: @tr("Seasons");
+                    text: root.form-section == "books" ? @tr("Author") : @tr("Director / Creator");
                     color: Tokens.text-primary;
                     font-family: Type.body-strong.family;
                     font-size: Type.body-strong.size;
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    accessible-name: @tr("Seasons");
-                    text <=> root.draft-seasons;
+                    accessible-name: root.form-section == "books" ? @tr("Author") : @tr("Director / Creator");
+                    text <=> root.draft-creator;
                 }
+
                 Text {
-                    text: @tr("Episodes");
+                    text: @tr("Status");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Select {
+                    accessible-name: @tr("Status");
+                    options: root.form-status-options;
+                    value <=> root.draft-status;
+                }
+
+                Text {
+                    text: @tr("Rating");
                     color: Tokens.text-primary;
                     font-family: Type.body-strong.family;
                     font-size: Type.body-strong.size;
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    accessible-name: @tr("Episodes");
-                    text <=> root.draft-episodes;
+                    placeholder: "9.5";
+                    accessible-name: @tr("Rating");
+                    text <=> root.draft-rating;
                 }
-            }
-
-            if root.form-section == "books" : VerticalLayout {
-                spacing: Tokens.space-2;
 
                 Text {
-                    text: @tr("Page Count");
+                    text: @tr("Genre");
                     color: Tokens.text-primary;
                     font-family: Type.body-strong.family;
                     font-size: Type.body-strong.size;
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    accessible-name: @tr("Page Count");
-                    text <=> root.draft-pages;
+                    placeholder: @tr("Sci-Fi, Cyberpunk...");
+                    accessible-name: @tr("Genre");
+                    text <=> root.draft-genre;
+                }
+
+                Text {
+                    text: @tr("Release Year");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Input {
+                    placeholder: "2024";
+                    accessible-name: @tr("Release Year");
+                    text <=> root.draft-year;
+                }
+
+                if root.form-section == "movies" : VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: @tr("Duration");
+                        color: Tokens.text-primary;
+                        font-family: Type.body-strong.family;
+                        font-size: Type.body-strong.size;
+                        font-weight: Type.body-strong.weight;
+                    }
+                    Input {
+                        placeholder: @tr("e.g. 164m, 2h 44m");
+                        accessible-name: @tr("Duration");
+                        text <=> root.draft-duration;
+                    }
+                }
+
+                if root.form-section == "series" : VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: @tr("Seasons");
+                        color: Tokens.text-primary;
+                        font-family: Type.body-strong.family;
+                        font-size: Type.body-strong.size;
+                        font-weight: Type.body-strong.weight;
+                    }
+                    Input {
+                        accessible-name: @tr("Seasons");
+                        text <=> root.draft-seasons;
+                    }
+                    Text {
+                        text: @tr("Episodes");
+                        color: Tokens.text-primary;
+                        font-family: Type.body-strong.family;
+                        font-size: Type.body-strong.size;
+                        font-weight: Type.body-strong.weight;
+                    }
+                    Input {
+                        accessible-name: @tr("Episodes");
+                        text <=> root.draft-episodes;
+                    }
+                }
+
+                if root.form-section == "books" : VerticalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        text: @tr("Page Count");
+                        color: Tokens.text-primary;
+                        font-family: Type.body-strong.family;
+                        font-size: Type.body-strong.size;
+                        font-weight: Type.body-strong.weight;
+                    }
+                    Input {
+                        accessible-name: @tr("Page Count");
+                        text <=> root.draft-pages;
+                    }
+                }
+
+                Text {
+                    text: @tr("Recommended By");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Input {
+                    placeholder: @tr("Friend, Twitter, Podcast...");
+                    accessible-name: @tr("Recommended By");
+                    text <=> root.draft-recommended-by;
+                }
+
+                Text {
+                    text: @tr("Notes / Review");
+                    color: Tokens.text-primary;
+                    font-family: Type.body-strong.family;
+                    font-size: Type.body-strong.size;
+                    font-weight: Type.body-strong.weight;
+                }
+                Textarea {
+                    placeholder: @tr("Thoughts or streaming link...");
+                    accessible-name: @tr("Notes / Review");
+                    text <=> root.draft-notes;
                 }
             }
+        }
 
-            Text {
-                text: @tr("Recommended By");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Input {
-                placeholder: @tr("Friend, Twitter, Podcast...");
-                accessible-name: @tr("Recommended By");
-                text <=> root.draft-recommended-by;
-            }
-
-            Text {
-                text: @tr("Notes / Review");
-                color: Tokens.text-primary;
-                font-family: Type.body-strong.family;
-                font-size: Type.body-strong.size;
-                font-weight: Type.body-strong.weight;
-            }
-            Textarea {
-                placeholder: @tr("Thoughts or streaming link...");
-                accessible-name: @tr("Notes / Review");
-                text <=> root.draft-notes;
-            }
-
-            HorizontalLayout {
-                alignment: end;
-                spacing: Tokens.space-2;
-
-                Button {
-                    label: @tr("Cancel");
-                    aria-label: @tr("Cancel");
-                    click => { form-dlg.close(); }}
-                Button {
-                    label: root.form-save-label;
-                    aria-label: root.form-save-label;
-                    variant: ButtonVariant.solid;
-                    disabled: !(root.form-can-save && root.draft-title != "");
-                    click => { root.form-submit-requested(); }}
-            }
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                aria-label: @tr("Cancel");
+                click => { form-dlg.close(); }}
+            Button {
+                label: root.form-save-label;
+                aria-label: root.form-save-label;
+                variant: ButtonVariant.solid;
+                disabled: !(root.form-can-save && root.draft-title != "");
+                click => { root.form-submit-requested(); }}
         }
     }
 

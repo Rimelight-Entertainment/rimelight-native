@@ -17,7 +17,7 @@ import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size, UiPalette, BadgeVariant } from "@rimelight_design/generated/enums.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
-import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 
 // One filter tab: its label, the Filter::TABS order, and the count shown beside it.
 export struct TodoTab {
@@ -398,12 +398,12 @@ export component TodosPage inherits VerticalLayout {
     // Batch delete confirmation.
     confirm-dialog := Confirm {
         title: @tr("Delete selected tasks");
-        message: @tr("Are you sure you want to delete {} selected task(s)? This action cannot be undone.", root.selected-count);
-        confirm-label: @tr("Delete Tasks");
+        description: @tr("Are you sure you want to delete {} selected task(s)? This action cannot be undone.", root.selected-count);
+        action-label: @tr("Delete Tasks");
         cancel-label: @tr("Cancel");
-        danger: true;
-        confirmed => { root.batch-delete-confirmed(); }
-        cancelled => { root.batch-delete-cancelled(); }
+        color: UiPalette.error;
+        confirm => { root.batch-delete-confirmed(); }
+        cancel => { root.batch-delete-cancelled(); }
     }
 
     changed confirm-open => {
@@ -415,7 +415,7 @@ export component TodosPage inherits VerticalLayout {
     }
 }
 
-// The global quick-create task modal, opened by "New Task" and the quick action dial. It is a Dialog: `open` shows or
+// The global quick-create task modal, opened by "New Task" and the quick action dial. It is a Modal: `open` shows or
 // hides it, and its close control, Escape and a scrim click report `cancel-requested`. Cancel sits bottom left and the
 // primary action bottom right. The state lives in the Slint modal; the controller is QuickTodoController in src/lib.rs.
 export component QuickTodoModal inherits Rectangle {
@@ -452,86 +452,90 @@ export component QuickTodoModal inherits Rectangle {
         }
     }
 
-    dialog := Dialog {
-        title: @tr("New task");
-        description: @tr("Add a task to your checklist");
-        actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.outline },
-            { text: root.busy ? @tr("Creating...") : @tr("Create Task"), variant: ButtonVariant.solid },
-        ];
-
-        action-clicked(index) => {
-            if (index == 0) {
-                root.cancel-requested();
-            } else {
-                root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval);
-            }
-        }
+    dialog := Modal {
         // Escape, the close control and a scrim click all end here; the Rust controller closes the modal.
         closed => { root.cancel-requested(); }
 
-        VerticalLayout {
-            spacing: Tokens.space-2;
-            alignment: start;
+        ModalHeader {
+            title: @tr("New task");
+            description: @tr("Add a task to your checklist");
+        }
 
-            Input {
-                placeholder: @tr("What needs to be done?");
-                accessible-name: @tr("Task title");
-                text <=> root.title;
-                submitted(value) => { root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval); }
-            }
-            HorizontalLayout {
+        ModalBody {
+            VerticalLayout {
                 spacing: Tokens.space-2;
-                Select {
-                    accessible-name: @tr("Category");
-                    options: [
-                        { value: "General", label: @tr("General") },
-                        { value: "Work", label: @tr("Work") },
-                        { value: "Home", label: @tr("Home") },
-                        { value: "Shopping", label: @tr("Shopping") },
-                        { value: "Health", label: @tr("Health") },
-                    ];
-                    value <=> root.category;
-                }
-                Select {
-                    accessible-name: @tr("Priority");
-                    options: [
-                        { value: "low", label: @tr("Low priority") },
-                        { value: "medium", label: @tr("Medium priority") },
-                        { value: "high", label: @tr("High priority") },
-                        { value: "urgent", label: @tr("Urgent priority") },
-                    ];
-                    value <=> root.priority;
-                }
-            }
-            HorizontalLayout {
-                spacing: Tokens.space-2;
+                alignment: start;
+
                 Input {
-                    placeholder: @tr("Due date (YYYY-MM-DD)");
-                    accessible-name: @tr("Due date");
-                    text <=> root.due;
+                    placeholder: @tr("What needs to be done?");
+                    accessible-name: @tr("Task title");
+                    text <=> root.title;
+                    submitted(value) => { root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval); }
                 }
-                Checkbox {
-                    text: @tr("Recurring");
-                    accessible-name: @tr("Recurring");
-                    size: CheckboxSize.sm;
-                    check-state: root.recurring ? CheckState.checked : CheckState.unchecked;
-                    changed(checked) => { root.recurring = checked; }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Select {
+                        accessible-name: @tr("Category");
+                        options: [
+                            { value: "General", label: @tr("General") },
+                            { value: "Work", label: @tr("Work") },
+                            { value: "Home", label: @tr("Home") },
+                            { value: "Shopping", label: @tr("Shopping") },
+                            { value: "Health", label: @tr("Health") },
+                        ];
+                        value <=> root.category;
+                    }
+                    Select {
+                        accessible-name: @tr("Priority");
+                        options: [
+                            { value: "low", label: @tr("Low priority") },
+                            { value: "medium", label: @tr("Medium priority") },
+                            { value: "high", label: @tr("High priority") },
+                            { value: "urgent", label: @tr("Urgent priority") },
+                        ];
+                        value <=> root.priority;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Input {
+                        placeholder: @tr("Due date (YYYY-MM-DD)");
+                        accessible-name: @tr("Due date");
+                        text <=> root.due;
+                    }
+                    Checkbox {
+                        text: @tr("Recurring");
+                        accessible-name: @tr("Recurring");
+                        size: CheckboxSize.sm;
+                        check-state: root.recurring ? CheckState.checked : CheckState.unchecked;
+                        changed(checked) => { root.recurring = checked; }
+                    }
+                }
+                if root.recurring : HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    Select {
+                        accessible-name: @tr("Recurring interval");
+                        options: root.intervals;
+                        value <=> root.interval;
+                    }
+                }
+                if root.error != "" : Banner {
+                    tone: BannerTone.danger;
+                    title: @tr("Could not create the task");
+                    description: root.error;
                 }
             }
-            if root.recurring : HorizontalLayout {
-                spacing: Tokens.space-2;
-                Select {
-                    accessible-name: @tr("Recurring interval");
-                    options: root.intervals;
-                    value <=> root.interval;
-                }
-            }
-            if root.error != "" : Banner {
-                tone: BannerTone.danger;
-                title: @tr("Could not create the task");
-                description: root.error;
-            }
+        }
+
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                click => { root.cancel-requested(); }}
+            Button {
+                label: root.busy ? @tr("Creating...") : @tr("Create Task");
+                variant: ButtonVariant.solid;
+                click => { root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval); }}
         }
     }
 }

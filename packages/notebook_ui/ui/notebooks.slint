@@ -3,7 +3,7 @@
 // Rust controller (src/lib.rs of this crate) holds the state, and the shell glue wires the two.
 // The layout matches the Notes page: a toolbar (search on the left, New on the right), the Active / Archive / Trash
 // filter, then the Pinned and Other sections of row cards. A row pick opens the thread dialog. The thread and the create
-// form are shared Dialogs; trash and delete ask first with the shared Confirm.
+// form are shared Modals; trash and delete ask first with the shared Confirm.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and the shared components.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ButtonActiveVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -12,7 +12,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
-import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
@@ -322,221 +322,229 @@ export component NotebooksPage inherits Rectangle {
     }
 
     // The thread: the topic's title, its entries, the add field, and the actions.
-    thread-dialog := Dialog {
-        title: root.thread-title == "" ? @tr("Untitled") : root.thread-title;
-        size: DialogSize.lg;
+    thread-dialog := Modal {
+        size: Size.lg;
         closed => { root.thread-closed(); }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
+        ModalHeader {
+            title: root.thread-title == "" ? @tr("Untitled") : root.thread-title;
+        }
 
-            Input {
-                placeholder: @tr("Topic title");
-                accessible-name: @tr("Topic title");
-                text <=> root.thread-title;
-                submitted(value) => { root.thread-rename-requested(value); }
-            }
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-                alignment: start;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
 
-                if !root.thread-archived && !root.thread-trashed : Button {
-                    label: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
-                    size: Size.sm;
-                    aria-label: root.thread-pinned ? @tr("Unpin Topic") : @tr("Pin Topic");
-                    click => { root.thread-pin-requested(); }}
-                Button {
-                    label: root.thread-archived ? @tr("Unarchive") : @tr("Archive");
-                    size: Size.sm;
-                    aria-label: root.thread-archived ? @tr("Unarchive Topic") : @tr("Archive Topic");
-                    click => { root.thread-archive-requested(); }}
-                if !root.thread-trashed : Button {
-                    label: @tr("Move to Trash");
-                    variant: ButtonVariant.ghost;
-                    size: Size.sm;
-                    click => { root.thread-trash-requested(); }}
-                if root.thread-trashed : Button {
-                    label: @tr("Restore");
-                    size: Size.sm;
-                    click => { root.thread-restore-requested(); }}
-                if root.thread-trashed : Button {
-                    label: @tr("Delete Permanently");
-                    variant: ButtonVariant.solid;
-                    color: UiPalette.error;
-                    size: Size.sm;
-                    click => { root.thread-delete-requested(); }}
-            }
-
-            if root.entries-loading : HorizontalLayout {
-                spacing: Tokens.space-2;
-                alignment: start;
-
-                Spinner {
-                    size: Size.sm;
+                Input {
+                    placeholder: @tr("Topic title");
+                    accessible-name: @tr("Topic title");
+                    text <=> root.thread-title;
+                    submitted(value) => { root.thread-rename-requested(value); }
                 }
-                Text {
-                    text: @tr("Loading…");
-                    color: Tokens.text-muted;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: Type.body.weight;
-                }
-            }
-
-            if !root.entries-loading && root.entries.length == 0 : Empty {
-                title: @tr("Nothing here yet.");
-                description: @tr("Dump something into this topic below.");
-            }
-
-            Text {
-                text: root.thread-count;
-                color: Tokens.text-muted;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
-                font-weight: Type.caption.weight;
-            }
-
-            // Builtin Flickable so a long thread scrolls inside the dialog.
-            Flickable {
-                vertical-stretch: 1;
-                content-height: entry-list.preferred-height;
-
-                entry-list := VerticalLayout {
-                    width: parent.width;
+                HorizontalLayout {
                     spacing: Tokens.space-2;
                     alignment: start;
 
-                    for entry in root.entries : VerticalLayout {
-                        spacing: Tokens.space-1;
+                    if !root.thread-archived && !root.thread-trashed : Button {
+                        label: root.thread-pinned ? @tr("Unpin") : @tr("Pin");
+                        size: Size.sm;
+                        aria-label: root.thread-pinned ? @tr("Unpin Topic") : @tr("Pin Topic");
+                        click => { root.thread-pin-requested(); }}
+                    Button {
+                        label: root.thread-archived ? @tr("Unarchive") : @tr("Archive");
+                        size: Size.sm;
+                        aria-label: root.thread-archived ? @tr("Unarchive Topic") : @tr("Archive Topic");
+                        click => { root.thread-archive-requested(); }}
+                    if !root.thread-trashed : Button {
+                        label: @tr("Move to Trash");
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => { root.thread-trash-requested(); }}
+                    if root.thread-trashed : Button {
+                        label: @tr("Restore");
+                        size: Size.sm;
+                        click => { root.thread-restore-requested(); }}
+                    if root.thread-trashed : Button {
+                        label: @tr("Delete Permanently");
+                        variant: ButtonVariant.solid;
+                        color: UiPalette.error;
+                        size: Size.sm;
+                        click => { root.thread-delete-requested(); }}
+                }
 
-                        Text {
-                            text: entry.date;
-                            color: Tokens.text-muted;
-                            font-family: Type.caption.family;
-                            font-size: Type.caption.size;
-                            font-weight: Type.caption.weight;
-                        }
-                        if !entry.editing : Text {
-                            text: entry.content;
-                            wrap: word-wrap;
-                            color: Tokens.text-primary;
-                            font-family: Type.body.family;
-                            font-size: Type.body.size;
-                            font-weight: Type.body.weight;
-                        }
-                        if !entry.editing : HorizontalLayout {
-                            spacing: Tokens.space-2;
-                            alignment: start;
+                if root.entries-loading : HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
 
-                            Button {
-                                label: @tr("Edit");
-                                aria-label: @tr("Edit entry");
-                                variant: ButtonVariant.ghost;
-                                size: Size.sm;
-                                click => { root.start-edit-requested(entry.id); }}
-                            Button {
-                                label: @tr("Delete");
-                                aria-label: @tr("Delete entry");
-                                variant: ButtonVariant.ghost;
-                                size: Size.sm;
-                                click => { root.delete-entry-requested(entry.id); }}
-                        }
-                        if entry.editing : Textarea {
-                            text <=> root.edit-text;
-                            accessible-name: @tr("Edit entry text");
-                            placeholder: @tr("Edit this entry");
-                            submit-on-enter: true;
-                            submitted(value) => { root.edit-save-requested(value); }
-                            cancelled => { root.edit-cancel-requested(); }
-                        }
-                        if entry.editing : HorizontalLayout {
-                            spacing: Tokens.space-2;
-                            alignment: start;
+                    Spinner {
+                        size: Size.sm;
+                    }
+                    Text {
+                        text: @tr("Loading…");
+                        color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                }
 
-                            Button {
-                                label: @tr("Save");
-                                variant: ButtonVariant.solid;
-                                size: Size.sm;
-                                click => { root.edit-save-requested(root.edit-text); }}
-                            Button {
-                                label: @tr("Cancel");
-                                variant: ButtonVariant.outline;
-                                color: UiPalette.error;
-                                size: Size.sm;
-                                click => { root.edit-cancel-requested(); }}
+                if !root.entries-loading && root.entries.length == 0 : Empty {
+                    title: @tr("Nothing here yet.");
+                    description: @tr("Dump something into this topic below.");
+                }
+
+                Text {
+                    text: root.thread-count;
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                }
+
+                // Builtin Flickable so a long thread scrolls inside the dialog.
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: entry-list.preferred-height;
+
+                    entry-list := VerticalLayout {
+                        width: parent.width;
+                        spacing: Tokens.space-2;
+                        alignment: start;
+
+                        for entry in root.entries : VerticalLayout {
+                            spacing: Tokens.space-1;
+
+                            Text {
+                                text: entry.date;
+                                color: Tokens.text-muted;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: Type.caption.weight;
+                            }
+                            if !entry.editing : Text {
+                                text: entry.content;
+                                wrap: word-wrap;
+                                color: Tokens.text-primary;
+                                font-family: Type.body.family;
+                                font-size: Type.body.size;
+                                font-weight: Type.body.weight;
+                            }
+                            if !entry.editing : HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                alignment: start;
+
+                                Button {
+                                    label: @tr("Edit");
+                                    aria-label: @tr("Edit entry");
+                                    variant: ButtonVariant.ghost;
+                                    size: Size.sm;
+                                    click => { root.start-edit-requested(entry.id); }}
+                                Button {
+                                    label: @tr("Delete");
+                                    aria-label: @tr("Delete entry");
+                                    variant: ButtonVariant.ghost;
+                                    size: Size.sm;
+                                    click => { root.delete-entry-requested(entry.id); }}
+                            }
+                            if entry.editing : Textarea {
+                                text <=> root.edit-text;
+                                accessible-name: @tr("Edit entry text");
+                                placeholder: @tr("Edit this entry");
+                                submit-on-enter: true;
+                                submitted(value) => { root.edit-save-requested(value); }
+                                cancelled => { root.edit-cancel-requested(); }
+                            }
+                            if entry.editing : HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                alignment: start;
+
+                                Button {
+                                    label: @tr("Save");
+                                    variant: ButtonVariant.solid;
+                                    size: Size.sm;
+                                    click => { root.edit-save-requested(root.edit-text); }}
+                                Button {
+                                    label: @tr("Cancel");
+                                    variant: ButtonVariant.outline;
+                                    color: UiPalette.error;
+                                    size: Size.sm;
+                                    click => { root.edit-cancel-requested(); }}
+                            }
                         }
                     }
                 }
-            }
 
-            // The add field: the draft stays in the controller until the entry is saved. The app answers its keys (Enter adds
-            // the entry and Shift+Enter a line by default; the Personal app reads them from its keymap).
-            Textarea {
-                text <=> root.thread-draft;
-                placeholder: @tr("Dump something into this topic. Enter to add, Shift+Enter for a new line.");
-                accessible-name: @tr("New entry");
-                key-chord(draft, key, ctrl, alt, shift, meta) => {
-                    return root.thread-draft-key(draft, key, ctrl, alt, shift, meta);
+                // The add field: the draft stays in the controller until the entry is saved. The app answers its keys (Enter adds
+                // the entry and Shift+Enter a line by default; the Personal app reads them from its keymap).
+                Textarea {
+                    text <=> root.thread-draft;
+                    placeholder: @tr("Dump something into this topic. Enter to add, Shift+Enter for a new line.");
+                    accessible-name: @tr("New entry");
+                    key-chord(draft, key, ctrl, alt, shift, meta) => {
+                        return root.thread-draft-key(draft, key, ctrl, alt, shift, meta);
+                    }
                 }
-            }
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-                alignment: end;
+                HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: end;
 
-                Button {
-                    label: root.thread-adding ? @tr("Adding…") : @tr("Add");
-                    variant: ButtonVariant.solid;
-                    disabled: !(!root.thread-adding);
-                    click => { root.thread-draft-add-requested(root.thread-draft); }}
+                    Button {
+                        label: root.thread-adding ? @tr("Adding…") : @tr("Add");
+                        variant: ButtonVariant.solid;
+                        disabled: !(!root.thread-adding);
+                        click => { root.thread-draft-add-requested(root.thread-draft); }}
+                }
             }
         }
     }
 
-    // The create form: a first dump is optional. Cancel sits bottom-left (danger), the create button bottom-right.
-    create-dialog := Dialog {
-        title: @tr("New topic");
+    // The create form: a first dump is optional. Cancel and the create button sit in the footer.
+    create-dialog := Modal {
         dismissible: !root.creating;
         closed => { root.create-cancel-requested(); }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
+        ModalHeader {
+            title: @tr("New topic");
+        }
 
-            Input {
-                placeholder: @tr("e.g. Homelab, book notes, recipes");
-                accessible-name: @tr("Topic title");
-                text <=> root.create-title;
-            }
-            Textarea {
-                text <=> root.create-content;
-                placeholder: @tr("Start the topic with a first thought (optional)");
-                accessible-name: @tr("First dump");
-            }
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-                alignment: space-between;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
 
-                Button {
-                    label: @tr("Cancel");
-                    variant: ButtonVariant.outline;
-                    color: UiPalette.error;
-                    click => { root.create-cancel-requested(); }}
-                Button {
-                    label: root.creating ? @tr("Creating...") : @tr("Create Topic");
-                    variant: ButtonVariant.solid;
-                    disabled: !(!root.creating);
-                    click => { root.create-requested(); }}
+                Input {
+                    placeholder: @tr("e.g. Homelab, book notes, recipes");
+                    accessible-name: @tr("Topic title");
+                    text <=> root.create-title;
+                }
+                Textarea {
+                    text <=> root.create-content;
+                    placeholder: @tr("Start the topic with a first thought (optional)");
+                    accessible-name: @tr("First dump");
+                }
             }
+        }
+
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                color: UiPalette.error;
+                click => { root.create-cancel-requested(); }}
+            Button {
+                label: root.creating ? @tr("Creating...") : @tr("Create Topic");
+                variant: ButtonVariant.solid;
+                disabled: !(!root.creating);
+                click => { root.create-requested(); }}
         }
     }
 
     // Trash and delete confirmations (the web's "Move to Trash" and "Delete Topic" dialogs).
     confirm-dialog := Confirm {
         title: root.confirm-title;
-        message: root.confirm-message;
-        confirm-label: root.confirm-action;
-        danger: true;
-        confirmed => { root.confirm-accept-requested(); }
-        cancelled => { root.confirm-cancel-requested(); }
+        description: root.confirm-message;
+        action-label: root.confirm-action;
+        color: UiPalette.error;
+        confirm => { root.confirm-accept-requested(); }
+        cancel => { root.confirm-cancel-requested(); }
     }
 
     changed thread-open => {

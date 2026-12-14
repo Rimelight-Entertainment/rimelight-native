@@ -30,7 +30,7 @@ import { AboutModal, CreditEntry } from "@rimelight_shell/about.slint";
 import { ContextMenu, MenuNav, MenuRow } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -1072,7 +1072,7 @@ export component AppWindow inherits Window {
         FocusOverlay {}
     }
 
-    // The quick to-do modal (web's global quick to-do modal). It is a Dialog, so it covers the window itself; `open`
+    // The quick to-do modal (web's global quick to-do modal). It is a Modal, so it covers the window itself; `open`
     // is driven by the Rust QuickTodoController.
     if Session.signed-in : QuickTodoModal {
         open: root.quick-todo-open;
@@ -1112,32 +1112,42 @@ export component AppWindow inherits Window {
     }
 
     // The rename dialog (Rimelight Space's): Save answers `workspace-renamed` with the name; an empty name is automatic.
-    rename-dialog := Dialog {
-        title: "Rename workspace";
-        description: "Leave the name empty to use the title of the active page.";
+    rename-dialog := Modal {
         host-width: root.width;
         host-height: root.height;
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Save", variant: ButtonVariant.solid },
-        ];
 
-        action-clicked(index) => {
-            if (index == 1) {
-                root.workspace-renamed(root.rename-index, root.rename-text);
-            }
-            rename-dialog.close();
+        ModalHeader {
+            title: "Rename workspace";
+            description: "Leave the name empty to use the title of the active page.";
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
 
-            Input {
-                text <=> root.rename-text;
-                placeholder: "Automatic";
-                accessible-name: "Workspace name";
-                submitted(value) => {
-                    root.workspace-renamed(root.rename-index, value);
+                Input {
+                    text <=> root.rename-text;
+                    placeholder: "Automatic";
+                    accessible-name: "Workspace name";
+                    submitted(value) => {
+                        root.workspace-renamed(root.rename-index, value);
+                        rename-dialog.close();
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => { rename-dialog.close(); }
+            }
+            Button {
+                label: "Save";
+                variant: ButtonVariant.solid;
+                click => {
+                    root.workspace-renamed(root.rename-index, root.rename-text);
                     rename-dialog.close();
                 }
             }

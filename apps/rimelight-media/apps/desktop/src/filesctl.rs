@@ -1676,8 +1676,19 @@ fn delete_start(app: &Rc<App>) {
         .collect();
     match names.len() {
         0 => toast(Tone::Warning, "Select files or folders first.", ""),
-        1 => open_dialog(app, 6, &names[0]),
-        n => open_dialog(app, 6, &format!("{n} items")),
+        1 => open_dialog(
+            app,
+            6,
+            &format!(
+                "\"{}\" will go to the Recycle Bin. You can restore it from there.",
+                names[0]
+            ),
+        ),
+        n => open_dialog(
+            app,
+            6,
+            &format!("{n} items will go to the Recycle Bin. You can restore them from there."),
+        ),
     }
 }
 

@@ -1,6 +1,6 @@
 // Canvases list (CV.6, CV.11). The canvases of the workspace (or of one project) as a Table: Name, Last updated, Created and Access.
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 // A toolbar above it holds the storage quota (left), the Archived toggle and New canvas (right). A double-click or Enter opens
 // the canvas; a right press on a row, or its ellipsis button, opens its menu (Open, Rename, Archive, Delete, and the entries the app adds). The data and actions come from src/ through `CanvasListState`. The page reports `opened` from its
 // `init`, so the list loads whenever its route becomes active. The page has no heading of its own: the app's page header
@@ -12,7 +12,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -300,125 +300,153 @@ export component CanvasListPage inherits Rectangle {
             }
         }
     }
-    create-dlg := Dialog {
+    create-dlg := Modal {
         x: 0px;
         y: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
-        title: "New canvas";
-        size: DialogSize.sm;
+        size: Size.sm;
         aria-label: "Close new canvas";
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Create", variant: ButtonVariant.solid },
-        ];
-        // The Dialog focuses its first stop (the name field) when it opens.
+        // The Modal focuses its first stop (the name field) when it opens.
         closed => {
             CanvasListState.create-open = false;
         }
-        action-clicked(index) => {
-            // The footer cannot disable Create (Dialog's actions have no enabled flag), so a create in progress is ignored here.
-            if index == 1 && !CanvasListState.creating {
-                CanvasListState.create-named(CanvasListState.new-title);
-                CanvasListState.create-open = false;
-                create-dlg.close();
-            } else if index == 0 {
-                CanvasListState.create-open = false;
-                create-dlg.close();
-            }
+
+        ModalHeader {
+            title: "New canvas";
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
 
-            Field {
-                label: "Name";
-                name-input := Input {
-                    text <=> CanvasListState.new-title;
-                    placeholder: "Untitled canvas";
-                    accessible-name: "Name";
-                    submitted(value) => {
-                        if !CanvasListState.creating {
-                            CanvasListState.create-named(CanvasListState.new-title);
-                            CanvasListState.create-open = false;
-                            create-dlg.close();
+                Field {
+                    label: "Name";
+                    name-input := Input {
+                        text <=> CanvasListState.new-title;
+                        placeholder: "Untitled canvas";
+                        accessible-name: "Name";
+                        submitted(value) => {
+                            if !CanvasListState.creating {
+                                CanvasListState.create-named(CanvasListState.new-title);
+                                CanvasListState.create-open = false;
+                                create-dlg.close();
+                            }
                         }
                     }
                 }
             }
         }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    CanvasListState.create-open = false;
+                    create-dlg.close();
+                }}
+
+            Button {
+                label: "Create";
+                variant: ButtonVariant.solid;
+                disabled: CanvasListState.creating;
+                click => {
+                    CanvasListState.create-named(CanvasListState.new-title);
+                    CanvasListState.create-open = false;
+                    create-dlg.close();
+                }}
+        }
     }
 
-    rename-dlg := Dialog {
+    rename-dlg := Modal {
         x: 0px;
         y: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
-        title: "Rename canvas";
-        size: DialogSize.sm;
+        size: Size.sm;
         aria-label: "Close rename canvas";
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Rename", variant: ButtonVariant.solid },
-        ];
         closed => {
             CanvasListState.rename-open = false;
         }
-        action-clicked(index) => {
-            if index == 1 {
-                CanvasListState.rename-confirmed(CanvasListState.rename-id, CanvasListState.rename-title);
-                CanvasListState.rename-open = false;
-                rename-dlg.close();
-            } else if index == 0 {
-                CanvasListState.rename-open = false;
-                rename-dlg.close();
-            }
+
+        ModalHeader {
+            title: "Rename canvas";
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
 
-            Field {
-                label: "Name";
-                rename-input := Input {
-                    text <=> CanvasListState.rename-title;
-                    placeholder: "Canvas name";
-                    accessible-name: "Name";
-                    submitted(value) => {
-                        CanvasListState.rename-confirmed(CanvasListState.rename-id, CanvasListState.rename-title);
-                        CanvasListState.rename-open = false;
-                        rename-dlg.close();
+                Field {
+                    label: "Name";
+                    rename-input := Input {
+                        text <=> CanvasListState.rename-title;
+                        placeholder: "Canvas name";
+                        accessible-name: "Name";
+                        submitted(value) => {
+                            CanvasListState.rename-confirmed(CanvasListState.rename-id, CanvasListState.rename-title);
+                            CanvasListState.rename-open = false;
+                            rename-dlg.close();
+                        }
                     }
                 }
             }
         }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    CanvasListState.rename-open = false;
+                    rename-dlg.close();
+                }}
+
+            Button {
+                label: "Rename";
+                variant: ButtonVariant.solid;
+                click => {
+                    CanvasListState.rename-confirmed(CanvasListState.rename-id, CanvasListState.rename-title);
+                    CanvasListState.rename-open = false;
+                    rename-dlg.close();
+                }}
+        }
     }
 
-    delete-dlg := Dialog {
+    delete-dlg := Modal {
         x: 0px;
         y: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
-        title: "Delete canvas?";
-        description: "\"" + CanvasListState.delete-title + "\" and all its images will be deleted for good. This cannot be undone. Archive it instead to keep it.";
-        size: DialogSize.sm;
+        size: Size.sm;
         aria-label: "Close delete canvas";
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Delete", variant: ButtonVariant.solid },
-        ];
         closed => {
             CanvasListState.delete-open = false;
         }
-        action-clicked(index) => {
-            if index == 1 {
-                CanvasListState.delete-confirmed(CanvasListState.delete-id);
-                CanvasListState.delete-open = false;
-                delete-dlg.close();
-            } else if index == 0 {
-                CanvasListState.delete-open = false;
-                delete-dlg.close();
-            }
+
+        ModalHeader {
+            title: "Delete canvas?";
+            description: "\"" + CanvasListState.delete-title + "\" and all its images will be deleted for good. This cannot be undone. Archive it instead to keep it.";
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    CanvasListState.delete-open = false;
+                    delete-dlg.close();
+                }}
+
+            Button {
+                label: "Delete";
+                variant: ButtonVariant.solid;
+                click => {
+                    CanvasListState.delete-confirmed(CanvasListState.delete-id);
+                    CanvasListState.delete-open = false;
+                    delete-dlg.close();
+                }}
         }
     }
 
@@ -452,156 +480,175 @@ export component CanvasSharingDialogs inherits Rectangle {
         }
     }
 
-    share-dlg := Dialog {
+    share-dlg := Modal {
         x: 0px;
         y: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
-        title: "Share \"" + CanvasListState.share-title + "\"";
+        size: Size.sm;
         aria-label: "Close share canvas";
-        actions: [
-            { text: "Done", variant: ButtonVariant.solid },
-        ];
         closed => {
             CanvasListState.share-open = false;
         }
-        action-clicked(index) => {
-            CanvasListState.share-open = false;
-            share-dlg.close();
+
+        ModalHeader {
+            title: "Share \"" + CanvasListState.share-title + "\"";
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
-
-            Text {
-                text: "People with access";
-                color: Tokens.text-muted;
-                font-family: Type.label.family;
-                font-size: Type.label.size;
-                font-weight: Type.label.weight;
-            }
-
-            if CanvasListState.share-rows.length == 0 : Text {
-                text: "Only you can see this canvas.";
-                color: Tokens.text-muted;
-                wrap: word-wrap;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-            }
-
-            for share-row[si] in CanvasListState.share-rows : HorizontalLayout {
-                spacing: Tokens.space-2;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
 
                 Text {
-                    horizontal-stretch: 1;
-                    text: share-row.cells[0];
-                    color: Tokens.text-primary;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: Type.body.weight;
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    text: share-row.cells[1];
+                    text: "People with access";
                     color: Tokens.text-muted;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    font-family: Type.label.family;
+                    font-size: Type.label.size;
+                    font-weight: Type.label.weight;
+                }
+
+                if CanvasListState.share-rows.length == 0 : Text {
+                    text: "Only you can see this canvas.";
+                    color: Tokens.text-muted;
+                    wrap: word-wrap;
                     font-family: Type.body.family;
                     font-size: Type.body.size;
                     font-weight: Type.body.weight;
                 }
-                Select {
-                    width: 120px;
-                    value: share-row.cells[2];
-                    options: CanvasListState.share-role-options;
-                    size: SelectSize.sm;
-                    accessible-name: "Role for \{share-row.cells[0]}";
-                    changed(role) => {
-                        CanvasListState.share-role-changed(si, role);
+
+                for share-row[si] in CanvasListState.share-rows : HorizontalLayout {
+                    spacing: Tokens.space-2;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: share-row.cells[0];
+                        color: Tokens.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: share-row.cells[1];
+                        color: Tokens.text-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    Select {
+                        width: 120px;
+                        value: share-row.cells[2];
+                        options: CanvasListState.share-role-options;
+                        size: SelectSize.sm;
+                        accessible-name: "Role for \{share-row.cells[0]}";
+                        changed(role) => {
+                            CanvasListState.share-role-changed(si, role);
+                        }
+                    }
+                    Button {
+                        label: "Remove";
+                        variant: ButtonVariant.ghost;
+                        aria-label: "Remove \{share-row.cells[0]}";
+                        click => {
+                            CanvasListState.share-remove(si);
+                        }}
+                }
+
+                Field {
+                    label: "Add person";
+                    Input {
+                        text <=> CanvasListState.share-query;
+                        placeholder: "Search people by name";
+                        accessible-name: "Add person";
+                        changed(query) => {
+                            CanvasListState.share-query-changed(query);
+                        }
                     }
                 }
-                Button {
-                    label: "Remove";
+
+                for result[ri] in CanvasListState.share-results : Button {
+                    label: result.cells[1] == "" ? result.cells[0] : result.cells[0] + " · " + result.cells[1];
                     variant: ButtonVariant.ghost;
-                    aria-label: "Remove \{share-row.cells[0]}";
+                    aria-label: "Add \{result.cells[0]} as viewer";
                     click => {
-                        CanvasListState.share-remove(si);
+                        CanvasListState.share-add(ri);
                     }}
-            }
 
-            Field {
-                label: "Add person";
-                Input {
-                    text <=> CanvasListState.share-query;
-                    placeholder: "Search people by name";
-                    accessible-name: "Add person";
-                    changed(query) => {
-                        CanvasListState.share-query-changed(query);
-                    }
+                if CanvasListState.share-message != "" : Text {
+                    text: CanvasListState.share-message;
+                    color: Tokens.text-muted;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
                 }
             }
+        }
 
-            for result[ri] in CanvasListState.share-results : Button {
-                label: result.cells[1] == "" ? result.cells[0] : result.cells[0] + " · " + result.cells[1];
-                variant: ButtonVariant.ghost;
-                aria-label: "Add \{result.cells[0]} as viewer";
+        ModalFooter {
+            Button {
+                label: "Done";
+                variant: ButtonVariant.solid;
                 click => {
-                    CanvasListState.share-add(ri);
+                    CanvasListState.share-open = false;
+                    share-dlg.close();
                 }}
-
-            if CanvasListState.share-message != "" : Text {
-                text: CanvasListState.share-message;
-                color: Tokens.text-muted;
-                wrap: word-wrap;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-            }
         }
     }
 
-    move-dlg := Dialog {
+    move-dlg := Modal {
         x: 0px;
         y: 0px;
         host-width: root.host-width;
         host-height: root.host-height;
-        title: "Move to project";
-        description: "\"" + CanvasListState.move-title + "\" moves into the project you pick and leaves your personal canvases.";
-        size: DialogSize.sm;
+        size: Size.sm;
         aria-label: "Close move canvas";
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Move", variant: ButtonVariant.solid },
-        ];
         closed => {
             CanvasListState.move-open = false;
         }
-        action-clicked(index) => {
-            if index == 1 {
-                CanvasListState.move-confirmed(CanvasListState.move-id, CanvasListState.move-key);
-                CanvasListState.move-open = false;
-                move-dlg.close();
-            } else if index == 0 {
-                CanvasListState.move-open = false;
-                move-dlg.close();
+
+        ModalHeader {
+            title: "Move to project";
+            description: "\"" + CanvasListState.move-title + "\" moves into the project you pick and leaves your personal canvases.";
+        }
+
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
+
+                Field {
+                    label: "Project";
+                    Select {
+                        value <=> CanvasListState.move-key;
+                        options: CanvasListState.move-options;
+                        placeholder: "Pick a project";
+                        accessible-name: "Project";
+                    }
+                }
             }
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    CanvasListState.move-open = false;
+                    move-dlg.close();
+                }}
 
-            Field {
-                label: "Project";
-                Select {
-                    value <=> CanvasListState.move-key;
-                    options: CanvasListState.move-options;
-                    placeholder: "Pick a project";
-                    accessible-name: "Project";
-                }
-            }
+            Button {
+                label: "Move";
+                variant: ButtonVariant.solid;
+                click => {
+                    CanvasListState.move-confirmed(CanvasListState.move-id, CanvasListState.move-key);
+                    CanvasListState.move-open = false;
+                    move-dlg.close();
+                }}
         }
     }
 

@@ -1,7 +1,7 @@
 // The block editor's document canvas, laid out like the web editor: a centred column with the page title and
 // description, then the blocks. Each block has a gutter with the ⋮⋮ grip (editor-row.slint). The block menu (the library
 // ContextMenu) and the mention and emoji pickers open under the row they belong to. The add-block dialog (the library
-// Dialog with AddBlockPicker) opens from the toolbar, the grip's menu and Ctrl+Shift+Enter; the link prompt opens centred.
+// Modal with AddBlockPicker) opens from the toolbar, the grip's menu and Ctrl+Shift+Enter; the link prompt opens centred.
 //
 // The page chrome is the app's: it places the toolbar pieces, the locale switcher, the presence strip, the block
 // inspector and the comment panel where its layout wants them. They are exported here and read the same global.
@@ -22,7 +22,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Dialog } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -618,23 +618,28 @@ export component BlockEditor inherits Rectangle {
         }
     }
 
-    add-dialog := Dialog {
-        title: "Add a block";
+    add-dialog := Modal {
         closed => {
             EditorBridge.add-block-dismissed();
         }
 
-        add-picker := AddBlockPicker {
-            rows: EditorBridge.add-block-rows;
-            highlight: EditorBridge.add-block-highlight;
-            query-changed(text) => {
-                EditorBridge.add-block-query(text);
-            }
-            move(delta) => {
-                EditorBridge.add-block-move(delta);
-            }
-            picked(row) => {
-                EditorBridge.add-block-picked(row);
+        ModalHeader {
+            title: "Add a block";
+        }
+
+        ModalBody {
+            add-picker := AddBlockPicker {
+                rows: EditorBridge.add-block-rows;
+                highlight: EditorBridge.add-block-highlight;
+                query-changed(text) => {
+                    EditorBridge.add-block-query(text);
+                }
+                move(delta) => {
+                    EditorBridge.add-block-move(delta);
+                }
+                picked(row) => {
+                    EditorBridge.add-block-picked(row);
+                }
             }
         }
     }

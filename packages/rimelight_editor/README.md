@@ -9,7 +9,7 @@ rimelight-personal.
 - `ui/`: the editor markup. `block-editor.slint` exports `BlockEditor` (the component the app places) and the global
   `EditorBridge` (every property and callback the editor shares with Rust). The rest are its parts:
   `editor-row.slint` (one block row: transparent `TextInput` over `StyledText`, handle or phone grip, presence bar,
-  remote carets, comment badge), `insert-menu.slint` (the add-block picker, in a library `Dialog`), `mention-picker.slint`
+  remote carets, comment badge), `insert-menu.slint` (the add-block picker, in a library `Modal`), `mention-picker.slint`
   (the `@` picker), `emoji-picker.slint` (the `:` picker), `link-prompt.slint` (Ctrl+K). The block menu is the library
   `ContextMenu` (`block-editor.slint`, no file of its own),
   `locale-switcher.slint` (the language chips), `comment-panel.slint` (threads, reply, resolve, show),

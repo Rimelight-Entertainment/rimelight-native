@@ -13,7 +13,7 @@
 // the composed panel are always present and their `open` decides.
 import { Ui, UiState, UiText } from "@rimelight_ui/ui.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Modal } from "@rimelight_ui/spike/modal.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuItemRow, DropdownMenuPanel, DropdownMenuContext } from "@rimelight_ui/spike/dropdown-menu.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
@@ -96,7 +96,7 @@ export component SpikeOverlayStories inherits Rectangle {
         // A component that inherits PopupWindow only exists while shown, so its own `changed open` cannot open it
         // (phase 0 finding): the owner calls show().
         if (root.variant == 0) {
-            modal0.show();
+            modal0.open();
         }
         root.menu-open = root.variant == 1;
         root.composed-open = root.variant == 2;
@@ -130,7 +130,6 @@ export component SpikeOverlayStories inherits Rectangle {
     ];
 
     // Open state owned here, bound into the overlays.
-    property <bool> modal-open;
     property <bool> menu-open;
     property <bool> composed-open;
     // The composed panel is a popup, so its owner shows and closes it (see the Modal note above).
@@ -147,30 +146,31 @@ export component SpikeOverlayStories inherits Rectangle {
         variants: "size=md",
     };
 
-    // Variant 0: the modal, open on init. Cancel and the close control close it through the bound state.
+    // Variant 0: the modal, opened by the story root (see open-tick). Cancel closes it.
     modal0 := Modal {
-        title: "Delete project?";
-        description: "This removes the project and its files for everyone who has access.";
-        open <=> root.modal-open;
+        ModalHeader {
+            title: "Delete project?";
+            description: "This removes the project and its files for everyone who has access.";
+        }
 
-        footer << HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
+        ModalBody {
+            Text {
+                text: "The body is the ModalBody part.";
+                wrap: word-wrap;
+            }
+        }
+
+        ModalFooter {
             DemoButton {
                 label: "Cancel";
                 clicked => {
-                    root.modal-open = false;
+                    modal0.close();
                 }
             }
             DemoButton {
                 label: "Delete";
                 solid: true;
             }
-        }
-
-        Text {
-            text: "The body is the default children slot.";
-            wrap: word-wrap;
         }
     }
 

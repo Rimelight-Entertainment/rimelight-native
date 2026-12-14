@@ -5,14 +5,15 @@
 // The dialog draws only what the app feeds it (`sections`). It has no rows of its own: each app builds the model from its
 // keymap (rimelight_keymap `dialog_sections`), so the list always shows the keys the app answers.
 //
-// Opened by the status bar Shortcuts button and by "?" in AppShell; not on a phone (OQ29). Built on the Dialog, so it
+// Opened by the status bar Shortcuts button and by "?" in AppShell; not on a phone (OQ29). Built on the Modal, so it
 // closes on Escape and its close button, and focus returns to the opener.
 //
 // The rows are a model (`sections`), drawn by `for` loops. The model is outside the popup, so the tests read the rows from it.
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 
@@ -126,14 +127,14 @@ component ShortcutList inherits VerticalLayout {
 }
 
 export component ShortcutsDialog inherits Rectangle {
-    // Size of the window the dialog covers (see Dialog).
+    // Size of the window the dialog covers (see Modal).
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
     // True while the dialog is shown.
     out property <bool> is-open: dlg.is-open;
 
-    // The width of the list: the dialog's panel (as Dialog sizes it, lg) less its padding on both sides.
+    // The width of the list: the dialog's panel (as Modal sizes it, lg) less its padding on both sides.
     property <length> list-width: min(Tokens.size-dialog-lg, root.host-width - 2 * Tokens.space-4) - 2 * Tokens.space-6;
 
     // The dialog's heading and its one-line note under it.
@@ -146,7 +147,7 @@ export component ShortcutsDialog inherits Rectangle {
     // Told once the dialog closes, by any means (Escape, "?", its close button or a click outside).
     callback closed();
 
-    // Shows the dialog. Focus the opener first (the caller does, as the Dialog contract asks).
+    // Shows the dialog. Focus the opener first (the caller does, as the Modal contract asks).
     public function open() {
         dlg.open();
     }
@@ -160,10 +161,8 @@ export component ShortcutsDialog inherits Rectangle {
     width: 0px;
     height: 0px;
 
-    dlg := Dialog {
-        title: root.title;
-        description: root.description;
-        size: DialogSize.lg;
+    dlg := Modal {
+        size: Size.lg;
         aria-label: "Close keyboard shortcuts";
         // "?" opens the list and closes it again (the same text match as the shell's "?" key).
         toggle-key: "?";
@@ -171,16 +170,23 @@ export component ShortcutsDialog inherits Rectangle {
         host-height: root.host-height;
         closed => { root.closed(); }
 
+        ModalHeader {
+            title: root.title;
+            description: root.description;
+        }
+
         // The list, as tall as it is up to the room the window leaves: a short list has no blank space under it, and a long one
         // scrolls inside the dialog. The room is the window less the panel's margins, the padding, and the heading, the note
         // and the spacing between them.
-        ScrollArea {
-            accessible-name: "Keyboard shortcuts";
-            horizontal-stretch: 1;
-            height: max(0px, min(measure.preferred-height, root.host-height - 2 * Tokens.space-4 - 2 * Tokens.space-6 - 120px));
+        ModalBody {
+            ScrollArea {
+                accessible-name: "Keyboard shortcuts";
+                horizontal-stretch: 1;
+                height: max(0px, min(measure.preferred-height, root.host-height - 2 * Tokens.space-4 - 2 * Tokens.space-6 - 120px));
 
-            ShortcutList {
-                sections: root.sections;
+                ShortcutList {
+                    sections: root.sections;
+                }
             }
         }
     }

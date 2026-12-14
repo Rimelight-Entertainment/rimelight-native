@@ -1,9 +1,7 @@
 // Media's own controls that the shared rimelight_ui components cannot replace without losing behaviour. Everything else
-// (Button, Button, Switch, Slider, Card, ToolbarRow, ActionRow, ToolDivider, FileKindTile, RecentList, Dialog) comes
+// (Button, Switch, Slider, Card, ToolbarRow, ActionRow, ToolDivider, FileKindTile, RecentList) comes
 // from @rimelight_ui. The kept pieces and why:
 // - Choice: the row struct the track and subtitle lists fill (Rust builds it, ui::Choice).
-// - ConfirmDialog: an inline overlay with Cancel on the left, as Media's save prompt (the shared Dialog is a popup that
-//   needs open() and right-aligned footer actions).
 // - EmptyState: Open and New buttons, a file-kind tile and the Recent list in one fixed layout (the shared EmptyState has
 //   one action and no file tile). It also holds Media's file-kind tile colours and glyphs.
 // - MediaStatusBar: the shared rimelight_shell StatusBar with Media's wiring (BarState, no Record, the Ctrl+? list).
@@ -24,54 +22,6 @@ export struct Choice {
     label: string,
     detail: string,
     selected: bool,
-}
-
-// A modal question over the window: a dimmed overlay and a card with a title, a name and the buttons. The overlay takes
-// every click, so nothing behind it works until the question is answered. `answer(0)` Save, `answer(1)` Don't save,
-// `answer(2)` Cancel.
-export component ConfirmDialog inherits Rectangle {
-    in property <string> title: "Save changes?";
-    in property <string> name;
-    in property <string> detail: "Your changes will be lost if you don't save them.";
-    // The first two buttons' labels (answer 0 and 1); an empty second label hides that button. Cancel is answer 2.
-    in property <string> primary-text: "Save";
-    in property <string> secondary-text: "Don't save";
-    callback answer(int);
-
-    background: Tokens.scrim;
-    // Swallows the clicks that would reach the page behind.
-    TouchArea { }
-
-    Rectangle {
-        width: min(420px, parent.width - 2 * Tokens.space-6);
-        height: layout.preferred-height;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        background: Tokens.surface-overlay;
-        border-radius: Tokens.radius-r8;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #00000060;
-
-        layout := VerticalLayout {
-            padding: Tokens.space-5;
-            spacing: Tokens.space-2;
-            alignment: start;
-            Text { text: root.title; color: Tokens.text-primary; font-size: Type.heading.size; font-weight: 600; }
-            Text { text: root.name; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; overflow: elide; }
-            Text { text: root.detail; color: Tokens.text-muted; font-size: Type.body.size; wrap: word-wrap; }
-            Rectangle { height: Tokens.space-3; }
-            // Cancel bottom-left; Don't save then Save flush right, with the same gap as Tokens.space-2 elsewhere.
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-                Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { root.answer(2); }}
-                Rectangle { horizontal-stretch: 1; }
-                if root.secondary-text != "": Button { label: root.secondary-text; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { root.answer(1); }}
-                Button { label: root.primary-text; variant: ButtonVariant.solid; click => { root.answer(0); }}
-            }
-        }
-    }
 }
 
 // The Ctrl+? shortcut list: `open` is true while it is shown. Setting it shows the window's shortcut list

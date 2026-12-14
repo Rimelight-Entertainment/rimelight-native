@@ -4,8 +4,8 @@ import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 // on the right (Project, Type, State, Priority, Assignee, Sprint, Due date, Area). The markup holds no logic: Rust
 // (src/pages/projects/new_issue.rs) fills the properties, answers the callbacks and sends the create.
 //
-// The dialog is a Dialog (components/dialog.slint), so it traps focus, closes on Escape and covers the window. Create
-// and Cancel are its footer, drawn here (the Dialog's own footer cannot disable a button).
+// The dialog is a Modal (components/modal.slint), so it traps focus, closes on Escape and covers the window. Create
+// and Cancel are its ModalFooter, drawn here (the footer's buttons are disabled while the create is in flight).
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -13,7 +13,7 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
@@ -98,14 +98,18 @@ export component NewIssueDialog inherits Rectangle {
     width: 0px;
     height: 0px;
 
-    dlg := Dialog {
-        title: root.edit-mode ? "Edit issue" : "New issue";
-        size: DialogSize.lg;
+    dlg := Modal {
+        size: Size.lg;
         dismissible: !root.creating;
         aria-label: "Close new issue";
         host-width: root.host-width;
         host-height: root.host-height;
 
+        ModalHeader {
+            title: root.edit-mode ? "Edit issue" : "New issue";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-4;
 
@@ -290,28 +294,24 @@ export component NewIssueDialog inherits Rectangle {
                 font-size: Type.caption.size;
                 font-weight: Type.caption.weight;
             }
+        }
+        }
 
-            HorizontalLayout {
-                spacing: Tokens.space-2;
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                }
-                Button {
-                    label: "Cancel";
-                    disabled: !(!root.creating);
-                    click => {
-                        dlg.close();
-                    }}
-                Button {
-                    label: root.edit-mode ? "Save" : "Create";
-                    variant: ButtonVariant.solid;
-                    disabled: !(root.can-create);
-                    loading: root.creating;
-                    click => {
-                        root.create();
-                    }}
-            }
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                disabled: !(!root.creating);
+                click => {
+                    dlg.close();
+                }}
+            Button {
+                label: root.edit-mode ? "Save" : "Create";
+                variant: ButtonVariant.solid;
+                disabled: !(root.can-create);
+                loading: root.creating;
+                click => {
+                    root.create();
+                }}
         }
     }
 }

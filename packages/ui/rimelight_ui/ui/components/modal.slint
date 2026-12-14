@@ -1,0 +1,492 @@
+// Modal and Confirm (S8, parity plan). The Slint side of the web Modal (packages/design/spec/components/Modal.json) and of
+// Confirm (Confirm.json). The caller composes the dialog from the exported parts: ModalHeader (title, description, and
+// the trailing actions as children), ModalBody (children) and ModalFooter (children, right-aligned). Modal draws the
+// close control and the scrim; Confirm is a preset with a fixed title, description and two buttons.
+//
+// Layer. The modal is a PopupWindow sized to the host window and placed at its top left. Core clamps a popup to its
+// clip region (the window, window/popup.rs `place_popup`), so the popup covers the whole window and its scrim covers
+// everything behind it. Why a popup and not a layer inside the window: a popup is the only way to get a scrim over the
+// whole window that takes every pointer press, and the only focus chain that stops at its own edge (core's
+// `focus_next_item` starts from the active popup, so Tab cannot leave it for the page behind). Core also gives the focus
+// back to the opener when the popup closes (`close_popup_impl`, focus_item_in_parent). Caller contract: focus the opener
+// (`focus-me()` on a Button) before `open()`, as the Popover trigger does.
+//
+// Focus trap. `keys` is the popup's first focus stop (the focus-request moves focus to it on open). `end` is the last
+// stop, after the footer. Tab on `end` moves to `keys`; Shift+Tab on `keys` moves to `end`. Every other Tab falls through
+// to core, which walks the controls in order inside the popup: the close control comes first, then the caller's parts.
+// Escape and Tab are read on `keys`, which every key bubbles up to; a key a control accepts never reaches it.
+//
+// Dismissal. `dismissible: false` blocks Escape and a scrim press, and hides the close control (as the web does). Escape
+// and Android Back close a dismissible modal; `toggle-key` (Slint only) closes it too.
+//
+// Open state. `open()`, `close()` and `is-open` are the controlled value on Slint (the web's `open` prop and `updateOpen`
+// event). Focus `opener` before `open()`.
+//
+// Styling. Every painted element reads its style from the theme through `Ui.box` and `Ui.text` (the "modal" and
+// "confirm" slots in the spec). The variant string carries `size`, `fullscreen` and `backdrop`.
+//
+// Accessibility. Slint 1.18.1 has no dialog role. The close control is a Button labelled by `aria-label`, not text.
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Ui, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { TooltipHub, TooltipBounds } from "tooltip.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { Button } from "button.slint";
+
+// The part that holds the title, the description and the trailing actions (children). The close control of the modal
+// sits over its right end, so the row reserves room for it.
+export component ModalHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+
+    property <BoxStyle> header-style: Ui.box("modal", "header", "", "", { }, { }, Ui.env);
+    property <BoxStyle> heading-style: Ui.box("modal", "heading", "", "", { }, { }, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("modal", "actions", "", "", { }, { }, Ui.env);
+    property <UiTextStyle> title-style: Ui.text("modal", "title", "", "", { }, { }, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("modal", "description", "", "", { }, { }, Ui.env);
+
+    height: row.preferred-height;
+    background: root.header-style.background;
+
+    row := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        padding-left: root.header-style.padding-left;
+        padding-right: root.header-style.padding-right + Tokens.size-control-md + Tokens.space-2;
+        padding-top: root.header-style.padding-top;
+        padding-bottom: root.header-style.padding-bottom;
+        spacing: root.header-style.spacing;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: root.heading-style.spacing;
+            alignment: start;
+
+            Text {
+                text: root.title;
+                visible: root.title != "";
+                color: root.title-style.color;
+                font-family: root.title-style.font-family;
+                font-size: root.title-style.font-size;
+                line-height-factor: UiText.line-height-factor(root.title-style.line-height, root.title-style.font-size);
+                font-weight: root.title-style.font-weight;
+                letter-spacing: root.title-style.letter-spacing;
+                wrap: word-wrap;
+            }
+
+            if root.description != "" : Text {
+                text: root.description;
+                color: root.description-style.color;
+                font-family: root.description-style.font-family;
+                font-size: root.description-style.font-size;
+                line-height-factor: UiText.line-height-factor(root.description-style.line-height, root.description-style.font-size);
+                font-weight: root.description-style.font-weight;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: root.actions-style.spacing;
+
+            @children
+        }
+    }
+
+    if root.header-style.border-width-bottom > 0px : Rectangle {
+        x: 0px;
+        y: parent.height - root.header-style.border-width-bottom;
+        width: parent.width;
+        height: root.header-style.border-width-bottom;
+        background: root.header-style.border-color;
+    }
+}
+
+// The scrollable middle of the dialog: the caller's content, with the body padding of the theme.
+export component ModalBody inherits VerticalLayout {
+    property <BoxStyle> body-style: Ui.box("modal", "body", "", "", { }, { }, Ui.env);
+
+    padding-left: root.body-style.padding-left;
+    padding-right: root.body-style.padding-right;
+    padding-top: root.body-style.padding-top;
+    padding-bottom: root.body-style.padding-bottom;
+    vertical-stretch: 1;
+    spacing: 0px;
+    alignment: start;
+
+    @children
+}
+
+// The footer: the caller's buttons, right-aligned in order, under a top border.
+export component ModalFooter inherits Rectangle {
+    property <BoxStyle> footer-style: Ui.box("modal", "footer", "", "", { }, { }, Ui.env);
+
+    height: row.preferred-height;
+    background: root.footer-style.background;
+
+    row := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        padding-left: root.footer-style.padding-left;
+        padding-right: root.footer-style.padding-right;
+        padding-top: root.footer-style.padding-top;
+        padding-bottom: root.footer-style.padding-bottom;
+        spacing: root.footer-style.spacing;
+        alignment: end;
+
+        @children
+    }
+
+    if root.footer-style.border-width-top > 0px : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: root.footer-style.border-width-top;
+        background: root.footer-style.border-color;
+    }
+}
+
+export component Modal inherits Rectangle {
+    // Width preset of the dialog content (the web `size` prop).
+    in property <Size> size: Size.md;
+    // false blocks Escape, Android Back and a scrim press, and hides the close control.
+    in property <bool> dismissible: true;
+    // Draws the scrim. false is a transparent overlay that still takes every press.
+    in property <bool> backdrop: true;
+    // The panel fills the window.
+    in property <bool> fullscreen: false;
+    // A key text that closes a dismissible modal as well as Escape (for example "?" for the shortcuts list, which the same
+    // key opens). Empty means none. Slint only.
+    in property <string> toggle-key: "";
+    // Accessible name of the close control. The control shows an icon, not text.
+    in property <string> aria-label: UiStrings.modal-close;
+    // Size of the window the modal covers. The popup is clipped to the window, so a size at least as large as the window
+    // covers all of it. The default is the window size from TooltipBounds, which the window root MUST set (tooltips and all
+    // overlays use it). Pass host-width and host-height to override it. Slint only.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    callback opened();
+    callback closed();
+
+    // True while the modal is shown. The modal keeps this itself and does not read `pop.is-open`: Slint 1.18.1 inlines
+    // open() into the caller, and the is-open setter it hands core then holds a weak reference to the CALLER's component.
+    // When that caller is a popup (a help-menu row inside a Popover), the Popover closes first, so on the modal's close
+    // the setter finds the caller gone and `pop.is-open` stays true for good: open() then never shows the modal again.
+    // The close policy is no-auto-close, so every close goes through close() and this stays exact.
+    out property <bool> is-open: root.shown;
+    property <bool> shown: false;
+    // Where focus is at the two ends of the trap: `keys-focused` is the first stop, `end-focused` the last (tests read them).
+    out property <bool> keys-focused: false;
+    out property <bool> end-focused: false;
+    // True while the panel lies inside the window (tests read it). Compared with the window size from TooltipBounds, not
+    // host-width, so a 10000px default still fails it.
+    out property <bool> panel-in-host: false;
+    // Incremented on each open: moves focus to `keys` once the popup is shown.
+    property <int> focus-request: 0;
+
+    property <string> variants: "size=" + root.size-name(root.size)
+        + " fullscreen=" + (root.fullscreen ? "true" : "false")
+        + " backdrop=" + (root.backdrop ? "true" : "false");
+    property <BoxStyle> overlay-style: Ui.box("modal", "overlay", root.variants, "", { }, { }, Ui.env);
+    property <BoxStyle> content-style: Ui.box("modal", "content", root.variants, "", { }, { }, Ui.env);
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.lg) { return "lg"; }
+        if (s == Size.xl) { return "xl"; }
+        return "md";
+    }
+
+    public function open() {
+        if (!root.shown) {
+            root.shown = true;
+            pop.show();
+            root.focus-request += 1;
+        }
+    }
+
+    public function close() {
+        if (root.shown) {
+            root.shown = false;
+            pop.close();
+        }
+    }
+
+    changed is-open => {
+        TooltipHub.popup-event();
+        if (root.is-open) {
+            root.opened();
+        } else {
+            root.closed();
+        }
+    }
+
+    // Zero-sized in the page. The popup it opens covers the window (see the header).
+    width: 0px;
+    height: 0px;
+
+    accessible-role: none;
+
+    pop := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: root.host-width;
+        height: root.host-height;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        keys := FocusScope {
+            x: 0px;
+            y: 0px;
+            width: root.host-width;
+            height: root.host-height;
+
+            changed has-focus => {
+                root.keys-focused = self.has-focus;
+            }
+
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    if (root.dismissible) {
+                        root.close();
+                    }
+                    return accept;
+                }
+                if (root.toggle-key != "" && event.text == root.toggle-key) {
+                    if (root.dismissible) {
+                        root.close();
+                    }
+                    return accept;
+                }
+                // Android Back does what Escape does: a dismissible modal closes, and the key is taken either way.
+                if (event.text == Key.Back) {
+                    if (root.dismissible) {
+                        root.close();
+                    }
+                    return accept;
+                }
+                // Tab on the last stop wraps to the first. Every other Tab goes to core (the next control).
+                if (event.text == Key.Tab && !event.modifiers.shift && end.has-focus) {
+                    keys.focus();
+                    return accept;
+                }
+                // Shift+Tab on the first stop wraps to the last. Every other Shift+Tab goes to core (the previous control).
+                if ((event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) && keys.has-focus) {
+                    end.focus();
+                    return accept;
+                }
+                return reject;
+            }
+
+            property <int> seen-request: root.focus-request;
+            changed seen-request => {
+                keys.focus();
+            }
+
+            // The scrim: it covers the window and takes every press that is not on the panel.
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: root.host-width;
+                height: root.host-height;
+                background: root.overlay-style.background;
+            }
+
+            scrim-touch := TouchArea {
+                x: 0px;
+                y: 0px;
+                clicked => {
+                    if (root.dismissible) {
+                        root.close();
+                    }
+                }
+            }
+
+            // The panel, centred in the window. Its height is its content's (the full window when fullscreen).
+            panel := Rectangle {
+                width: root.fullscreen
+                    ? root.host-width
+                    : min(max(root.content-style.max-width, 1px), root.host-width - 2 * Tokens.space-4);
+                height: root.fullscreen ? root.host-height : content.preferred-height;
+                x: max(0px, (root.host-width - self.width) / 2);
+                y: max(0px, (root.host-height - self.height) / 2);
+                background: root.content-style.background;
+                border-color: root.content-style.border-color;
+                border-width: root.content-style.border-width;
+                border-radius: root.content-style.radius-top-left;
+                drop-shadow-color: root.content-style.shadow-color;
+                drop-shadow-offset-y: root.content-style.shadow-offset-y;
+                drop-shadow-blur: root.content-style.shadow-blur;
+
+                // Keeps panel-in-host current: set as the panel is created (`changed` does not fire for first values), then on
+                // every move or resize.
+                init => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+                changed x => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+                changed y => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+                changed width => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+                changed height => {
+                    root.panel-in-host = self.x >= 0px && self.y >= 0px
+                        && self.x + self.width <= TooltipBounds.width && self.y + self.height <= TooltipBounds.height;
+                }
+
+                // Absorbs presses on the panel, so they do not reach the scrim.
+                TouchArea {
+                    x: 0px;
+                    y: 0px;
+                }
+
+                // The close control, over the top right of the panel. Declared before the content, so it is the first
+                // control after `keys`. Drawn only when dismissible (the web hides it otherwise).
+                if root.dismissible : Rectangle {
+                    x: parent.width - self.width - Tokens.space-2;
+                    y: Tokens.space-2;
+                    width: Tokens.size-control-md;
+                    height: Tokens.size-control-md;
+
+                    Button {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        icon: "x";
+                        aria-label: root.aria-label;
+                        tooltip: root.aria-label;
+                        variant: ButtonVariant.ghost;
+                        size: Size.sm;
+                        click => {
+                            root.close();
+                        }}
+                }
+
+                content := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 0px;
+
+                    @children
+                }
+            }
+
+            // The last focus stop. Zero-sized, and after every control of the panel.
+            end := FocusScope {
+                x: 0px;
+                y: 0px;
+                width: 0px;
+                height: 0px;
+
+                changed has-focus => {
+                    root.end-focused = self.has-focus;
+                }
+            }
+        }
+    }
+}
+
+// Confirm: a Modal with a title, a description and two buttons, Cancel and Confirm. Confirm fires `confirm` once and
+// closes. Cancel, the close control, Escape and a scrim press fire `cancel` once and close. The text is fixed anatomy, so
+// Confirm has no children: a custom body is a Modal composed from the parts.
+export component Confirm {
+    in property <string> title;
+    in property <string> description;
+    in property <string> action-label: "Confirm";
+    in property <string> cancel-label: "Cancel";
+    // The colour of the confirm button. Use UiPalette.error for a destructive action.
+    in property <UiPalette> color: UiPalette.primary;
+    in property <Size> size: Size.md;
+    in property <bool> dismissible: true;
+    // Defaults to the window size from TooltipBounds (see Modal). Pass them to override them. Slint only.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
+
+    callback confirm();
+    callback cancel();
+
+    // True while the dialog is shown.
+    out property <bool> is-open: dlg.is-open;
+
+    // True once the user has chosen (so the close that follows does not also cancel).
+    property <bool> decided: false;
+
+    public function open() {
+        root.decided = false;
+        dlg.open();
+    }
+
+    public function close() {
+        dlg.close();
+    }
+
+    // Decides the dialog: 0 is Cancel, 1 is Confirm. Closes it and fires the event once.
+    function decide(index: int) {
+        root.decided = true;
+        dlg.close();
+        if (index == 0) {
+            root.cancel();
+        } else {
+            root.confirm();
+        }
+    }
+
+    // Test hook: a choice of footer action `index` (0 Cancel, 1 Confirm), as its Button decides it.
+    public function test-choose(index: int) {
+        root.decide(index);
+    }
+
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+
+    dlg := Modal {
+        size: root.size;
+        dismissible: root.dismissible;
+        host-width: root.host-width;
+        host-height: root.host-height;
+
+        ModalHeader {
+            title: root.title;
+            description: root.description;
+        }
+
+        ModalFooter {
+            Button {
+                label: root.cancel-label;
+                variant: ButtonVariant.outline;
+                click => {
+                    root.decide(0);
+                }}
+
+            Button {
+                label: root.action-label;
+                variant: ButtonVariant.solid;
+                color: root.color;
+                click => {
+                    root.decide(1);
+                }}
+        }
+
+        closed => {
+            if (!root.decided) {
+                root.cancel();
+            }
+            root.decided = true;
+        }
+    }
+}

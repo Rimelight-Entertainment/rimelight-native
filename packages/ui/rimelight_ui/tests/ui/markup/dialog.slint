@@ -1,7 +1,7 @@
 // Test markup for tests/ui/dialog.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
@@ -34,7 +34,6 @@ export component DialogForm inherits Window {
     public function close-dlg() { dlg.close(); }
     // Test hooks: fire the same callbacks as the page's own controls.
     public function click-open() { trig.click(); }
-    public function click-save() { dlg.action-clicked(1); }
 
     // The page behind the dialog. It must never take focus or a click while the dialog is open.
     behind := Button {
@@ -58,33 +57,44 @@ export component DialogForm inherits Window {
             dlg.open();
         }}
 
-    dlg := Dialog {
-        title: "Delete file?";
-        description: "This cannot be undone.";
-        size: DialogSize.md;
+    dlg := Modal {
         dismissible: root.dismissible;
         host-width: root.width;
         host-height: root.height;
         aria-label: "Close dialog";
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Save", variant: ButtonVariant.solid },
-        ];
         opened => { root.opens += 1; }
         closed => { root.closes += 1; }
-        action-clicked(index) => { root.last-action = index; }
 
-        Button {
-            label: "First";
-            aria-label: "First";
-            click => { root.first-clicks += 1; }}
-        Button {
-            label: "Second";
-            aria-label: "Second";}
+        ModalHeader {
+            title: "Delete file?";
+            description: "This cannot be undone.";
+        }
+
+        ModalBody {
+            Button {
+                label: "First";
+                aria-label: "First";
+                click => { root.first-clicks += 1; }}
+            Button {
+                label: "Second";
+                aria-label: "Second";}
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                aria-label: "Cancel";
+                variant: ButtonVariant.outline;}
+            save := Button {
+                label: "Save";
+                aria-label: "Save";
+                variant: ButtonVariant.solid;
+                click => { root.last-action = 1; }}
+        }
     }
 }
 
-// A window that sets TooltipBounds, as every window root must, and a Dialog that passes no host-width: its panel must
+// A window that sets TooltipBounds, as every window root must, and a Modal that passes no host-width: its panel must
 // still lie inside the window (the default is the window size).
 export component DefaultSizeForm inherits Window {
     width: 800px;
@@ -102,17 +112,20 @@ export component DefaultSizeForm inherits Window {
 
     public function open-dlg() { dlg.open(); }
 
-    dlg := Dialog {
-        title: "Delete file?";
-        description: "This cannot be undone.";
-        size: DialogSize.md;
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-        ];
+    dlg := Modal {
+        ModalHeader {
+            title: "Delete file?";
+            description: "This cannot be undone.";
+        }
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;}
+        }
     }
 }
 
-// The help-menu path every app uses: a trigger opens a Popover, a row in it closes the Popover and opens a Dialog.
+// The help-menu path every app uses: a trigger opens a Popover, a row in it closes the Popover and opens a Modal.
 export component MenuDialogForm inherits Window {
     width: 800px;
     height: 600px;
@@ -146,10 +159,12 @@ export component MenuDialogForm inherits Window {
         }
     }
 
-    dlg := Dialog {
-        title: "About";
+    dlg := Modal {
         host-width: root.width;
         host-height: root.height;
+        ModalHeader {
+            title: "About";
+        }
     }
 }
 
@@ -174,14 +189,14 @@ export component ConfirmForm inherits Window {
 
     confirm := Confirm {
         title: "Delete file?";
-        message: "This cannot be undone.";
-        confirm-label: "Delete";
+        description: "This cannot be undone.";
+        action-label: "Delete";
         cancel-label: "Keep";
-        danger: true;
+        color: UiPalette.error;
         host-width: root.width;
         host-height: root.height;
-        confirmed => { root.confirms += 1; }
-        cancelled => { root.cancels += 1; }
+        confirm => { root.confirms += 1; }
+        cancel => { root.cancels += 1; }
     }
 
     // Test hook: fires the open button's own clicked callback.

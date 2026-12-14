@@ -17,7 +17,8 @@ import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
-import { Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Confirm } from "@rimelight_ui/components/modal.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 
 // One way to press the action: its key caps, one cap per key.
@@ -256,10 +257,10 @@ export component KeyboardShortcutsSettings inherits VerticalLayout {
 
         confirm := Confirm {
             title: "Reset all keyboard shortcuts?";
-            message: "Every shortcut goes back to its default key.";
-            confirm-label: "Reset all";
-            danger: true;
-            confirmed => { root.reset-all-requested(root.query); }
+            description: "Every shortcut goes back to its default key.";
+            action-label: "Reset all";
+            color: UiPalette.error;
+            confirm => { root.reset-all-requested(root.query); }
         }
     }
 }

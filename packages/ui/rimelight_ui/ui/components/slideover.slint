@@ -1,9 +1,9 @@
 // Slideover (S8). Own component, drawn from the Tokens global.
 // with the S8 fixes.
 //
-// Layer and focus: the same model as Dialog (ui/components/dialog.slint): a PopupWindow sized to the host window and
+// Layer and focus: the same model as Modal (ui/components/modal.slint): a PopupWindow sized to the host window and
 // placed at its top left, a scrim over the window, a sentinel focus trap (`keys` first, `end` last) and focus returned
-// to the opener on close by core. Read the header of dialog.slint for why a popup.
+// to the opener on close by core. Read the header of modal.slint for why a popup.
 //
 // Placement. `right` (default), `left` and `bottom`. A side sheet is `size` wide and full height, with no top offset. A
 // bottom sheet is full width and `size` tall. Sizes come from the tokens (320, 400, 560 px). Each is capped to the window
@@ -12,7 +12,7 @@
 // Slide. The panel moves from off-screen to its place over `motion-base` with ease-out. The duration is the Tokens motion
 // duration, which is 0 under reduced motion, so the slide is instant then. Closing is instant (no slide-out).
 //
-// Dismissal, focus and the close control are the same as Dialog: `dismissible: false` blocks Escape and a scrim click;
+// Dismissal, focus and the close control are the same as Modal: `dismissible: false` blocks Escape and a scrim click;
 // the close control is an Button with a caller-supplied label.
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
@@ -21,7 +21,12 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "button.slint";
-import { DialogAction } from "dialog.slint";
+
+// One footer action. The Slideover draws it as a Button and reports its index through `action-clicked`.
+export struct SlideoverAction {
+    text: string,
+    variant: ButtonVariant,
+}
 
 export enum SlideoverPlacement { right, left, bottom }
 export enum SlideoverSize { sm, md, lg }
@@ -35,8 +40,8 @@ export component Slideover inherits Rectangle {
     in property <bool> dismissible: true;
     // Accessible name of the close control (it shows an icon).
     in property <string> aria-label: UiStrings.slideover-close;
-    in property <[DialogAction]> actions: [];
-    // Size of the window the sheet covers. The popup is clipped to the window (see dialog.slint). Defaults to the window
+    in property <[SlideoverAction]> actions: [];
+    // Size of the window the sheet covers. The popup is clipped to the window (see modal.slint). Defaults to the window
     // size from TooltipBounds, which the window root MUST set. Pass host-width and host-height to override it.
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;

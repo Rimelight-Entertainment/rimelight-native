@@ -1,17 +1,17 @@
 // The Housing page (ported from crates/app/src/housing.rs; behaviour from the web PetsManager, WishlistManager and
 // GroceriesManager). It draws only. The Rust controller (src/lib.rs of this crate) holds the state; the glue in
-// apps/desktop/src/pages/housing.rs wires the two. Forms open in the shared Dialog, deletes are confirmed with the
+// apps/desktop/src/pages/housing.rs wires the two. Forms open in the shared Modal, deletes are confirmed with the
 // shared Confirm, choices use the shared Select and dates the shared DatePicker. No colour, size, font or
 // duration literal here: Tokens and Type only.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input, InputSize } from "@rimelight_ui/components/input.slint";
 import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
-import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
@@ -255,67 +255,76 @@ export component HousingPage inherits VerticalLayout {
         }
     }
 
-    if root.form-open : Dialog {
-        title: root.form-title;
-        actions: [
-            { text: root.form-submit, variant: ButtonVariant.solid },
-            { text: @tr("Cancel"), variant: ButtonVariant.ghost },
-        ];
-        action-clicked(index) => {
-            if (index == 0) { root.submit-requested(); } else { root.cancel-requested(); }
-        }
+    if root.form-open : Modal {
         closed => { root.cancel-requested(); }
 
-        VerticalLayout {
-            spacing: Tokens.space-2;
-            if root.form-error != "" : Text {
-                text: root.form-error;
-                color: Tokens.palette-error-text;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-            }
-            for field in root.form-fields : VerticalLayout {
-                spacing: Tokens.space-1;
-                Text {
-                    text: field.required ? field.label + " *" : field.label;
-                    color: Tokens.text-muted;
+        ModalHeader { title: root.form-title; }
+
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                if root.form-error != "" : Text {
+                    text: root.form-error;
+                    color: Tokens.palette-error-text;
                     font-family: Type.body.family;
                     font-size: Type.body.size;
                 }
-                if field.kind == "select" : Select {
-                    accessible-name: field.label;
-                    value: field.value;
-                    options: field.options;
-                    changed(value) => { root.field-changed(field.key, value); }
+                for field in root.form-fields : VerticalLayout {
+                    spacing: Tokens.space-1;
+                    Text {
+                        text: field.required ? field.label + " *" : field.label;
+                        color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                    }
+                    if field.kind == "select" : Select {
+                        accessible-name: field.label;
+                        value: field.value;
+                        options: field.options;
+                        changed(value) => { root.field-changed(field.key, value); }
+                    }
+                    if field.kind == "date" : DatePicker {
+                        text: field.value;
+                        placeholder: @tr("Pick a date");
+                        accessible-name: field.label;
+                        days: field.calendar;
+                        weekday-labels: field.weekday-labels;
+                        title: field.calendar-title;
+                        picked(index) => { root.date-picked(field.key, index); }
+                        month-step(delta) => { root.date-stepped(field.key, delta); }
+                    }
+                    if field.kind == "text" : Input {
+                        placeholder: field.placeholder;
+                        accessible-name: field.label;
+                        text: field.value;
+                        changed(value) => { root.field-changed(field.key, value); }
+                        submitted(value) => { root.submit-requested(); }
+                    }
                 }
-                if field.kind == "date" : DatePicker {
-                    text: field.value;
-                    placeholder: @tr("Pick a date");
-                    accessible-name: field.label;
-                    days: field.calendar;
-                    weekday-labels: field.weekday-labels;
-                    title: field.calendar-title;
-                    picked(index) => { root.date-picked(field.key, index); }
-                    month-step(delta) => { root.date-stepped(field.key, delta); }
-                }
-                if field.kind == "text" : Input {
-                    placeholder: field.placeholder;
-                    accessible-name: field.label;
-                    text: field.value;
-                    changed(value) => { root.field-changed(field.key, value); }
-                    submitted(value) => { root.submit-requested(); }
-                }
+            }
+        }
+
+        ModalFooter {
+            Button {
+                label: root.form-submit;
+                variant: ButtonVariant.solid;
+                click => { root.submit-requested(); }
+            }
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.ghost;
+                click => { root.cancel-requested(); }
             }
         }
     }
 
     if root.confirm-message != "" : Confirm {
         title: @tr("Please confirm");
-        message: root.confirm-message;
-        confirm-label: @tr("Delete");
+        description: root.confirm-message;
+        action-label: @tr("Delete");
         cancel-label: @tr("Cancel");
-        danger: true;
-        confirmed => { root.confirm-requested(true); }
-        cancelled => { root.confirm-requested(false); }
+        color: UiPalette.error;
+        confirm => { root.confirm-requested(true); }
+        cancel => { root.confirm-requested(false); }
     }
 }

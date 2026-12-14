@@ -13,7 +13,7 @@ import { Switch } from "@rimelight_ui/components/switch.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
-import { Dialog, DialogAction, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { BarChart, ProgressRing, ChartPoint } from "@rimelight_ui/components/chart.slint";
 
 // One set of an exercise.
@@ -733,25 +733,34 @@ export component HealthPage inherits VerticalLayout {
                 }
             }
 
-            goals-dialog := Dialog {
-                title: @tr("Set Goals");
-                actions: [
-                    { text: @tr("Save Goals"), variant: ButtonVariant.solid },
-                    { text: @tr("Cancel"), variant: ButtonVariant.ghost }
-                ];
-                action-clicked(index) => {
-                    if (index == 0) {
-                        root.goals-requested(root.goal-unit, root.goal-current-weight, root.goal-target-weight, root.goal-current-body-fat, root.goal-target-body-fat);
+            goals-dialog := Modal {
+                ModalHeader { title: @tr("Set Goals"); }
+
+                ModalBody {
+                    VerticalLayout {
+                        spacing: Tokens.space-2;
+                        Input { placeholder: @tr("Unit: kg or lb"); accessible-label: @tr("Weight unit"); text <=> root.goal-unit; }
+                        Input { placeholder: @tr("Current weight"); accessible-label: @tr("Current weight"); text <=> root.goal-current-weight; }
+                        Input { placeholder: @tr("Target weight"); accessible-label: @tr("Target weight"); text <=> root.goal-target-weight; }
+                        Input { placeholder: @tr("Current body fat %"); accessible-label: @tr("Current body fat"); text <=> root.goal-current-body-fat; }
+                        Input { placeholder: @tr("Target body fat %"); accessible-label: @tr("Target body fat"); text <=> root.goal-target-body-fat; }
                     }
-                    goals-dialog.close();
                 }
-                VerticalLayout {
-                    spacing: Tokens.space-2;
-                    Input { placeholder: @tr("Unit: kg or lb"); accessible-label: @tr("Weight unit"); text <=> root.goal-unit; }
-                    Input { placeholder: @tr("Current weight"); accessible-label: @tr("Current weight"); text <=> root.goal-current-weight; }
-                    Input { placeholder: @tr("Target weight"); accessible-label: @tr("Target weight"); text <=> root.goal-target-weight; }
-                    Input { placeholder: @tr("Current body fat %"); accessible-label: @tr("Current body fat"); text <=> root.goal-current-body-fat; }
-                    Input { placeholder: @tr("Target body fat %"); accessible-label: @tr("Target body fat"); text <=> root.goal-target-body-fat; }
+
+                ModalFooter {
+                    Button {
+                        label: @tr("Save Goals");
+                        variant: ButtonVariant.solid;
+                        click => {
+                            root.goals-requested(root.goal-unit, root.goal-current-weight, root.goal-target-weight, root.goal-current-body-fat, root.goal-target-body-fat);
+                            goals-dialog.close();
+                        }
+                    }
+                    Button {
+                        label: @tr("Cancel");
+                        variant: ButtonVariant.ghost;
+                        click => { goals-dialog.close(); }
+                    }
                 }
             }
 

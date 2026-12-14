@@ -28,7 +28,7 @@ import { Meter } from "@rimelight_ui/components/meter.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
-import { Dialog, DialogSize, DialogAction, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -1492,237 +1492,266 @@ export component DriveDialogs inherits Rectangle {
     callback transfer-requested(string, bool);
 
     // New folder and rename.
-    if root.pending == DrivePendingKind.new-folder || root.pending == DrivePendingKind.rename : Dialog {
-        title: root.pending == DrivePendingKind.rename ? @tr("Rename") : @tr("New folder");
+    if root.pending == DrivePendingKind.new-folder || root.pending == DrivePendingKind.rename : Modal {
         init => { self.open(); }
-        size: DialogSize.sm;
-        actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.outline },
-            { text: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create"), variant: ButtonVariant.solid },
-        ];
-        action-clicked(index) => {
-            if (index == 0) {
-                root.dismissed();
-            } else {
-                root.submit-requested(root.name-draft);
-            }
-        }
+        size: Size.sm;
         closed => { root.dismissed(); }
 
-        Input {
-            placeholder: @tr("Name");
-            accessible-name: @tr("Name");
-            text <=> root.name-draft;
-            submitted(value) => { root.submit-requested(value); }
+        ModalHeader {
+            title: root.pending == DrivePendingKind.rename ? @tr("Rename") : @tr("New folder");
+        }
+
+        ModalBody {
+            Input {
+                placeholder: @tr("Name");
+                accessible-name: @tr("Name");
+                text <=> root.name-draft;
+                submitted(value) => { root.submit-requested(value); }
+            }
+        }
+
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                click => { root.dismissed(); }}
+            Button {
+                label: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create");
+                variant: ButtonVariant.solid;
+                click => { root.submit-requested(root.name-draft); }}
         }
     }
 
     // Name taken: the server's suggestion, or the user's own name.
-    if root.pending == DrivePendingKind.name-conflict : Dialog {
-        title: @tr("Name already taken");
+    if root.pending == DrivePendingKind.name-conflict : Modal {
         init => { self.open(); }
-        size: DialogSize.sm;
-        actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.outline },
-            { text: @tr("Use this name"), variant: ButtonVariant.solid },
-        ];
-        action-clicked(index) => {
-            if (index == 0) {
-                root.dismissed();
-            } else {
-                root.submit-requested(root.name-draft);
-            }
-        }
+        size: Size.sm;
         closed => { root.dismissed(); }
 
-        Text {
-            text: @tr("A file or folder named {} already exists here.", root.attempted-name);
-            color: Tokens.text-muted;
-            wrap: word-wrap;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
+        ModalHeader {
+            title: @tr("Name already taken");
         }
-        if root.suggestion != "" : Button {
-            label: @tr("Use suggested name: {}", root.suggestion);
-            click => { root.accept-suggestion-requested(); }}
-        Input {
-            placeholder: @tr("New name");
-            accessible-name: @tr("New name");
-            text <=> root.name-draft;
-            submitted(value) => { root.submit-requested(value); }
+
+        ModalBody {
+            Text {
+                text: @tr("A file or folder named {} already exists here.", root.attempted-name);
+                color: Tokens.text-muted;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            if root.suggestion != "" : Button {
+                label: @tr("Use suggested name: {}", root.suggestion);
+                click => { root.accept-suggestion-requested(); }}
+            Input {
+                placeholder: @tr("New name");
+                accessible-name: @tr("New name");
+                text <=> root.name-draft;
+                submitted(value) => { root.submit-requested(value); }
+            }
+        }
+
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                click => { root.dismissed(); }}
+            Button {
+                label: @tr("Use this name");
+                variant: ButtonVariant.solid;
+                click => { root.submit-requested(root.name-draft); }}
         }
     }
 
     // A trash or delete that other items still reference.
-    if root.pending == DrivePendingKind.confirm-trash-referenced : Dialog {
-        title: @tr("Still referenced");
+    if root.pending == DrivePendingKind.confirm-trash-referenced : Modal {
         init => { self.open(); }
-        actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.outline },
-            { text: @tr("Move to trash anyway"), variant: ButtonVariant.solid },
-        ];
-        action-clicked(index) => {
-            if (index == 0) {
-                root.dismissed();
-            } else {
-                root.confirm-requested();
-            }
-        }
         closed => { root.dismissed(); }
 
-        Text {
-            text: @tr("{} item(s) are still referenced. Moving them to the trash breaks these links.", root.item-count);
-            color: Tokens.text-muted;
-            wrap: word-wrap;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
+        ModalHeader {
+            title: @tr("Still referenced");
         }
-        for item-ref in root.refs : HorizontalLayout {
-            spacing: Tokens.space-2;
 
+        ModalBody {
             Text {
-                text: item-ref.source-title;
-                overflow: elide;
-                horizontal-stretch: 1;
+                text: @tr("{} item(s) are still referenced. Moving them to the trash breaks these links.", root.item-count);
+                color: Tokens.text-muted;
+                wrap: word-wrap;
                 font-family: Type.body.family;
                 font-size: Type.body.size;
             }
-            Text {
-                text: item-ref.source-kind;
-                color: Tokens.text-muted;
-                font-family: Type.caption.family;
-                font-size: Type.caption.size;
+            for item-ref in root.refs : HorizontalLayout {
+                spacing: Tokens.space-2;
+
+                Text {
+                    text: item-ref.source-title;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                }
+                Text {
+                    text: item-ref.source-kind;
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                }
             }
+        }
+
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                click => { root.dismissed(); }}
+            Button {
+                label: @tr("Move to trash anyway");
+                variant: ButtonVariant.solid;
+                click => { root.confirm-requested(); }}
         }
     }
 
     if root.pending == DrivePendingKind.confirm-purge : Confirm {
         title: @tr("Delete permanently");
         init => { self.open(); }
-        message: @tr("Delete {} item(s) permanently? This can't be undone.", root.item-count);
-        confirm-label: @tr("Delete permanently");
-        danger: true;
-        confirmed => { root.confirm-requested(); }
-        cancelled => { root.dismissed(); }
+        description: @tr("Delete {} item(s) permanently? This can't be undone.", root.item-count);
+        action-label: @tr("Delete permanently");
+        color: UiPalette.error;
+        confirm => { root.confirm-requested(); }
+        cancel => { root.dismissed(); }
     }
 
     // Folder picker for move.
-    if root.pending == DrivePendingKind.move-to : Dialog {
-        title: @tr("Move {} item(s)", root.item-count);
+    if root.pending == DrivePendingKind.move-to : Modal {
         init => { self.open(); }
-        actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.outline },
-            { text: @tr("Move here"), variant: ButtonVariant.solid },
-        ];
-        action-clicked(index) => {
-            if (index == 0) {
-                root.dismissed();
-            } else {
-                root.move-here-requested();
-            }
-        }
         closed => { root.dismissed(); }
 
-        HorizontalLayout {
-            spacing: Tokens.space-1;
-            alignment: start;
-
-            for crumb[index] in root.picker-crumbs : HorizontalLayout {
-                spacing: Tokens.space-1;
-
-                if index > 0 : Text {
-                    text: "/";
-                    color: Tokens.text-muted;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                }
-                Button {
-                    label: crumb.name;
-                    variant: ButtonVariant.link;
-                    size: Size.sm;
-                    click => { root.picker-open-requested(crumb.id); }}
-            }
+        ModalHeader {
+            title: @tr("Move {} item(s)", root.item-count);
         }
-        if root.picker-loading : Spinner {
-            size: Size.sm;
-        }
-        ScrollArea {
-            height: Tokens.size-control-xl * 6;
-            accessible-name: @tr("Folders");
 
-            VerticalLayout {
+        ModalBody {
+            HorizontalLayout {
                 spacing: Tokens.space-1;
                 alignment: start;
 
-                for folder in root.picker-folders : Button {
-                    label: folder.name;
-                    variant: ButtonVariant.ghost;
-                    size: Size.sm;
-                    block: true;
-                    click => { root.picker-open-requested(folder.id); }}
-                if root.picker-folders.length == 0 && !root.picker-loading : Text {
-                    text: @tr("No folders here.");
-                    color: Tokens.text-muted;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                }
-            }
-        }
-    }
+                for crumb[index] in root.picker-crumbs : HorizontalLayout {
+                    spacing: Tokens.space-1;
 
-    // Copy or move to another drive's root.
-    if root.pending == DrivePendingKind.transfer : Dialog {
-        title: @tr("Copy or move to another drive");
-        init => { self.open(); }
-        actions: [
-            { text: @tr("Cancel"), variant: ButtonVariant.outline },
-        ];
-        action-clicked(index) => { root.dismissed(); }
-        closed => { root.dismissed(); }
-
-        if root.targets-loading : Spinner {
-            size: Size.sm;
-        }
-        if !root.targets-loading && root.targets.length == 0 : Text {
-            text: @tr("No other drives to copy to.");
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-        }
-        ScrollArea {
-            height: Tokens.size-control-xl * 6;
-            accessible-name: @tr("Drives");
-
-            VerticalLayout {
-                spacing: Tokens.space-2;
-                alignment: start;
-
-                for target in root.targets : HorizontalLayout {
-                    spacing: Tokens.space-2;
-
-                    Text {
-                        text: target.title;
-                        overflow: elide;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
+                    if index > 0 : Text {
+                        text: "/";
+                        color: Tokens.text-muted;
                         font-family: Type.body.family;
                         font-size: Type.body.size;
                     }
                     Button {
-                        label: @tr("Copy");
+                        label: crumb.name;
+                        variant: ButtonVariant.link;
                         size: Size.sm;
-                        disabled: !(!root.busy && root.can-copy-out);
-                        click => { root.transfer-requested(target.id, false); }}
-                    Button {
-                        label: @tr("Move");
+                        click => { root.picker-open-requested(crumb.id); }}
+                }
+            }
+            if root.picker-loading : Spinner {
+                size: Size.sm;
+            }
+            ScrollArea {
+                height: Tokens.size-control-xl * 6;
+                accessible-name: @tr("Folders");
+
+                VerticalLayout {
+                    spacing: Tokens.space-1;
+                    alignment: start;
+
+                    for folder in root.picker-folders : Button {
+                        label: folder.name;
                         variant: ButtonVariant.ghost;
                         size: Size.sm;
-                        disabled: !(!root.busy && root.can-copy-out && root.can-move);
-                        click => { root.transfer-requested(target.id, true); }}
+                        block: true;
+                        click => { root.picker-open-requested(folder.id); }}
+                    if root.picker-folders.length == 0 && !root.picker-loading : Text {
+                        text: @tr("No folders here.");
+                        color: Tokens.text-muted;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                    }
                 }
             }
         }
+
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                click => { root.dismissed(); }}
+            Button {
+                label: @tr("Move here");
+                variant: ButtonVariant.solid;
+                click => { root.move-here-requested(); }}
+        }
     }
+
+    // Copy or move to another drive's root.
+    if root.pending == DrivePendingKind.transfer : Modal {
+        init => { self.open(); }
+        closed => { root.dismissed(); }
+
+        ModalHeader {
+            title: @tr("Copy or move to another drive");
+        }
+
+        ModalBody {
+            if root.targets-loading : Spinner {
+                size: Size.sm;
+            }
+            if !root.targets-loading && root.targets.length == 0 : Text {
+                text: @tr("No other drives to copy to.");
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+            }
+            ScrollArea {
+                height: Tokens.size-control-xl * 6;
+                accessible-name: @tr("Drives");
+
+                VerticalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
+
+                    for target in root.targets : HorizontalLayout {
+                        spacing: Tokens.space-2;
+
+                        Text {
+                            text: target.title;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            font-family: Type.body.family;
+                            font-size: Type.body.size;
+                        }
+                        Button {
+                            label: @tr("Copy");
+                            size: Size.sm;
+                            disabled: !(!root.busy && root.can-copy-out);
+                            click => { root.transfer-requested(target.id, false); }}
+                        Button {
+                            label: @tr("Move");
+                            variant: ButtonVariant.ghost;
+                            size: Size.sm;
+                            disabled: !(!root.busy && root.can-copy-out && root.can-move);
+                            click => { root.transfer-requested(target.id, true); }}
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            Button {
+                label: @tr("Cancel");
+                variant: ButtonVariant.outline;
+                click => { root.dismissed(); }}
+        }
+    }
+
 }
 
 // The drop overlay: files dragged over the window from the OS. It draws only. The app sets `drop-hover` from its file-drop

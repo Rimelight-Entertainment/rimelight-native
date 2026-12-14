@@ -3,7 +3,7 @@
 // src/mail.rs through the `AdminMailState` global. The page reports `opened` from its `init`, so it loads whenever its route
 // becomes active. Only admins see it.
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -16,7 +16,7 @@ import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
-import { Dialog, DialogSize, Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, Confirm } from "@rimelight_ui/components/modal.slint";
 
 // One inbox row. `summary` is the kind, display name, owner or teams, and status.
 export struct AdminMailInboxRow {
@@ -83,7 +83,7 @@ export component AdminMailPage inherits Rectangle {
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
 
-    // The dialogs stay in the tree and follow these flags (see users.slint: a Dialog is never inside an `if`).
+    // The dialogs stay in the tree and follow these flags (see users.slint: a Modal is never inside an `if`).
     property <bool> create-inbox-shown: !AdminMailState.denied && AdminMailState.create-inbox-open;
     property <bool> edit-inbox-shown: !AdminMailState.denied && AdminMailState.edit-inbox-open;
     property <bool> create-alias-shown: !AdminMailState.denied && AdminMailState.create-alias-open;
@@ -292,12 +292,10 @@ export component AdminMailPage inherits Rectangle {
 
     // The dialogs are zero-sized in the page. Each popup covers the window.
     // New shared inbox: an address on the company domain, a display name, and the teams that read it.
-    create-inbox-dlg := Dialog {
+    create-inbox-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: "New shared inbox";
-        description: "Mail to this address reaches the teams you pick. Its address must end in rimelight.com.";
-        size: DialogSize.lg;
+        size: Size.lg;
         aria-label: "Close new shared inbox";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -306,6 +304,12 @@ export component AdminMailPage inherits Rectangle {
             AdminMailState.dialog-closed();
         }
 
+        ModalHeader {
+            title: "New shared inbox";
+            description: "Mail to this address reaches the teams you pick. Its address must end in rimelight.com.";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -360,16 +364,15 @@ export component AdminMailPage inherits Rectangle {
                     }}
             }
         }
+        }
     }
 
     // An inbox: its display name, and for a shared inbox its teams and archiving. A user's inbox has only its name here:
     // the API refuses its teams and its archiving.
-    edit-inbox-dlg := Dialog {
+    edit-inbox-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: "Inbox";
-        description: AdminMailState.form-address;
-        size: DialogSize.lg;
+        size: Size.lg;
         aria-label: "Close inbox";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -378,6 +381,12 @@ export component AdminMailPage inherits Rectangle {
             AdminMailState.dialog-closed();
         }
 
+        ModalHeader {
+            title: "Inbox";
+            description: AdminMailState.form-address;
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -464,14 +473,13 @@ export component AdminMailPage inherits Rectangle {
                     }}
             }
         }
+        }
     }
 
     // New alias: an address on the company domain, and the active inbox it delivers into.
-    create-alias-dlg := Dialog {
+    create-alias-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: "New alias";
-        description: "An alias takes mail for one address and delivers it into an active inbox.";
         aria-label: "Close new alias";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -480,6 +488,12 @@ export component AdminMailPage inherits Rectangle {
             AdminMailState.dialog-closed();
         }
 
+        ModalHeader {
+            title: "New alias";
+            description: "An alias takes mail for one address and delivers it into an active inbox.";
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -521,14 +535,13 @@ export component AdminMailPage inherits Rectangle {
                     }}
             }
         }
+        }
     }
 
     // An alias: move it to another active inbox, or delete it (after a confirmation).
-    edit-alias-dlg := Dialog {
+    edit-alias-dlg := Modal {
         x: 0px;
         y: 0px;
-        title: "Alias";
-        description: AdminMailState.form-address;
         aria-label: "Close alias";
         host-width: root.host-width;
         host-height: root.host-height;
@@ -537,6 +550,12 @@ export component AdminMailPage inherits Rectangle {
             AdminMailState.dialog-closed();
         }
 
+        ModalHeader {
+            title: "Alias";
+            description: AdminMailState.form-address;
+        }
+
+        ModalBody {
         VerticalLayout {
             spacing: Tokens.space-3;
             alignment: start;
@@ -579,17 +598,19 @@ export component AdminMailPage inherits Rectangle {
                     }}
             }
         }
+        }
     }
 
     // Asks before an alias is deleted. A root child, so its popup is not nested in the alias dialog.
     alias-confirm := Confirm {
         title: "Delete this alias?";
-        message: "Mail to this address stops being delivered. You can add it again.";
-        confirm-label: "Delete";
-        danger: true;
+        description: "Mail to this address stops being delivered. You can add it again.";
+        action-label: "Delete";
+        color: UiPalette.error;
+        size: Size.sm;
         host-width: root.host-width;
         host-height: root.host-height;
-        confirmed => {
+        confirm => {
             AdminMailState.delete-alias();
         }
     }

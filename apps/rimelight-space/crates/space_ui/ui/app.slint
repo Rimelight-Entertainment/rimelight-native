@@ -29,7 +29,7 @@ import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
 import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { SelectOption } from "@rimelight_ui/components/select.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -2330,35 +2330,45 @@ export component AppWindow inherits Window {
 
     // Rename a workspace (B2). Save, or Enter in the field, sends the name (an empty name makes it automatic again).
     out property <bool> workspace-rename-open: rename-dialog.is-open;
-    rename-dialog := Dialog {
-        title: "Rename workspace";
-        description: "Leave the name empty to use the title of the active page.";
+    rename-dialog := Modal {
         host-width: root.width;
         host-height: root.height;
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.outline },
-            { text: "Save", variant: ButtonVariant.solid },
-        ];
 
-        action-clicked(index) => {
-            if (index == 1) {
-                root.workspace-renamed(root.rename-index, root.rename-text);
-            }
-            rename-dialog.close();
+        ModalHeader {
+            title: "Rename workspace";
+            description: "Leave the name empty to use the title of the active page.";
         }
 
-        VerticalLayout {
-            spacing: Tokens.space-3;
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-3;
 
-            Input {
-                text <=> root.rename-text;
-                placeholder: "Automatic";
-                accessible-name: "Workspace name";
-                submitted(value) => {
-                    root.workspace-renamed(root.rename-index, value);
-                    rename-dialog.close();
+                Input {
+                    text <=> root.rename-text;
+                    placeholder: "Automatic";
+                    accessible-name: "Workspace name";
+                    submitted(value) => {
+                        root.workspace-renamed(root.rename-index, value);
+                        rename-dialog.close();
+                    }
                 }
             }
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.outline;
+                click => {
+                    rename-dialog.close();
+                }}
+            Button {
+                label: "Save";
+                variant: ButtonVariant.solid;
+                click => {
+                    root.workspace-renamed(root.rename-index, root.rename-text);
+                    rename-dialog.close();
+                }}
         }
     }
 
@@ -2566,7 +2576,7 @@ export component AppWindow inherits Window {
         FocusOverlay {}
     }
 
-    // The quick to-do modal: a Dialog, so it covers the window itself; `open` is driven by the Rust QuickTodoController.
+    // The quick to-do modal: a Modal, so it covers the window itself; `open` is driven by the Rust QuickTodoController.
     QuickTodoModal {
         open: root.quick-todo-open;
         busy: root.quick-todo-busy;

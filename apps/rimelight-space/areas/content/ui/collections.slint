@@ -4,7 +4,7 @@
 // label, required, options). State is ContentCollectionsState (the name is kept from the old route). The dialog's Save and
 // Cancel are its footer actions.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
@@ -12,7 +12,7 @@ import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { IconOption } from "@rimelight_design/generated/icons.slint";
-import { Dialog, DialogSize } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { Field } from "@rimelight_ui/components/field.slint";
 import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
@@ -241,20 +241,8 @@ export component ContentCollectionsPage inherits Rectangle {
 
     // The new / edit form. Zero-sized in the page; the dialog covers the window. Opened by the New and Edit buttons (the
     // state is set by then), closed by Rust through `close-dialog` when the form closes.
-    form-dlg := Dialog {
-        title: ContentCollectionsState.editing == "" ? "New page type" : "Edit page type";
-        size: DialogSize.lg;
-        actions: [
-            { text: "Cancel", variant: ButtonVariant.ghost },
-            { text: "Save", variant: ButtonVariant.solid },
-        ];
-        action-clicked(i) => {
-            if (i == 0) {
-                ContentCollectionsState.cancel();
-            } else {
-                ContentCollectionsState.save();
-            }
-        }
+    form-dlg := Modal {
+        size: Size.lg;
         // Escape, a scrim click or the close control: the form is cancelled (Rust may already have closed it).
         closed => {
             if (ContentCollectionsState.form-open) {
@@ -262,6 +250,11 @@ export component ContentCollectionsPage inherits Rectangle {
             }
         }
 
+        ModalHeader {
+            title: ContentCollectionsState.editing == "" ? "New page type" : "Edit page type";
+        }
+
+        ModalBody {
         ScrollView {
             height: min(TooltipBounds.height * 0.7, 620px);
 
@@ -418,6 +411,23 @@ export component ContentCollectionsPage inherits Rectangle {
 
                 if ContentCollectionsState.form-error != "": Text { text: ContentCollectionsState.form-error; color: Tokens.status-danger-text-on-surface; wrap: word-wrap; }
             }
+        }
+        }
+
+        ModalFooter {
+            Button {
+                label: "Cancel";
+                variant: ButtonVariant.ghost;
+                click => {
+                    ContentCollectionsState.cancel();
+                }}
+
+            Button {
+                label: "Save";
+                variant: ButtonVariant.solid;
+                click => {
+                    ContentCollectionsState.save();
+                }}
         }
     }
 

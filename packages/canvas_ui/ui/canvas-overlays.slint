@@ -7,7 +7,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Dialog } from "@rimelight_ui/components/dialog.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { CanvasState } from "canvas-types.slint";
 
@@ -489,88 +489,90 @@ export component CanvasAssetsDialog inherits Rectangle {
         }
     }
 
-    dlg := Dialog {
-        title: "Images";
-        description: "The images on this canvas. An image nobody uses can be deleted.";
-        aria-label: "Close images";
+    dlg := Modal {
         host-width: root.host-width;
         host-height: root.host-height;
+        aria-label: "Close images";
         closed => {
             CanvasState.assets-close();
         }
 
-        ScrollArea {
-            height: 320px;
-            horizontal-stretch: 1;
-            accessible-name: "Images";
+        ModalHeader {
+            title: "Images";
+            description: "The images on this canvas. An image nobody uses can be deleted.";
+        }
 
-            for row in CanvasState.asset-rows : Rectangle {
-                width: parent.width;
-                height: 64px;
+        ModalBody {
+            ScrollArea {
+                height: 320px;
+                horizontal-stretch: 1;
+                accessible-name: "Images";
 
-                HorizontalLayout {
-                    x: 0px;
-                    y: 0px;
+                for row in CanvasState.asset-rows : Rectangle {
                     width: parent.width;
-                    height: parent.height;
-                    padding: Tokens.space-1;
-                    spacing: Tokens.space-3;
-                    alignment: start;
+                    height: 64px;
 
-                    Rectangle {
-                        width: 48px;
-                        height: 48px;
-                        clip: true;
-                        background: Tokens.surface-raised;
-                        border-radius: Tokens.radius-r4;
+                    HorizontalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        padding: Tokens.space-1;
+                        spacing: Tokens.space-3;
+                        alignment: start;
 
-                        if row.has-thumb : Image {
-                            x: 0px;
-                            y: 0px;
-                            width: parent.width;
-                            height: parent.height;
-                            source: row.thumb;
-                            image-fit: contain;
+                        Rectangle {
+                            width: 48px;
+                            height: 48px;
+                            clip: true;
+                            background: Tokens.surface-raised;
+                            border-radius: Tokens.radius-r4;
+
+                            if row.has-thumb : Image {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                source: row.thumb;
+                                image-fit: contain;
+                            }
                         }
-                    }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        spacing: Tokens.space-1;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: Tokens.space-1;
 
-                        Text {
-                            text: row.name;
-                            color: Tokens.text-primary;
-                            overflow: elide;
-                            font-family: Type.body.family;
-                            font-size: Type.body.size;
-                            font-weight: Type.body.weight;
+                            Text {
+                                text: row.name;
+                                color: Tokens.text-primary;
+                                overflow: elide;
+                                font-family: Type.body.family;
+                                font-size: Type.body.size;
+                                font-weight: Type.body.weight;
+                            }
+                            Text {
+                                text: row.pixels-text + "  " + row.size-text;
+                                color: Tokens.text-muted;
+                                overflow: elide;
+                                font-family: Type.caption.family;
+                                font-size: Type.caption.size;
+                                font-weight: Type.caption.weight;
+                            }
                         }
                         Text {
-                            text: row.pixels-text + "  " + row.size-text;
-                            color: Tokens.text-muted;
-                            overflow: elide;
+                            text: row.uses > 0 ? "Used " + row.uses + "×" : "Unused";
+                            color: row.uses > 0 ? Tokens.text-muted : Tokens.status-warning;
+                            vertical-alignment: center;
                             font-family: Type.caption.family;
                             font-size: Type.caption.size;
                             font-weight: Type.caption.weight;
                         }
                     }
-                    Text {
-                        text: row.uses > 0 ? "Used " + row.uses + "×" : "Unused";
-                        color: row.uses > 0 ? Tokens.text-muted : Tokens.status-warning;
-                        vertical-alignment: center;
-                        font-family: Type.caption.family;
-                        font-size: Type.caption.size;
-                        font-weight: Type.caption.weight;
-                    }
                 }
             }
         }
 
-        HorizontalLayout {
-            alignment: end;
-            spacing: Tokens.space-2;
-
+        ModalFooter {
             Button {
                 label: "Delete unused images";
                 disabled: !(!CanvasState.assets-busy);
@@ -612,55 +614,58 @@ export component CanvasWindowPicker inherits Rectangle {
         }
     }
 
-    dlg := Dialog {
-        title: "Always on top of";
-        description: "The pop-out window stays above the window you pick.";
-        aria-label: "Close window list";
+    dlg := Modal {
         host-width: root.host-width;
         host-height: root.host-height;
+        aria-label: "Close window list";
         closed => {
             CanvasState.windows-close();
         }
 
-        ScrollArea {
-            height: 320px;
-            horizontal-stretch: 1;
-            accessible-name: "Open windows";
+        ModalHeader {
+            title: "Always on top of";
+            description: "The pop-out window stays above the window you pick.";
+        }
 
-            for w in CanvasState.window-items : Rectangle {
-                width: parent.width;
-                height: Tokens.size-control-md;
-                border-radius: Tokens.radius-r4;
-                background: pick-ta.has-hover ? Tokens.button-ghost-bg-hover : transparent;
+        ModalBody {
+            ScrollArea {
+                height: 320px;
+                horizontal-stretch: 1;
+                accessible-name: "Open windows";
 
-                Text {
-                    x: Tokens.space-2;
-                    y: 0px;
-                    width: parent.width - 2 * Tokens.space-2;
-                    height: parent.height;
-                    text: w.title;
-                    color: Tokens.text-primary;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: Type.body.weight;
-                }
+                for w in CanvasState.window-items : Rectangle {
+                    width: parent.width;
+                    height: Tokens.size-control-md;
+                    border-radius: Tokens.radius-r4;
+                    background: pick-ta.has-hover ? Tokens.button-ghost-bg-hover : transparent;
 
-                pick-ta := TouchArea {
-                    x: 0px;
-                    y: 0px;
-                    mouse-cursor: pointer;
-                    clicked => {
-                        CanvasState.window-picked(w.handle);
+                    Text {
+                        x: Tokens.space-2;
+                        y: 0px;
+                        width: parent.width - 2 * Tokens.space-2;
+                        height: parent.height;
+                        text: w.title;
+                        color: Tokens.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+
+                    pick-ta := TouchArea {
+                        x: 0px;
+                        y: 0px;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            CanvasState.window-picked(w.handle);
+                        }
                     }
                 }
             }
         }
 
-        HorizontalLayout {
-            alignment: end;
-
+        ModalFooter {
             Button {
                 label: "Cancel";
                 click => {

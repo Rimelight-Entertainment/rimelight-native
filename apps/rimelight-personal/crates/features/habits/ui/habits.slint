@@ -14,7 +14,7 @@ import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
-import { Confirm } from "@rimelight_ui/components/dialog.slint";
+import { Confirm } from "@rimelight_ui/components/modal.slint";
 
 // One year tab. `label` is the year as text.
 export struct HabitYearTab {
@@ -367,11 +367,11 @@ export component HabitsPage inherits VerticalLayout {
     // Category delete confirmation (the web's confirm: "Are you sure you want to delete this category and all its habits?").
     confirm-dialog := Confirm {
         title: @tr("Delete category");
-        message: @tr("Are you sure you want to delete this category and all its habits?");
-        confirm-label: @tr("Delete");
-        danger: true;
-        confirmed => { root.confirm-delete-category-requested(); }
-        cancelled => { root.cancel-delete-category-requested(); }
+        description: @tr("Are you sure you want to delete this category and all its habits?");
+        action-label: @tr("Delete");
+        color: UiPalette.error;
+        confirm => { root.confirm-delete-category-requested(); }
+        cancel => { root.cancel-delete-category-requested(); }
     }
 
     changed pending-delete => {

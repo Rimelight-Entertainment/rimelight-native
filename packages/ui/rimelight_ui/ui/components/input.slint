@@ -1,23 +1,23 @@
-// Input (S5): single-line text field. Own component built on Slint's low-level `TextInput`
-// element, which supplies the caret, selection, clipboard (Ctrl+C, X, V), undo and redo, and IME. This file draws the
-// frame, placeholder, icons, clear and password buttons from the Tokens global, and nothing else. It does not
-// re-implement any editing. The std LineEdit is not used because its style cannot be themed (README, "Slint port" S5).
+// Input (tier 1; spec packages/design/spec/components/Input.json). A single-line text field on Slint's low-level `TextInput`
+// element, which supplies the caret, selection, clipboard (Ctrl+C, X, V), undo and redo, and IME. None of the editing is
+// re-implemented here. The frame, the text, the placeholder and the icons take their look from the theme slots "root",
+// "input", "placeholder", "leading" and "trailing" through Ui.box and Ui.text. The utility string `class` applies to the
+// root slot, and `ui` (InputUi) adds a string per slot.
 //
-// sizes 28, 34 and 40 px, leading icon, trailing
-// addon, clearable, password with show and hide, states default, hover, focus, disabled, read-only and invalid,
-// changed and submitted callbacks.
+// Keyboard: Tab reaches the text field, then the clear button (when shown), then the reveal toggle (when shown). Enter on the
+// field fires `submit`. Space and Enter on the clear or reveal button activate it. Disabled and readonly fields ignore typing
+// (TextInput does this itself). `focused` and `blurred` fire as the field gains and loses keyboard focus.
 //
-// Keyboard: Tab reaches the text field, then the clear button (when shown), then the password toggle (when shown). Enter
-// on the field calls `submitted`. Space and Enter on the clear or password button activate it. Disabled and read-only
-// fields ignore typing (TextInput does this itself). The focus ring is 2 px `focus-ring` while the field has focus.
+// Slots: `leading` and `trailing` replace the icons (`leading-icon`, `trailing-icon`) that are drawn by default.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { Size, InputVariant, InputType as InputKind } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { InputUi } from "@rimelight_design/generated/structs.slint";
 import { InputFocus } from "input-focus.slint";
 
-export enum InputSize { sm, md, lg }
-
-// A clear or password button at the trailing edge of the field. Its own FocusScope makes it a Tab stop.
+// A clear or reveal button at the trailing edge of the field. Its own FocusScope makes it a Tab stop.
 export component InputAction inherits Rectangle {
     in property <image> icon;
     in property <string> label;
@@ -64,58 +64,102 @@ export component InputAction inherits Rectangle {
 }
 
 export component Input inherits Rectangle {
-    // The text, two-way: the field edits it and the caller can set it.
-    in-out property <string> text <=> ti.text;
+    // The text. Controlled: the caller binds it and sets it from `update-value`.
+    in-out property <string> value <=> ti.text;
     in property <string> placeholder;
-    // Accessible name of the field (not accessible-label, which Slint already defines). Required when there is no visible label next to it.
-    in property <string> accessible-name;
-    in property <InputSize> size: InputSize.md;
-    in property <image> leading-icon;
-    // Text shown after the field, for example a unit or a domain. Empty hides it.
-    in property <string> trailing-addon;
+    // Form field name. Slint has no form submission, so the name is accepted for the spec and drawn nowhere.
+    in property <string> name;
+    in property <Size> size: Size.md;
+    in property <InputVariant> variant: InputVariant.solid;
+    // Native input type. `password` masks the text and `number` keeps digits only; the other types are plain text.
+    in property <InputKind> type: InputKind.text;
+    // Icon names, looked up by Icons.icon-for. Empty means no icon.
+    in property <string> leading-icon;
+    in property <string> trailing-icon;
+    // Shows a clear button while the field has text.
     in property <bool> clearable: false;
-    // Labelled clear button: the caller supplies the words ("Clear", "Clear search").
-    in property <string> clear-label: "Clear";
-    // Password mode: the characters are masked. The toggle (shown in password mode) switches to plain text.
-    in property <bool> password: false;
-    in property <string> show-label: "Show password";
-    in property <string> hide-label: "Hide password";
-    in property <bool> enabled: true;
-    in property <bool> read-only: false;
+    // With type password, shows the reveal toggle.
+    in property <bool> revealable: true;
+    in property <bool> disabled: false;
+    // Shows the value but blocks editing.
+    in property <bool> readonly: false;
+    // Kept for the spec. Slint's accessibility API has no required flag, so nothing is drawn for it.
+    in property <bool> required: false;
     in property <bool> invalid: false;
-    // Forced look for captures: 0 none, 1 hover, 2 focus ring. Real input takes precedence.
-    in property <int> forced-state: 0;
-    // true while the password is shown as plain text.
-    in-out property <bool> revealed: false;
+    // Accessible name. The placeholder names the field when this is empty.
+    in property <string> aria-label;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <InputUi> ui;
+
+    // Fires on each edit with the new text.
+    callback update-value(string);
+    // Fires when Enter is pressed, with the text.
+    callback submit(string);
+    // Fires when the field gains keyboard focus.
+    callback focused();
+    // Fires when the field loses keyboard focus.
+    callback blurred();
+
+    pure function variant-name(v: InputVariant) -> string {
+        if (v == InputVariant.solid) { return "solid"; }
+        return "ghost";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant key for the theme resolver: the variant, the size and the invalid state.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " size=" + root.size-name(root.size)
+        + " invalid=" + (root.invalid ? "true" : "false");
+
+    // A password is masked until the reveal toggle shows it. Without `revealable` it stays masked.
+    property <bool> password: root.type == InputKind.password;
+    property <bool> revealed: false;
+    property <bool> masked: root.password && !(root.revealable && root.revealed);
+    property <bool> reveal-shown: root.password && root.revealable;
+    property <bool> can-clear: root.clearable && !root.disabled && !root.readonly && root.value != "";
     // True while the text field holds keyboard focus.
-    out property <bool> has-focus: ti.has-focus;
-    changed has-focus => { InputFocus.focused-count += self.has-focus ? 1 : -1; }
-    // True while the password is masked.
-    out property <bool> masked: root.password && !root.revealed;
+    property <bool> field-focused: ti.has-focus;
 
-    callback changed(string);
-    callback submitted(string);
+    // The state the theme reads: the pointer over an editable field, focus inside it, and disabled.
+    property <UiState> frame-state: {
+        hovered: hover-area.has-hover && !root.disabled && !root.readonly,
+        focus-within: root.field-focused,
+        focus-visible: root.field-focused,
+        disabled: root.disabled,
+    };
 
-    property <bool> can-clear: root.clearable && root.enabled && !root.read-only && root.text != "";
-    property <bool> hovered: (hover-area.has-hover && root.enabled && !root.read-only) || root.forced-state == 1;
-    property <bool> focused: ti.has-focus || root.forced-state == 2;
-    property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
-    property <color> muted: root.enabled ? Tokens.text-muted : Tokens.disabled-text;
-    property <length> control-height: root.size == InputSize.sm
-        ? Tokens.size-control-sm
-        : (root.size == InputSize.lg ? Tokens.size-control-lg : Tokens.size-control-md);
-    property <length> icon-size: root.size == InputSize.lg ? Tokens.icon-medium : Tokens.icon-small;
+    property <BoxStyle> root-style: Ui.box("input", "root", root.variant-key, root.ui.root + " " + root.class, root.frame-state, root.frame-state, Ui.env);
+    property <BoxStyle> input-style: Ui.box("input", "input", root.variant-key, root.ui.input, root.frame-state, root.frame-state, Ui.env);
+    // Text inherits from the root slot, so the root's class comes first (as CSS does).
+    property <UiTextStyle> text-style: Ui.text("input", "input", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.input, root.frame-state, root.frame-state, Ui.env);
+    property <UiTextStyle> placeholder-style: Ui.text("input", "placeholder", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.placeholder, root.frame-state, root.frame-state, Ui.env);
+    property <UiTextStyle> leading-style: Ui.text("input", "leading", root.variant-key, root.ui.leading, root.frame-state, root.frame-state, Ui.env);
+    property <UiTextStyle> trailing-style: Ui.text("input", "trailing", root.variant-key, root.ui.trailing, root.frame-state, root.frame-state, Ui.env);
+
+    // The icons are drawn at the icon size of the field's size.
+    property <length> icon-size: (root.size == Size.lg || root.size == Size.xl) ? Tokens.icon-medium : Tokens.icon-small;
+    property <bool> leading-shown: root.leading-icon != "";
+    property <bool> trailing-shown: root.trailing-icon != "";
 
     function clear-text() {
         if (root.can-clear) {
-            root.text = "";
-            root.changed("");
+            root.value = "";
+            root.update-value("");
             ti.focus();
         }
     }
 
     function toggle-reveal() {
-        if (root.password && root.enabled) {
+        if (root.reveal-shown && !root.disabled) {
             root.revealed = !root.revealed;
         }
     }
@@ -126,129 +170,177 @@ export component Input inherits Rectangle {
     public function test-reveal() { root.toggle-reveal(); }
 
     accessible-role: text-input;
-    accessible-label: root.accessible-name != "" ? root.accessible-name : root.placeholder;
-    accessible-enabled: root.enabled;
-    accessible-value: root.masked ? "" : root.text;
+    accessible-label: root.aria-label != "" ? root.aria-label : root.placeholder;
+    accessible-enabled: !root.disabled;
+    accessible-value: root.masked ? "" : root.value;
     accessible-placeholder-text: root.placeholder;
     forward-focus: ti;
 
-    height: root.control-height;
+    height: input-style.height;
     min-width: 120px;
     horizontal-stretch: 1;
-    border-radius: Tokens.radius-control;
-    background: !root.enabled ? Tokens.disabled-surface : Tokens.surface-raised;
-    border-width: root.focused ? 2px : 1px;
-    border-color: root.focused ? Tokens.focus-ring
-        : (root.invalid ? Tokens.status-danger-border
-        : (!root.enabled ? Tokens.disabled-border
-        : (root.hovered ? Tokens.border-strong : Tokens.border-subtle)));
+
+    changed field-focused => {
+        InputFocus.focused-count += self.field-focused ? 1 : -1;
+        if (self.field-focused) {
+            root.focused();
+        } else {
+            root.blurred();
+        }
+    }
+
+    // The leading slot: the icon before the text. Its width includes the gap to the text, and it is zero while empty.
+    slot leading << leading-default := Rectangle {
+        visible: root.leading-shown;
+        width: self.visible ? root.icon-size + Tokens.space-2 : 0px;
+        min-height: self.visible ? root.icon-size : 0px;
+
+        if root.leading-shown : Image {
+            source: Icons.icon-for(root.leading-icon);
+            colorize: leading-style.color;
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            width: root.icon-size;
+            height: root.icon-size;
+        }
+    }
+
+    // The trailing slot: the icon after the text. Its width includes the gap from the text, and it is zero while empty.
+    slot trailing << trailing-default := Rectangle {
+        visible: root.trailing-shown;
+        width: self.visible ? root.icon-size + Tokens.space-2 : 0px;
+        min-height: self.visible ? root.icon-size : 0px;
+
+        if root.trailing-shown : Image {
+            source: Icons.icon-for(root.trailing-icon);
+            colorize: trailing-style.color;
+            x: Tokens.space-2;
+            y: (parent.height - self.height) / 2;
+            width: root.icon-size;
+            height: root.icon-size;
+        }
+    }
 
     // Pointer hover is tracked on the whole frame, not the text field alone.
     // A click anywhere on the frame, including the empty part past the text, gives the field focus.
     hover-area := TouchArea {
-        mouse-cursor: root.enabled ? MouseCursor.text : MouseCursor.not-allowed;
+        mouse-cursor: root.disabled ? MouseCursor.not-allowed : MouseCursor.text;
         clicked => { ti.focus(); }
     }
 
-    HorizontalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-2;
-        spacing: Tokens.space-2;
+    // The visible frame: the theme's root box, which draws the border, the background and the focus ring.
+    box := Rectangle {
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        width: parent.width;
+        height: parent.height;
 
-        if root.leading-icon.width > 0 : Rectangle {
-            width: root.icon-size;
-            height: parent.height;
-            Image {
-                source: root.leading-icon;
-                colorize: root.muted;
-                width: root.icon-size;
-                height: root.icon-size;
-                y: (parent.height - self.height) / 2;
-            }
+        // The ring (the web `focus-within:ring-2 ring-offset-2` utilities).
+        ring := Rectangle {
+            x: -(root-style.outline-offset + root-style.outline-width);
+            y: -(root-style.outline-offset + root-style.outline-width);
+            width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+            height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+            visible: root-style.outline-width > 0px;
+            border-width: root-style.outline-width;
+            border-color: root-style.outline-color;
+            border-radius: root-style.radius-top-left;
         }
 
-        // The text area clips the TextInput, which scrolls inside it to keep the caret in view (the same scheme as the
-        // std LineEdit, which is the only part of it copied here).
-        field := Rectangle {
-            horizontal-stretch: 1;
-            min-width: 1px;
-            clip: true;
+        // The row: the padding of the input slot, then the leading slot, the text, the trailing slot and the buttons.
+        row := HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: input-style.padding-left;
+            padding-right: input-style.padding-right;
+            spacing: 0px;
 
-            placeholder := Text {
-                width: 100%;
-                height: 100%;
-                vertical-alignment: center;
-                text: (root.text == "" && root.placeholder != "") ? root.placeholder : "";
-                color: root.muted;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-                accessible-role: none;
-            }
+            // Custom content before the text. The default is the leading icon.
+            leading {}
 
-            ti := TextInput {
-                property <length> computed-x;
-                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
-                width: max(parent.width - self.text-cursor-width, self.preferred-width);
-                height: parent.height;
-                vertical-alignment: center;
-                color: root.fg;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-                selection-background-color: Tokens.accent-fill;
-                selection-foreground-color: Tokens.text-on-accent;
-                input-type: root.masked ? InputType.password : InputType.text;
-                read-only: root.read-only;
-                enabled: root.enabled;
-                // The Input's own accessible role and label cover the field; the TextInput's role would duplicate it.
-                accessible-role: none;
+            // The text area clips the TextInput, which scrolls inside it to keep the caret in view (the same scheme as the
+            // std LineEdit, which is the only part of it copied here).
+            field := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 1px;
+                clip: true;
+                opacity: input-style.opacity;
 
-                cursor-position-changed(cursor-position) => {
-                    if (cursor-position.x + self.computed-x < 0px) {
-                        self.computed-x = -cursor-position.x;
-                    } else if (cursor-position.x + self.computed-x > parent.width - self.text-cursor-width) {
-                        self.computed-x = parent.width - cursor-position.x - self.text-cursor-width;
+                placeholder := Text {
+                    width: 100%;
+                    height: 100%;
+                    vertical-alignment: center;
+                    text: (root.value == "" && root.placeholder != "") ? root.placeholder : "";
+                    color: placeholder-style.color;
+                    font-family: placeholder-style.font-family;
+                    font-size: placeholder-style.font-size;
+                    font-weight: placeholder-style.font-weight;
+                    accessible-role: none;
+                }
+
+                ti := TextInput {
+                    property <length> computed-x;
+                    x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                    width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                    height: parent.height;
+                    vertical-alignment: center;
+                    color: text-style.color;
+                    font-family: text-style.font-family;
+                    font-size: text-style.font-size;
+                    font-weight: text-style.font-weight;
+                    selection-background-color: Tokens.accent-fill;
+                    selection-foreground-color: Tokens.text-on-accent;
+                    input-type: root.masked ? InputType.password : (root.type == InputKind.number ? InputType.number : InputType.text);
+                    read-only: root.readonly;
+                    enabled: !root.disabled;
+                    // The Input's own accessible role and label cover the field; the TextInput's role would duplicate it.
+                    accessible-role: none;
+
+                    cursor-position-changed(cursor-position) => {
+                        if (cursor-position.x + self.computed-x < 0px) {
+                            self.computed-x = -cursor-position.x;
+                        } else if (cursor-position.x + self.computed-x > parent.width - self.text-cursor-width) {
+                            self.computed-x = parent.width - cursor-position.x - self.text-cursor-width;
+                        }
+                    }
+
+                    accepted => {
+                        root.submit(self.text);
+                    }
+
+                    edited => {
+                        root.update-value(self.text);
                     }
                 }
-
-                accepted => {
-                    root.submitted(self.text);
-                }
-
-                edited => {
-                    root.changed(self.text);
-                }
             }
-        }
 
-        // Layouts position their children, so the vertical centre comes from the height and alignment, not from `y`.
-        if root.trailing-addon != "" : Text {
-            height: parent.height;
-            vertical-alignment: center;
-            text: root.trailing-addon;
-            color: root.muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            accessible-role: none;
-        }
+            // Custom content after the text. The default is the trailing icon.
+            trailing {}
 
-        if root.can-clear : InputAction {
-            label: root.clear-label;
-            icon: Icons.x;
-            ink: root.muted;
-            icon-size: root.icon-size;
-            activated => { root.clear-text(); }
-        }
+            // Layouts position their children, so the vertical centre comes from the height and alignment, not from `y`.
+            if root.can-clear : InputAction {
+                label: UiStrings.input-clear;
+                icon: Icons.x;
+                ink: leading-style.color;
+                icon-size: root.icon-size;
+                activated => { root.clear-text(); }
+            }
 
-        if root.password : InputAction {
-            label: root.revealed ? root.hide-label : root.show-label;
-            icon: root.revealed ? Icons.eye-off : Icons.eye;
-            ink: root.enabled ? root.muted : Tokens.disabled-text;
-            enabled: root.enabled;
-            icon-size: root.icon-size;
-            activated => { root.toggle-reveal(); }
+            if root.reveal-shown : InputAction {
+                label: root.revealed ? UiStrings.input-hide-password : UiStrings.input-show-password;
+                icon: root.revealed ? Icons.eye-off : Icons.eye;
+                ink: leading-style.color;
+                enabled: !root.disabled;
+                icon-size: root.icon-size;
+                activated => { root.toggle-reveal(); }
+            }
         }
     }
 }

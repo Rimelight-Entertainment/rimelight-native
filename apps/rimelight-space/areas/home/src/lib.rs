@@ -109,14 +109,14 @@ macro_rules! wire_home {
 /// the `mail_glue` helpers (the list models and the label colours).
 ///
 /// The arguments are the generated types, in this order: the window, `MailState`, `MailInboxRow`, `MailFolderRow`,
-/// `MailThreadRow`, `MailAttachmentRow`, `MailMessageRow`, `MailComposeData`, `MailLabelRow` and `SelectOption`. The `Mail*`
+/// `MailThreadRow`, `MailAttachmentRow`, `MailMessageRow`, `MailComposeData`, `MailLabelRow` and `SelectItem`. The `Mail*`
 /// rows and the state are the `mail_ui` markup's exports (`@mail_ui/mail.slint`).
 #[macro_export]
 macro_rules! wire_mail {
     (
         $AppWindow:ident, $MailState:ident, $MailInboxRow:ident, $MailFolderRow:ident, $MailThreadRow:ident,
         $MailAttachmentRow:ident, $MailMessageRow:ident, $MailComposeData:ident, $MailLabelRow:ident,
-        $SelectOption:ident, $MailContactRow:ident, $MailInviteData:ident, $MailEventDraft:ident $(,)?
+        $SelectItem:ident, $MailContactRow:ident, $MailInviteData:ident, $MailEventDraft:ident $(,)?
     ) => {
         /// Plain helpers for the mail glue (expanded in the app crate).
         pub mod mail_glue {
@@ -270,7 +270,7 @@ macro_rules! wire_mail {
                 g.set_sender_options(mail_glue::model(
                     view.senders
                         .iter()
-                        .map(|s| $SelectOption {
+                        .map(|s| $SelectItem {
                             value: format!("{}|{}", s.inbox_id, s.address).into(),
                             label: if s.name.is_empty() {
                                 s.address.as_str().into()
@@ -281,6 +281,7 @@ macro_rules! wire_mail {
                             badge: Default::default(),
                             disabled: false,
                             group: Default::default(),
+                            avatar: Default::default(),
                         })
                         .collect(),
                 ));

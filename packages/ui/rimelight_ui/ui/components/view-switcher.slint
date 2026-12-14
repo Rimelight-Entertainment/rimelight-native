@@ -20,7 +20,7 @@ import { SelectRow } from "select.slint";
 
 export struct ViewOption {
     label: string,
-    icon: image,
+    icon: string,
 }
 
 export component ViewSwitcher inherits Rectangle {
@@ -34,7 +34,7 @@ export component ViewSwitcher inherits Rectangle {
     // The row the keyboard highlight is on while the list is open. Set to `active` when the list opens.
     property <int> highlight: 0;
     property <bool> has-current: root.active >= 0 && root.active < root.options.length;
-    property <ViewOption> current: root.has-current ? root.options[root.active] : { label: "", icon: Icons.check };
+    property <ViewOption> current: root.has-current ? root.options[root.active] : { label: "", icon: "check" };
     // True while the trigger holds keyboard focus (read from the trigger's `focused`).
     property <bool> trigger-focused: false;
 
@@ -121,7 +121,7 @@ export component ViewSwitcher inherits Rectangle {
                     if root.has-current : Rectangle {
                         width: Tokens.icon-small;
                         Image {
-                            source: root.current.icon;
+                            source: Icons.icon-for(root.current.icon);
                             colorize: Tokens.text-primary;
                             width: Tokens.icon-small;
                             height: Tokens.icon-small;
@@ -197,8 +197,9 @@ export component ViewSwitcher inherits Rectangle {
                         selected: root.active == index;
                         highlighted: root.highlight == index;
                         row-height: Tokens.size-menu-row-height;
-                        text-size: Type.body.size;
-                        text-style: Type.body;
+                        variant-key: "";
+                        ui: { root: "", select: "", trigger: "", leading: "", icon: "", label: "", option: "", chevron: "" };
+                        icon-size: Tokens.icon-small;
                         picked => {
                             root.choose(index);
                             popover.close();

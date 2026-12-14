@@ -78,9 +78,9 @@ export component MultiSelect inherits Rectangle {
             spacing: Tokens.space-2;
 
             Input {
-                text <=> root.query;
+                value <=> root.query;
                 placeholder: "Filter items";
-                accessible-name: "Filter " + root.accessible-name;
+                aria-label: "Filter " + root.accessible-name;
             }
 
             for option[index] in root.options : Rectangle {
@@ -98,10 +98,10 @@ export component MultiSelect inherits Rectangle {
 
                     Checkbox {
                         horizontal-stretch: 1;
-                        text: option.label;
-                        accessible-name: option.label;
-                        check-state: option.checked ? CheckState.checked : CheckState.unchecked;
-                        changed(checked) => { root.toggled(option.value); }
+                        label: option.label;
+                        aria-label: option.label;
+                        checked: option.checked ? CheckState.checked : CheckState.unchecked;
+                        update-checked(s) => { root.toggled(option.value); }
                     }
                     VerticalLayout {
                         alignment: center;

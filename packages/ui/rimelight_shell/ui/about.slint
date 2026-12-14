@@ -11,9 +11,10 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 // One row of the licensing table.
 export struct CreditEntry {
@@ -26,11 +27,10 @@ export struct CreditEntry {
 
 // The feedback kinds. Shared, so every app offers the same choices.
 export global FormOptions {
-    out property <image> no-icon;
-    out property <[SelectOption]> feedback-kinds: [
-        { value: "idea", label: @tr("Idea"), icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "praise", label: @tr("Praise"), icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "other", label: @tr("Other"), icon: no-icon, badge: "", disabled: false, group: "" },
+    out property <[SelectItem]> feedback-kinds: [
+        { value: "idea", label: @tr("Idea"), icon: "", badge: "", disabled: false, group: "" },
+        { value: "praise", label: @tr("Praise"), icon: "", badge: "", disabled: false, group: "" },
+        { value: "other", label: @tr("Other"), icon: "", badge: "", disabled: false, group: "" },
     ];
 }
 
@@ -232,22 +232,23 @@ export component FeedbackDialog inherits ModalDialog {
             wrap: word-wrap;
             font-size: Type.body.size;
         }
-        Field {
+        FormField {
             label: @tr("Kind");
             Select {
-                accessible-name: @tr("Kind of feedback");
-                options: FormOptions.feedback-kinds;
+                aria-label: @tr("Kind of feedback");
+                items: FormOptions.feedback-kinds;
                 value <=> root.kind;
             }
         }
-        Field {
+        FormField {
             label: @tr("Message");
             required: true;
             Textarea {
-                text <=> root.message;
+                value <=> root.message;
                 placeholder: @tr("What would you like us to know?");
-                accessible-name: @tr("Message");
+                aria-label: @tr("Message");
                 rows: 6;
+                auto-grow: true;
             }
         }
         if root.status-code == 1 : Text {
@@ -295,23 +296,24 @@ export component ReportDialog inherits ModalDialog {
             wrap: word-wrap;
             font-size: Type.body.size;
         }
-        Field {
+        FormField {
             label: @tr("Title");
             required: true;
             Input {
-                text <=> root.title-text;
+                value <=> root.title-text;
                 placeholder: @tr("A short summary");
-                accessible-name: @tr("Issue title");
+                aria-label: @tr("Issue title");
             }
         }
-        Field {
+        FormField {
             label: @tr("Details");
             required: true;
             Textarea {
-                text <=> root.description;
+                value <=> root.description;
                 placeholder: @tr("What happened, and what did you expect?");
-                accessible-name: @tr("Issue details");
+                aria-label: @tr("Issue details");
                 rows: 6;
+                auto-grow: true;
             }
         }
         if root.status-code == 1 : Text {

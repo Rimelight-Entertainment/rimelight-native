@@ -253,10 +253,10 @@ export component Inspector inherits Rectangle {
                 }
 
                 if (field.kind == "boolean") : Switch {
-                    text: field.label;
+                    label: field.label;
                     checked: field.value == "true";
-                    enabled: !(field.read-only || root.locked);
-                    changed(value) => {
+                    disabled: field.read-only || root.locked;
+                    update-checked(value) => {
                         root.field-changed(field.key, value ? "true" : "false");
                     }
                 }

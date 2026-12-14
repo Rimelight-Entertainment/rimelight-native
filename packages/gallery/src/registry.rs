@@ -248,7 +248,7 @@ const ORDER: &[Entry] = &[
     }),
     Entry::Own(Story {
         id: "components/field",
-        title: "Field and Form",
+        title: "FormField",
         section: Section::Components,
         variants: &[DEFAULT],
     }),
@@ -439,7 +439,7 @@ const ORDER: &[Entry] = &[
                 after_render: AfterRender::None,
             },
             Variant {
-                name: "compact",
+                name: "short",
                 after_render: AfterRender::None,
             },
         ],
@@ -778,22 +778,6 @@ const ORDER: &[Entry] = &[
             DEFAULT,
             Variant {
                 name: "presets",
-                after_render: AfterRender::None,
-            },
-        ],
-    }),
-    Entry::Own(Story {
-        id: "components/form",
-        title: "Form",
-        section: Section::Components,
-        variants: &[
-            DEFAULT,
-            Variant {
-                name: "filled",
-                after_render: AfterRender::None,
-            },
-            Variant {
-                name: "errors",
                 after_render: AfterRender::None,
             },
         ],

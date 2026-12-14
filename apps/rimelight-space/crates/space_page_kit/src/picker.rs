@@ -1,5 +1,5 @@
 //! The pickers' plain choice rows (select and combobox options) and the date shape check. The rows carry the value and the
-//! label only; the window glue (`picker_glue!`) turns them into the generated `SelectOption`.
+//! label only; the window glue (`picker_glue!`) turns them into the generated `SelectItem`.
 
 use space_proto::people::{Department, OrgTreeEntry, Position, Team};
 
@@ -81,27 +81,28 @@ pub fn valid_date(value: &str) -> bool {
             }))
 }
 
-/// The window glue for the pickers: expands in the app crate, where the generated `SelectOption` is in scope. Emits
+/// The window glue for the pickers: expands in the app crate, where the generated `SelectItem` is in scope. Emits
 /// `option` (one row) and `options` (a model of rows), both by path under the caller's module.
 #[macro_export]
 macro_rules! picker_glue {
-    ($SelectOption:ident) => {
+    ($SelectItem:ident) => {
         /// One plain choice as the generated select option (no icon, badge or group).
-        pub fn option(choice: $crate::picker::Choice) -> $SelectOption {
-            $SelectOption {
+        pub fn option(choice: $crate::picker::Choice) -> $SelectItem {
+            $SelectItem {
                 value: choice.value.into(),
                 label: choice.label.into(),
                 icon: Default::default(),
                 badge: Default::default(),
                 disabled: false,
                 group: Default::default(),
+                avatar: Default::default(),
             }
         }
 
         /// A model of the generated select options for the plain choices, in order.
         pub fn options(
             choices: Vec<$crate::picker::Choice>,
-        ) -> $crate::__slint::ModelRc<$SelectOption> {
+        ) -> $crate::__slint::ModelRc<$SelectItem> {
             $crate::__slint::ModelRc::new($crate::__slint::VecModel::from(
                 choices.into_iter().map(option).collect::<Vec<_>>(),
             ))

@@ -1,100 +1,109 @@
-// Select (S6): one choice from a list, shown in a popup menu. Own component: the std ComboBox is
-// coloured from FluentPalette, which Tokens cannot reach (checked in widgets/fluent/input-menu.slint), so the trigger, the
-// menu and its rows are drawn here from Tokens. The menu is a PopupWindow (Slint 1.18.1 positions it at a fixed point
-// inside the window and clamps it to the window; it does not flip, so the flip is computed here).
+// Select (tier 1; spec packages/design/spec/components/Select.json). One choice from a list, shown in a popup menu. The look
+// comes from the theme slots "root", "select", "trigger", "leading", "icon", "label", "option" and "chevron" through Ui.box
+// and Ui.text. The utility strings (`ui`, `class`) apply to the matching slots, as on the web.
 //
-// placeholder, sizes 28, 34 and 40 px, text size that
-// follows the size, states default, hover, focus, open, disabled and invalid, clearable, groups, and a check mark on the
-// selected row.
+// The std ComboBox is coloured from FluentPalette, which the theme cannot reach, so the trigger and the menu are drawn here.
+// The menu is a PopupWindow (Slint 1.18.1 positions it at a fixed point inside the window and clamps it to the window; it
+// does not flip, so the flip is computed here).
 //
 // Keyboard. The trigger is the one focus stop and it owns every key, also while the menu is open (a popup does not take
-// keyboard focus in Slint). Closed: Enter, Space and Alt+Down open; a letter selects the next option that starts with it
+// keyboard focus in Slint). Closed: Enter, Space and Alt+Down open; a letter selects the next item that starts with it
 // (typeahead, changes the value); Backspace and Delete clear a clearable select. Open: Down and Up move the highlight and
-// skip disabled options; Home and End go to the first and last enabled option; Enter and Space choose the highlighted
-// option and close; Escape closes with no change; Tab closes with no change; a letter moves the highlight (typeahead).
-// Focus stays on the trigger the whole time, so Escape leaves focus where it was.
+// skip disabled items; Home and End go to the first and last enabled item; Enter and Space choose the highlighted item and
+// close; Escape closes with no change; Tab closes with no change; a letter moves the highlight (typeahead). Focus stays on
+// the trigger the whole time, so Escape leaves focus where it was.
 //
 // Search. Slint 1.18.1 has no loops in functions, so next-enabled, typeahead and index-of are callbacks on `SelectNav`. The
 // host must wire them (see src/slint_ui/select.rs). A window that uses Select declares it as `SelectNav`.
-import { TooltipHub } from "tooltip.slint";
+//
+// Slint-only props (not on the web): `clearable`, `max-visible`, `bottom-limit`, the capture hooks `forced-state`,
+// `forced-open` and `forced-highlight`, and the item fields `icon`, `badge` and `group`. See the spec's `platforms: ["slint"]`.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type, TextStyle } from "../typography.slint";
+import { Size, SelectVariant, SelectLayout, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-
-export struct SelectOption {
-    value: string,
-    label: string,
-    // Optional leading icon. A zero-width image means no icon.
-    icon: image,
-    // Initials drawn in a square where the icon would be (a project with no picture). Empty means none.
-    badge: string,
-    disabled: bool,
-    // Optional group heading. Shown above the first option of each run of options with the same group.
-    group: string,
-}
-
-export enum SelectSize { sm, md, lg }
+import { SelectItem, SelectUi } from "@rimelight_design/generated/structs.slint";
+import { TooltipHub } from "tooltip.slint";
 
 // Search helpers that need loops (see src/slint_ui/select.rs for the rules and tests).
 export global SelectNav {
-    // The next enabled option from `from` in direction `dir` (1 or -1); -1 from nothing. Returns `from` at either end.
-    pure callback next-enabled(options: [SelectOption], from: int, dir: int) -> int;
-    // The next enabled option after `from` (wrapping) whose label starts with `text`, or -1.
-    pure callback typeahead(options: [SelectOption], from: int, text: string) -> int;
-    // The index of the option with value `value`, or -1.
-    pure callback index-of(options: [SelectOption], value: string) -> int;
-    // How many group headings the options show: one for each option that starts a new non-empty group.
-    pure callback heading-count(options: [SelectOption]) -> int;
-    // The options whose label contains `query` (case-insensitive), in their order. An empty query keeps all of them.
+    // The next enabled item from `from` in direction `dir` (1 or -1); -1 from nothing. Returns `from` at either end.
+    pure callback next-enabled(options: [SelectItem], from: int, dir: int) -> int;
+    // The next enabled item after `from` (wrapping) whose label starts with `text`, or -1.
+    pure callback typeahead(options: [SelectItem], from: int, text: string) -> int;
+    // The index of the item with value `value`, or -1.
+    pure callback index-of(options: [SelectItem], value: string) -> int;
+    // How many group headings the items show: one for each item that starts a new non-empty group.
+    pure callback heading-count(options: [SelectItem]) -> int;
+    // The items whose label contains `query` (case-insensitive), in their order. An empty query keeps all of them.
     // The InputMenu filter uses it (src/slint_ui/select.rs).
-    pure callback filter-options(options: [SelectOption], query: string) -> [SelectOption];
+    pure callback filter-options(options: [SelectItem], query: string) -> [SelectItem];
 }
 
-// A square with initials, drawn where an icon would be.
-// A project's initials on a rounded tile, as the sidebar draws them. The row stretches to the height of its line; the tile
-// is centred in it.
+// A square with initials, drawn where an icon would be (a project with no picture). Drawn in the theme's leading colours.
 component SelectBadge inherits Rectangle {
     in property <string> text;
     in property <length> badge-size;
+    in property <length> badge-radius;
+    in property <color> badge-fill;
+    in property <UiTextStyle> text-style;
+
     width: root.badge-size;
 
     Rectangle {
         width: root.badge-size;
         height: root.badge-size;
         y: (parent.height - self.height) / 2;
-        border-radius: Tokens.radius-r4;
-        background: Tokens.sidebar-hover-bg;
+        border-radius: root.badge-radius;
+        background: root.badge-fill;
 
         Text {
             width: parent.width;
             height: parent.height;
             text: root.text;
-            color: Tokens.sidebar-text;
-            font-family: Type.caption.family;
-            font-size: Type.scaled(10px);
-            font-weight: 600;
+            color: root.text-style.color;
+            font-family: root.text-style.font-family;
+            font-size: root.text-style.font-size;
+            font-weight: root.text-style.font-weight;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
     }
 }
 
-// One menu row, with its group heading above when it starts a new group.
+// One menu row, with its group heading above when it starts a new group. The row's look is the theme's "option" slot in
+// the row's own state (highlighted reads as hovered; disabled as disabled).
 export component SelectRow inherits Rectangle {
-    in property <SelectOption> option;
+    in property <SelectItem> option;
+    in property <string> variant-key;
+    in property <SelectUi> ui;
+    in property <length> row-height;
+    in property <length> icon-size;
     in property <bool> selected;
     in property <bool> highlighted;
     in property <bool> heading-visible;
-    in property <length> row-height;
-    in property <length> text-size;
     // Top of the list in window coordinates, so the row can ask for itself to be scrolled into view.
     in property <length> list-top;
-    in property <TextStyle> text-style;
     callback picked();
     callback hovered();
     callback revealed(top: length, height: length);
 
-    height: (root.heading-visible ? Tokens.size-menu-row-height * 0.75 : 0px) + root.row-height;
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> row-state: {
+        hovered: root.highlighted && !root.option.disabled,
+        pressed: false,
+        focus-visible: false,
+        disabled: root.option.disabled,
+    };
+    property <BoxStyle> row-style: Ui.box("select", "option", root.variant-key, root.ui.option, root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> row-text: Ui.text("select", "option", root.variant-key, root.ui.option, root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> icon-text: Ui.text("select", "icon", root.variant-key, root.ui.icon, root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> heading-text: Ui.text("select", "label", root.variant-key, root.ui.label, root.rest, root.rest, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("select", "leading", root.variant-key, root.ui.leading, root.row-state, root.row-state, Ui.env);
+    // The group heading is a fraction of a row.
+    property <length> heading-h: root.row-height * 0.75;
+
+    height: (root.heading-visible ? root.heading-h : 0px) + root.row-height;
 
     changed highlighted => {
         if (root.highlighted) {
@@ -104,39 +113,57 @@ export component SelectRow inherits Rectangle {
 
     VerticalLayout {
         if root.heading-visible : Text {
-            height: Tokens.size-menu-row-height * 0.75;
+            height: root.heading-h;
             text: root.option.group;
-            color: Tokens.text-muted;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
+            color: root.heading-text.color;
+            font-family: root.heading-text.font-family;
+            font-size: root.heading-text.font-size;
+            font-weight: root.heading-text.font-weight;
             vertical-alignment: bottom;
             accessible-role: none;
         }
 
-        // The highlight is the subtle hover tint of the component layer; the chosen row is marked by a
-        // check mark at the trailing edge,.
         bar := Rectangle {
             height: root.row-height;
-            background: root.highlighted ? Tokens.button-ghost-bg-hover : transparent;
-            border-radius: Tokens.radius-control;
+            background: root.row-style.background;
+            border-radius: root.row-style.radius-top-left;
 
             HorizontalLayout {
                 padding-left: Tokens.space-2;
                 padding-right: Tokens.space-2;
                 spacing: Tokens.space-2;
 
-                if root.option.icon.width <= 0 && root.option.badge != "" : SelectBadge {
+                if root.option.avatar.width > 0 : Rectangle {
+                    width: root.icon-size;
+                    Rectangle {
+                        width: root.icon-size;
+                        height: root.icon-size;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: root.icon-size / 2;
+                        clip: true;
+
+                        Image {
+                            source: root.option.avatar;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: cover;
+                        }
+                    }
+                }
+                if root.option.avatar.width <= 0 && root.option.icon == "" && root.option.badge != "" : SelectBadge {
                     text: root.option.badge;
                     badge-size: Tokens.icon-medium;
+                    badge-radius: root.leading-style.radius-top-left;
+                    badge-fill: root.leading-style.background;
+                    text-style: root.row-text;
                 }
-                if root.option.icon.width > 0 : Rectangle {
-                    width: Tokens.icon-small;
+                if root.option.avatar.width <= 0 && root.option.icon != "" : Rectangle {
+                    width: root.icon-size;
                     Image {
-                        source: root.option.icon;
-                        colorize: root.option.disabled ? Tokens.disabled-text : Tokens.text-muted;
-                        width: Tokens.icon-small;
-                        height: Tokens.icon-small;
+                        source: Icons.icon-for(root.option.icon);
+                        colorize: root.row-text.color;
+                        width: root.icon-size;
+                        height: root.icon-size;
                         y: (parent.height - self.height) / 2;
                     }
                 }
@@ -144,10 +171,10 @@ export component SelectRow inherits Rectangle {
                 Text {
                     horizontal-stretch: 1;
                     text: root.option.label;
-                    color: root.option.disabled ? Tokens.disabled-text : Tokens.text-primary;
-                    font-family: root.text-style.family;
-                    font-size: root.text-size;
-                    font-weight: root.text-style.weight;
+                    color: root.row-text.color;
+                    font-family: root.row-text.font-family;
+                    font-size: root.row-text.font-size;
+                    font-weight: root.row-text.font-weight;
                     vertical-alignment: center;
                     overflow: elide;
                     accessible-role: none;
@@ -155,12 +182,12 @@ export component SelectRow inherits Rectangle {
 
                 // The check mark slot at the trailing edge: drawn only on the selected row, but the slot keeps the labels aligned.
                 Rectangle {
-                    width: Tokens.icon-small;
+                    width: root.icon-size;
                     if root.selected : Image {
                         source: Icons.check;
-                        colorize: root.option.disabled ? Tokens.disabled-text : Tokens.accent-text;
-                        width: Tokens.icon-small;
-                        height: Tokens.icon-small;
+                        colorize: root.icon-text.color;
+                        width: root.icon-size;
+                        height: root.icon-size;
                         y: (parent.height - self.height) / 2;
                     }
                 }
@@ -184,29 +211,49 @@ export component SelectRow inherits Rectangle {
     }
 }
 
-export component Select inherits Rectangle {
-    // The value of the chosen option, two-way. Empty means nothing is chosen.
+export component Select {
+    // The value of the chosen item, two-way. Empty means nothing is chosen.
     in-out property <string> value;
-    in property <[SelectOption]> options;
+    // Choices, in order.
+    in property <[SelectItem]> items;
     // Shown on the trigger while nothing is chosen.
-    in property <string> placeholder: "Select an option";
-    // Accessible name of the control. Required when no visible label sits next to it.
-    in property <string> accessible-name;
-    in property <SelectSize> size: SelectSize.md;
-    in property <bool> enabled: true;
+    in property <string> placeholder;
+    // Form field name. Slint has no form submission, so the name is carried for the spec and not used.
+    in property <string> name;
+    // Visual style.
+    in property <SelectVariant> variant: SelectVariant.solid;
+    // `icon` shows only the chosen item's icon (or `leading-icon`) in the trigger.
+    in property <SelectLayout> layout: SelectLayout.default;
+    // Palette.
+    in property <UiPalette> color: UiPalette.primary;
+    // Size token.
+    in property <Size> size: Size.md;
+    // Icon name shown in the trigger before the label, looked up by Icons.icon-for. A chosen item's own icon takes its place.
+    in property <string> leading-icon;
+    // Blocks interaction.
+    in property <bool> disabled: false;
+    // Marks the field as required for the form. Slint has no form, so it is carried and not drawn.
+    in property <bool> required: false;
+    // Shows the error styling (the danger border).
     in property <bool> invalid: false;
-    // Adds a clear control to the trigger and lets Backspace and Delete clear the value.
+    // Accessible name of the control. Required when no visible label sits next to it.
+    in property <string> aria-label;
+    // Per-slot utility strings (web `ui` prop) and extra root classes (web `class` prop).
+    in property <SelectUi> ui;
+    in property <string> class;
+
+    // Slint-only: adds a clear control to the trigger and lets Backspace and Delete clear the value.
     in property <bool> clearable: false;
-    // Largest number of rows the menu shows before it scrolls.
+    // Slint-only: largest number of rows the menu shows before it scrolls.
     in property <int> max-visible: 8;
-    // Window y (in window coordinates) that the menu must stay above. The menu opens upward when there is no room below
-    // the trigger and there is room above it. 0 disables the flip (the menu always opens below).
+    // Slint-only: window y (in window coordinates) that the menu must stay above. The menu opens upward when there is no room
+    // below the trigger and there is room above it. 0 disables the flip (the menu always opens below).
     in property <length> bottom-limit: 0px;
-    // Forced look for captures: 0 none, 1 hover, 2 focus ring. Real input takes precedence.
+    // Slint-only capture hooks: 0 none, 1 hover, 2 focus ring. Real input takes precedence.
     in property <int> forced-state: 0;
     // Opens the menu when the component is first shown (captures and the open variants of the stories).
     in property <bool> forced-open: false;
-    // With forced-open: the row to highlight instead of the chosen one (-1 keeps the chosen row). For the open variants.
+    // With forced-open: the row to highlight instead of the chosen one (-1 keeps the chosen row).
     in property <int> forced-highlight: -1;
     // Highlight of the open menu, or -1. Read by tests.
     out property <int> highlight: -1;
@@ -214,51 +261,120 @@ export component Select inherits Rectangle {
     out property <bool> menu-open: popup.is-open;
     // True while the trigger holds keyboard focus (the one focus stop of the component).
     out property <bool> has-focus: fs.has-focus;
-    // The index of the chosen option, or -1.
-    out property <int> selected-index: SelectNav.index-of(root.options, root.value);
+    // The index of the chosen item, or -1.
+    out property <int> selected-index: SelectNav.index-of(root.items, root.value);
 
-    callback changed(string);
-    callback opened();
-    callback closed();
+    // The spec's `updateValue` event: fires when the user picks an item (or clears a clearable select).
+    callback update-value(string);
+    // The spec's `updateOpen` event: fires when the list opens (true) or closes (false).
+    callback update-open(bool);
 
-    property <bool> hovered: (hover-area.has-hover && root.enabled) || root.forced-state == 1;
-    property <bool> focused: fs.has-focus || root.forced-state == 2;
+    property <bool> is-enabled: !root.disabled;
     // True when the press now being released began with the menu open. That press closed the menu (a press outside the
     // menu closes it, and the trigger is outside), so its click must not open the menu again.
     property <bool> pressed-open: false;
 
-    property <length> control-height: root.size == SelectSize.sm
-        ? Tokens.size-control-sm
-        : (root.size == SelectSize.lg ? Tokens.size-control-lg : Tokens.size-control-md);
-    property <length> menu-row-height: root.size == SelectSize.lg ? 32px : Tokens.size-menu-row-height;
-    // The large size is the subheading size at regular weight.
-    property <TextStyle> text-style: root.size == SelectSize.sm ? Type.label
-        : (root.size == SelectSize.lg
-            ? { family: Type.subheading.family, size: Type.subheading.size, line-height: Type.subheading.line-height, weight: Type.body.weight }
-            : Type.body);
-    property <length> text-size: root.text-style.size;
-    property <length> icon-size: root.size == SelectSize.lg ? Tokens.icon-medium : Tokens.icon-small;
-    property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
-    property <color> muted: root.enabled ? Tokens.text-muted : Tokens.disabled-text;
+    pure function variant-name(v: SelectVariant) -> string {
+        if (v == SelectVariant.solid) { return "solid"; }
+        if (v == SelectVariant.outline) { return "outline"; }
+        if (v == SelectVariant.soft) { return "soft"; }
+        if (v == SelectVariant.subtle) { return "subtle"; }
+        if (v == SelectVariant.ghost) { return "ghost"; }
+        return "link";
+    }
 
-    // The label and icon of the chosen option, read from the options by index.
+    pure function layout-name(l: SelectLayout) -> string {
+        if (l == SelectLayout.icon) { return "icon"; }
+        return "default";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant key for the theme resolver. It names every enum axis the theme can select on.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant)
+        + " color=" + root.palette-name(root.color)
+        + " size=" + root.size-name(root.size)
+        + " layout=" + root.layout-name(root.layout);
+
+    // The label and icon of the chosen item, read from the items by index.
     property <bool> has-choice: root.selected-index >= 0;
-    property <string> shown-label: root.has-choice ? root.options[max(0, root.selected-index)].label : "";
-    property <image> shown-icon: root.has-choice ? root.options[max(0, root.selected-index)].icon : Icons.check;
-    property <string> shown-badge: root.has-choice ? root.options[max(0, root.selected-index)].badge : "";
+    property <string> shown-label: root.has-choice ? root.items[max(0, root.selected-index)].label : "";
+    property <string> shown-icon: (root.has-choice && root.items[max(0, root.selected-index)].icon != "")
+        ? root.items[max(0, root.selected-index)].icon : root.leading-icon;
+    property <string> shown-badge: root.has-choice ? root.items[max(0, root.selected-index)].badge : "";
+    property <image> shown-avatar: root.items[max(0, root.selected-index)].avatar;
+    property <bool> shown-has-avatar: root.has-choice && root.shown-avatar.width > 0;
 
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+    property <UiState> trigger-state: {
+        hovered: (hover-area.has-hover && root.is-enabled) || root.forced-state == 1,
+        pressed: hover-area.pressed && root.is-enabled,
+        focus-visible: fs.has-focus || root.forced-state == 2,
+        disabled: root.disabled,
+    };
+
+    property <BoxStyle> root-style: Ui.box("select", "root", root.variant-key, root.ui.root + " " + root.class, root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> select-style: Ui.box("select", "select", root.variant-key, root.ui.select, root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> trigger-style: Ui.box("select", "trigger", root.variant-key, root.ui.trigger, root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> leading-style: Ui.box("select", "leading", root.variant-key, root.ui.leading, root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> chevron-style: Ui.box("select", "chevron", root.variant-key, root.ui.chevron, root.trigger-state, root.trigger-state, Ui.env);
+    // Text inherits from the root slot (CSS inheritance on the web), so the root's strings come first.
+    property <UiTextStyle> label-style: Ui.text("select", "label", root.variant-key,
+        root.ui.root + " " + root.class + " " + root.ui.label, root.trigger-state, root.trigger-state, Ui.env);
+    property <UiTextStyle> icon-text: Ui.text("select", "icon", root.variant-key, root.ui.icon, root.trigger-state, root.trigger-state, Ui.env);
+    property <UiTextStyle> chevron-text: Ui.text("select", "chevron", root.variant-key, root.ui.chevron, root.trigger-state, root.trigger-state, Ui.env);
+    property <BoxStyle> option-style: Ui.box("select", "option", root.variant-key, root.ui.option, root.rest, root.rest, Ui.env);
+
+    // The control height is the theme's height for this size (`h-control-*`); 0 means not set.
+    property <length> control-height: select-style.height > 0px ? select-style.height : Tokens.size-control-md;
+    // Icons take the theme's width when given, else the icon token for the size.
+    property <length> icon-size: leading-style.width > 0px ? leading-style.width
+        : (root.size == Size.xl ? Tokens.icon-large
+        : ((root.size == Size.lg) ? Tokens.icon-medium : Tokens.icon-small));
+    // The gap between the parts of the trigger (CSS gap), from the theme or the spacing token.
+    property <length> gap: select-style.spacing > 0px ? select-style.spacing : Tokens.space-2;
+
+    property <bool> label-shown: root.layout != SelectLayout.icon && label-style.visible;
+    property <bool> clear-shown: root.clearable && root.has-choice && root.is-enabled && root.label-shown;
+    property <bool> chevron-shown: root.label-shown && chevron-style.visible;
+    // The leading slot is shown when the trigger has an icon or a badge to draw.
+    property <bool> leading-shown: leading-style.visible && (root.shown-has-avatar || root.shown-icon != "" || root.shown-badge != "");
+    property <length> leading-gap: root.leading-shown && (root.label-shown || root.clear-shown || root.chevron-shown) ? root.gap : 0px;
+
+    // Menu sizes: the row is the theme's "option" height, else the menu-row token.
+    property <length> menu-row-height: option-style.height > 0px ? option-style.height : Tokens.size-menu-row-height;
+    property <length> heading-h: root.menu-row-height * 0.75;
     // Menu height: the visible rows (with a little room for the group headings), plus the menu's own padding.
-    property <length> heading-h: Tokens.size-menu-row-height * 0.75;
     property <length> menu-h: min(root.max-visible * root.menu-row-height,
-        root.options.length * root.menu-row-height + SelectNav.heading-count(root.options) * root.heading-h) + 8px;
+        root.items.length * root.menu-row-height + SelectNav.heading-count(root.items) * root.heading-h) + 8px;
     property <bool> menu-above: root.bottom-limit > 0px
         && root.absolute-position.y + root.height + Tokens.space-1 + root.menu-h > root.bottom-limit
         && root.absolute-position.y - Tokens.space-1 - root.menu-h >= 0px;
 
     function open-menu() {
-        if (root.enabled && root.options.length > 0 && !popup.is-open) {
-            let chosen = SelectNav.index-of(root.options, root.value);
-            root.highlight = chosen >= 0 ? chosen : SelectNav.next-enabled(root.options, -1, 1);
+        if (root.is-enabled && root.items.length > 0 && !popup.is-open) {
+            let chosen = SelectNav.index-of(root.items, root.value);
+            root.highlight = chosen >= 0 ? chosen : SelectNav.next-enabled(root.items, -1, 1);
             popup.show();
             // Showing a popup takes focus from the trigger. The trigger owns the keys while the menu is open, so it takes focus back.
             fs.focus();
@@ -272,31 +388,27 @@ export component Select inherits Rectangle {
     }
 
     function choose(i: int) {
-        if (i >= 0 && i < root.options.length && !root.options[i].disabled) {
-            root.value = root.options[i].value;
-            root.changed(root.value);
+        if (i >= 0 && i < root.items.length && !root.items[i].disabled) {
+            root.value = root.items[i].value;
+            root.update-value(root.value);
         }
     }
 
     function clear-value() {
-        if (root.clearable && root.enabled && root.value != "") {
+        if (root.clearable && root.is-enabled && root.value != "") {
             root.value = "";
-            root.changed("");
+            root.update-value("");
         }
     }
 
-    // Moves the highlight by one enabled option in direction dir, and scrolls it into view.
+    // Moves the highlight by one enabled item in direction dir.
     function step(dir: int) {
-        root.highlight = SelectNav.next-enabled(root.options, root.highlight, dir);
+        root.highlight = SelectNav.next-enabled(root.items, root.highlight, dir);
     }
 
     changed menu-open => {
         TooltipHub.popup-event();
-        if (root.menu-open) {
-            root.opened();
-        } else {
-            root.closed();
-        }
+        root.update-open(root.menu-open);
     }
 
     // Gives keyboard focus to the trigger (the one focus stop), for tests and for a caller that moves focus in code.
@@ -306,7 +418,7 @@ export component Select inherits Rectangle {
 
     // Test hook: a click on the trigger, as its pointer area does. A press closes an open menu; otherwise the menu opens.
     public function test-click() {
-        if (root.enabled) {
+        if (root.is-enabled) {
             if (popup.is-open) {
                 root.close-menu();
             } else {
@@ -316,18 +428,18 @@ export component Select inherits Rectangle {
         }
     }
 
-    // Test hook: a click on option i, as its row does. A disabled row takes no click, and an enabled one chooses and closes.
+    // Test hook: a click on item i, as its row does. A disabled row takes no click, and an enabled one chooses and closes.
     public function test-pick(i: int) {
-        if (!root.options[i].disabled) {
+        if (!root.items[i].disabled) {
             root.choose(i);
             root.close-menu();
         }
     }
 
     accessible-role: combobox;
-    accessible-label: root.accessible-name;
+    accessible-label: root.aria-label;
     accessible-value: root.shown-label;
-    accessible-enabled: root.enabled;
+    accessible-enabled: root.is-enabled;
     accessible-expandable: true;
     accessible-expanded: popup.is-open;
     accessible-action-default => { root.open-menu(); }
@@ -341,25 +453,90 @@ export component Select inherits Rectangle {
         }
     }
 
+    // The leading slot: the chosen item's icon (or badge), else `leading-icon`. A caller who fills the slot replaces this.
+    slot leading << leading-default := Rectangle {
+        visible: root.leading-shown;
+        width: self.visible ? root.icon-size + root.leading-gap : 0px;
+        min-height: self.visible ? root.icon-size : 0px;
+
+        if root.shown-has-avatar : Rectangle {
+            x: 0px;
+            width: root.icon-size;
+            height: root.icon-size;
+            y: (parent.height - self.height) / 2;
+            border-radius: root.icon-size / 2;
+            clip: true;
+
+            Image {
+                source: root.shown-avatar;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+        }
+        if !root.shown-has-avatar && root.shown-icon != "" : Image {
+            source: Icons.icon-for(root.shown-icon);
+            colorize: root.icon-text.color;
+            x: 0px;
+            width: root.icon-size;
+            height: root.icon-size;
+            y: (parent.height - self.height) / 2;
+        }
+        if !root.shown-has-avatar && root.shown-icon == "" && root.shown-badge != "" : SelectBadge {
+            x: 0px;
+            text: root.shown-badge;
+            badge-size: root.icon-size;
+            badge-radius: leading-style.radius-top-left;
+            badge-fill: leading-style.background;
+            text-style: root.label-style;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
     forward-focus: fs;
-    height: root.control-height;
-    min-width: 160px;
-    horizontal-stretch: 1;
-    border-radius: Tokens.radius-control;
-    background: !root.enabled ? Tokens.disabled-surface : Tokens.surface-raised;
-    border-width: root.focused ? 2px : 1px;
-    border-color: root.focused ? Tokens.focus-ring
-        : (root.invalid ? Tokens.status-danger-border
-        : (!root.enabled ? Tokens.disabled-border
-        : (root.hovered || popup.is-open ? Tokens.border-strong : Tokens.border-subtle)));
+    min-height: root.control-height;
+    max-height: root.control-height;
+    min-width: root.layout == SelectLayout.icon ? root.control-height
+        : (root-style.min-width > 0px ? root-style.min-width : 160px);
+    max-width: root.layout == SelectLayout.icon ? root.control-height : 100000px;
+    horizontal-stretch: root.layout == SelectLayout.icon ? 0 : 1;
+
+    // The trigger's paint: the theme's "select" box, with its ring (the focus ring) drawn outside it.
+    box := Rectangle {
+        visible: select-style.visible;
+        opacity: select-style.opacity;
+        width: parent.width;
+        height: parent.height;
+        background: select-style.background;
+        border-width: select-style.border-width;
+        // An invalid select takes the danger border unless it has focus.
+        border-color: (root.invalid && !fs.has-focus) ? Tokens.status-danger-border : select-style.border-color;
+        border-top-left-radius: select-style.radius-top-left;
+        border-top-right-radius: select-style.radius-top-right;
+        border-bottom-left-radius: select-style.radius-bottom-left;
+        border-bottom-right-radius: select-style.radius-bottom-right;
+
+        ring := Rectangle {
+            x: -(select-style.outline-offset + select-style.outline-width);
+            y: -(select-style.outline-offset + select-style.outline-width);
+            width: parent.width + 2 * (select-style.outline-offset + select-style.outline-width);
+            height: parent.height + 2 * (select-style.outline-offset + select-style.outline-width);
+            visible: select-style.outline-width > 0px;
+            border-width: select-style.outline-width;
+            border-color: select-style.outline-color;
+            border-radius: select-style.radius-top-left;
+        }
+    }
 
     // The trigger's pointer area. It is declared before the content, so the clear control, which sits on top of it, gets
     // its own clicks. It covers the whole trigger.
     hover-area := TouchArea {
         x: 0px;
         y: 0px;
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+        width: parent.width;
+        height: parent.height;
+        enabled: root.is-enabled;
+        mouse-cursor: root.is-enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
         pointer-event(pe) => {
             if (pe.kind == PointerEventKind.down) {
                 root.pressed-open = popup.is-open;
@@ -376,46 +553,35 @@ export component Select inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-2;
-        spacing: Tokens.space-2;
+        padding-left: select-style.padding-left;
+        padding-top: select-style.padding-top;
+        padding-right: select-style.padding-right;
+        padding-bottom: select-style.padding-bottom;
+        spacing: 0px;
 
-        if root.has-choice && root.shown-icon.width <= 0 && root.shown-badge != "" : SelectBadge {
-            text: root.shown-badge;
-            badge-size: Tokens.icon-medium;
-        }
-        if root.has-choice && root.shown-icon.width > 0 : Rectangle {
-            width: root.icon-size;
-            Image {
-                source: root.shown-icon;
-                colorize: root.muted;
-                width: root.icon-size;
-                height: root.icon-size;
-                y: (parent.height - self.height) / 2;
-            }
-        }
+        leading {}
 
-        Text {
+        if root.label-shown : label := Text {
             horizontal-stretch: 1;
             min-width: 1px;
             text: root.has-choice ? root.shown-label : root.placeholder;
-            color: root.has-choice ? root.fg : root.muted;
-            font-family: root.text-style.family;
-            font-size: root.text-size;
-            font-weight: root.text-style.weight;
+            color: root.has-choice ? root.label-style.color : root.label-style.color.transparentize(0.4);
+            font-family: root.label-style.font-family;
+            font-size: root.label-style.font-size;
+            font-weight: root.label-style.font-weight;
             vertical-alignment: center;
             overflow: elide;
             accessible-role: none;
         }
 
-        if root.clearable && root.has-choice && root.enabled : Rectangle {
-            width: root.control-height - 8px;
+        if root.clear-shown : Rectangle {
+            width: root.icon-size + 2 * root.gap;
             clear-touch := TouchArea {
                 clicked => { root.clear-value(); }
             }
             Image {
                 source: Icons.x;
-                colorize: root.muted;
+                colorize: root.icon-text.color;
                 width: root.icon-size;
                 height: root.icon-size;
                 x: (parent.width - self.width) / 2;
@@ -423,11 +589,11 @@ export component Select inherits Rectangle {
             }
         }
 
-        Rectangle {
+        if root.chevron-shown : Rectangle {
             width: root.icon-size;
             Image {
                 source: Icons.chevrons-up-down;
-                colorize: root.muted;
+                colorize: root.chevron-text.color;
                 width: root.icon-size;
                 height: root.icon-size;
                 y: (parent.height - self.height) / 2;
@@ -438,9 +604,9 @@ export component Select inherits Rectangle {
     fs := FocusScope {
         // The trigger takes focus in its own click handler (hover-area), so the scope itself must not swallow the press.
         focus-on-click: false;
-        enabled: root.enabled;
+        enabled: root.is-enabled;
         key-pressed(event) => {
-            if (!root.enabled) {
+            if (!root.is-enabled) {
                 return reject;
             }
             if (popup.is-open) {
@@ -453,11 +619,11 @@ export component Select inherits Rectangle {
                     return accept;
                 }
                 if (event.text == Key.Home) {
-                    root.highlight = SelectNav.next-enabled(root.options, -1, 1);
+                    root.highlight = SelectNav.next-enabled(root.items, -1, 1);
                     return accept;
                 }
                 if (event.text == Key.End) {
-                    root.highlight = SelectNav.next-enabled(root.options, root.options.length, -1);
+                    root.highlight = SelectNav.next-enabled(root.items, root.items.length, -1);
                     return accept;
                 }
                 if (event.text == Key.Return || event.text == Key.Space) {
@@ -474,7 +640,7 @@ export component Select inherits Rectangle {
                     return reject;
                 }
                 if (event.text.character-count == 1) {
-                    let found = SelectNav.typeahead(root.options, root.highlight, event.text);
+                    let found = SelectNav.typeahead(root.items, root.highlight, event.text);
                     if (found >= 0) {
                         root.highlight = found;
                         return accept;
@@ -492,7 +658,7 @@ export component Select inherits Rectangle {
                 return accept;
             }
             if (event.text.character-count == 1 && !event.modifiers.control && !event.modifiers.meta) {
-                let found = SelectNav.typeahead(root.options, root.selected-index, event.text);
+                let found = SelectNav.typeahead(root.items, root.selected-index, event.text);
                 if (found >= 0) {
                     root.choose(found);
                     return accept;
@@ -501,6 +667,7 @@ export component Select inherits Rectangle {
             return reject;
         }
     }
+
     // The popup menu. It is a child of the trigger, so its x and y are relative to the trigger's top left.
     popup := PopupWindow {
         x: 0px;
@@ -510,16 +677,16 @@ export component Select inherits Rectangle {
         close-policy: PopupClosePolicy.close-on-click-outside;
 
         Rectangle {
-            background: Tokens.surface-overlay;
-            border-color: Tokens.border-subtle;
-            border-width: 1px;
-            border-radius: Tokens.radius-surface;
-            drop-shadow-color: Tokens.shadow-overlay;
-            drop-shadow-offset-y: Tokens.shadow-overlay-offset-y;
-            drop-shadow-blur: Tokens.shadow-overlay-blur;
+            background: root.option-style.background;
+            border-color: root.option-style.border-color;
+            border-width: root.option-style.border-width;
+            border-radius: root.option-style.radius-top-left;
+            drop-shadow-color: root.option-style.shadow-color;
+            drop-shadow-offset-y: root.option-style.shadow-offset-y;
+            drop-shadow-blur: root.option-style.shadow-blur;
             clip: true;
             accessible-role: list;
-            accessible-label: root.accessible-name + " options";
+            accessible-label: root.aria-label + " options";
 
             // The right gutter of 12 px holds the scroll thumb, so a highlighted row never sits under it.
             popup-flick := Flickable {
@@ -532,14 +699,15 @@ export component Select inherits Rectangle {
                 popup-list := VerticalLayout {
                     width: parent.width;
 
-                    for opt[i] in root.options : SelectRow {
+                    for opt[i] in root.items : SelectRow {
                         option: opt;
+                        variant-key: root.variant-key;
+                        ui: root.ui;
+                        row-height: root.menu-row-height;
+                        icon-size: root.icon-size;
                         selected: root.selected-index == i;
                         highlighted: root.highlight == i;
-                        heading-visible: opt.group != "" && (i == 0 || opt.group != root.options[max(0, i - 1)].group);
-                        row-height: root.menu-row-height;
-                        text-size: root.text-size;
-                        text-style: root.text-style;
+                        heading-visible: opt.group != "" && (i == 0 || opt.group != root.items[max(0, i - 1)].group);
                         list-top: popup-list.absolute-position.y;
                         picked => {
                             root.choose(i);
@@ -560,16 +728,15 @@ export component Select inherits Rectangle {
                 }
             }
 
-            // A thin scroll thumb, drawn from the tokens. It shows only when the list overflows the menu.
+            // A thin scroll thumb, drawn in the theme's chevron colour. It shows only when the list overflows the menu.
             if popup-flick.content-height > popup-flick.height : Rectangle {
                 x: parent.width - 6px;
                 width: 4px;
                 height: max(24px, popup-flick.height * popup-flick.height / popup-flick.content-height);
                 y: 4px + (popup-flick.height - self.height) * (-popup-flick.content-y) / (popup-flick.content-height - popup-flick.height);
                 border-radius: Tokens.radius-pill;
-                background: Tokens.border-strong;
+                background: root.chevron-text.color;
             }
         }
     }
-
 }

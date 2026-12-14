@@ -14,7 +14,7 @@ use slint::{ComponentHandle as _, ModelRc, VecModel};
 use crate::AppWindow;
 use crate::generated::{
     CalendarDay, HousingChip, HousingField, HousingRow, HousingSection, HousingStat, HousingState,
-    SelectOption,
+    SelectItem,
 };
 
 pub struct Housing {
@@ -127,7 +127,7 @@ fn form_fields(form: &FormView) -> Vec<HousingField> {
             options: ModelRc::new(VecModel::from(
                 f.choices
                     .iter()
-                    .map(|c| SelectOption {
+                    .map(|c| SelectItem {
                         value: c.value.as_str().into(),
                         label: c.label.as_str().into(),
                         ..Default::default()

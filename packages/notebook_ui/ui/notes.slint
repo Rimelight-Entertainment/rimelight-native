@@ -7,12 +7,11 @@ import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Chip } from "@rimelight_ui/components/chip.slint";
 import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
@@ -116,9 +115,9 @@ component NoteCardItem inherits Rectangle {
             spacing: Tokens.space-2;
 
             Checkbox {
-                accessible-name: @tr("Select {}", root.note.title);
-                check-state: root.note.selected ? CheckState.checked : CheckState.unchecked;
-                changed(checked) => { root.select-requested(); }
+                aria-label: @tr("Select {}", root.note.title);
+                checked: root.note.selected ? CheckState.checked : CheckState.unchecked;
+                update-checked(s) => { root.select-requested(); }
             }
             HorizontalLayout {
                 horizontal-stretch: 1;
@@ -339,22 +338,24 @@ export component NotesPage inherits VerticalLayout {
     }
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        dismissible: true;
+        color: UiPalette.error;
         title: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        dismiss => { root.dismiss-error-requested(); }
     }
 
     HorizontalLayout {
         spacing: Tokens.space-2;
         alignment: space-between;
 
-        Search {
+        Input {
             min-width: 320px;
+            leading-icon: "search";
+            clearable: true;
             placeholder: @tr("Search notes or tags");
-            accessible-name: @tr("Search notes or tags");
-            text <=> root.search;
-            changed(value) => { root.search-edited(value); }
+            aria-label: @tr("Search notes or tags");
+            value <=> root.search;
+            update-value(value) => { root.search-edited(value); }
         }
         Button {
             label: @tr("New Note");
@@ -556,9 +557,9 @@ export component NotesPage inherits VerticalLayout {
 
                     Input {
                         placeholder: @tr("Title");
-                        accessible-name: @tr("Note title");
-                        text <=> root.editor-title;
-                        changed(value) => { root.editor-title-edited(value); }
+                        aria-label: @tr("Note title");
+                        value <=> root.editor-title;
+                        update-value(value) => { root.editor-title-edited(value); }
                     }
 
                     // The tag row: the chips, the new-tag field (type a name, Enter creates it) and the "+" that opens the list of
@@ -574,12 +575,12 @@ export component NotesPage inherits VerticalLayout {
                             remove => { root.editor-tag-removed(index); }
                         }
                         Input {
-                            size: InputSize.sm;
+                            size: Size.sm;
                             placeholder: @tr("Add tag (Enter)");
-                            accessible-name: @tr("New tag");
-                            text <=> root.editor-tag-input;
-                            changed(value) => { root.editor-tag-input-edited(value); }
-                            submitted(value) => { root.editor-tag-added(); }
+                            aria-label: @tr("New tag");
+                            value <=> root.editor-tag-input;
+                            update-value(value) => { root.editor-tag-input-edited(value); }
+                            submit(value) => { root.editor-tag-added(); }
                         }
                         tag-anchor := Rectangle {
                             width: Tokens.size-control-sm;
@@ -618,12 +619,13 @@ export component NotesPage inherits VerticalLayout {
                     }
 
                     Textarea {
+                        auto-grow: true;
                         rows: 10;
                         max-rows: 12;
                         placeholder: @tr("Write your note here");
-                        accessible-name: @tr("Note content");
-                        text <=> root.editor-content;
-                        changed(value) => { root.editor-content-edited(value); }
+                        aria-label: @tr("Note content");
+                        value <=> root.editor-content;
+                        update-value(value) => { root.editor-content-edited(value); }
                     }
 
                     HorizontalLayout {
@@ -780,15 +782,16 @@ export component NotesPage inherits VerticalLayout {
                 }
                 Input {
                     placeholder: @tr("e.g. Meeting notes, Idea, Grocery list");
-                    accessible-name: @tr("Quick note title");
-                    text <=> root.quick-title;
-                    submitted(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
+                    aria-label: @tr("Quick note title");
+                    value <=> root.quick-title;
+                    submit(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
                 }
                 Textarea {
+                    auto-grow: true;
                     rows: 5;
                     placeholder: @tr("Write your note...");
-                    accessible-name: @tr("Quick note content");
-                    text <=> root.quick-content;
+                    aria-label: @tr("Quick note content");
+                    value <=> root.quick-content;
                 }
                 // The tags are comma separated. The "+" lists the existing tags; picking one appends it to the field.
                 HorizontalLayout {
@@ -797,9 +800,9 @@ export component NotesPage inherits VerticalLayout {
 
                     Input {
                         placeholder: @tr("Work, Ideas, Personal");
-                        accessible-name: @tr("Quick note tags");
-                        text <=> root.quick-tags;
-                        submitted(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
+                        aria-label: @tr("Quick note tags");
+                        value <=> root.quick-tags;
+                        submit(value) => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }
                     }
                     quick-tag-anchor := Rectangle {
                         width: Tokens.size-control-md;

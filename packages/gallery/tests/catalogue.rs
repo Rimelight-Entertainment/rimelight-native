@@ -265,7 +265,6 @@ const TIERS: &[(u8, &[&str])] = &[
             "FormField",
             "Fieldset",
             "FieldGroup",
-            "Form",
             "Search",
         ],
     ),

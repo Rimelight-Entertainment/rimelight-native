@@ -1657,7 +1657,7 @@ impl AuditController {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The Slint side of the audit page, written once for both apps. An app expands it in its window module, where its own
-/// generated types are in scope: `AuditPanel`, the `Audit*Item` structs and `SelectOption` (the generated types differ per
+/// generated types are in scope: `AuditPanel`, the `Audit*Item` structs and `SelectItem` (the generated types differ per
 /// crate, so this cannot be a generic function). The module must also import `slint::ComponentHandle`.
 ///
 /// - `$ui` is the app's window type.
@@ -1710,14 +1710,15 @@ macro_rules! audit_panel_glue {
             .join(" ")
         }
 
-        fn audit_saved_option(name: &str) -> SelectOption {
-            SelectOption {
+        fn audit_saved_option(name: &str) -> SelectItem {
+            SelectItem {
                 value: name.into(),
                 label: name.into(),
-                icon: ::slint::Image::default(),
+                icon: "".into(),
                 badge: "".into(),
                 disabled: false,
                 group: "".into(),
+                avatar: Default::default(),
             }
         }
 

@@ -12,13 +12,14 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
 import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 // An area chip: the area's name on its colour, with the ink (black or white) that reads on that colour.
 export struct AreaChip {
@@ -68,11 +69,11 @@ export struct IssueDetailView {
     attachment-tiles: [AttachmentItem],
     attachment-images: [ImageViewerItem],
     attachment-image-index: [int],
-    state-options: [SelectOption],
-    type-options: [SelectOption],
-    priority-options: [SelectOption],
-    assignee-options: [SelectOption],
-    sprint-options: [SelectOption],
+    state-options: [SelectItem],
+    type-options: [SelectItem],
+    priority-options: [SelectItem],
+    assignee-options: [SelectItem],
+    sprint-options: [SelectItem],
 }
 
 // An issue in a list (subtasks). Clicking one opens it.
@@ -188,7 +189,7 @@ export component IssueDetailPage inherits Rectangle {
     property <string> work-minutes;
     property <string> work-date;
     property <string> work-note;
-    property <[SelectOption]> kind-options: [
+    property <[SelectItem]> kind-options: [
         { value: "relates", label: "Relates to" },
         { value: "blocks", label: "Blocks" },
         { value: "duplicates", label: "Duplicates" },
@@ -513,14 +514,15 @@ export component IssueDetailPage inherits Rectangle {
                         if root.link-open && root.can-edit : HorizontalLayout {
                             spacing: Tokens.space-2;
                             Select {
+                                placeholder: "Select an option";
                                 value <=> root.link-kind;
-                                options: root.kind-options;
-                                accessible-name: "Link kind";
+                                items: root.kind-options;
+                                aria-label: "Link kind";
                             }
                             Input {
-                                text <=> root.link-target;
+                                value <=> root.link-target;
                                 placeholder: "Issue key, for example EMB-12";
-                                accessible-name: "Link target";
+                                aria-label: "Link target";
                             }
                             Button {
                                 label: "Add link";
@@ -637,9 +639,9 @@ export component IssueDetailPage inherits Rectangle {
                             if root.can-edit : HorizontalLayout {
                                 spacing: Tokens.space-2;
                                 Input {
-                                    text <=> root.subtask-draft;
+                                    value <=> root.subtask-draft;
                                     placeholder: "Title of a new subtask";
-                                    accessible-name: "Subtask title";
+                                    aria-label: "Subtask title";
                                 }
                                 Button {
                                     label: "Add subtask";
@@ -776,9 +778,10 @@ export component IssueDetailPage inherits Rectangle {
                                 if comment.editing : VerticalLayout {
                                     spacing: Tokens.space-2;
                                     Textarea {
-                                        text <=> root.comment-edit-draft;
-                                        accessible-name: "Edit comment";
-                                        line-count: 3;
+                                        auto-grow: true;
+                                        rows: 3;
+                                        value <=> root.comment-edit-draft;
+                                        aria-label: "Edit comment";
                                     }
                                     HorizontalLayout {
                                         spacing: Tokens.space-2;
@@ -877,20 +880,20 @@ export component IssueDetailPage inherits Rectangle {
                                 spacing: Tokens.space-2;
                                 Input {
                                     width: 110px;
-                                    text <=> root.work-minutes;
+                                    value <=> root.work-minutes;
                                     placeholder: "Minutes";
-                                    accessible-name: "Minutes";
+                                    aria-label: "Minutes";
                                 }
                                 Input {
                                     width: 140px;
-                                    text <=> root.work-date;
+                                    value <=> root.work-date;
                                     placeholder: "YYYY-MM-DD";
-                                    accessible-name: "Spent on";
+                                    aria-label: "Spent on";
                                 }
                                 Input {
-                                    text <=> root.work-note;
+                                    value <=> root.work-note;
                                     placeholder: "Note";
-                                    accessible-name: "Work note";
+                                    aria-label: "Work note";
                                 }
                                 Button {
                                     label: "Add time";
@@ -928,10 +931,11 @@ export component IssueDetailPage inherits Rectangle {
                         if root.can-edit : VerticalLayout {
                             spacing: Tokens.space-2;
                             Textarea {
-                                text <=> root.comment-draft;
+                                auto-grow: true;
+                                rows: 3;
+                                value <=> root.comment-draft;
                                 placeholder: "Write a comment";
-                                accessible-name: "New comment";
-                                line-count: 3;
+                                aria-label: "New comment";
                             }
                             HorizontalLayout {
                                 alignment: end;

@@ -7,12 +7,13 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 
@@ -56,7 +57,7 @@ export struct HousingField {
     placeholder: string,
     required: bool,
     kind: string,
-    options: [SelectOption],
+    options: [SelectItem],
     calendar: [CalendarDay],
     calendar-title: string,
     weekday-labels: [string],
@@ -122,11 +123,14 @@ export component HousingPage inherits VerticalLayout {
     }
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: @tr("Something went wrong");
-        description: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        dismissible: true;
+        dismiss => { root.dismiss-error-requested(); }
+        Text {
+            text: root.error;
+            wrap: word-wrap;
+        }
     }
 
     Flickable {
@@ -170,9 +174,9 @@ export component HousingPage inherits VerticalLayout {
 
             if root.tab == "groceries" : Input {
                 placeholder: @tr("Search groceries, brands, produce");
-                accessible-name: @tr("Search groceries");
-                text: root.search;
-                changed(value) => { root.search-changed(value); }
+                aria-label: @tr("Search groceries");
+                value: root.search;
+                update-value(value) => { root.search-changed(value); }
             }
 
             for section in root.sections : VerticalLayout {
@@ -278,10 +282,11 @@ export component HousingPage inherits VerticalLayout {
                         font-size: Type.body.size;
                     }
                     if field.kind == "select" : Select {
-                        accessible-name: field.label;
+                        placeholder: @tr("Select an option");
+                        aria-label: field.label;
                         value: field.value;
-                        options: field.options;
-                        changed(value) => { root.field-changed(field.key, value); }
+                        items: field.options;
+                        update-value(value) => { root.field-changed(field.key, value); }
                     }
                     if field.kind == "date" : DatePicker {
                         text: field.value;
@@ -295,10 +300,10 @@ export component HousingPage inherits VerticalLayout {
                     }
                     if field.kind == "text" : Input {
                         placeholder: field.placeholder;
-                        accessible-name: field.label;
-                        text: field.value;
-                        changed(value) => { root.field-changed(field.key, value); }
-                        submitted(value) => { root.submit-requested(); }
+                        aria-label: field.label;
+                        value: field.value;
+                        update-value(value) => { root.field-changed(field.key, value); }
+                        submit(value) => { root.submit-requested(); }
                     }
                 }
             }

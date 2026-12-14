@@ -7,32 +7,38 @@ export component Form inherits Window {
     width: 360px;
     height: 240px;
 
-    out property <string> notes-text: notes.text;
-    out property <string> locked-text: locked.text;
-    out property <string> off-text: off.text;
+    out property <string> notes-text: notes.value;
+    out property <string> locked-text: locked.value;
+    out property <string> off-text: off.value;
     out property <int> notes-rows: notes.visible-rows;
-    in-out property <int> notes-lines <=> notes.line-count;
+    out property <int> grow-rows: grow.visible-rows;
 
     // Test hooks: give each field the keyboard focus, as a click on it does.
-    public function focus-notes() { notes.focus(); }
-    public function focus-locked() { locked.focus(); }
-    public function focus-disabled() { off.focus(); }
+    public function focus-notes() { notes.focus-field(); }
+    public function focus-locked() { locked.focus-field(); }
+    public function focus-disabled() { off.focus-field(); }
 
     VerticalLayout {
         notes := Textarea {
-            accessible-name: "Notes";
+            aria-label: "Notes";
             rows: 2;
             max-rows: 4;
         }
         locked := Textarea {
-            accessible-name: "Locked";
-            text: "fixed";
-            read-only: true;
+            aria-label: "Locked";
+            value: "fixed";
+            readonly: true;
         }
         off := Textarea {
-            accessible-name: "Disabled";
-            text: "off";
-            enabled: false;
+            aria-label: "Disabled";
+            value: "off";
+            disabled: true;
+        }
+        grow := Textarea {
+            aria-label: "Grow";
+            rows: 2;
+            max-rows: 4;
+            auto-grow: true;
         }
     }
 }

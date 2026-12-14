@@ -1,8 +1,9 @@
 // Test markup for tests/ui/select.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Select, SelectOption, SelectNav } from "@rimelight_ui/components/select.slint";
+import { Select, SelectNav } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-export { SelectNav, SelectOption }
+export { SelectNav, SelectItem }
 
 export component FruitForm inherits Window {
     width: 360px;
@@ -25,22 +26,27 @@ export component FruitForm inherits Window {
 
     VerticalLayout {
         fruit := Select {
-            accessible-name: "Fruit";
+            aria-label: "Fruit";
             placeholder: "Pick a fruit";
             value <=> root.value;
-            options: [
+            items: [
                 { value: "apple", label: "Apple", disabled: false, group: "Pome" },
                 { value: "apricot", label: "Apricot", disabled: true, group: "Stone" },
                 { value: "banana", label: "Banana", disabled: false, group: "Tropical" },
                 { value: "blueberry", label: "Blueberry", disabled: false, group: "" },
                 { value: "cherry", label: "Cherry", disabled: true, group: "" },
             ];
-            changed(value) => {
+            update-value(value) => {
                 root.changes += 1;
                 root.last-value = value;
             }
-            opened => { root.opens += 1; }
-            closed => { root.closes += 1; }
+            update-open(open) => {
+                if (open) {
+                    root.opens += 1;
+                } else {
+                    root.closes += 1;
+                }
+            }
         }
     }
 }
@@ -56,12 +62,12 @@ export component LockedForm inherits Window {
 
     VerticalLayout {
         locked := Select {
-            accessible-name: "Locked";
-            enabled: false;
-            options: [
+            aria-label: "Locked";
+            disabled: true;
+            items: [
                 { value: "a", label: "Alpha", disabled: false, group: "" },
             ];
-            changed(value) => { root.changes += 1; }
+            update-value(value) => { root.changes += 1; }
         }
     }
 }
@@ -77,11 +83,11 @@ export component LongForm inherits Window {
 
     VerticalLayout {
         long := Select {
-            accessible-name: "Long";
+            aria-label: "Long";
             value: "item-150";
-            options: root.long-options;
+            items: root.long-options;
         }
     }
 
-    in property <[SelectOption]> long-options;
+    in property <[SelectItem]> long-options;
 }

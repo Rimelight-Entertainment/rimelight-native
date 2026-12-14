@@ -8,14 +8,14 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
@@ -62,12 +62,12 @@ export global AdminUsersState {
     in-out property <string> d-team;
     in-out property <string> d-manager;
     in-out property <string> d-start;
-    in-out property <[SelectOption]> position-options;
-    in-out property <[SelectOption]> department-options;
-    in-out property <[SelectOption]> team-options;
-    in-out property <[SelectOption]> person-options;
+    in-out property <[SelectItem]> position-options;
+    in-out property <[SelectItem]> department-options;
+    in-out property <[SelectItem]> team-options;
+    in-out property <[SelectItem]> person-options;
     in-out property <string> d-seat;
-    in-out property <[SelectOption]> seat-options;
+    in-out property <[SelectItem]> seat-options;
     in-out property <bool> add-open;
     in-out property <string> add-error;
     in-out property <string> add-email;
@@ -96,7 +96,7 @@ export global AdminUsersState {
     in-out property <string> delete-load-error;
     in-out property <bool> delete-needs-forward;
     in-out property <bool> delete-no-target;
-    in-out property <[SelectOption]> delete-options;
+    in-out property <[SelectItem]> delete-options;
     in-out property <string> delete-forward;
     in-out property <string> delete-error;
     // True for an admin only. The Delete user button is shown only then (the server refuses everyone else).
@@ -189,12 +189,13 @@ export component AdminUsersPage inherits Rectangle {
         if !AdminUsersState.denied : HorizontalLayout {
             spacing: Tokens.space-3;
 
-            Search {
-                horizontal-stretch: 1;
+            Input {
+                leading-icon: "search";
+                clearable: true;
                 placeholder: "Search people";
-                accessible-name: "Search users";
-                text <=> AdminUsersState.query;
-                changed(text) => {
+                aria-label: "Search users";
+                value <=> AdminUsersState.query;
+                update-value(text) => {
                     AdminUsersState.search(text);
                 }
             }
@@ -398,51 +399,57 @@ export component AdminUsersPage inherits Rectangle {
             alignment: start;
 
             if AdminUsersState.add-error != "" : Banner {
-                tone: BannerTone.danger;
+                color: UiPalette.error;
                 title: "Could not add this person";
-                description: AdminUsersState.add-error;
+                Text {
+                    text: AdminUsersState.add-error;
+                    wrap: word-wrap;
+                }
             }
-            Field {
+            FormField {
                 label: "Email";
                 required: true;
                 Input {
-                    text <=> AdminUsersState.add-email;
-                    accessible-name: "Email";
+                    value <=> AdminUsersState.add-email;
+                    aria-label: "Email";
                 }
             }
-            Field {
+            FormField {
                 label: "Display name";
                 required: true;
                 Input {
-                    text <=> AdminUsersState.add-name;
-                    accessible-name: "Display name";
+                    value <=> AdminUsersState.add-name;
+                    aria-label: "Display name";
                 }
             }
-            Field {
+            FormField {
                 label: "Position";
                 Select {
                     value <=> AdminUsersState.add-position;
-                    options: AdminUsersState.position-options;
-                    accessible-name: "Position";
+                    items: AdminUsersState.position-options;
+                    placeholder: "Select an option";
+                    aria-label: "Position";
                 }
             }
-            Field {
+            FormField {
                 label: "Department";
                 Select {
                     value <=> AdminUsersState.add-department;
-                    options: AdminUsersState.department-options;
-                    accessible-name: "Department";
+                    items: AdminUsersState.department-options;
+                    placeholder: "Select an option";
+                    aria-label: "Department";
                 }
             }
-            Field {
+            FormField {
                 label: "Team";
                 Select {
                     value <=> AdminUsersState.add-team;
-                    options: AdminUsersState.team-options;
-                    accessible-name: "Team";
+                    items: AdminUsersState.team-options;
+                    placeholder: "Select an option";
+                    aria-label: "Team";
                 }
             }
-            Field {
+            FormField {
                 label: "Manager";
                 InputMenu {
                     value <=> AdminUsersState.add-manager;
@@ -450,7 +457,7 @@ export component AdminUsersPage inherits Rectangle {
                     accessible-name: "Manager";
                 }
             }
-            Field {
+            FormField {
                 label: "Start date";
                 DatePicker {
                     text: AdminUsersState.add-start;
@@ -512,12 +519,12 @@ export component AdminUsersPage inherits Rectangle {
                 font-size: Type.caption.size;
                 font-weight: Type.caption.weight;
             }
-            Field {
+            FormField {
                 label: "Temporary password";
                 Input {
-                    text: AdminUsersState.created-password;
-                    read-only: true;
-                    accessible-name: "Temporary password";
+                    value: AdminUsersState.created-password;
+                    readonly: true;
+                    aria-label: "Temporary password";
                 }
             }
             HorizontalLayout {
@@ -561,43 +568,50 @@ export component AdminUsersPage inherits Rectangle {
             alignment: start;
 
             if AdminUsersState.detail-error != "" : Banner {
-                tone: BannerTone.danger;
+                color: UiPalette.error;
                 title: "Could not save";
-                description: AdminUsersState.detail-error;
+                Text {
+                    text: AdminUsersState.detail-error;
+                    wrap: word-wrap;
+                }
             }
-            Field {
+            FormField {
                 label: "Position";
                 Select {
                     value <=> AdminUsersState.d-position;
-                    options: AdminUsersState.position-options;
-                    accessible-name: "Position";
+                    items: AdminUsersState.position-options;
+                    placeholder: "Select an option";
+                    aria-label: "Position";
                 }
             }
-            Field {
+            FormField {
                 label: "Seat";
                 Select {
                     value <=> AdminUsersState.d-seat;
-                    options: AdminUsersState.seat-options;
-                    accessible-name: "Seat";
+                    items: AdminUsersState.seat-options;
+                    placeholder: "Select an option";
+                    aria-label: "Seat";
                 }
             }
-            Field {
+            FormField {
                 label: "Department";
                 Select {
                     value <=> AdminUsersState.d-department;
-                    options: AdminUsersState.department-options;
-                    accessible-name: "Department";
+                    items: AdminUsersState.department-options;
+                    placeholder: "Select an option";
+                    aria-label: "Department";
                 }
             }
-            Field {
+            FormField {
                 label: "Team";
                 Select {
                     value <=> AdminUsersState.d-team;
-                    options: AdminUsersState.team-options;
-                    accessible-name: "Team";
+                    items: AdminUsersState.team-options;
+                    placeholder: "Select an option";
+                    aria-label: "Team";
                 }
             }
-            Field {
+            FormField {
                 label: "Manager";
                 InputMenu {
                     value <=> AdminUsersState.d-manager;
@@ -605,7 +619,7 @@ export component AdminUsersPage inherits Rectangle {
                     accessible-name: "Manager";
                 }
             }
-            Field {
+            FormField {
                 label: "Start date";
                 DatePicker {
                     text: AdminUsersState.d-start;
@@ -708,9 +722,12 @@ export component AdminUsersPage inherits Rectangle {
                 font-weight: Type.caption.weight;
             }
             if AdminUsersState.delete-load-error != "" : Banner {
-                tone: BannerTone.danger;
+                color: UiPalette.error;
                 title: "Mail inboxes could not be loaded";
-                description: AdminUsersState.delete-load-error;
+                Text {
+                    text: AdminUsersState.delete-load-error;
+                    wrap: word-wrap;
+                }
             }
             if AdminUsersState.delete-load-error != "" : HorizontalLayout {
                 spacing: Tokens.space-2;
@@ -723,9 +740,12 @@ export component AdminUsersPage inherits Rectangle {
                     }}
             }
             if AdminUsersState.delete-no-target : Banner {
-                tone: BannerTone.warning;
+                color: UiPalette.warning;
                 title: "No other inbox to forward mail to";
-                description: "This person has a mail inbox. Create a shared inbox first, then delete them.";
+                Text {
+                    text: "This person has a mail inbox. Create a shared inbox first, then delete them.";
+                    wrap: word-wrap;
+                }
             }
             if AdminUsersState.delete-needs-forward : Text {
                 text: "Their mail inbox is archived, so their old mail is kept there. Choose the inbox that their new mail goes to.";
@@ -735,19 +755,23 @@ export component AdminUsersPage inherits Rectangle {
                 font-size: Type.caption.size;
                 font-weight: Type.caption.weight;
             }
-            if AdminUsersState.delete-needs-forward : Field {
+            if AdminUsersState.delete-needs-forward : FormField {
                 label: "Forward new mail to";
                 required: true;
                 Select {
                     value <=> AdminUsersState.delete-forward;
-                    options: AdminUsersState.delete-options;
-                    accessible-name: "Forward new mail to";
+                    items: AdminUsersState.delete-options;
+                    placeholder: "Select an option";
+                    aria-label: "Forward new mail to";
                 }
             }
             if AdminUsersState.delete-error != "" : Banner {
-                tone: BannerTone.danger;
+                color: UiPalette.error;
                 title: "Could not delete";
-                description: AdminUsersState.delete-error;
+                Text {
+                    text: AdminUsersState.delete-error;
+                    wrap: word-wrap;
+                }
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;

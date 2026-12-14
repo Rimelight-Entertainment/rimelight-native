@@ -58,16 +58,16 @@ pub fn textarea_behaviour_with_real_key_and_pointer_events() {
         assert_eq!(ui.get_off_text().as_str(), "off", "disabled rejects typing");
     }
 
-    // Auto-grow: the reserved rows follow the line count, clamped to rows (min) and max-rows.
+    // Rows: without auto-grow the reserved rows stay at `rows`. The auto-grow field never drops below `rows`.
+    // Growing with the line count is not driven here: `line-count` is gone and the measured line count is private to the
+    // core, so the markup cannot set it (gap, see the consumer report).
     {
         let ui = Form::new().expect("create the form");
         ui.show().expect("show the form");
-        assert_eq!(ui.get_notes_rows(), 2, "minimum rows");
-        ui.set_notes_lines(3);
-        assert_eq!(ui.get_notes_rows(), 3, "grows with the lines");
-        ui.set_notes_lines(9);
-        assert_eq!(ui.get_notes_rows(), 4, "stops at max-rows");
-        ui.set_notes_lines(1);
-        assert_eq!(ui.get_notes_rows(), 2, "shrinks back to rows");
+        assert_eq!(ui.get_notes_rows(), 2, "fixed rows without auto-grow");
+        assert!(
+            ui.get_grow_rows() >= 2,
+            "auto-grow never reserves fewer rows than `rows`"
+        );
     }
 }

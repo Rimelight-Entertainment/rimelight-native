@@ -9,7 +9,7 @@ import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
@@ -117,8 +117,8 @@ export component IssuesPage inherits Rectangle {
     callback opened(string);
 
     property <[ViewOption]> view-options: [
-        { label: "Table", icon: Icons.table-properties },
-        { label: "Board", icon: Icons.kanban },
+        { label: "Table", icon: "table-properties" },
+        { label: "Board", icon: "kanban" },
     ];
 
 
@@ -148,15 +148,16 @@ export component IssuesPage inherits Rectangle {
         HorizontalLayout {
             spacing: Tokens.space-3;
 
-            Search {
-                horizontal-stretch: 1;
-                text <=> root.query;
+            Input {
+                leading-icon: "search";
+                clearable: true;
+                value <=> root.query;
                 placeholder: "Query, for example: assignee: me sort by: -updated";
-                accessible-name: "Issue query";
-                changed(text) => {
+                aria-label: "Issue query";
+                update-value(text) => {
                     root.search(text);
                 }
-                submitted(text) => {
+                submit(text) => {
                     root.submit(text);
                 }
             }

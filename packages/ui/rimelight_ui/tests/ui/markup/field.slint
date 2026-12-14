@@ -1,7 +1,8 @@
 // Test markup for tests/ui/field.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Field, Form } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { InputNumber } from "@rimelight_ui/components/input-number.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 
@@ -11,31 +12,36 @@ export component Harness inherits Window {
 
     in-out property <string> error-text: "";
     in-out property <bool> own-invalid: false;
+    in-out property <bool> email-focused: false;
     out property <bool> name-invalid: name.invalid;
-    out property <bool> email-focused: email.has-focus;
     out property <bool> qty-focused: qty.has-focus;
     out property <string> qty-text: qty.text;
 
-    Form {
-        name-field := Field {
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+
+        name-field := FormField {
             label: "Your name";
             required: true;
             error: root.error-text;
 
             name := Input {
-                accessible-name: "Name";
+                aria-label: "Name";
                 invalid: name-field.invalid || root.own-invalid;
             }
         }
-        email-field := Field {
+        email-field := FormField {
             label: "Email";
-            help: "We never share it.";
+            description: "We never share it.";
 
             email := Input {
-                accessible-name: "Email";
+                aria-label: "Email";
+                focused => { root.email-focused = true; }
+                blurred => { root.email-focused = false; }
             }
         }
-        qty-field := Field {
+        qty-field := FormField {
             label: "Quantity";
 
             qty := InputNumber {
@@ -48,5 +54,5 @@ export component Harness inherits Window {
     }
 
     // Test hook: focuses the Name input, as a click on it does.
-    public function focus-name() { name.focus(); }
+    public function focus-name() { name.test-focus(); }
 }

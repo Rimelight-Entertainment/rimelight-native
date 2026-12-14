@@ -10,7 +10,7 @@ use slint::{Model as _, ModelRc, SharedString, VecModel};
 
 pub use rimelight_ui_test_slint::select::*;
 
-fn entries(options: &ModelRc<SelectOption>) -> Vec<Entry> {
+fn entries(options: &ModelRc<SelectItem>) -> Vec<Entry> {
     options
         .iter()
         .map(|option| Entry {
@@ -196,14 +196,15 @@ pub fn select_with_real_key_and_pointer_events() {
         let ui = LongForm::new().expect("create the form");
         ui.invoke_focus_long();
         wire_nav(&ui, &ui.global::<SelectNav>());
-        let options: Vec<SelectOption> = (0..200)
-            .map(|i| SelectOption {
+        let options: Vec<SelectItem> = (0..200)
+            .map(|i| SelectItem {
                 value: format!("item-{i}").into(),
                 label: format!("Item {i}").into(),
                 icon: Default::default(),
                 badge: Default::default(),
                 disabled: false,
                 group: Default::default(),
+                avatar: Default::default(),
             })
             .collect();
         ui.set_long_options(ModelRc::new(VecModel::from(options)));

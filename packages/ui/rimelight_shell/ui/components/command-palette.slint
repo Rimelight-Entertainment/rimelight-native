@@ -4,15 +4,15 @@
 //
 // Keys. The panel's FocusScope reads Up and Down (`move`, -1 or +1), Return (`picked` with the highlight) and Escape
 // (`closed`). The search field is a child, so keys it does not take bubble up to the scope. Enter also comes from the
-// field's own `submitted`. A row click picks that row. A scrim click closes. `focus-me()` gives the scope focus.
+// field's own `submit`. A row click picks that row. A scrim click closes. `focus-me()` gives the scope focus.
 //
-// Reuse. The search field is Search (search.slint, an Input preset). No PopupWindow: the palette is drawn
+// Reuse. The search field is Input (input.slint), the library's text filter. No PopupWindow: the palette is drawn
 // inside its parent, so the gallery story can show it inline. The host window places it over the whole window.
 //
 // Scroll. The list is a ScrollView. When the highlight moves outside the visible rows, the list scrolls to keep it in view.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 
 // One row. `icon` is drawn before the title when it has a size (an empty image draws nothing and takes no room).
@@ -110,12 +110,14 @@ export component CommandPalette inherits Rectangle {
             spacing: Tokens.space-2;
             alignment: start;
 
-            Search {
-                text <=> root.query;
+            Input {
+                value <=> root.query;
                 placeholder: root.search-label;
-                accessible-name: root.search-label;
-                changed(value) => { root.query-changed(value); }
-                submitted(value) => { root.picked(root.highlight); }
+                aria-label: root.search-label;
+                leading-icon: "search";
+                clearable: true;
+                update-value(value) => { root.query-changed(value); }
+                submit(value) => { root.picked(root.highlight); }
             }
 
             list := ScrollView {

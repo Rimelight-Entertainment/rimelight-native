@@ -27,13 +27,13 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// window, and the `company_glue` module of table, load-state and picker helpers they use.
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `TableColumn`, `TableDataRow`,
-/// `SelectNav`, `SelectOption`, `EmployeesTable`, `EmployeeRow`, `TeamsTable`, `OrgRow`, `TeamRow`, `TeamView`, `DeptsTable`,
+/// `SelectNav`, `SelectItem`, `EmployeesTable`, `EmployeeRow`, `TeamsTable`, `OrgRow`, `TeamRow`, `TeamView`, `DeptsTable`,
 /// `DeptView`, `LocationsState`, `ProfileView`, `ProfileDraft` and `PersonLink`.
 #[macro_export]
 macro_rules! wire_company {
     (
         $AppWindow:ident, $PageLoadState:ident, $TableColumn:ident, $TableDataRow:ident, $SelectNav:ident,
-        $SelectOption:ident, $EmployeesTable:ident, $EmployeeRow:ident, $TeamsTable:ident, $OrgRow:ident,
+        $SelectItem:ident, $EmployeesTable:ident, $EmployeeRow:ident, $TeamsTable:ident, $OrgRow:ident,
         $TeamRow:ident, $TeamView:ident, $DeptsTable:ident, $DeptView:ident, $LocationsState:ident,
         $ProfileView:ident, $ProfileDraft:ident, $PersonLink:ident $(,)?
     ) => {
@@ -44,12 +44,12 @@ macro_rules! wire_company {
             use super::*;
             use $crate::space_page_kit::__slint::{ModelRc, SharedString, VecModel};
 
-            // The kit select rules on the generated `SelectOption` and `SelectNav` (`wire_nav` for the kind picker).
-            $crate::rimelight_ui_kit::wire_select!($SelectOption, $SelectNav);
+            // The kit select rules on the generated `SelectItem` and `SelectNav` (`wire_nav` for the kind picker).
+            $crate::rimelight_ui_kit::wire_select!($SelectItem, $SelectNav);
 
             $crate::space_page_kit::table_glue!($TableColumn, $TableDataRow);
             $crate::space_page_kit::load_glue!($PageLoadState);
-            $crate::space_page_kit::picker_glue!($SelectOption);
+            $crate::space_page_kit::picker_glue!($SelectItem);
 
             /// A plain person link as the generated `PersonLink`.
             pub fn link(p: $crate::profile::PersonLinkRow) -> $PersonLink {

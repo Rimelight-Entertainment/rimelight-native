@@ -18,21 +18,23 @@ import { Popover } from "@rimelight_ui/components/popover.slint";
 import { Menu, ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { InputType as InputKind, SwitchLabelPosition } from "@rimelight_design/generated/enums.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { InputNumber } from "@rimelight_ui/components/input-number.slint";
-import { Field, Form as FieldForm } from "@rimelight_ui/components/field.slint";
-import { Checkbox, CheckboxSize } from "@rimelight_ui/components/checkbox.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { RadioGroup, RadioOrientation } from "@rimelight_ui/components/radio-group.slint";
-import { Switch, SwitchRow, SwitchSize, SwitchLabelSide } from "@rimelight_ui/components/switch.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { ColorPicker, ColorField } from "@rimelight_ui/components/color-picker.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { ActionRow } from "@rimelight_ui/components/action-row.slint";
 import { Tile, FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { RecentList } from "@rimelight_ui/components/recent-list.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { LineChart, BarChart, DonutChart, ProgressRing, RadarChart, RadarSeries, ChartPoint, ChartSlice, ChartPalette } from "@rimelight_ui/components/chart.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
@@ -54,7 +56,7 @@ import { Slideover, SlideoverPlacement } from "@rimelight_ui/components/slideove
 import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
 import { ToastStack, ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Card, CardSurface } from "@rimelight_ui/components/card.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { StatusDot } from "@rimelight_ui/components/status-dot.slint";
@@ -337,10 +339,9 @@ component StackedRow inherits VerticalLayout {
     }
     @children
 }
-
-// Input (S5): every size, the icons, the addon, clear and password, every state, and the sample text. The forced states
-// (hover and focus ring) are set by the story so a capture shows them without a pointer. Each field is at most 280 px wide
-// and every row stacks, so the story fits a 390 px phone.
+// Input (S5): every size, the icons, the suffix slot, clear and password, every state, and the sample text. Each field is at
+// most 280 px wide and every row stacks, so the story fits a 390 px phone. The hover and focus frames are not shown: the new
+// Input has no forced state (the pointer and the keyboard focus set them).
 export component InputStory inherits VerticalLayout {
     in property <bool> pt: false;
     spacing: Tokens.space-6;
@@ -350,51 +351,50 @@ export component InputStory inherits VerticalLayout {
 
     SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
     StackedRow { caption: "sm (28 px)";
-        Input { max-width: 280px; placeholder: "28 px"; size: InputSize.sm; accessible-name: "Small"; }
+        Input { max-width: 280px; placeholder: "28 px"; size: Size.sm; aria-label: "Small"; }
     }
     StackedRow { caption: "md (34 px)";
-        Input { max-width: 280px; placeholder: "34 px"; size: InputSize.md; accessible-name: "Medium"; }
+        Input { max-width: 280px; placeholder: "34 px"; size: Size.md; aria-label: "Medium"; }
     }
     StackedRow { caption: "lg (40 px)";
-        Input { max-width: 280px; placeholder: "40 px"; size: InputSize.lg; accessible-name: "Large"; }
+        Input { max-width: 280px; placeholder: "40 px"; size: Size.lg; aria-label: "Large"; }
     }
 
     SectionCaption { text: root.pt ? "Estados" : "States"; }
     StackedRow { caption: "default";
-        Input { max-width: 280px; placeholder: "Name"; accessible-name: "Name default"; }
+        Input { max-width: 280px; placeholder: "Name"; aria-label: "Name default"; }
     }
-    StackedRow { caption: "hover";
-        Input { max-width: 280px; placeholder: "Name"; accessible-name: "Name hover"; forced-state: 1; }
-    }
-    StackedRow { caption: "focus";
-        Input { max-width: 280px; text: "Ada"; accessible-name: "Name focus"; forced-state: 2; }
+    StackedRow { caption: "with text";
+        Input { max-width: 280px; value: "Ada"; aria-label: "Name text"; }
     }
     StackedRow { caption: "disabled";
-        Input { max-width: 280px; text: "Ada"; enabled: false; accessible-name: "Name disabled"; }
+        Input { max-width: 280px; value: "Ada"; disabled: true; aria-label: "Name disabled"; }
     }
     StackedRow { caption: "read-only";
-        Input { max-width: 280px; text: "Ada"; read-only: true; accessible-name: "Name read-only"; }
+        Input { max-width: 280px; value: "Ada"; readonly: true; aria-label: "Name read-only"; }
     }
     StackedRow { caption: "invalid";
-        Input { max-width: 280px; text: "ada@"; invalid: true; accessible-name: "Email invalid"; }
+        Input { max-width: 280px; value: "ada@"; invalid: true; aria-label: "Email invalid"; }
     }
 
     SectionCaption { text: root.pt ? "Icones, sufixo, limpar e senha" : "Icons, addon, clear and password"; }
     StackedRow { caption: "leading icon";
-        Input { max-width: 280px; placeholder: "Email"; leading-icon: Icons.mail; accessible-name: "Email"; }
+        Input { max-width: 280px; placeholder: "Email"; leading-icon: "mail"; aria-label: "Email"; }
     }
     StackedRow { caption: "addon";
-        Input { max-width: 280px; text: "example"; trailing-addon: ".dev"; accessible-name: "Domain"; }
+        Input { max-width: 280px; value: "example"; aria-label: "Domain";
+            trailing << Text { text: ".dev"; color: Tokens.text-muted; }
+        }
     }
     StackedRow { caption: "clearable";
-        Input { max-width: 280px; text: "Ada Lovelace"; clearable: true; clear-label: "Clear name"; accessible-name: "Name clearable"; }
+        Input { max-width: 280px; value: "Ada Lovelace"; clearable: true; aria-label: "Name clearable"; }
     }
     StackedRow { caption: "password";
-        Input { max-width: 280px; text: "secret"; password: true; accessible-name: "Password"; }
+        Input { max-width: 280px; value: "secret"; type: InputKind.password; aria-label: "Password"; }
     }
 }
 
-// Search (S5): the default, with text and the clear button, with a shortcut hint, and disabled.
+// Search (S5): the trigger. It opens the search dialog, whose results the caller supplies.
 export component SearchStory inherits VerticalLayout {
     in property <bool> pt: false;
     spacing: Tokens.space-6;
@@ -404,23 +404,13 @@ export component SearchStory inherits VerticalLayout {
 
     SectionCaption { text: root.pt ? "Estados" : "States"; }
     CaptionRow {
-        caption: "empty";
-        Search { placeholder: "Search"; accessible-name: "Search empty"; }
-    }
-    CaptionRow {
-        caption: "with text";
-        Search { text: "invoices"; accessible-name: "Search with text"; }
-    }
-    CaptionRow {
-        caption: "shortcut";
-        Search { placeholder: "Search"; shortcut-hint: "Ctrl K"; accessible-name: "Search shortcut"; }
-    }
-    CaptionRow {
-        caption: "disabled";
-        Search { text: "invoices"; enabled: false; accessible-name: "Search disabled"; }
+        caption: "trigger";
+        Search { }
     }
 }
-// Textarea (S5): sizes by rows, an auto-grown field, and the states.
+
+// Textarea (S5): sizes by rows, an auto-grown field, and the states. The hover and focus frames are not shown: the new
+// Textarea has no forced state.
 export component TextareaStory inherits VerticalLayout {
     in property <bool> pt: false;
     spacing: Tokens.space-6;
@@ -431,35 +421,27 @@ export component TextareaStory inherits VerticalLayout {
     SectionCaption { text: root.pt ? "Estados" : "States"; }
     CaptionRow {
         caption: "rows 3";
-        Textarea { placeholder: "Notes"; rows: 3; accessible-name: "Notes"; }
+        Textarea { placeholder: "Notes"; rows: 3; aria-label: "Notes"; }
     }
     CaptionRow {
         caption: "auto-grow";
-        Textarea { text: "one\ntwo\nthree\nfour"; rows: 2; max-rows: 6; line-count: 4; accessible-name: "Grown"; }
+        Textarea { value: "one\ntwo\nthree\nfour"; rows: 2; max-rows: 6; auto-grow: true; aria-label: "Grown"; }
     }
     CaptionRow {
         caption: "submit on enter";
-        Textarea { placeholder: "Message"; rows: 2; accessible-name: "Message"; submit-on-enter: true; }
-    }
-    CaptionRow {
-        caption: "hover";
-        Textarea { placeholder: "Notes"; rows: 2; accessible-name: "Hover"; forced-state: 1; }
-    }
-    CaptionRow {
-        caption: "focus";
-        Textarea { text: "Draft"; rows: 2; accessible-name: "Focus"; forced-state: 2; }
+        Textarea { placeholder: "Message"; rows: 2; aria-label: "Message"; submit-on-enter: true; }
     }
     CaptionRow {
         caption: "disabled";
-        Textarea { text: "Draft"; rows: 2; enabled: false; accessible-name: "Disabled"; }
+        Textarea { value: "Draft"; rows: 2; disabled: true; aria-label: "Disabled"; }
     }
     CaptionRow {
         caption: "read-only";
-        Textarea { text: "Draft"; rows: 2; read-only: true; accessible-name: "Read only"; }
+        Textarea { value: "Draft"; rows: 2; readonly: true; aria-label: "Read only"; }
     }
     CaptionRow {
         caption: "invalid";
-        Textarea { text: "Draft"; rows: 2; invalid: true; accessible-name: "Invalid"; }
+        Textarea { value: "Draft"; rows: 2; invalid: true; aria-label: "Invalid"; }
     }
 }
 // InputNumber (S5): sizes, the value at its ends, the empty field, disabled and invalid.
@@ -473,9 +455,9 @@ export component InputNumberStory inherits VerticalLayout {
     SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
     CaptionRow {
         caption: "sm, md, lg";
-        InputNumber { value: 3; text: "3"; size: InputSize.sm; accessible-name: "Small"; }
-        InputNumber { value: 3; text: "3"; size: InputSize.md; accessible-name: "Medium"; }
-        InputNumber { value: 3; text: "3"; size: InputSize.lg; accessible-name: "Large"; }
+        InputNumber { value: 3; text: "3"; size: Size.sm; accessible-name: "Small"; }
+        InputNumber { value: 3; text: "3"; size: Size.md; accessible-name: "Medium"; }
+        InputNumber { value: 3; text: "3"; size: Size.lg; accessible-name: "Large"; }
     }
 
     SectionCaption { text: root.pt ? "Estados" : "States"; }
@@ -504,48 +486,52 @@ export component InputNumberStory inherits VerticalLayout {
         InputNumber { value: 50; text: "50"; invalid: true; accessible-name: "Invalid"; }
     }
 }
-// Field and Form (S5): a field with help, a required field, an error, and a complete small form (name, email, notes,
-// quantity, and a Save button) that stacks at phone width.
+// FormField (S5): a field with a description, a required field, an error, and a complete small form (name, email, notes,
+// quantity, and a Save button) that stacks at phone width. The form is a VerticalLayout: FormField has no form parent.
 export component FieldStory inherits VerticalLayout {
     in property <bool> pt: false;
     spacing: Tokens.space-6;
     alignment: start;
 
-    StoryHeading { text: root.pt ? "Campo e formulario" : "Field and Form"; }
+    StoryHeading { text: root.pt ? "Campo e formulario" : "FormField"; }
 
     SectionCaption { text: root.pt ? "Estados" : "States"; }
-    FieldForm {
-        Field { label: "Name"; required: true;
-            Input { placeholder: "Full name"; accessible-name: "Name"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Name"; required: true;
+            Input { placeholder: "Full name"; aria-label: "Name"; }
         }
-        Field { label: "Email"; help: "We never share it.";
-            Input { placeholder: "you@example.com"; leading-icon: Icons.mail; accessible-name: "Email help"; }
+        FormField { label: "Email"; description: "We never share it.";
+            Input { placeholder: "you@example.com"; leading-icon: "mail"; aria-label: "Email help"; }
         }
-        Field { label: "Email"; error: "Enter a valid email address.";
-            Input { text: "ada@"; invalid: true; accessible-name: "Email error"; }
+        fld3 := FormField { label: "Email"; error: "Enter a valid email address.";
+            Input { value: "ada@"; invalid: fld3.invalid; aria-label: "Email error"; }
         }
     }
 
     SectionCaption { text: root.pt ? "Formulario completo" : "Complete form"; }
-    FieldForm {
-        Field { label: "Name"; required: true;
-            Input { text: "Ada Lovelace"; accessible-name: "Full name"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Name"; required: true;
+            Input { value: "Ada Lovelace"; aria-label: "Full name"; }
         }
-        Field { label: "Email"; required: true; help: "Used for invoices.";
-            Input { placeholder: "you@example.com"; leading-icon: Icons.mail; accessible-name: "Work email"; }
+        FormField { label: "Email"; required: true; description: "Used for invoices.";
+            Input { placeholder: "you@example.com"; leading-icon: "mail"; aria-label: "Work email"; }
         }
-        Field { label: "Notes";
-            Textarea { placeholder: "Anything else"; rows: 3; accessible-name: "Notes"; }
+        FormField { label: "Notes";
+            Textarea { placeholder: "Anything else"; rows: 3; aria-label: "Notes"; }
         }
-        Field { label: "Quantity";
+        FormField { label: "Quantity";
             InputNumber { value: 2; text: "2"; minimum: 0; maximum: 10; accessible-name: "Quantity"; }
         }
         Button { label: "Save"; variant: ButtonVariant.solid;}
     }
 }
 
-// Choice controls (S5): Checkbox, RadioGroup, Switch and Slider, each in its states and in a Field.
-// Forced states (focus ring 2, hover) show a state without a pointer; the in-field examples show the error look.
+// Choice controls (S5): Checkbox, RadioGroup, Switch and Slider, each in its states and in a FormField. The focus frame is
+// not shown: the new Checkbox has no forced state.
 export component CheckboxStory inherits VerticalLayout {
     in property <bool> pt: false;
     spacing: Tokens.space-6;
@@ -556,38 +542,36 @@ export component CheckboxStory inherits VerticalLayout {
     SectionCaption { text: root.pt ? "Tamanhos e estados" : "Sizes and states"; }
     CaptionRow {
         caption: "md";
-        Checkbox { text: "Unchecked"; accessible-name: "Unchecked md"; }
-        Checkbox { text: "Checked"; check-state: CheckState.checked; accessible-name: "Checked md"; }
-        Checkbox { text: "Mixed"; check-state: CheckState.indeterminate; accessible-name: "Mixed md"; }
+        Checkbox { label: "Unchecked"; aria-label: "Unchecked md"; }
+        Checkbox { label: "Checked"; checked: CheckState.checked; aria-label: "Checked md"; }
+        Checkbox { label: "Mixed"; checked: CheckState.indeterminate; aria-label: "Mixed md"; }
     }
     CaptionRow {
         caption: "sm";
-        Checkbox { text: "Unchecked"; size: CheckboxSize.sm; accessible-name: "Unchecked sm"; }
-        Checkbox { text: "Checked"; size: CheckboxSize.sm; check-state: CheckState.checked; accessible-name: "Checked sm"; }
-        Checkbox { text: "Mixed"; size: CheckboxSize.sm; check-state: CheckState.indeterminate; accessible-name: "Mixed sm"; }
+        Checkbox { label: "Unchecked"; size: Size.sm; aria-label: "Unchecked sm"; }
+        Checkbox { label: "Checked"; size: Size.sm; checked: CheckState.checked; aria-label: "Checked sm"; }
+        Checkbox { label: "Mixed"; size: Size.sm; checked: CheckState.indeterminate; aria-label: "Mixed sm"; }
     }
     CaptionRow {
         caption: "disabled";
-        Checkbox { text: "Unchecked"; enabled: false; accessible-name: "Disabled unchecked"; }
-        Checkbox { text: "Checked"; enabled: false; check-state: CheckState.checked; accessible-name: "Disabled checked"; }
-        Checkbox { text: "Mixed"; enabled: false; check-state: CheckState.indeterminate; accessible-name: "Disabled mixed"; }
+        Checkbox { label: "Unchecked"; disabled: true; aria-label: "Disabled unchecked"; }
+        Checkbox { label: "Checked"; disabled: true; checked: CheckState.checked; aria-label: "Disabled checked"; }
+        Checkbox { label: "Mixed"; disabled: true; checked: CheckState.indeterminate; aria-label: "Disabled mixed"; }
     }
     CaptionRow {
         caption: "invalid";
-        Checkbox { text: "Accept terms"; invalid: true; accessible-name: "Invalid"; }
-    }
-    CaptionRow {
-        caption: "focus";
-        Checkbox { text: "Focused"; check-state: CheckState.checked; forced-state: 2; accessible-name: "Focus"; }
+        Checkbox { label: "Accept terms"; invalid: true; aria-label: "Invalid"; }
     }
 
     SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
-    FieldForm {
-        Field { label: "Newsletter"; help: "One email a month.";
-            Checkbox { text: "Send me the newsletter"; accessible-name: "Newsletter"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Newsletter"; description: "One email a month.";
+            Checkbox { label: "Send me the newsletter"; aria-label: "Newsletter"; }
         }
-        fld2 := Field { label: "Terms"; error: "You must accept the terms.";
-            Checkbox { text: "I accept the terms"; invalid: fld2.invalid; accessible-name: "Terms"; }
+        fld2 := FormField { label: "Terms"; error: "You must accept the terms.";
+            Checkbox { label: "I accept the terms"; invalid: fld2.invalid; aria-label: "Terms"; }
         }
     }
 }
@@ -676,8 +660,10 @@ export component RadioGroupStory inherits VerticalLayout {
     }
 
     SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
-    FieldForm {
-        Field { label: "Plan"; help: "You can change it later.";
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Plan"; description: "You can change it later.";
             RadioGroup {
                 value: "free";
                 accessible-name: "Plan";
@@ -687,7 +673,7 @@ export component RadioGroupStory inherits VerticalLayout {
                 ];
             }
         }
-        fld4 := Field { label: "Plan"; error: "Choose a plan.";
+        fld4 := FormField { label: "Plan"; error: "Choose a plan.";
             RadioGroup {
                 value: "";
                 invalid: fld4.invalid;
@@ -708,52 +694,50 @@ export component SwitchStory inherits VerticalLayout {
 
     StoryHeading { text: root.pt ? "Chave" : "Switch"; }
 
-    SectionCaption { text: root.pt ? "Tamanhos e lados do rotulo" : "Sizes and label side"; }
+    SectionCaption { text: root.pt ? "Tamanhos e lados do rotulo" : "Sizes and label position"; }
     CaptionRow {
-        caption: "md, right";
-        Switch { text: "Off"; accessible-name: "Off md"; }
-        Switch { text: "On"; checked: true; accessible-name: "On md"; }
+        caption: "md, label end";
+        Switch { label: "Off"; aria-label: "Off md"; }
+        Switch { label: "On"; checked: true; aria-label: "On md"; }
     }
     CaptionRow {
-        caption: "md, left";
-        Switch { text: "Off"; label-side: SwitchLabelSide.left; accessible-name: "Off left"; }
-        Switch { text: "On"; checked: true; label-side: SwitchLabelSide.left; accessible-name: "On left"; }
+        caption: "md, label start";
+        Switch { label: "Off"; label-position: SwitchLabelPosition.start; aria-label: "Off left"; }
+        Switch { label: "On"; checked: true; label-position: SwitchLabelPosition.start; aria-label: "On left"; }
     }
     CaptionRow {
         caption: "sm";
-        Switch { text: "Off"; size: SwitchSize.sm; accessible-name: "Off sm"; }
-        Switch { text: "On"; size: SwitchSize.sm; checked: true; accessible-name: "On sm"; }
+        Switch { label: "Off"; size: Size.sm; aria-label: "Off sm"; }
+        Switch { label: "On"; size: Size.sm; checked: true; aria-label: "On sm"; }
     }
 
     SectionCaption { text: root.pt ? "Estados" : "States"; }
     CaptionRow {
         caption: "disabled";
-        Switch { text: "Off"; enabled: false; accessible-name: "Disabled off"; }
-        Switch { text: "On"; enabled: false; checked: true; accessible-name: "Disabled on"; }
-    }
-    CaptionRow {
-        caption: "focus";
-        Switch { text: "Focused"; checked: true; forced-state: 2; accessible-name: "Focus"; }
+        Switch { label: "Off"; disabled: true; aria-label: "Disabled off"; }
+        Switch { label: "On"; disabled: true; checked: true; aria-label: "Disabled on"; }
     }
 
-    SectionCaption { text: root.pt ? "Com linha de detalhe" : "With a detail line"; }
+    SectionCaption { text: root.pt ? "Com linha de detalhe" : "With a description"; }
     CaptionRow {
-        caption: "detail, right";
-        Switch { text: "Close to tray"; detail: "Keep running in the system tray when the window is closed."; checked: true; accessible-name: "Detail right"; }
+        caption: "description, label end";
+        Switch { label: "Close to tray"; description: "Keep running in the system tray when the window is closed."; checked: true; aria-label: "Detail right"; }
     }
     CaptionRow {
-        caption: "detail, left";
-        Switch { text: "Start with Windows"; detail: "Launch in the tray when you sign in."; label-side: SwitchLabelSide.left; accessible-name: "Detail left"; }
+        caption: "description, label start";
+        Switch { label: "Start with Windows"; description: "Launch in the tray when you sign in."; label-position: SwitchLabelPosition.start; aria-label: "Detail left"; }
     }
     CaptionRow {
-        caption: "settings row (label left, switch at the right edge)";
-        SwitchRow { text: "Start with Windows"; detail: "Launch in the tray when you sign in."; width: 360px; }
+        caption: "settings row (label start, switch at the right edge)";
+        Switch { label: "Start with Windows"; description: "Launch in the tray when you sign in."; label-position: SwitchLabelPosition.start; width: 360px; }
     }
 
     SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
-    FieldForm {
-        Field { label: "Notifications"; help: "Email me when something changes.";
-            Switch { text: "Email updates"; accessible-name: "Email"; }
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Notifications"; description: "Email me when something changes.";
+            Switch { label: "Email updates"; aria-label: "Email"; }
         }
     }
 }
@@ -817,8 +801,10 @@ export component SliderStory inherits VerticalLayout {
     }
 
     SectionCaption { text: root.pt ? "Em um campo" : "In a field"; }
-    FieldForm {
-        Field { label: "Volume"; help: "Between 0 and 100.";
+    VerticalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        FormField { label: "Volume"; description: "Between 0 and 100.";
             Slider { value: 50; minimum: 0; maximum: 100; step: 5; show-value: true; accessible-name: "Field volume"; }
         }
     }
@@ -834,17 +820,17 @@ export component SelectStory inherits VerticalLayout {
     spacing: Tokens.space-6;
     alignment: start;
 
-    property <[SelectOption]> fruit: [
+    property <[SelectItem]> fruit: [
         { value: "apple", label: "Apple", disabled: false, group: "Pome" },
         { value: "apricot", label: "Apricot", disabled: true, group: "Stone" },
         { value: "banana", label: "Banana", disabled: false, group: "Tropical" },
         { value: "blueberry", label: "Blueberry", disabled: false, group: "Berries" },
         { value: "cherry", label: "Cherry", disabled: true, group: "Stone" },
     ];
-    property <[SelectOption]> contacts: [
-        { value: "mail", label: "Email", icon: Icons.mail, disabled: false, group: "" },
-        { value: "calendar", label: "Calendar", icon: Icons.calendar, disabled: false, group: "" },
-        { value: "users", label: "Team", icon: Icons.users, disabled: true, group: "" },
+    property <[SelectItem]> contacts: [
+        { value: "mail", label: "Email", icon: "mail", disabled: false, group: "" },
+        { value: "calendar", label: "Calendar", icon: "calendar", disabled: false, group: "" },
+        { value: "users", label: "Team", icon: "users", disabled: true, group: "" },
     ];
 
     if root.variant == 0 : VerticalLayout {
@@ -865,24 +851,24 @@ export component SelectStory inherits VerticalLayout {
 
         SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
         StackedRow { caption: "sm (28 px)";
-            Select { max-width: 280px; size: SelectSize.sm; value: "banana"; options: root.fruit; accessible-name: "Small"; }
+            Select { max-width: 280px; size: Size.sm; value: "banana"; items: root.fruit; aria-label: "Small"; }
         }
         StackedRow { caption: "md (34 px)";
-            Select { max-width: 280px; size: SelectSize.md; value: "banana"; options: root.fruit; accessible-name: "Medium"; }
+            Select { max-width: 280px; size: Size.md; value: "banana"; items: root.fruit; aria-label: "Medium"; }
         }
         StackedRow { caption: "lg (40 px)";
-            Select { max-width: 280px; size: SelectSize.lg; value: "banana"; options: root.fruit; accessible-name: "Large"; }
+            Select { max-width: 280px; size: Size.lg; value: "banana"; items: root.fruit; aria-label: "Large"; }
         }
 
         SectionCaption { text: root.pt ? "Estados" : "States"; }
         StackedRow { caption: "placeholder";
-            Select { max-width: 280px; placeholder: "Pick a fruit"; options: root.fruit; accessible-name: "Fruit placeholder"; }
+            Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Fruit placeholder"; }
         }
         StackedRow { caption: "hover";
-            Select { max-width: 280px; value: "banana"; options: root.fruit; forced-state: 1; accessible-name: "Fruit hover"; }
+            Select { max-width: 280px; value: "banana"; items: root.fruit; forced-state: 1; aria-label: "Fruit hover"; }
         }
         StackedRow { caption: "focus";
-            Select { max-width: 280px; value: "banana"; options: root.fruit; forced-state: 2; accessible-name: "Fruit focus"; }
+            Select { max-width: 280px; value: "banana"; items: root.fruit; forced-state: 2; aria-label: "Fruit focus"; }
         }
             }
             VerticalLayout {
@@ -891,27 +877,27 @@ export component SelectStory inherits VerticalLayout {
             alignment: start;
 
         StackedRow { caption: "disabled";
-            Select { max-width: 280px; value: "banana"; options: root.fruit; enabled: false; accessible-name: "Fruit disabled"; }
+            Select { max-width: 280px; value: "banana"; items: root.fruit; disabled: true; aria-label: "Fruit disabled"; }
         }
         StackedRow { caption: "invalid";
-            Select { max-width: 280px; placeholder: "Pick a fruit"; options: root.fruit; invalid: true; accessible-name: "Fruit invalid"; }
+            Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; invalid: true; aria-label: "Fruit invalid"; }
         }
 
         SectionCaption { text: root.pt ? "Icones, limpar e campo" : "Icons, clear and field"; }
         StackedRow { caption: "leading icons";
-            Select { max-width: 280px; value: "calendar"; options: root.contacts; accessible-name: "Contact"; }
+            Select { max-width: 280px; value: "calendar"; items: root.contacts; aria-label: "Contact"; }
         }
         StackedRow { caption: "clearable";
-            Select { max-width: 280px; value: "blueberry"; options: root.fruit; clearable: true; accessible-name: "Fruit clearable"; }
+            Select { max-width: 280px; value: "blueberry"; items: root.fruit; clearable: true; aria-label: "Fruit clearable"; }
         }
         StackedRow { caption: "in a field";
-            Field { label: root.pt ? "Fruta" : "Fruit"; help: root.pt ? "Escolha uma." : "Choose one.";
-                Select { max-width: 280px; placeholder: "Pick a fruit"; options: root.fruit; accessible-name: "Field fruit"; }
+            FormField { label: root.pt ? "Fruta" : "Fruit"; description: root.pt ? "Escolha uma." : "Choose one.";
+                Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; aria-label: "Field fruit"; }
             }
         }
         StackedRow { caption: "in a field, error";
-            fld := Field { label: root.pt ? "Fruta" : "Fruit"; error: root.pt ? "Escolha uma fruta." : "Choose a fruit.";
-                Select { max-width: 280px; placeholder: "Pick a fruit"; options: root.fruit; invalid: fld.invalid; accessible-name: "Field fruit error"; }
+            fld := FormField { label: root.pt ? "Fruta" : "Fruit"; error: root.pt ? "Escolha uma fruta." : "Choose a fruit.";
+                Select { max-width: 280px; placeholder: "Pick a fruit"; items: root.fruit; invalid: fld.invalid; aria-label: "Field fruit error"; }
             }
         }
             }
@@ -925,7 +911,7 @@ export component SelectStory inherits VerticalLayout {
 
         StoryHeading { text: root.pt ? "Seleção aberta" : "Select open"; }
         SectionCaption { text: root.pt ? "Destaque diferente da escolha" : "Highlight differs from the chosen row"; }
-        Select { max-width: 280px; value: "apple"; options: root.fruit; forced-open: true; forced-highlight: 2; accessible-name: "Fruit open"; }
+        Select { max-width: 280px; value: "apple"; items: root.fruit; forced-open: true; forced-highlight: 2; aria-label: "Fruit open"; }
     }
 
     // The trigger sits at the bottom edge of the story: there is no room below, so the menu opens upward.
@@ -936,8 +922,8 @@ export component SelectStory inherits VerticalLayout {
         StoryHeading { text: root.pt ? "Seleção no fim da tela" : "Select at the bottom edge"; }
         Rectangle { height: 240px; }
         SectionCaption { text: root.pt ? "Abre para cima" : "Opens upward: no room below"; }
-        Select { max-width: 280px; value: "banana"; options: root.fruit; forced-open: true; forced-highlight: 3;
-            bottom-limit: root.absolute-position.y + root.height; accessible-name: "Fruit flip"; }
+        Select { max-width: 280px; value: "banana"; items: root.fruit; forced-open: true; forced-highlight: 3;
+            bottom-limit: root.absolute-position.y + root.height; aria-label: "Fruit flip"; }
     }
 }
 
@@ -950,7 +936,7 @@ export component InputMenuStory inherits VerticalLayout {
     spacing: Tokens.space-6;
     alignment: start;
 
-    property <[SelectOption]> fruit: [
+    property <[SelectItem]> fruit: [
         { value: "apple", label: "Apple", disabled: false, group: "Pome" },
         { value: "apricot", label: "Apricot", disabled: true, group: "Stone" },
         { value: "banana", label: "Banana", disabled: false, group: "Tropical" },
@@ -976,13 +962,13 @@ export component InputMenuStory inherits VerticalLayout {
 
         SectionCaption { text: root.pt ? "Tamanhos" : "Sizes"; }
         StackedRow { caption: "sm (28 px)";
-            InputMenu { max-width: 280px; size: SelectSize.sm; value: "banana"; options: root.fruit; accessible-name: "Small"; }
+            InputMenu { max-width: 280px; size: Size.sm; value: "banana"; options: root.fruit; accessible-name: "Small"; }
         }
         StackedRow { caption: "md (34 px)";
-            InputMenu { max-width: 280px; size: SelectSize.md; value: "banana"; options: root.fruit; accessible-name: "Medium"; }
+            InputMenu { max-width: 280px; size: Size.md; value: "banana"; options: root.fruit; accessible-name: "Medium"; }
         }
         StackedRow { caption: "lg (40 px)";
-            InputMenu { max-width: 280px; size: SelectSize.lg; value: "banana"; options: root.fruit; accessible-name: "Large"; }
+            InputMenu { max-width: 280px; size: Size.lg; value: "banana"; options: root.fruit; accessible-name: "Large"; }
         }
 
         SectionCaption { text: root.pt ? "Estados" : "States"; }
@@ -1008,7 +994,7 @@ export component InputMenuStory inherits VerticalLayout {
             InputMenu { max-width: 280px; placeholder: "Pick a fruit"; options: root.fruit; invalid: true; accessible-name: "Fruit invalid"; }
         }
         StackedRow { caption: "in a field";
-            Field { label: root.pt ? "Fruta" : "Fruit"; help: root.pt ? "Digite para filtrar." : "Type to filter.";
+            FormField { label: root.pt ? "Fruta" : "Fruit"; description: root.pt ? "Digite para filtrar." : "Type to filter.";
                 InputMenu { max-width: 280px; placeholder: "Pick a fruit"; options: root.fruit; accessible-name: "Field fruit"; }
             }
         }
@@ -1088,9 +1074,9 @@ component PopoverDemo inherits Rectangle {
         VerticalLayout {
             spacing: Tokens.space-3;
             Input {
-                text: root.name;
+                value: root.name;
                 placeholder: root.pt ? "Nome" : "Name";
-                accessible-name: root.pt ? "Nome" : "Name";
+                aria-label: root.pt ? "Nome" : "Name";
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
@@ -1342,14 +1328,14 @@ component DialogDemo inherits Rectangle {
             VerticalLayout {
                 spacing: Tokens.space-3;
                 Input {
-                    text: root.name;
+                    value: root.name;
                     placeholder: root.pt ? "Nome" : "Name";
-                    accessible-name: root.pt ? "Nome" : "Name";
+                    aria-label: root.pt ? "Nome" : "Name";
                 }
                 Input {
-                    text: root.name;
+                    value: root.name;
                     placeholder: root.pt ? "Descricao" : "Description";
-                    accessible-name: root.pt ? "Descricao" : "Description";
+                    aria-label: root.pt ? "Descricao" : "Description";
                 }
             }
         }
@@ -1493,11 +1479,11 @@ component SlideoverDemo inherits Rectangle {
             spacing: Tokens.space-3;
             Input {
                 placeholder: root.pt ? "Nome" : "Name";
-                accessible-name: root.pt ? "Nome" : "Name";
+                aria-label: root.pt ? "Nome" : "Name";
             }
             Input {
                 placeholder: root.pt ? "Descricao" : "Description";
-                accessible-name: root.pt ? "Descricao" : "Description";
+                aria-label: root.pt ? "Descricao" : "Description";
             }
         }
     }
@@ -1586,7 +1572,7 @@ export component ToastStory inherits VerticalLayout {
     }
 }
 
-// Banner (S8): an inline bar in the page flow. Every tone; with and without description, action and dismiss; compact.
+// Banner (S8): an inline bar in the page flow. Every colour; with and without a body, actions and dismiss; short messages.
 export component BannerStory inherits VerticalLayout {
     in property <bool> pt: false;
     in property <int> variant: 0;
@@ -1599,35 +1585,56 @@ export component BannerStory inherits VerticalLayout {
         spacing: Tokens.space-3;
         alignment: start;
 
-        SectionCaption { text: "Every tone"; }
-        Banner { tone: BannerTone.neutral; title: "Scheduled maintenance on Friday"; description: "The sync service pauses for about ten minutes."; }
-        Banner { tone: BannerTone.success; title: "Export finished"; description: "The file is in your downloads folder."; }
-        Banner { tone: BannerTone.warning; title: "Storage almost full"; description: "About 90 percent of your quota is used."; }
-        Banner { tone: BannerTone.danger; title: "Upload failed"; description: "The file was not saved."; }
-        Banner { tone: BannerTone.info; title: "New version available"; description: "Restart the app to update."; }
+        SectionCaption { text: "Every colour"; }
+        Banner { color: UiPalette.neutral; title: "Scheduled maintenance on Friday";
+            Text { text: "The sync service pauses for about ten minutes."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.success; title: "Export finished";
+            Text { text: "The file is in your downloads folder."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.warning; title: "Storage almost full";
+            Text { text: "About 90 percent of your quota is used."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.error; title: "Upload failed";
+            Text { text: "The file was not saved."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.info; title: "New version available";
+            Text { text: "Restart the app to update."; wrap: word-wrap; }
+        }
     }
 
     if root.variant == 1 : VerticalLayout {
         spacing: Tokens.space-3;
         alignment: start;
 
-        SectionCaption { text: "With and without description, action and dismiss"; }
-        Banner { tone: BannerTone.danger; title: "Upload failed"; description: "The file was not saved."; action-label: "Retry"; dismiss-label: "Dismiss"; }
-        Banner { tone: BannerTone.warning; title: "Storage almost full"; action-label: "Manage storage"; }
-        Banner { tone: BannerTone.info; title: "Sync paused"; description: "Changes wait on this device."; dismiss-label: "Dismiss"; }
-        Banner { tone: BannerTone.success; title: "Saved"; }
+        SectionCaption { text: "With and without a body, actions and dismiss"; }
+        Banner { color: UiPalette.error; title: "Upload failed"; dismissible: true;
+            actions: [{ label: "Retry", icon: "", color: UiPalette.error, variant: ActionButtonVariant.outline, href: "", value: "retry" }];
+            Text { text: "The file was not saved."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.warning; title: "Storage almost full";
+            actions: [{ label: "Manage storage", icon: "", color: UiPalette.warning, variant: ActionButtonVariant.outline, href: "", value: "manage" }];
+        }
+        Banner { color: UiPalette.info; title: "Sync paused"; dismissible: true;
+            Text { text: "Changes wait on this device."; wrap: word-wrap; }
+        }
+        Banner { color: UiPalette.success; title: "Saved"; }
     }
 
     if root.variant == 2 : VerticalLayout {
         spacing: Tokens.space-2;
         alignment: start;
 
-        SectionCaption { text: "Compact, every tone"; }
-        Banner { compact: true; tone: BannerTone.neutral; title: "Neutral"; action-label: "Open"; }
-        Banner { compact: true; tone: BannerTone.success; title: "Success"; }
-        Banner { compact: true; tone: BannerTone.warning; title: "Warning"; dismiss-label: "Dismiss"; }
-        Banner { compact: true; tone: BannerTone.danger; title: "Danger"; action-label: "Retry"; }
-        Banner { compact: true; tone: BannerTone.info; title: "Info"; }
+        SectionCaption { text: "Title only, every colour"; }
+        Banner { color: UiPalette.neutral; title: "Neutral";
+            actions: [{ label: "Open", icon: "", color: UiPalette.neutral, variant: ActionButtonVariant.outline, href: "", value: "open" }];
+        }
+        Banner { color: UiPalette.success; title: "Success"; }
+        Banner { color: UiPalette.warning; title: "Warning"; dismissible: true; }
+        Banner { color: UiPalette.error; title: "Danger";
+            actions: [{ label: "Retry", icon: "", color: UiPalette.error, variant: ActionButtonVariant.outline, href: "", value: "retry" }];
+        }
+        Banner { color: UiPalette.info; title: "Info"; }
     }
 }
 
@@ -2851,47 +2858,6 @@ export component ColorFieldStory inherits VerticalLayout {
             presets: [Tokens.ramp-primary-500, Tokens.ramp-success-500, Tokens.ramp-error-500, Tokens.ramp-ideation-500];
             accessible-name: root.pt ? "Cor da area" : "Area colour";
         }
-    }
-}
-
-// Form (S5): a column of fields with the form spacing. 0 default (empty), 1 filled, 2 errors on two fields.
-export component FormStory inherits VerticalLayout {
-    in property <bool> pt: false;
-    in property <int> variant: 0;
-    spacing: Tokens.space-6;
-    alignment: start;
-
-    StoryHeading { text: root.pt ? "Formulario" : "Form"; }
-
-    if root.variant == 0 : FieldForm {
-        width: 420px;
-        Field { label: root.pt ? "Nome" : "Name"; required: true;
-            Input { placeholder: root.pt ? "Nome completo" : "Full name"; accessible-name: root.pt ? "Nome" : "Name"; }
-        }
-        Field { label: "Email"; help: root.pt ? "Nunca compartilhamos." : "We never share it.";
-            Input { placeholder: "you@example.com"; leading-icon: Icons.mail; accessible-name: "Email"; }
-        }
-        Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
-    }
-    if root.variant == 1 : FieldForm {
-        width: 420px;
-        Field { label: root.pt ? "Nome" : "Name"; required: true;
-            Input { text: "Ada Lovelace"; accessible-name: root.pt ? "Nome" : "Name"; }
-        }
-        Field { label: "Email"; help: root.pt ? "Nunca compartilhamos." : "We never share it.";
-            Input { text: "ada@example.com"; leading-icon: Icons.mail; accessible-name: "Email"; }
-        }
-        Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
-    }
-    if root.variant == 2 : FieldForm {
-        width: 420px;
-        Field { label: root.pt ? "Nome" : "Name"; required: true; error: root.pt ? "O nome e obrigatorio." : "Name is required.";
-            Input { invalid: true; placeholder: root.pt ? "Nome completo" : "Full name"; accessible-name: root.pt ? "Nome" : "Name"; }
-        }
-        Field { label: "Email"; error: root.pt ? "Digite um email valido." : "Enter a valid email address.";
-            Input { text: "ada@"; invalid: true; leading-icon: Icons.mail; accessible-name: "Email"; }
-        }
-        Button { label: root.pt ? "Salvar" : "Save"; variant: ButtonVariant.solid;}
     }
 }
 

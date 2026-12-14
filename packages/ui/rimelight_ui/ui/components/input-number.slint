@@ -13,7 +13,8 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { InputAction, InputSize } from "input.slint";
+import { InputAction } from "input.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 import { InputFocus } from "input-focus.slint";
 
 export component InputNumber inherits Rectangle {
@@ -26,7 +27,7 @@ export component InputNumber inherits Rectangle {
     // Caller-supplied words for the buttons.
     in property <string> increase-label: "Increase";
     in property <string> decrease-label: "Decrease";
-    in property <InputSize> size: InputSize.md;
+    in property <Size> size: Size.md;
     in property <bool> enabled: true;
     in property <bool> read-only: false;
     in property <bool> invalid: false;
@@ -44,10 +45,10 @@ export component InputNumber inherits Rectangle {
     property <bool> focused: ti.has-focus || root.forced-state == 2;
     property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
     property <color> muted: root.enabled ? Tokens.text-muted : Tokens.disabled-text;
-    property <length> control-height: root.size == InputSize.sm
+    property <length> control-height: root.size == Size.sm
         ? Tokens.size-control-sm
-        : (root.size == InputSize.lg ? Tokens.size-control-lg : Tokens.size-control-md);
-    property <length> icon-size: root.size == InputSize.lg ? Tokens.icon-medium : Tokens.icon-small;
+        : (root.size == Size.lg ? Tokens.size-control-lg : Tokens.size-control-md);
+    property <length> icon-size: root.size == Size.lg ? Tokens.icon-medium : Tokens.icon-small;
 
     function clamp-value(v: float) -> float {
         return max(root.minimum, min(root.maximum, v));

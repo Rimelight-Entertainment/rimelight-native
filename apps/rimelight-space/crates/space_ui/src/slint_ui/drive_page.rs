@@ -50,7 +50,7 @@ use crate::slint_ui::{
     AuditRetentionItem, AuditRowItem, AuditRuleItem, AuditScheduleItem, DriveAssignmentItem,
     DriveCrumb, DriveFileItem, DriveFolderItem, DrivePendingKind, DrivePermissionItem,
     DriveRefItem, DriveRoleItem, DriveTagItem, DriveTagOption, DriveTargetOption, DriveUploadItem,
-    Icons, SelectOption, TableDataRow, TransfersState, TreeRow,
+    Icons, SelectItem, TableDataRow, TransfersState, TreeRow,
 };
 
 /// How many decoded thumbnails are kept. When there are more, the ones the window no longer shows are dropped.
@@ -2041,7 +2041,7 @@ fn push_admin(ui: &AppWindow) {
         roles
             .roles
             .iter()
-            .map(|role| SelectOption {
+            .map(|role| SelectItem {
                 value: role.id.clone().into(),
                 label: role.name.clone().into(),
                 ..Default::default()
@@ -2157,7 +2157,7 @@ fn access_people_loaded(weak: Weak<AppWindow>, people: Result<Vec<(String, Strin
             state.set_access_load_error("".into());
             state.set_people_options(model(
                 list.into_iter()
-                    .map(|(value, label)| SelectOption {
+                    .map(|(value, label)| SelectItem {
                         value: value.into(),
                         label: label.into(),
                         ..Default::default()
@@ -2180,7 +2180,7 @@ fn access_drives_loaded(weak: Weak<AppWindow>, drives: Result<Vec<(String, Strin
             state.set_access_load_error("".into());
             state.set_drive_options(model(
                 list.into_iter()
-                    .map(|(value, label)| SelectOption {
+                    .map(|(value, label)| SelectItem {
                         value: value.into(),
                         label: label.into(),
                         ..Default::default()

@@ -110,23 +110,24 @@ export component CreateProjectDialog inherits Rectangle {
                 }
             }
             Input {
-                text <=> root.project-key;
+                value <=> root.project-key;
                 placeholder: "Key, for example RS";
-                accessible-name: "Key";
-                enabled: !root.creating;
+                aria-label: "Key";
+                disabled: root.creating;
             }
             Input {
-                text <=> root.project-name;
+                value <=> root.project-name;
                 placeholder: "Name";
-                accessible-name: "Name";
-                enabled: !root.creating;
+                aria-label: "Name";
+                disabled: root.creating;
             }
             Textarea {
-                text <=> root.project-description;
+                auto-grow: true;
+                value <=> root.project-description;
                 placeholder: "Description (optional)";
-                accessible-name: "Description";
+                aria-label: "Description";
                 rows: 4;
-                enabled: !root.creating;
+                disabled: root.creating;
             }
 
             if root.error != "" : Text {

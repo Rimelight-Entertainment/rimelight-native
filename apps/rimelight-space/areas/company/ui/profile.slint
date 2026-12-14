@@ -14,13 +14,14 @@ import { Size } from "@rimelight_design/generated/enums.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { Chip } from "@rimelight_ui/components/chip.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 // A person in the reporting line or the direct reports. Every one is a link to that person's profile.
 export struct PersonLink {
@@ -265,9 +266,15 @@ export component ProfilePage inherits Rectangle {
                 font-weight: Type.caption.weight;
             }
             if root.photo-error != "" : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: root.photo-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Photo not changed";
-                description: root.photo-error;
             }
 
             // Edit form: self-editable fields only.
@@ -275,112 +282,118 @@ export component ProfilePage inherits Rectangle {
                 title: "Edit profile";
                 description: "You can change these fields. Title, team, department, manager and start date are managed by your admin.";
 
-                Field {
+                FormField {
                     label: "Preferred name";
                     Input {
-                        text <=> root.d-preferred-name;
-                        accessible-name: "Preferred name";
-                        enabled: !root.saving;
+                        value <=> root.d-preferred-name;
+                        aria-label: "Preferred name";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Pronouns";
                     Input {
-                        text <=> root.d-pronouns;
-                        accessible-name: "Pronouns";
-                        enabled: !root.saving;
+                        value <=> root.d-pronouns;
+                        aria-label: "Pronouns";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Bio";
                     Textarea {
-                        text <=> root.d-bio;
-                        accessible-name: "Bio";
+                        auto-grow: true;
+                        value <=> root.d-bio;
+                        aria-label: "Bio";
                         rows: 4;
-                        line-count: 4;
-                        enabled: !root.saving;
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Work phone";
                     Input {
-                        text <=> root.d-work-phone;
-                        accessible-name: "Work phone";
-                        enabled: !root.saving;
+                        value <=> root.d-work-phone;
+                        aria-label: "Work phone";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Timezone";
-                    help: "For example Europe/Lisbon.";
+                    description: "For example Europe/Lisbon.";
                     Input {
-                        text <=> root.d-timezone;
-                        accessible-name: "Timezone";
-                        enabled: !root.saving;
+                        value <=> root.d-timezone;
+                        aria-label: "Timezone";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Location";
                     Input {
-                        text <=> root.d-location;
-                        accessible-name: "Location";
-                        enabled: !root.saving;
+                        value <=> root.d-location;
+                        aria-label: "Location";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Skills";
-                    help: "Separate skills with commas.";
+                    description: "Separate skills with commas.";
                     Input {
-                        text <=> root.d-skills;
-                        accessible-name: "Skills";
-                        enabled: !root.saving;
+                        value <=> root.d-skills;
+                        aria-label: "Skills";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Personal phone";
                     Input {
-                        text <=> root.d-personal-phone;
-                        accessible-name: "Personal phone";
-                        enabled: !root.saving;
+                        value <=> root.d-personal-phone;
+                        aria-label: "Personal phone";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Personal email";
                     Input {
-                        text <=> root.d-personal-email;
-                        accessible-name: "Personal email";
-                        enabled: !root.saving;
+                        value <=> root.d-personal-email;
+                        aria-label: "Personal email";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Address";
                     Input {
-                        text <=> root.d-address;
-                        accessible-name: "Address";
-                        enabled: !root.saving;
+                        value <=> root.d-address;
+                        aria-label: "Address";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Birthday";
-                    help: "YYYY-MM-DD.";
+                    description: "YYYY-MM-DD.";
                     Input {
-                        text <=> root.d-birthday;
-                        accessible-name: "Birthday";
-                        enabled: !root.saving;
+                        value <=> root.d-birthday;
+                        aria-label: "Birthday";
+                        disabled: root.saving;
                     }
                 }
-                Field {
+                FormField {
                     label: "Emergency contact";
                     Input {
-                        text <=> root.d-emergency-contact;
-                        accessible-name: "Emergency contact";
-                        enabled: !root.saving;
+                        value <=> root.d-emergency-contact;
+                        aria-label: "Emergency contact";
+                        disabled: root.saving;
                     }
                 }
 
                 if root.save-error != "" : Banner {
-                    tone: BannerTone.danger;
+                    Text {
+                        text: root.save-error;
+                        wrap: word-wrap;
+                        font-family: Type.body.family;
+                        font-size: Type.body.size;
+                        font-weight: Type.body.weight;
+                    }
+                    color: UiPalette.error;
                     title: "Could not save";
-                    description: root.save-error;
                 }
                 HorizontalLayout {
                     spacing: Tokens.space-2;

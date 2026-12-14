@@ -1,73 +1,128 @@
-// Field and Form (S5). Field stacks a label, the control (its children), and a help or error line.
-// Form is a plain column of fields with the spacing of the design system.
+// FormField (tier 1; spec packages/design/spec/components/FormField.json). Stacks a label (with its required mark and an
+// optional `hint` at the right end of the label row), the control (the children), and a description or an error line.
+// The look comes from the theme slots "root", "header", "label", "required", "description", "error", "help" and "hint"
+// through Ui.box and Ui.text. The utility string `class` applies to the root slot, and `ui` (FormFieldUi) adds a string
+// per slot.
 //
-// label, required mark, help text, and error text.
+// Error and the child's own flag: FormField does not change the child. It publishes `invalid` (true while `error` is
+// set), and the caller ORs it with the child's own flag, so the child reads `invalid: field.invalid || own-flag`. The
+// child's own flag is never overwritten, so clearing the error restores the child's own state.
 //
-// Error and the child's own flag: Field does not change the child. It publishes `invalid` (true while `error` is set),
-// and the caller ORs it with the child's own flag, so the child reads `invalid: field.invalid || own-flag`. The child's own
-// flag is never overwritten, so clearing the error restores the child's own state.
-// A field error never replaces the child's invalid flag.
-//
-// Layout: vertical only (label above the control). A horizontal label-left layout would need the same children in two
-// different layouts, which Slint does not allow with @children; it is not built (README, "Slint port" S5).
-// Text wraps, so the field fits a 390 px phone width.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+// Layout: vertical only (label above the control). Text wraps, so the field fits a 390 px phone width.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { FormFieldUi } from "@rimelight_design/generated/structs.slint";
 
-export component Field inherits VerticalLayout {
+export component FormField inherits VerticalLayout {
     in property <string> label;
-    in property <bool> required: false;
-    in property <string> help;
+    // Text under the control, shown while there is no error.
+    in property <string> description;
+    // Error message. Replaces the description while set.
     in property <string> error;
+    in property <bool> required: false;
+    // Label and text size token.
+    in property <Size> size: Size.md;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <FormFieldUi> ui;
     // The `invalid` value a child should OR with its own flag.
     out property <bool> invalid: root.error != "";
 
-    spacing: Tokens.space-1;
+    // Extra text beside the label, at the right end of the label row. The default is empty and takes no room.
+    slot hint << hint-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
 
-    HorizontalLayout {
-        spacing: Tokens.space-1;
-        alignment: start;
-        Text {
-            text: root.label;
-            color: Tokens.text-primary;
-            font-family: Type.label.family;
-            font-size: Type.label.size;
-            font-weight: Type.label.weight;
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "size=" + root.size-name(root.size);
+
+    // A form field takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("form-field", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("form-field", "header", root.variant-key, root.ui.header, root.rest, root.rest, Ui.env);
+    property <BoxStyle> help-style: Ui.box("form-field", "help", root.variant-key, root.ui.help, root.rest, root.rest, Ui.env);
+    // Text inherits from the root slot, so the root's class comes first.
+    property <UiTextStyle> label-style: Ui.text("form-field", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> required-style: Ui.text("form-field", "required", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.required, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("form-field", "description", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.description, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> error-style: Ui.text("form-field", "error", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.error, root.rest, root.rest, Ui.env);
+
+    spacing: root-style.spacing;
+    padding-left: root-style.padding-left;
+    padding-top: root-style.padding-top;
+    padding-right: root-style.padding-right;
+    padding-bottom: root-style.padding-bottom;
+    alignment: start;
+
+    // The header row shows with a label or a required mark. The hint sits on it, so a field with no label has no hint.
+    header := HorizontalLayout {
+        visible: root.label != "" || root.required;
+        spacing: header-style.spacing;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: header-style.spacing;
+            alignment: start;
+
+            Text {
+                text: root.label;
+                visible: root.label != "";
+                color: label-style.color;
+                font-family: label-style.font-family;
+                font-size: label-style.font-size;
+                line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+                font-weight: label-style.font-weight;
+                wrap: word-wrap;
+            }
+            if root.required : Text {
+                text: "*";
+                color: required-style.color;
+                font-family: required-style.font-family;
+                font-size: required-style.font-size;
+                font-weight: required-style.font-weight;
+                accessible-role: none;
+            }
+        }
+
+        hint {}
+    }
+
+    // The control: the caller's child.
+    @children
+
+    // The description, or the error while set. The help style gives the gap above it.
+    if root.error != "" || root.description != "" : VerticalLayout {
+        padding-top: help-style.margin-top;
+
+        if root.error != "" : Text {
+            text: root.error;
+            color: error-style.color;
+            font-family: error-style.font-family;
+            font-size: error-style.font-size;
+            line-height-factor: UiText.line-height-factor(error-style.line-height, error-style.font-size);
+            font-weight: error-style.font-weight;
             wrap: word-wrap;
         }
-        if root.required : Text {
-            text: "*";
-            color: Tokens.status-danger-text-on-surface;
-            font-family: Type.label.family;
-            font-size: Type.label.size;
-            font-weight: Type.label.weight;
+        if root.error == "" && root.description != "" : Text {
+            text: root.description;
+            color: description-style.color;
+            font-family: description-style.font-family;
+            font-size: description-style.font-size;
+            line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+            font-weight: description-style.font-weight;
+            wrap: word-wrap;
             accessible-role: none;
         }
     }
-
-    @children
-
-    if root.error != "" : Text {
-        text: root.error;
-        color: Tokens.status-danger-text-on-surface;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-        wrap: word-wrap;
-    }
-    if root.error == "" && root.help != "" : Text {
-        text: root.help;
-        color: Tokens.text-muted;
-        font-family: Type.caption.family;
-        font-size: Type.caption.size;
-        font-weight: Type.caption.weight;
-        wrap: word-wrap;
-        accessible-role: none;
-    }
-}
-
-// A column of fields, with the form spacing between them.
-export component Form inherits VerticalLayout {
-    spacing: Tokens.space-4;
-    alignment: start;
 }

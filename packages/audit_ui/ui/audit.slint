@@ -14,12 +14,13 @@ import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slin
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Data
@@ -109,7 +110,7 @@ export global AuditPanel {
     in-out property <string> before;
 
     // Saved filters: the choices, the one picked, and the name typed for a new one.
-    in property <[SelectOption]> saved;
+    in property <[SelectItem]> saved;
     in-out property <string> saved-picked;
     in-out property <string> saved-name;
 
@@ -206,100 +207,100 @@ export component AuditFilterBar inherits VerticalLayout {
 
     HorizontalLayout {
         spacing: Tokens.space-2;
-        Field {
+        FormField {
             label: @tr("Area");
             horizontal-stretch: 1;
             Input {
-                text <=> root.area;
+                value <=> root.area;
                 placeholder: @tr("for example drive-admin");
-                accessible-name: @tr("Area");
-                submitted => { root.apply(); }
+                aria-label: @tr("Area");
+                submit => { root.apply(); }
             }
         }
-        Field {
+        FormField {
             label: @tr("Action");
             horizontal-stretch: 1;
             Input {
-                text <=> root.action;
+                value <=> root.action;
                 placeholder: @tr("for example tag.create");
-                accessible-name: @tr("Action");
-                submitted => { root.apply(); }
+                aria-label: @tr("Action");
+                submit => { root.apply(); }
             }
         }
-        Field {
+        FormField {
             label: @tr("Actor");
             horizontal-stretch: 1;
             Input {
-                text <=> root.actor;
+                value <=> root.actor;
                 placeholder: @tr("user id (UUID)");
-                accessible-name: @tr("Actor");
-                submitted => { root.apply(); }
+                aria-label: @tr("Actor");
+                submit => { root.apply(); }
             }
         }
-        Field {
+        FormField {
             label: @tr("Scope");
             horizontal-stretch: 1;
             Input {
-                text <=> root.scope;
+                value <=> root.scope;
                 placeholder: @tr("for example org:org");
-                accessible-name: @tr("Scope");
-                submitted => { root.apply(); }
+                aria-label: @tr("Scope");
+                submit => { root.apply(); }
             }
         }
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
-        Field {
+        FormField {
             label: @tr("Target kind");
             horizontal-stretch: 1;
             Input {
-                text <=> root.target-kind;
+                value <=> root.target-kind;
                 placeholder: @tr("for example file");
-                accessible-name: @tr("Target kind");
-                submitted => { root.apply(); }
+                aria-label: @tr("Target kind");
+                submit => { root.apply(); }
             }
         }
-        Field {
+        FormField {
             label: @tr("Target id");
             horizontal-stretch: 1;
             Input {
-                text <=> root.target-id;
+                value <=> root.target-id;
                 placeholder: @tr("the target's id");
-                accessible-name: @tr("Target id");
-                submitted => { root.apply(); }
+                aria-label: @tr("Target id");
+                submit => { root.apply(); }
             }
         }
-        Field {
+        FormField {
             label: @tr("Search");
             horizontal-stretch: 1;
             Input {
-                text <=> root.query;
+                value <=> root.query;
                 placeholder: @tr("text in the detail");
-                accessible-name: @tr("Search");
-                submitted => { root.apply(); }
+                aria-label: @tr("Search");
+                submit => { root.apply(); }
             }
         }
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
-        Field {
+        FormField {
             label: @tr("After");
             horizontal-stretch: 1;
             Input {
-                text <=> root.after;
+                value <=> root.after;
                 placeholder: @tr("2026-12-01T00:00:00Z");
-                accessible-name: @tr("After");
-                submitted => { root.apply(); }
+                aria-label: @tr("After");
+                submit => { root.apply(); }
             }
         }
-        Field {
+        FormField {
             label: @tr("Before");
             horizontal-stretch: 1;
             Input {
-                text <=> root.before;
+                value <=> root.before;
                 placeholder: @tr("2026-12-08T00:00:00Z");
-                accessible-name: @tr("Before");
-                submitted => { root.apply(); }
+                aria-label: @tr("Before");
+                submit => { root.apply(); }
             }
         }
     }
@@ -329,7 +330,7 @@ export component AuditFilterBar inherits VerticalLayout {
 
 // The saved filters: a dropdown of the names, the name for a new one, and Save and Delete.
 export component AuditSavedFilters inherits HorizontalLayout {
-    in property <[SelectOption]> options;
+    in property <[SelectItem]> options;
     in-out property <string> picked;
     in-out property <string> name;
     callback apply-picked(string);
@@ -341,15 +342,15 @@ export component AuditSavedFilters inherits HorizontalLayout {
 
     Select {
         value <=> root.picked;
-        options: root.options;
+        items: root.options;
         placeholder: @tr("Saved filters");
-        accessible-name: @tr("Saved filters");
-        changed(choice) => { root.apply-picked(choice); }
+        aria-label: @tr("Saved filters");
+        update-value(choice) => { root.apply-picked(choice); }
     }
     Input {
-        text <=> root.name;
+        value <=> root.name;
         placeholder: @tr("Name for this filter");
-        accessible-name: @tr("Name for this filter");
+        aria-label: @tr("Name for this filter");
     }
     Button {
         label: @tr("Save filter");
@@ -413,11 +414,14 @@ export component AuditVerifyPanel inherits VerticalLayout {
             click => { root.verify(); }}
     }
     if root.known : Banner {
-        tone: root.ok ? BannerTone.success : BannerTone.danger;
+        color: root.ok ? UiPalette.success : UiPalette.error;
         title: root.ok ? @tr("The chain is intact") : @tr("The chain is broken");
-        description: root.ok
-            ? "\{root.checked} events checked."
-            : "\{root.checked} events checked. The first bad event is number \{root.bad-seq}.";
+        Text {
+            text: root.ok
+                ? "\{root.checked} events checked."
+                : "\{root.checked} events checked. The first bad event is number \{root.bad-seq}.";
+            wrap: word-wrap;
+        }
     }
 }
 
@@ -778,28 +782,28 @@ export component AuditRetentionEditor inherits VerticalLayout {
             overflow: elide;
         }
         days-input := Input {
-            text: row.days;
+            value: row.days;
             placeholder: @tr("keep forever");
-            accessible-name: @tr("Days to keep");
+            aria-label: @tr("Days to keep");
         }
         Button {
             label: @tr("Save");
-            click => { root.set-days(row.area, days-input.text); }}
+            click => { root.set-days(row.area, days-input.value); }}
     }
     HorizontalLayout {
         spacing: Tokens.space-2;
         new-area := Input {
             horizontal-stretch: 2;
             placeholder: @tr("area, or * for every area");
-            accessible-name: @tr("Area");
+            aria-label: @tr("Area");
         }
         new-days := Input {
             placeholder: @tr("days");
-            accessible-name: @tr("Days to keep");
+            aria-label: @tr("Days to keep");
         }
         Button {
             label: @tr("Set retention");
-            click => { root.set-days(new-area.text, new-days.text); }}
+            click => { root.set-days(new-area.value, new-days.value); }}
     }
 }
 
@@ -843,22 +847,22 @@ export component AuditRulesEditor inherits VerticalLayout {
             overflow: elide;
         }
         Switch {
-            text: @tr("On");
-            accessible-name: @tr("On");
+            label: @tr("On");
+            aria-label: @tr("On");
             checked: rule.enabled;
-            changed(on) => { root.toggled(rule.id, on); }
+            update-checked(on) => { root.toggled(rule.id, on); }
         }
         Button {
             label: @tr("Edit");
             variant: ButtonVariant.ghost;
             click => {
                 root.editing-id = rule.id;
-                rule-name.text = rule.name;
-                rule-area.text = rule.area;
-                rule-action.text = rule.action;
-                rule-actor.text = rule.actor;
-                rule-count.text = "\{rule.count}";
-                rule-window.text = "\{rule.window-minutes}";
+                rule-name.value = rule.name;
+                rule-area.value = rule.area;
+                rule-action.value = rule.action;
+                rule-actor.value = rule.actor;
+                rule-count.value = "\{rule.count}";
+                rule-window.value = "\{rule.window-minutes}";
             }}
         Button {
             label: @tr("Remove");
@@ -870,34 +874,34 @@ export component AuditRulesEditor inherits VerticalLayout {
         rule-name := Input {
             horizontal-stretch: 2;
             placeholder: @tr("name");
-            accessible-name: @tr("Rule name");
+            aria-label: @tr("Rule name");
         }
         rule-area := Input {
             placeholder: @tr("area");
-            accessible-name: @tr("Area");
+            aria-label: @tr("Area");
         }
         rule-action := Input {
             placeholder: @tr("action");
-            accessible-name: @tr("Action");
+            aria-label: @tr("Action");
         }
         rule-actor := Input {
             placeholder: @tr("actor id");
-            accessible-name: @tr("Actor");
+            aria-label: @tr("Actor");
         }
         rule-count := Input {
-            text: "5";
+            value: "5";
             placeholder: @tr("count");
-            accessible-name: @tr("Count");
+            aria-label: @tr("Count");
         }
         rule-window := Input {
-            text: "10";
+            value: "10";
             placeholder: @tr("minutes");
-            accessible-name: @tr("Window in minutes");
+            aria-label: @tr("Window in minutes");
         }
         Button {
             label: root.editing-id == "" ? @tr("Add rule") : @tr("Save rule");
             click => {
-                root.save(root.editing-id, rule-name.text, rule-area.text, rule-action.text, rule-actor.text, rule-count.text, rule-window.text);
+                root.save(root.editing-id, rule-name.value, rule-area.value, rule-action.value, rule-actor.value, rule-count.value, rule-window.value);
             }}
         Button {
             label: @tr("Clear");
@@ -905,12 +909,12 @@ export component AuditRulesEditor inherits VerticalLayout {
             visible: root.editing-id != "";
             click => {
                 root.editing-id = "";
-                rule-name.text = "";
-                rule-area.text = "";
-                rule-action.text = "";
-                rule-actor.text = "";
-                rule-count.text = "5";
-                rule-window.text = "10";
+                rule-name.value = "";
+                rule-area.value = "";
+                rule-action.value = "";
+                rule-actor.value = "";
+                rule-count.value = "5";
+                rule-window.value = "10";
             }}
     }
 }
@@ -947,21 +951,21 @@ export component AuditSchedulesEditor inherits VerticalLayout {
             overflow: elide;
         }
         Switch {
-            text: @tr("On");
-            accessible-name: @tr("On");
+            label: @tr("On");
+            aria-label: @tr("On");
             checked: schedule.enabled;
-            changed(on) => { root.toggled(schedule.id, on); }
+            update-checked(on) => { root.toggled(schedule.id, on); }
         }
         Button {
             label: @tr("Edit");
             variant: ButtonVariant.ghost;
             click => {
                 root.editing-id = schedule.id;
-                schedule-name.text = schedule.name;
-                schedule-format.text = schedule.format;
-                schedule-cadence.text = schedule.cadence;
-                schedule-drive.text = schedule.drive-id;
-                schedule-folder.text = schedule.folder-id;
+                schedule-name.value = schedule.name;
+                schedule-format.value = schedule.format;
+                schedule-cadence.value = schedule.cadence;
+                schedule-drive.value = schedule.drive-id;
+                schedule-folder.value = schedule.folder-id;
             }}
         Button {
             label: @tr("Remove");
@@ -973,32 +977,32 @@ export component AuditSchedulesEditor inherits VerticalLayout {
         schedule-name := Input {
             horizontal-stretch: 2;
             placeholder: @tr("name");
-            accessible-name: @tr("Schedule name");
+            aria-label: @tr("Schedule name");
         }
         schedule-format := Input {
-            text: "csv";
+            value: "csv";
             placeholder: @tr("csv, jsonl, xlsx or pdf");
-            accessible-name: @tr("Format");
+            aria-label: @tr("Format");
         }
         schedule-cadence := Input {
-            text: "weekly";
+            value: "weekly";
             placeholder: @tr("daily, weekly or monthly");
-            accessible-name: @tr("Cadence");
+            aria-label: @tr("Cadence");
         }
         schedule-drive := Input {
             horizontal-stretch: 2;
             placeholder: @tr("drive id");
-            accessible-name: @tr("Drive id");
+            aria-label: @tr("Drive id");
         }
         schedule-folder := Input {
             horizontal-stretch: 2;
             placeholder: @tr("folder id (blank for the root)");
-            accessible-name: @tr("Folder id");
+            aria-label: @tr("Folder id");
         }
         Button {
             label: root.editing-id == "" ? @tr("Add schedule") : @tr("Save schedule");
             click => {
-                root.save(root.editing-id, schedule-name.text, schedule-format.text, schedule-cadence.text, schedule-drive.text, schedule-folder.text);
+                root.save(root.editing-id, schedule-name.value, schedule-format.value, schedule-cadence.value, schedule-drive.value, schedule-folder.value);
             }}
         Button {
             label: @tr("Clear");
@@ -1006,11 +1010,11 @@ export component AuditSchedulesEditor inherits VerticalLayout {
             visible: root.editing-id != "";
             click => {
                 root.editing-id = "";
-                schedule-name.text = "";
-                schedule-format.text = "csv";
-                schedule-cadence.text = "weekly";
-                schedule-drive.text = "";
-                schedule-folder.text = "";
+                schedule-name.value = "";
+                schedule-format.value = "csv";
+                schedule-cadence.value = "weekly";
+                schedule-drive.value = "";
+                schedule-folder.value = "";
             }}
     }
 }
@@ -1024,15 +1028,15 @@ export component AuditPurgeRow inherits HorizontalLayout {
     purge-area := Input {
         horizontal-stretch: 2;
         placeholder: @tr("area, or * for every area");
-        accessible-name: @tr("Area to purge");
+        aria-label: @tr("Area to purge");
     }
     purge-days := Input {
         placeholder: @tr("older than this many days");
-        accessible-name: @tr("Days");
+        aria-label: @tr("Days");
     }
     Button {
         label: @tr("Purge");
         variant: ButtonVariant.solid;
         color: UiPalette.error;
-        click => { root.purge(purge-area.text, purge-days.text); }}
+        click => { root.purge(purge-area.value, purge-days.value); }}
 }

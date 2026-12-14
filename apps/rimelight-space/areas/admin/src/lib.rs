@@ -71,7 +71,7 @@ pub trait AdminCompany {
 /// Expands, in the app crate, the admin window glue: the trait implementations of the four pages and of [`AdminCompany`] for
 /// the generated window, and the `admin_glue` helpers (load state, select options, table rows and columns, models).
 ///
-/// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectOption`, `TableColumn`,
+/// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectItem`, `TableColumn`,
 /// `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUserRow`, `AdminUsersState`, `AdminRolesState`, `RolePerson`,
 /// `AdminTypesTagsState`, `TypeRow` and `AreaRow`.
 ///
@@ -80,7 +80,7 @@ pub trait AdminCompany {
 #[macro_export]
 macro_rules! wire_admin {
     (
-        $AppWindow:ident, $PageLoadState:ident, $SelectOption:ident, $TableColumn:ident, $TableDataRow:ident, $CalendarDay:ident,
+        $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $TableColumn:ident, $TableDataRow:ident, $CalendarDay:ident,
         $AdminRow:ident, $AdminOrgState:ident, $AdminUserRow:ident, $AdminUsersState:ident, $AdminRolesState:ident,
         $RolePerson:ident, $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident,
         $AdminMailInboxRow:ident, $AdminMailAliasRow:ident, $AdminMailTeamPick:ident, $AdminMailState:ident $(,)?
@@ -91,7 +91,7 @@ macro_rules! wire_admin {
             #[allow(unused_imports)]
             use super::*;
             $crate::space_page_kit::load_glue!($PageLoadState);
-            $crate::space_page_kit::picker_glue!($SelectOption);
+            $crate::space_page_kit::picker_glue!($SelectItem);
             $crate::space_page_kit::table_glue!($TableColumn, $TableDataRow);
 
             /// A plain list as the window's model.

@@ -8,15 +8,16 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody, Confirm } from "@rimelight_ui/components/modal.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 // One inbox row. `summary` is the kind, display name, owner or teams, and status.
 export struct AdminMailInboxRow {
@@ -49,7 +50,7 @@ export global AdminMailState {
     in-out property <bool> denied;
     in-out property <[AdminMailInboxRow]> inboxes;
     in-out property <[AdminMailAliasRow]> aliases;
-    in-out property <[SelectOption]> targets;
+    in-out property <[SelectItem]> targets;
     in-out property <[AdminMailTeamPick]> team-picks;
     in-out property <bool> saving;
     in-out property <bool> create-inbox-open;
@@ -315,36 +316,42 @@ export component AdminMailPage inherits Rectangle {
             alignment: start;
 
             if AdminMailState.dialog-error != "" : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: AdminMailState.dialog-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Could not save";
-                description: AdminMailState.dialog-error;
             }
-            Field {
+            FormField {
                 label: "Address";
                 required: true;
                 Input {
-                    text <=> AdminMailState.form-address;
-                    accessible-name: "Inbox address";
+                    value <=> AdminMailState.form-address;
+                    aria-label: "Inbox address";
                 }
             }
-            Field {
+            FormField {
                 label: "Display name";
                 required: true;
                 Input {
-                    text <=> AdminMailState.form-name;
-                    accessible-name: "Inbox display name";
+                    value <=> AdminMailState.form-name;
+                    aria-label: "Inbox display name";
                 }
             }
-            Field {
+            FormField {
                 label: "Teams";
                 VerticalLayout {
                     spacing: Tokens.space-1;
                     alignment: start;
                     for pick in AdminMailState.team-picks : Checkbox {
-                        text: pick.name;
-                        accessible-name: "Team " + pick.name;
-                        check-state: pick.on ? CheckState.checked : CheckState.unchecked;
-                        changed(on) => {
+                        label: pick.name;
+                        aria-label: "Team " + pick.name;
+                        checked: pick.on ? CheckState.checked : CheckState.unchecked;
+                        update-checked(on) => {
                             AdminMailState.toggle-team(pick.id);
                         }
                     }
@@ -392,9 +399,15 @@ export component AdminMailPage inherits Rectangle {
             alignment: start;
 
             if AdminMailState.dialog-error != "" : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: AdminMailState.dialog-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Could not save";
-                description: AdminMailState.dialog-error;
             }
             if !AdminMailState.form-shared : Text {
                 text: "Owner: " + AdminMailState.form-owner + ". A person's inbox is archived when they are removed, so only its name can change here.";
@@ -404,32 +417,32 @@ export component AdminMailPage inherits Rectangle {
                 font-size: Type.caption.size;
                 font-weight: Type.caption.weight;
             }
-            Field {
+            FormField {
                 label: "Address";
                 Input {
-                    text: AdminMailState.form-address;
-                    read-only: true;
-                    accessible-name: "Inbox address";
+                    value: AdminMailState.form-address;
+                    readonly: true;
+                    aria-label: "Inbox address";
                 }
             }
-            Field {
+            FormField {
                 label: "Display name";
                 required: true;
                 Input {
-                    text <=> AdminMailState.form-name;
-                    accessible-name: "Inbox display name";
+                    value <=> AdminMailState.form-name;
+                    aria-label: "Inbox display name";
                 }
             }
-            if AdminMailState.form-shared : Field {
+            if AdminMailState.form-shared : FormField {
                 label: "Teams";
                 VerticalLayout {
                     spacing: Tokens.space-1;
                     alignment: start;
                     for pick in AdminMailState.team-picks : Checkbox {
-                        text: pick.name;
-                        accessible-name: "Team " + pick.name;
-                        check-state: pick.on ? CheckState.checked : CheckState.unchecked;
-                        changed(on) => {
+                        label: pick.name;
+                        aria-label: "Team " + pick.name;
+                        checked: pick.on ? CheckState.checked : CheckState.unchecked;
+                        update-checked(on) => {
                             AdminMailState.toggle-team(pick.id);
                         }
                     }
@@ -499,26 +512,32 @@ export component AdminMailPage inherits Rectangle {
             alignment: start;
 
             if AdminMailState.dialog-error != "" : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: AdminMailState.dialog-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Could not save";
-                description: AdminMailState.dialog-error;
             }
-            Field {
+            FormField {
                 label: "Address";
                 required: true;
                 Input {
-                    text <=> AdminMailState.form-address;
-                    accessible-name: "Alias address";
+                    value <=> AdminMailState.form-address;
+                    aria-label: "Alias address";
                 }
             }
-            Field {
+            FormField {
                 label: "Delivers to";
                 required: true;
                 Select {
                     value <=> AdminMailState.form-target;
-                    options: AdminMailState.targets;
+                    items: AdminMailState.targets;
                     placeholder: "Choose an active inbox";
-                    accessible-name: "Delivers to";
+                    aria-label: "Delivers to";
                 }
             }
             HorizontalLayout {
@@ -561,18 +580,24 @@ export component AdminMailPage inherits Rectangle {
             alignment: start;
 
             if AdminMailState.dialog-error != "" : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: AdminMailState.dialog-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Could not save";
-                description: AdminMailState.dialog-error;
             }
-            Field {
+            FormField {
                 label: "Delivers to";
                 required: true;
                 Select {
                     value <=> AdminMailState.form-target;
-                    options: AdminMailState.targets;
+                    items: AdminMailState.targets;
                     placeholder: "Choose an active inbox";
-                    accessible-name: "Delivers to";
+                    aria-label: "Delivers to";
                 }
             }
             HorizontalLayout {

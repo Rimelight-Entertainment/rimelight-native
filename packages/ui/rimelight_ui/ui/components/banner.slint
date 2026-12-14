@@ -1,125 +1,205 @@
-// Banner (S8). An inline message bar in the page flow. It is not modal, does not float and takes no
-// focus of its own: its action and dismiss buttons are ordinary buttons in page order (Tab reaches them, Enter and Space
-// activate them). Drawn from the status tokens, the same as the Toast.
+// Banner (tier 1; spec packages/design/spec/components/Banner.json). An inline message strip in the page flow. It is not modal
+// and does not float. Its action and close buttons are ordinary buttons in page order (Tab reaches them, Enter and Space
+// activate them). The look comes from the theme slots "root", "container", "center", "right", "icon", "title", "actions" and
+// "close" through Ui.box and Ui.text, for the `color` palette. The utility string `class` applies to the root slot, and `ui`
+// (BannerUi) adds a string per slot.
 //
-// Layout. A tone icon, then a column with the title, the optional description, and the optional buttons under the text (the
-// action first, then the dismiss). The bar takes the width its parent gives it (horizontal-stretch 1),
-// so the caller sets the width: full width by default, or a fixed width for an inline bar. The text wraps inside the bar, so it
-// reads at phone width. `compact` uses less padding and the label style for the title.
+// Layout. An optional `icon`, then the content column (the `title`, then the `children` body), and on the right the
+// `trailing` slot, the action buttons and the close control. The strip takes the width its parent gives it
+// (horizontal-stretch 1), and the text wraps inside it.
 //
-// The banner does not hide itself. Its dismiss button calls `dismiss-clicked`, and the caller removes the banner from the page.
+// The banner does not hide itself. The close control fires `dismiss`, and the caller removes the banner from the page.
+// The Slint banner is never a link (the web `href` is web only).
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
-import { Type } from "../typography.slint";
+import { UiPalette, Size, ButtonVariant, ButtonShape, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { ActionButton, BannerUi } from "@rimelight_design/generated/structs.slint";
 import { Button } from "button.slint";
 
-export enum BannerTone { neutral, success, warning, danger, info }
-
-export component Banner inherits Rectangle {
-    // The tone: colours and icon.
-    in property <BannerTone> tone: BannerTone.neutral;
+export component Banner {
+    // Title of the strip. When empty, the children are the title.
     in property <string> title;
-    // "" means no description.
-    in property <string> description;
-    // "" means no action button. The caller's label.
-    in property <string> action-label;
-    // "" means no dismiss button. The caller's label.
-    in property <string> dismiss-label;
-    // Less padding and the label style for the title, for a bar in a dense page.
-    in property <bool> compact: false;
+    // Icon before the title, looked up by Icons.icon-for. Empty means none.
+    in property <string> icon;
+    // Intent colour: the palette picks the surface, border and text from the theme.
+    in property <UiPalette> color: UiPalette.primary;
+    // Shows the close control and allows dismissal.
+    in property <bool> dismissible: false;
+    // Icon of the close control, looked up by Icons.icon-for.
+    in property <string> close-icon: "x";
+    // Disables the close control.
+    in property <bool> disabled: false;
+    // Accessible name. Empty uses the title.
+    in property <string> aria-label;
+    // Action buttons before the close control. Each is pressed through `action`, with its `value`.
+    in property <[ActionButton]> actions;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <BannerUi> ui;
 
-    // Runs once per click or Enter on the action button.
-    callback action-clicked();
-    // Runs once per click or Enter on the dismiss button. The caller removes the banner.
-    callback dismiss-clicked();
+    // Fired by the close control.
+    callback dismiss();
+    // Fired by a click, Enter or Space on an action button, with the button's value.
+    callback action(string);
 
-    property <color> tone-surface: root.tone == BannerTone.success ? Tokens.status-success-surface
-        : root.tone == BannerTone.warning ? Tokens.status-warning-surface
-        : root.tone == BannerTone.danger ? Tokens.status-danger-surface
-        : root.tone == BannerTone.info ? Tokens.status-info-surface
-        : Tokens.status-neutral-surface;
-    property <color> tone-border: root.tone == BannerTone.success ? Tokens.status-success-border
-        : root.tone == BannerTone.warning ? Tokens.status-warning-border
-        : root.tone == BannerTone.danger ? Tokens.status-danger-border
-        : root.tone == BannerTone.info ? Tokens.status-info-border
-        : Tokens.status-neutral-border;
-    property <color> tone-text: root.tone == BannerTone.success ? Tokens.status-success-text-on-surface
-        : root.tone == BannerTone.warning ? Tokens.status-warning-text-on-surface
-        : root.tone == BannerTone.danger ? Tokens.status-danger-text-on-surface
-        : root.tone == BannerTone.info ? Tokens.status-info-text-on-surface
-        : Tokens.status-neutral-text-on-surface;
-    property <image> tone-icon: root.tone == BannerTone.success ? Icons.circle-check
-        : root.tone == BannerTone.warning ? Icons.triangle-alert
-        : root.tone == BannerTone.danger ? Icons.circle-x
-        : root.tone == BannerTone.info ? Icons.info
-        : Icons.bell;
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
 
+    // An action's variant, as the button draws it (the two enums name the same six looks).
+    pure function button-variant(v: ActionButtonVariant) -> ButtonVariant {
+        if (v == ActionButtonVariant.solid) { return ButtonVariant.solid; }
+        if (v == ActionButtonVariant.outline) { return ButtonVariant.outline; }
+        if (v == ActionButtonVariant.soft) { return ButtonVariant.soft; }
+        if (v == ActionButtonVariant.subtle) { return ButtonVariant.subtle; }
+        if (v == ActionButtonVariant.ghost) { return ButtonVariant.ghost; }
+        return ButtonVariant.link;
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "color=" + root.palette-name(root.color);
+
+    // A banner takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("banner", "root", root.variant-key, root.ui.root + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> container-style: Ui.box("banner", "container", root.variant-key, root.ui.container, root.rest, root.rest, Ui.env);
+    property <BoxStyle> center-style: Ui.box("banner", "center", root.variant-key, root.ui.center, root.rest, root.rest, Ui.env);
+    property <BoxStyle> right-style: Ui.box("banner", "right", root.variant-key, root.ui.right, root.rest, root.rest, Ui.env);
+    property <BoxStyle> actions-style: Ui.box("banner", "actions", root.variant-key, root.ui.actions, root.rest, root.rest, Ui.env);
+    // Text and icons inherit from the root slot, so the root's strings come first.
+    property <UiTextStyle> title-style: Ui.text("banner", "title", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.title, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> icon-style: Ui.text("banner", "icon", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.icon, root.rest, root.rest, Ui.env);
+
+    accessible-role: text;
+    accessible-label: root.aria-label != "" ? root.aria-label : root.title;
+
+    // The strip takes the parent's width and the height of its row.
     horizontal-stretch: 1;
-    height: content.preferred-height;
-    background: root.tone-surface;
-    border-color: root.tone-border;
-    border-width: 1px;
-    border-radius: Tokens.radius-surface;
-    accessible-role: none;
+    height: row.preferred-height;
 
-    content := HorizontalLayout {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        padding-top: root.compact ? Tokens.space-1 : Tokens.space-3;
-        padding-bottom: root.compact ? Tokens.space-1 : Tokens.space-3;
-        padding-left: root.compact ? Tokens.space-2 : Tokens.space-4;
-        padding-right: root.compact ? Tokens.space-2 : Tokens.space-4;
-        spacing: Tokens.space-3;
+    // The leading slot: empty by default, so it takes no room until the caller fills it.
+    slot leading << leading-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
 
-        Image {
-            width: 16px;
-            height: 16px;
-            y: 2px;
-            source: root.tone-icon;
-            colorize: root.tone-text;
-            accessible-role: none;
+    // The trailing slot: empty by default.
+    slot trailing << trailing-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    // The action buttons, one per entry of `actions`. Empty when there are none.
+    slot actions << actions-default := HorizontalLayout {
+        spacing: actions-style.spacing;
+
+        for action in root.actions : Button {
+            label: action.label;
+            icon: action.icon;
+            color: action.color;
+            variant: root.button-variant(action.variant);
+            size: Size.xs;
+            href: action.href;
+            click => { root.action(action.value); }
         }
+    }
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: Tokens.space-1;
+    // The close control. It is only drawn when `dismissible`, and takes no room otherwise.
+    slot close << close-default := Rectangle {
+        visible: root.dismissible;
+        width: self.visible ? close-button.preferred-width : 0px;
+        height: self.visible ? close-button.preferred-height : 0px;
 
-            Text {
-                text: root.title;
-                color: root.tone-text;
-                font-family: root.compact ? Type.label.family : Type.body-strong.family;
-                font-size: root.compact ? Type.label.size : Type.body-strong.size;
-                font-weight: root.compact ? Type.label.weight : Type.body-strong.weight;
-                wrap: word-wrap;
-                accessible-role: text;
-                accessible-label: root.title;
+        close-button := Button {
+            icon: root.close-icon;
+            variant: ButtonVariant.ghost;
+            shape: ButtonShape.square;
+            size: Size.md;
+            disabled: root.disabled;
+            aria-label: UiStrings.banner-close;
+            class: root.ui.close;
+            click => { root.dismiss(); }
+        }
+    }
+
+    box := Rectangle {
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        width: parent.width;
+        height: parent.height;
+
+        row := HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding-left: root-style.padding-left;
+            padding-top: root-style.padding-top;
+            padding-right: root-style.padding-right;
+            padding-bottom: root-style.padding-bottom;
+            spacing: container-style.spacing;
+
+            leading {}
+
+            if root.icon != "" : icon-image := Image {
+                source: Icons.icon-for(root.icon);
+                colorize: icon-style.color;
+                width: Tokens.icon-small;
+                height: Tokens.icon-small;
             }
 
-            if root.description != "" : Text {
-                text: root.description;
-                color: Tokens.text-primary;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
-                wrap: word-wrap;
+            // The content column: the title, then the children.
+            column := VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: center-style.spacing;
+                alignment: center;
+
+                if root.title != "" : Text {
+                    text: root.title;
+                    visible: title-style.visible;
+                    font-family: title-style.font-family;
+                    font-italic: title-style.font-italic;
+                    color: title-style.color;
+                    font-size: title-style.font-size;
+                    line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+                    font-weight: title-style.font-weight;
+                    letter-spacing: title-style.letter-spacing;
+                    wrap: word-wrap;
+                    overflow: title-style.overflow;
+                    horizontal-alignment: left;
+                    accessible-role: text;
+                    accessible-label: root.title;
+                }
+
+                @children
             }
 
-            if root.action-label != "" || root.dismiss-label != "" : HorizontalLayout {
-                alignment: start;
-                spacing: Tokens.space-2;
+            right := HorizontalLayout {
+                spacing: right-style.spacing;
+                alignment: end;
 
-                if root.action-label != "" : Button {
-                    label: root.action-label;
-                    size: Size.sm;
-                    click => { root.action-clicked(); }}
-
-                if root.dismiss-label != "" : Button {
-                    label: root.dismiss-label;
-                    variant: ButtonVariant.ghost;
-                    size: Size.sm;
-                    click => { root.dismiss-clicked(); }}
+                trailing {}
+                actions {}
+                close {}
             }
         }
     }

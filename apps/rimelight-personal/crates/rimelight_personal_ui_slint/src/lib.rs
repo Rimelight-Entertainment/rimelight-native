@@ -25,8 +25,8 @@ pub use generated::{AppWindow, SidebarItem, SidebarKind, ThemeChoice, Tokens};
 use generated::{
     AvatarItem, CanvasAssetRow, CanvasGuide, CanvasHierarchyRow, CanvasItemView, CanvasListState,
     CanvasMenuPanel, CanvasMenuRow, CanvasPeer, CanvasPeerBox, CanvasPopout, CanvasState,
-    CanvasVideoControl, CanvasWindowItem, PageLoadState, SelectOption, ShortcutItem,
-    ShortcutSection, TableColumn, TableDataRow,
+    CanvasVideoControl, CanvasWindowItem, PageLoadState, SelectItem, ShortcutItem, ShortcutSection,
+    TableColumn, TableDataRow,
 };
 
 // The canvas window glue (packages/canvas_ui): the canvas page, its pop-out window and the canvas list, for this window. Its
@@ -49,6 +49,6 @@ canvas_ui::wire_canvas!(
     CanvasListState,
     TableColumn,
     TableDataRow,
-    SelectOption,
+    SelectItem,
     AvatarItem,
 );

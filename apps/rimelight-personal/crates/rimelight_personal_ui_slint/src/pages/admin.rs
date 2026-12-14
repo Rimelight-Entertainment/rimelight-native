@@ -22,7 +22,7 @@ use slint::{ComponentHandle as _, ModelRc, VecModel};
 use crate::AppWindow;
 use crate::generated::{
     AdminState, AuditBucketItem, AuditEventItem, AuditPanel, AuditRetentionItem, AuditRowItem,
-    AuditRuleItem, AuditScheduleItem, DriveTagItem, SelectOption,
+    AuditRuleItem, AuditScheduleItem, DriveTagItem, SelectItem,
 };
 
 /// The tags collection, as an origin-rooted path (`PersonalOriginTransport` drops the `/api` prefix when it sends it).

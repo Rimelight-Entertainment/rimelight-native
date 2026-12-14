@@ -18,7 +18,6 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
 import { ScrollArea, ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
 export { TreeRow }
@@ -347,12 +346,14 @@ export component DriveToolbar inherits VerticalLayout {
     HorizontalLayout {
         spacing: Tokens.space-2;
 
-        Search {
+        Input {
             horizontal-stretch: 1;
-            text <=> root.query;
+            leading-icon: "search";
+            clearable: true;
+            value <=> root.query;
             placeholder: @tr("Search this drive");
-            accessible-name: @tr("Search this drive");
-            changed(value) => { root.query-changed(value); }
+            aria-label: @tr("Search this drive");
+            update-value(value) => { root.query-changed(value); }
         }
         Button {
             label: @tr("New folder");
@@ -1176,10 +1177,10 @@ export component DriveInspector inherits HorizontalLayout {
 
                         Input {
                             placeholder: @tr("Comma-separated tags");
-                            accessible-name: @tr("Tags");
-                            enabled: root.can-tag;
-                            text <=> root.tag-draft;
-                            submitted(value) => { root.save-tags-requested(value); }
+                            aria-label: @tr("Tags");
+                            disabled: !(root.can-tag);
+                            value <=> root.tag-draft;
+                            submit(value) => { root.save-tags-requested(value); }
                         }
                         Button {
                             label: @tr("Save tags");
@@ -1190,11 +1191,11 @@ export component DriveInspector inherits HorizontalLayout {
 
                     // Public link.
                     if root.kind == "file" : Switch {
-                        text: @tr("Public link");
-                        accessible-name: @tr("Public link");
+                        label: @tr("Public link");
+                        aria-label: @tr("Public link");
                         checked: root.is-public;
-                        enabled: !root.busy && root.can-public-link;
-                        changed(value) => { root.public-changed-requested(value); }
+                        disabled: !(!root.busy && root.can-public-link);
+                        update-checked(value) => { root.public-changed-requested(value); }
                     }
                     if root.kind == "file" && root.is-public && root.public-url != "" : HorizontalLayout {
                         spacing: Tokens.space-2;
@@ -1504,9 +1505,9 @@ export component DriveDialogs inherits Rectangle {
         ModalBody {
             Input {
                 placeholder: @tr("Name");
-                accessible-name: @tr("Name");
-                text <=> root.name-draft;
-                submitted(value) => { root.submit-requested(value); }
+                aria-label: @tr("Name");
+                value <=> root.name-draft;
+                submit(value) => { root.submit-requested(value); }
             }
         }
 
@@ -1545,9 +1546,9 @@ export component DriveDialogs inherits Rectangle {
                 click => { root.accept-suggestion-requested(); }}
             Input {
                 placeholder: @tr("New name");
-                accessible-name: @tr("New name");
-                text <=> root.name-draft;
-                submitted(value) => { root.submit-requested(value); }
+                aria-label: @tr("New name");
+                value <=> root.name-draft;
+                submit(value) => { root.submit-requested(value); }
             }
         }
 

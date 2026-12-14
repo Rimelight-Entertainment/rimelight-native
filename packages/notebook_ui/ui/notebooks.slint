@@ -9,13 +9,12 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ButtonActiveVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
@@ -108,11 +107,14 @@ export component NotebooksPage inherits Rectangle {
         spacing: Tokens.space-3;
 
         if root.error != "" : Banner {
-            tone: BannerTone.danger;
+            dismissible: true;
+            color: UiPalette.error;
             title: @tr("Something went wrong");
-            description: root.error;
-            dismiss-label: @tr("Dismiss");
-            dismiss-clicked => { root.dismiss-error-requested(); }
+            Text {
+                text: root.error;
+                wrap: word-wrap;
+            }
+            dismiss => { root.dismiss-error-requested(); }
         }
 
         // The toolbar: the search on the left, the New button on the right.
@@ -120,12 +122,14 @@ export component NotebooksPage inherits Rectangle {
             spacing: Tokens.space-2;
             alignment: space-between;
 
-            Search {
+            Input {
                 min-width: 320px;
+                leading-icon: "search";
+                clearable: true;
                 placeholder: @tr("Search topics");
-                accessible-name: @tr("Search topics");
-                text <=> root.search-text;
-                changed(value) => { root.search-requested(value); }
+                aria-label: @tr("Search topics");
+                value <=> root.search-text;
+                update-value(value) => { root.search-requested(value); }
             }
             Button {
                 label: @tr("New Topic");
@@ -336,9 +340,9 @@ export component NotebooksPage inherits Rectangle {
 
                 Input {
                     placeholder: @tr("Topic title");
-                    accessible-name: @tr("Topic title");
-                    text <=> root.thread-title;
-                    submitted(value) => { root.thread-rename-requested(value); }
+                    aria-label: @tr("Topic title");
+                    value <=> root.thread-title;
+                    submit(value) => { root.thread-rename-requested(value); }
                 }
                 HorizontalLayout {
                     spacing: Tokens.space-2;
@@ -446,12 +450,14 @@ export component NotebooksPage inherits Rectangle {
                                     click => { root.delete-entry-requested(entry.id); }}
                             }
                             if entry.editing : Textarea {
-                                text <=> root.edit-text;
-                                accessible-name: @tr("Edit entry text");
+                                auto-grow: true;
+                                rows: 3;
+                                value <=> root.edit-text;
+                                aria-label: @tr("Edit entry text");
                                 placeholder: @tr("Edit this entry");
                                 submit-on-enter: true;
-                                submitted(value) => { root.edit-save-requested(value); }
-                                cancelled => { root.edit-cancel-requested(); }
+                                submit(value) => { root.edit-save-requested(value); }
+                                cancel => { root.edit-cancel-requested(); }
                             }
                             if entry.editing : HorizontalLayout {
                                 spacing: Tokens.space-2;
@@ -476,9 +482,11 @@ export component NotebooksPage inherits Rectangle {
                 // The add field: the draft stays in the controller until the entry is saved. The app answers its keys (Enter adds
                 // the entry and Shift+Enter a line by default; the Personal app reads them from its keymap).
                 Textarea {
-                    text <=> root.thread-draft;
+                    auto-grow: true;
+                    rows: 3;
+                    value <=> root.thread-draft;
                     placeholder: @tr("Dump something into this topic. Enter to add, Shift+Enter for a new line.");
-                    accessible-name: @tr("New entry");
+                    aria-label: @tr("New entry");
                     key-chord(draft, key, ctrl, alt, shift, meta) => {
                         return root.thread-draft-key(draft, key, ctrl, alt, shift, meta);
                     }
@@ -512,13 +520,15 @@ export component NotebooksPage inherits Rectangle {
 
                 Input {
                     placeholder: @tr("e.g. Homelab, book notes, recipes");
-                    accessible-name: @tr("Topic title");
-                    text <=> root.create-title;
+                    aria-label: @tr("Topic title");
+                    value <=> root.create-title;
                 }
                 Textarea {
-                    text <=> root.create-content;
+                    auto-grow: true;
+                    rows: 3;
+                    value <=> root.create-content;
                     placeholder: @tr("Start the topic with a first thought (optional)");
-                    accessible-name: @tr("First dump");
+                    aria-label: @tr("First dump");
                 }
             }
         }

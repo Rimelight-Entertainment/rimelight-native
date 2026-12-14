@@ -2,7 +2,8 @@
 // AssetsState, which the Rust glue (apps/rimelight-personal/.../pages/storage.rs) fills from the drive controller's view,
 // and every action goes back out through a callback of AssetsState.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import {
     DriveToolbar, DriveFolderTree, DriveGrid, DriveList, DriveInspector, DriveDropOverlay, DriveUsageBar,
     DriveDialogs, DriveFolderItem, DriveFileItem, DriveCrumb, DriveTagOption, DriveRefItem, DriveUploadItem,
@@ -153,10 +154,10 @@ export component AssetsPage inherits VerticalLayout {
     }
 
     if AssetsState.error != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: AssetsState.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { AssetsState.dismiss-error-requested(); }
+        dismissible: true;
+        dismiss => { AssetsState.dismiss-error-requested(); }
     }
 
     if AssetsState.startup-error != "" : Text {

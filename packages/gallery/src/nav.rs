@@ -43,7 +43,7 @@ fn arg(args: &[Value], index: usize) -> Value {
 
 // Select (S6).
 
-/// The Slint options (the markup's `SelectOption` values) as the rules see them.
+/// The Slint options (the markup's `SelectItem` values) as the rules see them.
 fn select_entries(value: &Value) -> Vec<select::Entry> {
     rows(value)
         .iter()
@@ -56,12 +56,12 @@ fn select_entries(value: &Value) -> Vec<select::Entry> {
         .collect()
 }
 
-/// One option value rebuilt from its fields, as the markup reads it (the six fields of `SelectOption`).
+/// One option value rebuilt from its fields, as the markup reads it (the six fields of `SelectItem`).
 fn select_option_copy(option: &Value) -> Value {
     record([
         ("value", Value::String(text(field(option, "value")))),
         ("label", Value::String(text(field(option, "label")))),
-        ("icon", Value::Image(image(field(option, "icon")))),
+        ("icon", Value::String(text(field(option, "icon")))),
         ("badge", Value::String(text(field(option, "badge")))),
         ("disabled", Value::Bool(flag(field(option, "disabled")))),
         ("group", Value::String(text(field(option, "group")))),
@@ -74,7 +74,7 @@ pub fn select_option_value(value: &str, label: &str, disabled: bool) -> Value {
     record([
         ("value", Value::String(value.into())),
         ("label", Value::String(label.into())),
-        ("icon", Value::Image(Image::default())),
+        ("icon", Value::String("".into())),
         ("badge", Value::String("".into())),
         ("disabled", Value::Bool(disabled)),
         ("group", Value::String("".into())),

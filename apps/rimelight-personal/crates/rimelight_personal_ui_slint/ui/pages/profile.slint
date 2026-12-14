@@ -8,7 +8,7 @@ import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { PresenceDot, Presence } from "@rimelight_ui/components/presence-dot.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
@@ -99,32 +99,32 @@ export component ProfileRoute inherits VerticalLayout {
             Section {
                 title: @tr("Account");
 
-                Field {
+                FormField {
                     label: @tr("Display name");
 
                     Input {
-                        text <=> ProfileState.name-draft;
-                        accessible-name: @tr("Display name");
+                        value <=> ProfileState.name-draft;
+                        aria-label: @tr("Display name");
                     }
                 }
-                Field {
+                FormField {
                     label: @tr("Avatar URL");
-                    help: @tr("A link to a picture. Leave it empty to show your initials.");
+                    description: @tr("A link to a picture. Leave it empty to show your initials.");
 
                     Input {
-                        text <=> ProfileState.avatar-draft;
+                        value <=> ProfileState.avatar-draft;
                         placeholder: "https://";
-                        accessible-name: @tr("Avatar URL");
+                        aria-label: @tr("Avatar URL");
                     }
                 }
-                Field {
+                FormField {
                     label: @tr("Email");
-                    help: @tr("Your sign-in email. It is read-only here.");
+                    description: @tr("Your sign-in email. It is read-only here.");
 
                     Input {
-                        text: ProfileState.email;
-                        read-only: true;
-                        accessible-name: @tr("Email");
+                        value: ProfileState.email;
+                        readonly: true;
+                        aria-label: @tr("Email");
                     }
                 }
                 HorizontalLayout {

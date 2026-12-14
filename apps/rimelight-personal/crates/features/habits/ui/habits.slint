@@ -8,9 +8,10 @@ import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
@@ -59,7 +60,7 @@ export component HabitsPage inherits VerticalLayout {
     // Data in.
     in property <[HabitYearTab]> years;
     // The month list. Each value is the month number, 1 to 12.
-    in property <[SelectOption]> month-options;
+    in property <[SelectItem]> month-options;
     // The selected month's number, as text.
     in property <string> month;
     // False when no year exists yet.
@@ -111,11 +112,14 @@ export component HabitsPage inherits VerticalLayout {
     }
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: @tr("Something went wrong");
-        description: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        dismissible: true;
+        dismiss => { root.dismiss-error-requested(); }
+        Text {
+            text: root.error;
+            wrap: word-wrap;
+        }
     }
 
     // The year tabs, then the field that adds a year.
@@ -135,8 +139,8 @@ export component HabitsPage inherits VerticalLayout {
         Input {
             horizontal-stretch: 0;
             placeholder: @tr("Year");
-            accessible-name: @tr("Year");
-            text <=> root.new-year;
+            aria-label: @tr("Year");
+            value <=> root.new-year;
         }
         Button {
             label: @tr("Add year");
@@ -172,9 +176,9 @@ export component HabitsPage inherits VerticalLayout {
 
         Select {
             value: root.month;
-            options: root.month-options;
-            accessible-name: @tr("Month");
-            changed(value) => { root.month-requested(value); }
+            items: root.month-options;
+            aria-label: @tr("Month");
+            update-value(value) => { root.month-requested(value); }
         }
     }
 
@@ -334,8 +338,8 @@ export component HabitsPage inherits VerticalLayout {
 
                     Input {
                         placeholder: @tr("New habit");
-                        accessible-name: @tr("New habit in {}", cat.name);
-                        text <=> habit-draft;
+                        aria-label: @tr("New habit in {}", cat.name);
+                        value <=> habit-draft;
                     }
                     Button {
                         label: @tr("Add habit");
@@ -354,8 +358,8 @@ export component HabitsPage inherits VerticalLayout {
 
                 Input {
                     placeholder: @tr("New category");
-                    accessible-name: @tr("New category");
-                    text <=> root.new-category;
+                    aria-label: @tr("New category");
+                    value <=> root.new-category;
                 }
                 Button {
                     label: @tr("Add category");

@@ -23,18 +23,18 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Error } from "@rimelight_ui/components/error.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size, SeparatorOrientation, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
@@ -192,7 +192,7 @@ export global MailState {
     in-out property <bool> compose-open: false;
     in-out property <MailComposeData> compose;
     // The From choices. Each value is the sender's address; Rust fills this list.
-    in-out property <[SelectOption]> sender-options;
+    in-out property <[SelectItem]> sender-options;
     in-out property <bool> create-open: false;
     in-out property <string> create-address;
     in-out property <string> create-name;
@@ -442,10 +442,10 @@ export component MailPage inherits Rectangle {
         spacing: Tokens.space-2;
 
         if MailState.notice != "" : Banner {
-            tone: BannerTone.info;
+            dismissible: true;
+            color: UiPalette.info;
             title: MailState.notice;
-            dismiss-label: "Dismiss";
-            dismiss-clicked => {
+            dismiss => {
                 MailState.notice-dismissed();
             }
         }
@@ -779,14 +779,16 @@ export component MailPage inherits Rectangle {
                         click => {
                             MailState.refresh();
                         }}
-                    Search {
+                    Input {
                         horizontal-stretch: 1;
-                        text <=> MailState.search;
+                        leading-icon: "search";
+                        clearable: true;
+                        value <=> MailState.search;
                         placeholder: "Search mail";
-                    accessible-name: "Search mail";
-                    changed(text) => {
-                        MailState.search-changed(text);
-                    }
+                        aria-label: "Search mail";
+                        update-value(text) => {
+                            MailState.search-changed(text);
+                        }
                     }
                 }
 
@@ -1620,34 +1622,41 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     if !MailState.can-send : Banner {
-                        tone: BannerTone.warning;
+                        color: UiPalette.warning;
                         title: "Sending needs Cloudflare Workers Paid";
-                        description: "Drafts can still be saved and sent later, once sending is set up.";
+                        Text {
+                            text: "Drafts can still be saved and sent later, once sending is set up.";
+                            wrap: word-wrap;
+                        }
                     }
                     if MailState.compose.error != "" : Banner {
-                        tone: BannerTone.danger;
+                        color: UiPalette.error;
                         title: "Could not send or schedule";
-                        description: MailState.compose.error;
+                        Text {
+                            text: MailState.compose.error;
+                            wrap: word-wrap;
+                        }
                     }
-                    Field {
+                    FormField {
                         label: "From";
                         from-select := Select {
+                            placeholder: "Select an option";
                             value <=> root.from-value;
-                            options: MailState.sender-options;
-                            accessible-name: "From";
-                            changed(v) => {
+                            items: MailState.sender-options;
+                            aria-label: "From";
+                            update-value(v) => {
                                 MailState.compose-from-changed(from-select.selected-index);
                             }
                         }
                     }
-                    Field {
+                    FormField {
                         label: "To";
                         required: true;
                         Input {
-                            text <=> MailState.compose.to;
+                            value <=> MailState.compose.to;
                             placeholder: "name@example.com";
-                            accessible-name: "To";
-                            changed(v) => {
+                            aria-label: "To";
+                            update-value(v) => {
                                 MailState.recipient-edited("to", v);
                             }
                         }
@@ -1655,12 +1664,12 @@ export component MailDialogs inherits Rectangle {
                     MailSuggestions {
                         field: "to";
                     }
-                    Field {
+                    FormField {
                         label: "Cc";
                         Input {
-                            text <=> MailState.compose.cc;
-                            accessible-name: "Cc";
-                            changed(v) => {
+                            value <=> MailState.compose.cc;
+                            aria-label: "Cc";
+                            update-value(v) => {
                                 MailState.recipient-edited("cc", v);
                             }
                         }
@@ -1668,12 +1677,12 @@ export component MailDialogs inherits Rectangle {
                     MailSuggestions {
                         field: "cc";
                     }
-                    Field {
+                    FormField {
                         label: "Bcc";
                         Input {
-                            text <=> MailState.compose.bcc;
-                            accessible-name: "Bcc";
-                            changed(v) => {
+                            value <=> MailState.compose.bcc;
+                            aria-label: "Bcc";
+                            update-value(v) => {
                                 MailState.recipient-edited("bcc", v);
                             }
                         }
@@ -1681,11 +1690,11 @@ export component MailDialogs inherits Rectangle {
                     MailSuggestions {
                         field: "bcc";
                     }
-                    Field {
+                    FormField {
                         label: "Subject";
                         Input {
-                            text <=> MailState.compose.subject;
-                            accessible-name: "Subject";
+                            value <=> MailState.compose.subject;
+                            aria-label: "Subject";
                         }
                     }
                     HorizontalLayout {
@@ -1725,13 +1734,14 @@ export component MailDialogs inherits Rectangle {
                                 MailState.compose-format("list", body-field.anchor-offset, body-field.cursor-offset);
                             }}
                     }
-                    Field {
+                    FormField {
                         label: "Message";
                         body-field := Textarea {
-                            text <=> MailState.compose.body;
+                            auto-grow: true;
+                            value <=> MailState.compose.body;
                             rows: 8;
                             max-rows: 14;
-                            accessible-name: "Message";
+                            aria-label: "Message";
                         }
                     }
                     HorizontalLayout {
@@ -1846,12 +1856,12 @@ export component MailDialogs inherits Rectangle {
                                     MailState.compose-schedule-preset(1);
                                 }}
                         }
-                        Field {
+                        FormField {
                             label: "Send at (YYYY-MM-DD HH:MM, local time)";
                             Input {
-                                text <=> root.schedule-text;
+                                value <=> root.schedule-text;
                                 placeholder: "2026-12-01 09:00";
-                                accessible-name: "Send at date and time";
+                                aria-label: "Send at date and time";
                             }
                         }
                         HorizontalLayout {
@@ -1930,25 +1940,28 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     if MailState.create-error != "" : Banner {
-                        tone: BannerTone.danger;
+                        color: UiPalette.error;
                         title: "Could not create this inbox";
-                        description: MailState.create-error;
+                        Text {
+                            text: MailState.create-error;
+                            wrap: word-wrap;
+                        }
                     }
-                    Field {
+                    FormField {
                         label: "Address";
                         required: true;
                         Input {
-                            text <=> MailState.create-address;
+                            value <=> MailState.create-address;
                             placeholder: "support@example.com";
-                            accessible-name: "Inbox address";
+                            aria-label: "Inbox address";
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Display name";
                         required: true;
                         Input {
-                            text <=> MailState.create-name;
-                            accessible-name: "Inbox display name";
+                            value <=> MailState.create-name;
+                            aria-label: "Inbox display name";
                         }
                     }
                 }
@@ -2018,9 +2031,12 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     if MailState.settings-error != "" : Banner {
-                        tone: BannerTone.danger;
+                        color: UiPalette.error;
                         title: "Could not save";
-                        description: MailState.settings-error;
+                        Text {
+                            text: MailState.settings-error;
+                            wrap: word-wrap;
+                        }
                     }
 
                     Text {
@@ -2031,10 +2047,11 @@ export component MailDialogs inherits Rectangle {
                         font-weight: Type.body-strong.weight;
                     }
                     Textarea {
-                        text <=> MailState.signature-text;
+                        auto-grow: true;
+                        value <=> MailState.signature-text;
                         rows: 4;
                         placeholder: "Added to the end of new messages";
-                        accessible-name: "Signature";
+                        aria-label: "Signature";
                     }
                     HorizontalLayout {
                         alignment: start;
@@ -2088,12 +2105,12 @@ export component MailDialogs inherits Rectangle {
                                 MailState.label-deleted(tag.name);
                             }}
                     }
-                    Field {
+                    FormField {
                         label: "Label name";
                         Input {
-                            text <=> root.new-label-name;
+                            value <=> root.new-label-name;
                             placeholder: "Label name";
-                            accessible-name: "New label name";
+                            aria-label: "New label name";
                         }
                     }
                     Text {
@@ -2176,12 +2193,12 @@ export component MailDialogs inherits Rectangle {
                                 MailState.block-deleted(blocked);
                             }}
                     }
-                    Field {
+                    FormField {
                         label: "Block";
                         Input {
-                            text <=> root.new-block;
+                            value <=> root.new-block;
                             placeholder: "name@example.com or @example.com";
-                            accessible-name: "Address or domain to block";
+                            aria-label: "Address or domain to block";
                         }
                     }
                     HorizontalLayout {
@@ -2229,15 +2246,20 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     if MailState.contacts-error != "" : Banner {
-                        tone: BannerTone.danger;
+                        color: UiPalette.error;
                         title: "Could not update contacts";
-                        description: MailState.contacts-error;
+                        Text {
+                            text: MailState.contacts-error;
+                            wrap: word-wrap;
+                        }
                     }
-                    Search {
-                        text <=> MailState.contacts-search;
+                    Input {
+                        leading-icon: "search";
+                        clearable: true;
+                        value <=> MailState.contacts-search;
                         placeholder: "Search contacts";
-                        accessible-name: "Search contacts";
-                        changed(t) => {
+                        aria-label: "Search contacts";
+                        update-value(t) => {
                             MailState.contacts-search-changed(t);
                         }
                     }
@@ -2301,21 +2323,21 @@ export component MailDialogs inherits Rectangle {
                         font-size: Type.body-strong.size;
                         font-weight: Type.body-strong.weight;
                     }
-                    Field {
+                    FormField {
                         label: "Name";
                         Input {
-                            text <=> root.contact-name-draft;
+                            value <=> root.contact-name-draft;
                             placeholder: "Name";
-                            accessible-name: "Contact name";
+                            aria-label: "Contact name";
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Email address";
                         required: true;
                         Input {
-                            text <=> root.contact-address-draft;
+                            value <=> root.contact-address-draft;
                             placeholder: "name@example.com";
-                            accessible-name: "Contact email address";
+                            aria-label: "Contact email address";
                         }
                     }
                 }
@@ -2362,39 +2384,45 @@ export component MailDialogs inherits Rectangle {
                     alignment: start;
 
                     if !MailState.can-send : Banner {
-                        tone: BannerTone.warning;
+                        color: UiPalette.warning;
                         title: "Sending needs Cloudflare Workers Paid";
-                        description: "Events can still be drafted here, but invitations cannot be sent yet.";
+                        Text {
+                            text: "Events can still be drafted here, but invitations cannot be sent yet.";
+                            wrap: word-wrap;
+                        }
                     }
                     if MailState.event.error != "" : Banner {
-                        tone: BannerTone.danger;
+                        color: UiPalette.error;
                         title: "Could not send the invitation";
-                        description: MailState.event.error;
+                        Text {
+                            text: MailState.event.error;
+                            wrap: word-wrap;
+                        }
                     }
-                    Field {
+                    FormField {
                         label: "Title";
                         required: true;
                         Input {
-                            text <=> MailState.event.title;
-                            accessible-name: "Event title";
+                            value <=> MailState.event.title;
+                            aria-label: "Event title";
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Starts (YYYY-MM-DD HH:MM)";
                         required: true;
                         Input {
-                            text <=> MailState.event.start;
+                            value <=> MailState.event.start;
                             placeholder: "2026-12-01 09:00";
-                            accessible-name: "Start, YYYY-MM-DD HH:MM";
+                            aria-label: "Start, YYYY-MM-DD HH:MM";
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Ends (YYYY-MM-DD HH:MM)";
                         required: true;
                         Input {
-                            text <=> MailState.event.end;
+                            value <=> MailState.event.end;
                             placeholder: "2026-12-01 10:00";
-                            accessible-name: "End, YYYY-MM-DD HH:MM";
+                            aria-label: "End, YYYY-MM-DD HH:MM";
                         }
                     }
                     Text {
@@ -2405,27 +2433,28 @@ export component MailDialogs inherits Rectangle {
                         font-size: Type.caption.size;
                         font-weight: Type.caption.weight;
                     }
-                    Field {
+                    FormField {
                         label: "Location";
                         Input {
-                            text <=> MailState.event.location;
-                            accessible-name: "Location";
+                            value <=> MailState.event.location;
+                            aria-label: "Location";
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Description";
                         Textarea {
-                            text <=> MailState.event.description;
+                            auto-grow: true;
+                            value <=> MailState.event.description;
                             rows: 4;
-                            accessible-name: "Description";
+                            aria-label: "Description";
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Invite";
                         Input {
-                            text <=> MailState.event.to;
+                            value <=> MailState.event.to;
                             placeholder: "name@example.com, another@example.com";
-                            accessible-name: "Invite addresses";
+                            aria-label: "Invite addresses";
                         }
                     }
                 }
@@ -2489,9 +2518,12 @@ export component MailDialogs inherits Rectangle {
                         }
                     }
                     if !MailState.preview.loading && MailState.preview.error != "" : Banner {
-                        tone: BannerTone.danger;
+                        color: UiPalette.error;
                         title: "Could not show this file";
-                        description: MailState.preview.error;
+                        Text {
+                            text: MailState.preview.error;
+                            wrap: word-wrap;
+                        }
                     }
                     if !MailState.preview.loading && MailState.preview.error == "" && MailState.preview.kind == "image" : Image {
                         source: MailState.preview.picture;
@@ -2617,23 +2649,26 @@ export component MailDialogs inherits Rectangle {
                         font-weight: Type.body.weight;
                     }
                     if MailState.promote-error != "" : Banner {
-                        tone: BannerTone.danger;
+                        color: UiPalette.error;
                         title: "Could not make this an inbox";
-                        description: MailState.promote-error;
-                    }
-                    Field {
-                        label: "Address";
-                        Input {
-                            text: MailState.promote-address;
-                            read-only: true;
-                            accessible-name: "Address";
+                        Text {
+                            text: MailState.promote-error;
+                            wrap: word-wrap;
                         }
                     }
-                    Field {
+                    FormField {
+                        label: "Address";
+                        Input {
+                            value: MailState.promote-address;
+                            readonly: true;
+                            aria-label: "Address";
+                        }
+                    }
+                    FormField {
                         label: "Display name";
                         Input {
-                            text <=> MailState.promote-name;
-                            accessible-name: "Inbox display name";
+                            value <=> MailState.promote-name;
+                            aria-label: "Inbox display name";
                         }
                     }
                 }

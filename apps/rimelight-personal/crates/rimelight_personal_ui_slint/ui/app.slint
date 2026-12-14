@@ -35,7 +35,7 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { Slideover, SlideoverPlacement, SlideoverSize } from "@rimelight_ui/components/slideover.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { SelectOption } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
@@ -93,7 +93,7 @@ export { MenuItem } from "@rimelight_design/generated/structs.slint";
 export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 export { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 export { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
-export { SelectOption } from "@rimelight_ui/components/select.slint";
+export { SelectItem } from "@rimelight_design/generated/structs.slint";
 export { AvatarItem } from "@rimelight_design/generated/structs.slint";
 export { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 export { PageLoadState } from "@rimelight_ui/components/page-state.slint";
@@ -1126,10 +1126,10 @@ export component AppWindow inherits Window {
                 spacing: Tokens.space-3;
 
                 Input {
-                    text <=> root.rename-text;
+                    value <=> root.rename-text;
                     placeholder: "Automatic";
-                    accessible-name: "Workspace name";
-                    submitted(value) => {
+                    aria-label: "Workspace name";
+                    submit(value) => {
                         root.workspace-renamed(root.rename-index, value);
                         rename-dialog.close();
                     }

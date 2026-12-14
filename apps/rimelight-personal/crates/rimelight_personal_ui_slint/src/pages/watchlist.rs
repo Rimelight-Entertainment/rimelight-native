@@ -14,7 +14,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::clipboard;
 use crate::generated::{
-    AppWindow, PageLoadState as SlintPageLoad, SelectOption, TableColumn, TableDataRow,
+    AppWindow, PageLoadState as SlintPageLoad, SelectItem, TableColumn, TableDataRow,
     WatchlistCategory, WatchlistColumn, WatchlistState,
 };
 
@@ -63,10 +63,10 @@ impl Watchlist {
     }
 }
 
-fn options(choices: &[Choice]) -> ModelRc<SelectOption> {
-    let items: Vec<SelectOption> = choices
+fn options(choices: &[Choice]) -> ModelRc<SelectItem> {
+    let items: Vec<SelectItem> = choices
         .iter()
-        .map(|choice| SelectOption {
+        .map(|choice| SelectItem {
             value: choice.value.as_str().into(),
             label: choice.label.as_str().into(),
             icon: Default::default(),

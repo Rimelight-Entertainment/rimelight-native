@@ -22,13 +22,15 @@ import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type, TextStyle } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Input, InputSize } from "input.slint";
-import { SelectOption, SelectSize, SelectNav, SelectRow } from "select.slint";
+import { Input } from "input.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { SelectNav, SelectRow } from "select.slint";
 
 export component InputMenu inherits Rectangle {
     // The value of the chosen option, two-way. Empty means nothing is chosen.
     in-out property <string> value;
-    in property <[SelectOption]> options;
+    in property <[SelectItem]> options;
     // Shown on the trigger while nothing is chosen.
     in property <string> placeholder: "Select an option";
     // Placeholder of the filter field at the top of the menu.
@@ -37,7 +39,7 @@ export component InputMenu inherits Rectangle {
     in property <string> no-results-text: "No results";
     // Accessible name of the control. Required when no visible label sits next to it.
     in property <string> accessible-name;
-    in property <SelectSize> size: SelectSize.md;
+    in property <Size> size: Size.md;
     in property <bool> enabled: true;
     in property <bool> invalid: false;
     // Largest number of result rows the menu shows before it scrolls.
@@ -78,29 +80,29 @@ export component InputMenu inherits Rectangle {
     // The options that match the filter, in order. Set by refresh-shown() rather than bound: a binding evaluated before the
     // host wires the SelectNav callbacks keeps the empty list it got then, and nothing re-evaluates it until the query
     // changes. refresh-shown runs at init, on open, on each filter edit and when the options change.
-    property <[SelectOption]> shown: [];
+    property <[SelectItem]> shown: [];
 
     function refresh-shown() {
         root.shown = SelectNav.filter-options(root.options, root.query);
     }
 
-    property <length> control-height: root.size == SelectSize.sm
+    property <length> control-height: root.size == Size.sm
         ? Tokens.size-control-sm
-        : (root.size == SelectSize.lg ? Tokens.size-control-lg : Tokens.size-control-md);
-    property <length> menu-row-height: root.size == SelectSize.lg ? 32px : Tokens.size-menu-row-height;
+        : (root.size == Size.lg ? Tokens.size-control-lg : Tokens.size-control-md);
+    property <length> menu-row-height: root.size == Size.lg ? 32px : Tokens.size-menu-row-height;
     // The large size is the subheading size at regular weight, as in Select.
-    property <TextStyle> text-style: root.size == SelectSize.sm ? Type.label
-        : (root.size == SelectSize.lg
+    property <TextStyle> text-style: root.size == Size.sm ? Type.label
+        : (root.size == Size.lg
             ? { family: Type.subheading.family, size: Type.subheading.size, line-height: Type.subheading.line-height, weight: Type.body.weight }
             : Type.body);
     property <length> text-size: root.text-style.size;
-    property <length> icon-size: root.size == SelectSize.lg ? Tokens.icon-medium : Tokens.icon-small;
+    property <length> icon-size: root.size == Size.lg ? Tokens.icon-medium : Tokens.icon-small;
     property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
     property <color> muted: root.enabled ? Tokens.text-muted : Tokens.disabled-text;
 
     property <bool> has-choice: SelectNav.index-of(root.options, root.value) >= 0;
     property <string> shown-label: root.has-choice ? root.options[SelectNav.index-of(root.options, root.value)].label : "";
-    property <image> shown-icon: root.has-choice ? root.options[SelectNav.index-of(root.options, root.value)].icon : Icons.check;
+    property <string> shown-icon: root.has-choice ? root.options[SelectNav.index-of(root.options, root.value)].icon : "check";
 
     // The menu: the filter field, then the result rows (or the no-results line), with a little padding.
     property <length> heading-h: Tokens.size-menu-row-height * 0.75;
@@ -226,10 +228,10 @@ export component InputMenu inherits Rectangle {
         padding-right: Tokens.space-2;
         spacing: Tokens.space-2;
 
-        if root.has-choice && root.shown-icon.width > 0 : Rectangle {
+        if root.has-choice && root.shown-icon != "" : Rectangle {
             width: root.icon-size;
             Image {
-                source: root.shown-icon;
+                source: Icons.icon-for(root.shown-icon);
                 colorize: root.muted;
                 width: root.icon-size;
                 height: root.icon-size;
@@ -337,12 +339,12 @@ export component InputMenu inherits Rectangle {
                     spacing: 4px;
 
                     filter := Input {
-                        size: InputSize.sm;
-                        leading-icon: Icons.search;
+                        size: Size.sm;
+                        leading-icon: "search";
                         placeholder: root.filter-placeholder;
-                        accessible-name: root.accessible-name + " filter";
-                        text <=> root.query;
-                        changed(text) => {
+                        aria-label: root.accessible-name + " filter";
+                        value <=> root.query;
+                        update-value(text) => {
                             // A new filter starts the highlight at the first result again.
                             root.refresh-shown();
                             root.highlight = SelectNav.next-enabled(root.shown, -1, 1);
@@ -394,8 +396,9 @@ export component InputMenu inherits Rectangle {
                                     highlighted: root.highlight == i;
                                     heading-visible: opt.group != "" && (i == 0 || opt.group != root.shown[max(0, i - 1)].group);
                                     row-height: root.menu-row-height;
-                                    text-size: root.text-size;
-                                    text-style: root.text-style;
+                                    variant-key: "";
+                                    ui: { root: "", select: "", trigger: "", leading: "", icon: "", label: "", option: "", chevron: "" };
+                                    icon-size: root.icon-size;
                                     list-top: popup-list.absolute-position.y;
                                     picked => {
                                         root.choose(i);

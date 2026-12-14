@@ -1,41 +1,295 @@
-// Search (S5): an Input preset for search. A search icon before the text, the clear button
-// while there is text, and an optional keyboard-shortcut hint drawn inside the field, at its right end (the Input's
-// trailing addon). The caller binds the key.
+// Search (tier 1; spec packages/design/spec/components/Search.json). A search trigger that opens a dialog with a query field
+// and the result list. The trigger is the `trigger` slot (a default search button); the dialog is a Modal, which draws its
+// own panel and scrim. While the query has no results the dialog shows the default "no results" text (Slint cannot place a
+// slot inside a popup's children, so there is no `empty` slot).
 //
-// Keyboard: as Input. The shortcut hint is not a Tab stop.
-import { Icons } from "@rimelight_design/generated/icons.slint";
+// The caller supplies `results` for the query and answers `update-query`. A press (or Enter) on a result fires `select` with
+// the result and closes the dialog. `open` is controlled: the component sets it and fires `update-open` on every open and
+// close, and the caller may set it too. A custom trigger opens the dialog by calling `show()` from its own click.
+//
+// The look comes from the theme slots "trigger", "header", "header-icon", "input-root", "input", "placeholder", "results",
+// "result-item", "result-title", "result-snippet" and "empty" through Ui.box and Ui.text. `ui` (SearchUi) adds a string per
+// slot, and `class` is appended to the trigger (the visible part of the root). The slots "root", "modal", "dialog",
+// "input-actions", "loading-icon", "result-header", "result-badge", "footer" and "footer-keys" are not drawn: the root is a
+// layout, the Modal panel stands in for the dialog, and the result header, badge and footer keys have no Slint counterpart yet.
+//
+// Keyboard: the trigger opens on Enter or Space. On open the query takes the focus. Escape closes (Modal). Each result is a Tab
+// stop, and Enter on it selects it.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Input, InputSize } from "input.slint";
+import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
+import { SearchResult, SearchUi } from "@rimelight_design/generated/structs.slint";
+import { Modal } from "modal.slint";
 
 export component Search inherits HorizontalLayout {
-    in-out property <string> text <=> field.text;
-    in property <string> placeholder: "Search";
-    in property <string> accessible-name: "Search";
-    in property <string> clear-label: "Clear search";
-    in property <InputSize> size: InputSize.md;
-    // Shortcut hint shown inside the field, right-aligned, for example "Ctrl K". Empty means no hint.
-    in property <string> shortcut-hint: "";
-    in property <bool> enabled: true;
-    in property <int> forced-state: 0;
+    // Hint in the query field. Empty is not used: the default is the locale string.
+    in property <string> placeholder: UiStrings.search-placeholder;
+    // Results for the current query. The caller supplies them.
+    in property <[SearchResult]> results;
+    // Whether the dialog is open. Controlled: set on open and close, and reported through `update-open`.
+    in-out property <bool> open: false;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <SearchUi> ui;
 
-    callback changed(string);
-    callback submitted(string);
+    // The query changed (typed in the dialog's query field).
+    callback update-query(string);
+    // A result was chosen. The dialog closes.
+    callback select(SearchResult);
+    // The dialog opened or closed.
+    callback update-open(bool);
 
-    spacing: Tokens.space-2;
-    // `focus()` on a Search gives the focus to its text field.
-    forward-focus: field;
+    // The query text. It is reported through `update-query`; it resets when the dialog closes.
+    in-out property <string> query;
 
-    field := Input {
-        placeholder: root.placeholder;
-        accessible-name: root.accessible-name;
-        size: root.size;
-        leading-icon: Icons.search;
-        trailing-addon: root.shortcut-hint;
-        clearable: true;
-        clear-label: root.clear-label;
-        enabled: root.enabled;
-        forced-state: root.forced-state;
-        changed(value) => { root.changed(value); }
-        submitted(value) => { root.submitted(value); }
+    pure function shows-empty() -> bool {
+        return root.query != "" && root.results.length == 0;
     }
+
+    // Opens the dialog (the trigger's press). Reports the change once.
+    public function show() {
+        if (!root.open) {
+            root.open = true;
+            root.update-open(true);
+        }
+    }
+
+    function pick(result: SearchResult) {
+        root.select(result);
+        dlg.close();
+    }
+
+    // The trigger: the default search button. A caller's `trigger << ...` replaces it.
+    slot trigger << trigger-default := Rectangle {
+        width: trigger-row.preferred-width;
+        height: trigger-row.preferred-height;
+        background: trigger-style.background;
+        border-radius: trigger-style.radius-top-left;
+        border-width: trigger-style.border-width;
+        border-color: trigger-style.border-color;
+
+        trigger-row := HorizontalLayout {
+            padding-left: trigger-style.padding-left;
+            padding-top: trigger-style.padding-top;
+            padding-right: trigger-style.padding-right;
+            padding-bottom: trigger-style.padding-bottom;
+            spacing: trigger-style.spacing;
+            alignment: center;
+
+            Image {
+                source: Icons.search;
+                colorize: trigger-text.color;
+                width: Tokens.icon-small;
+                height: Tokens.icon-small;
+            }
+            Text {
+                text: UiStrings.search-label;
+                color: trigger-text.color;
+                font-family: trigger-text.font-family;
+                font-size: trigger-text.font-size;
+                font-weight: trigger-text.font-weight;
+                accessible-role: none;
+            }
+        }
+
+        ta := TouchArea {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.show(); }
+        }
+
+        fs := FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Return || event.text == Key.Space) {
+                    root.show();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+    }
+
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    // The root is a layout around the trigger, so the web `class` applies to the trigger, the visible part of the root.
+    property <BoxStyle> trigger-style: Ui.box("search", "trigger", "", root.ui.trigger + " " + root.class, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> trigger-text: Ui.text("search", "trigger", "", root.ui.trigger + " " + root.class, root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("search", "header", "", root.ui.header, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> header-icon-text: Ui.text("search", "header-icon", "", root.ui.header-icon, root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-icon-style: Ui.box("search", "header-icon", "", root.ui.header-icon, root.rest, root.rest, Ui.env);
+    property <BoxStyle> input-root-style: Ui.box("search", "input-root", "", root.ui.input-root, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> input-style: Ui.text("search", "input", "", root.ui.input, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> placeholder-style: Ui.text("search", "placeholder", "", root.ui.placeholder, root.rest, root.rest, Ui.env);
+    property <BoxStyle> results-style: Ui.box("search", "results", "", root.ui.results, root.rest, root.rest, Ui.env);
+    property <BoxStyle> empty-style: Ui.box("search", "empty", "", root.ui.empty, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> empty-text: Ui.text("search", "empty", "", root.ui.empty, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> result-title-style: Ui.text("search", "result-title", "", root.ui.result-title, root.rest, root.rest, Ui.env);
+    property <UiTextStyle> result-snippet-style: Ui.text("search", "result-snippet", "", root.ui.result-snippet, root.rest, root.rest, Ui.env);
+
+    // The dialog. Modal draws the scrim and the panel; the query and the results are its content.
+    dlg := Modal {
+        closed => {
+            if (root.open) {
+                root.open = false;
+                root.update-open(false);
+            }
+            root.query = "";
+        }
+
+        VerticalLayout {
+            HorizontalLayout {
+                padding-left: header-style.padding-left;
+                padding-top: header-style.padding-top;
+                padding-bottom: header-style.padding-bottom;
+                // The close control sits over the panel's top right end, so the row keeps room for it.
+                padding-right: header-style.padding-right + Tokens.size-control-md + Tokens.space-2;
+                spacing: header-style.spacing;
+                alignment: start;
+
+                // A layout places its children at the top, so the icon is centred in a row-high frame.
+                Rectangle {
+                    width: header-icon-style.width > 0px ? header-icon-style.width : Tokens.icon-small;
+                    height: Tokens.size-control-md;
+
+                    Image {
+                        source: Icons.search;
+                        colorize: header-icon-text.color;
+                        width: parent.width;
+                        height: parent.width;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: Tokens.size-control-md;
+                    background: input-root-style.background;
+
+                    placeholder-text := Text {
+                        x: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        visible: root.query == "";
+                        text: root.placeholder;
+                        vertical-alignment: center;
+                        color: placeholder-style.color;
+                        font-family: placeholder-style.font-family;
+                        font-size: placeholder-style.font-size;
+                        font-weight: placeholder-style.font-weight;
+                        accessible-role: none;
+                    }
+
+                    ti := TextInput {
+                        x: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        text <=> root.query;
+                        single-line: true;
+                        vertical-alignment: center;
+                        color: input-style.color;
+                        font-family: input-style.font-family;
+                        font-size: input-style.font-size;
+                        font-weight: input-style.font-weight;
+                        selection-background-color: Tokens.accent-fill;
+                        selection-foreground-color: Tokens.text-on-accent;
+                        accessible-role: none;
+                        edited => {
+                            root.update-query(self.text);
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: results-style.padding-left;
+                padding-top: results-style.padding-top;
+                padding-right: results-style.padding-right;
+                padding-bottom: results-style.padding-bottom;
+                spacing: results-style.spacing;
+                alignment: start;
+
+                for result in root.results : Rectangle {
+                    property <UiState> item-state: { hovered: item-ta.has-hover, pressed: false, focus-visible: item-fs.has-focus, disabled: false };
+                    property <BoxStyle> item-style: Ui.box("search", "result-item", "", root.ui.result-item, self.item-state, self.item-state, Ui.env);
+
+                    background: item-style.background;
+                    border-width: item-style.border-width;
+                    border-color: item-style.border-color;
+                    border-radius: item-style.radius-top-left;
+                    height: item-col.preferred-height;
+
+                    item-col := VerticalLayout {
+                        padding-left: item-style.padding-left;
+                        padding-top: item-style.padding-top;
+                        padding-right: item-style.padding-right;
+                        padding-bottom: item-style.padding-bottom;
+                        spacing: item-style.spacing;
+                        alignment: start;
+
+                        Text {
+                            text: result.label;
+                            color: result-title-style.color;
+                            font-family: result-title-style.font-family;
+                            font-size: result-title-style.font-size;
+                            font-weight: result-title-style.font-weight;
+                            wrap: word-wrap;
+                        }
+                        if result.description != "" : Text {
+                            text: result.description;
+                            color: result-snippet-style.color;
+                            font-family: result-snippet-style.font-family;
+                            font-size: result-snippet-style.font-size;
+                            font-weight: result-snippet-style.font-weight;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    item-ta := TouchArea {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.pick(result); }
+                    }
+
+                    item-fs := FocusScope {
+                        key-pressed(event) => {
+                            if (event.text == Key.Return) {
+                                root.pick(result);
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
+                }
+
+                if root.shows-empty() : Text {
+                    text: UiStrings.search-no-results;
+                    color: empty-text.color;
+                    font-family: empty-text.font-family;
+                    font-size: empty-text.font-size;
+                    font-weight: empty-text.font-weight;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+
+    // Keeps the dialog in step with `open`: a caller's (or the trigger's) change opens or closes it.
+    changed open => {
+        if (root.open) {
+            dlg.open();
+        } else {
+            dlg.close();
+        }
+    }
+
+    // The trigger slot is the root's only child besides the dialog, which is zero-sized.
+    trigger {}
 }

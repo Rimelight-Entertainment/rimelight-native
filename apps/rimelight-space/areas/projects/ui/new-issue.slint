@@ -12,12 +12,13 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 export component NewIssueDialog inherits Rectangle {
     // The window the dialog covers (its popup is clipped to it).
@@ -25,19 +26,19 @@ export component NewIssueDialog inherits Rectangle {
     in property <length> host-height: TooltipBounds.height;
 
     // The form. `in-out` values are read by Rust when Create is pressed.
-    in property <[SelectOption]> project-options;
+    in property <[SelectItem]> project-options;
     in-out property <string> project;
     in-out property <string> summary;
     in-out property <string> description;
-    in property <[SelectOption]> type-options;
+    in property <[SelectItem]> type-options;
     in-out property <string> issue-type;
-    in property <[SelectOption]> state-options;
+    in property <[SelectItem]> state-options;
     in-out property <string> state;
-    in property <[SelectOption]> priority-options;
+    in property <[SelectItem]> priority-options;
     in-out property <string> priority;
-    in property <[SelectOption]> assignee-options;
+    in property <[SelectItem]> assignee-options;
     in-out property <string> assignee;
-    in property <[SelectOption]> sprint-options;
+    in property <[SelectItem]> sprint-options;
     in-out property <string> sprint;
     in-out property <string> due-date;
     // The due date picker's grid (its cells, weekday labels and month title), set by Rust.
@@ -122,18 +123,19 @@ export component NewIssueDialog inherits Rectangle {
                     spacing: Tokens.space-3;
 
                     Input {
-                        text <=> root.summary;
+                        value <=> root.summary;
                         placeholder: "Enter a title";
-                        accessible-name: "Title";
-                        enabled: !root.creating;
+                        aria-label: "Title";
+                        disabled: root.creating;
                     }
                     Textarea {
-                        text <=> root.description;
+                        auto-grow: true;
+                        value <=> root.description;
                         placeholder: "Type or paste a description of the issue here";
-                        accessible-name: "Description";
+                        aria-label: "Description";
                         rows: 6;
                         max-rows: 10;
-                        enabled: !root.creating;
+                        disabled: root.creating;
                     }
 
                     if !root.edit-mode : HorizontalLayout {
@@ -188,70 +190,76 @@ export component NewIssueDialog inherits Rectangle {
                     width: 200px;
                     spacing: Tokens.space-3;
 
-                    if !root.edit-mode : Field {
+                    if !root.edit-mode : FormField {
                         label: "Project";
                         Select {
+                            placeholder: "Select an option";
                             value <=> root.project;
-                            options: root.project-options;
-                            accessible-name: "Project";
-                            enabled: !root.creating;
+                            items: root.project-options;
+                            aria-label: "Project";
+                            disabled: root.creating;
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Type";
                         Select {
+                            placeholder: "Select an option";
                             value <=> root.issue-type;
-                            options: root.type-options;
-                            accessible-name: "Type";
-                            enabled: !root.creating;
+                            items: root.type-options;
+                            aria-label: "Type";
+                            disabled: root.creating;
                         }
                     }
-                    Field {
+                    FormField {
                         label: "State";
                         Select {
+                            placeholder: "Select an option";
                             value <=> root.state;
-                            options: root.state-options;
-                            accessible-name: "State";
-                            enabled: !root.creating;
+                            items: root.state-options;
+                            aria-label: "State";
+                            disabled: root.creating;
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Priority";
                         Select {
+                            placeholder: "Select an option";
                             value <=> root.priority;
-                            options: root.priority-options;
-                            accessible-name: "Priority";
-                            enabled: !root.creating;
+                            items: root.priority-options;
+                            aria-label: "Priority";
+                            disabled: root.creating;
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Assignee";
                         Select {
+                            placeholder: "Select an option";
                             value <=> root.assignee;
-                            options: root.assignee-options;
-                            accessible-name: "Assignee";
-                            enabled: !root.creating;
+                            items: root.assignee-options;
+                            aria-label: "Assignee";
+                            disabled: root.creating;
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Estimation";
                         Input {
-                            text <=> root.estimate;
+                            value <=> root.estimate;
                             placeholder: "Points";
-                            accessible-name: "Estimate";
-                            enabled: !root.creating;
+                            aria-label: "Estimate";
+                            disabled: root.creating;
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Sprint";
                         Select {
+                            placeholder: "Select an option";
                             value <=> root.sprint;
-                            options: root.sprint-options;
-                            accessible-name: "Sprint";
-                            enabled: !root.creating;
+                            items: root.sprint-options;
+                            aria-label: "Sprint";
+                            disabled: root.creating;
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Due date";
                         DatePicker {
                             text: root.due-date;
@@ -268,7 +276,7 @@ export component NewIssueDialog inherits Rectangle {
                             }
                         }
                     }
-                    Field {
+                    FormField {
                         label: "Area";
                         MultiSelect {
                             // The picker fills its panel field (MultiSelect hugs its picked names by default).

@@ -28,7 +28,7 @@ import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons, IconOption } from "@rimelight_design/generated/icons.slint";
 import { Button } from "button.slint";
-import { Search } from "search.slint";
+import { Input } from "input.slint";
 import { ScrollView } from "scroll-area.slint";
 // Typed trigger slot context (generated from the web spec Popover.json). Pin bump needed: not in the current pin.
 import { PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
@@ -299,10 +299,12 @@ export component IconPicker inherits Rectangle {
         VerticalLayout {
             spacing: Tokens.space-2;
 
-            Search {
+            Input {
                 placeholder: "Search icons";
-                accessible-name: "Search icons";
-                changed(text) => { root.search(text); }
+                aria-label: "Search icons";
+                leading-icon: "search";
+                clearable: true;
+                update-value(text) => { root.search(text); }
             }
 
             ScrollView {

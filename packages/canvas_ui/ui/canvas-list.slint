@@ -11,13 +11,14 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 
 // The list page's state, set by src/list.rs. `can-create` shows New canvas. `creating` disables it while one is
@@ -83,7 +84,7 @@ export global CanvasListState {
     in-out property <string> share-query;
     in-out property <[TableDataRow]> share-results;
     in-out property <string> share-message;
-    in-out property <[SelectOption]> share-role-options;
+    in-out property <[SelectItem]> share-role-options;
     callback share-query-changed(string);    // the Add person text (the search waits 300 ms)
     callback share-add(int);                 // index into share-results
     callback share-role-changed(int, string); // index into share-rows, the new role
@@ -94,7 +95,7 @@ export global CanvasListState {
     in-out property <string> move-id;
     in-out property <string> move-title;
     in-out property <string> move-key;
-    in-out property <[SelectOption]> move-options;
+    in-out property <[SelectItem]> move-options;
     callback move-confirmed(string, string); // canvas id, project key
 }
 
@@ -320,13 +321,13 @@ export component CanvasListPage inherits Rectangle {
             VerticalLayout {
                 spacing: Tokens.space-3;
 
-                Field {
+                FormField {
                     label: "Name";
                     name-input := Input {
-                        text <=> CanvasListState.new-title;
+                        value <=> CanvasListState.new-title;
                         placeholder: "Untitled canvas";
-                        accessible-name: "Name";
-                        submitted(value) => {
+                        aria-label: "Name";
+                        submit(value) => {
                             if !CanvasListState.creating {
                                 CanvasListState.create-named(CanvasListState.new-title);
                                 CanvasListState.create-open = false;
@@ -378,13 +379,13 @@ export component CanvasListPage inherits Rectangle {
             VerticalLayout {
                 spacing: Tokens.space-3;
 
-                Field {
+                FormField {
                     label: "Name";
                     rename-input := Input {
-                        text <=> CanvasListState.rename-title;
+                        value <=> CanvasListState.rename-title;
                         placeholder: "Canvas name";
-                        accessible-name: "Name";
-                        submitted(value) => {
+                        aria-label: "Name";
+                        submit(value) => {
                             CanvasListState.rename-confirmed(CanvasListState.rename-id, CanvasListState.rename-title);
                             CanvasListState.rename-open = false;
                             rename-dlg.close();
@@ -540,12 +541,13 @@ export component CanvasSharingDialogs inherits Rectangle {
                         font-weight: Type.body.weight;
                     }
                     Select {
+                        placeholder: "Select an option";
                         width: 120px;
                         value: share-row.cells[2];
-                        options: CanvasListState.share-role-options;
-                        size: SelectSize.sm;
-                        accessible-name: "Role for \{share-row.cells[0]}";
-                        changed(role) => {
+                        items: CanvasListState.share-role-options;
+                        size: Size.sm;
+                        aria-label: "Role for \{share-row.cells[0]}";
+                        update-value(role) => {
                             CanvasListState.share-role-changed(si, role);
                         }
                     }
@@ -558,13 +560,13 @@ export component CanvasSharingDialogs inherits Rectangle {
                         }}
                 }
 
-                Field {
+                FormField {
                     label: "Add person";
                     Input {
-                        text <=> CanvasListState.share-query;
+                        value <=> CanvasListState.share-query;
                         placeholder: "Search people by name";
-                        accessible-name: "Add person";
-                        changed(query) => {
+                        aria-label: "Add person";
+                        update-value(query) => {
                             CanvasListState.share-query-changed(query);
                         }
                     }
@@ -620,13 +622,13 @@ export component CanvasSharingDialogs inherits Rectangle {
             VerticalLayout {
                 spacing: Tokens.space-3;
 
-                Field {
+                FormField {
                     label: "Project";
                     Select {
                         value <=> CanvasListState.move-key;
-                        options: CanvasListState.move-options;
+                        items: CanvasListState.move-options;
                         placeholder: "Pick a project";
-                        accessible-name: "Project";
+                        aria-label: "Project";
                     }
                 }
             }

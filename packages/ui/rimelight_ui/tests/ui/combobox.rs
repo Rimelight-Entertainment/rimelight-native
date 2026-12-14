@@ -10,7 +10,7 @@ use slint::{Model as _, ModelRc, SharedString, VecModel};
 
 pub use rimelight_ui_test_slint::combobox::*;
 
-fn entries(options: &ModelRc<SelectOption>) -> Vec<Entry> {
+fn entries(options: &ModelRc<SelectItem>) -> Vec<Entry> {
     options
         .iter()
         .map(|option| Entry {
@@ -32,7 +32,7 @@ pub fn wire_nav<C: slint::ComponentHandle>(ui: &C, nav: &SelectNav) {
     nav.on_heading_count(|options| select::heading_count(&entries(&options)));
     nav.on_index_of(|options, value| select::index_of(&entries(&options), value.as_str()));
     nav.on_filter_options(|options, query| {
-        let kept: Vec<SelectOption> = options
+        let kept: Vec<SelectItem> = options
             .iter()
             .filter(|option| select::matches_query(option.label.as_str(), query.as_str()))
             .collect();

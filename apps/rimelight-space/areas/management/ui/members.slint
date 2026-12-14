@@ -8,12 +8,14 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 // One member of the project.
 export struct MemberRow {
@@ -34,10 +36,10 @@ export global ProjectMembersState {
     in-out property <bool> can-edit: false;
     in-out property <int> count: 0;
     in-out property <[MemberRow]> members;
-    in-out property <[SelectOption]> person-options;
+    in-out property <[SelectItem]> person-options;
     in-out property <string> pick-person;
     in-out property <string> pick-role;
-    in-out property <[SelectOption]> role-options;
+    in-out property <[SelectItem]> role-options;
     // Set by Rust: true while the Add people dialog is shown. Rust sets it true on open-add, and false after a successful add
     // or on close-add.
     in-out property <bool> add-open: false;
@@ -87,9 +89,15 @@ export component ProjectMembersPage inherits Rectangle {
         spacing: Tokens.space-3;
 
         if ProjectMembersState.action-error != "" : Banner {
-            tone: BannerTone.danger;
+            Text {
+                text: ProjectMembersState.action-error;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+            color: UiPalette.error;
             title: "Could not change the team";
-            description: ProjectMembersState.action-error;
         }
 
         if ProjectMembersState.state != PageLoadState.loaded : PageState {
@@ -212,12 +220,13 @@ export component ProjectMembersPage inherits Rectangle {
                                 alignment: center;
 
                                 Select {
+                                    placeholder: "Select an option";
                                     width: parent.width;
                                     value: member.role;
-                                    options: ProjectMembersState.role-options;
-                                    accessible-name: member.name + " role";
-                                    enabled: ProjectMembersState.can-edit;
-                                    changed(role) => {
+                                    items: ProjectMembersState.role-options;
+                                    aria-label: member.name + " role";
+                                    disabled: !(ProjectMembersState.can-edit);
+                                    update-value(role) => {
                                         ProjectMembersState.set-role(member.id, role);
                                     }
                                 }
@@ -294,10 +303,11 @@ export component ProjectMembersPage inherits Rectangle {
                     font-weight: Type.caption.weight;
                 }
                 Select {
+                    placeholder: "Select an option";
                     value <=> ProjectMembersState.pick-role;
-                    options: ProjectMembersState.role-options;
-                    accessible-name: "Role";
-                    enabled: ProjectMembersState.can-edit;
+                    items: ProjectMembersState.role-options;
+                    aria-label: "Role";
+                    disabled: !(ProjectMembersState.can-edit);
                 }
             }
         }

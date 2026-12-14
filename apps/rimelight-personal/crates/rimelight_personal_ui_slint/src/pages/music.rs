@@ -25,7 +25,7 @@ use slint::{ComponentHandle as _, ModelRc, Timer, TimerMode, VecModel, Weak};
 
 use crate::generated::{
     AppWindow, MusicAttachmentRow, MusicBeatCell, MusicBlockItemRow, MusicBlockPair, MusicBlockRow,
-    MusicExerciseRow, MusicPieceRow, MusicState, SelectOption,
+    MusicExerciseRow, MusicPieceRow, MusicState, SelectItem,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::platform::{FileDrop, FileDrops, Platform, Subscription};
@@ -300,7 +300,7 @@ fn rebuild_lists(ui: &AppWindow, view: &MusicView) {
         .collect();
     state.set_pieces(ModelRc::new(VecModel::from(pieces)));
 
-    let stage_options: Vec<SelectOption> = view
+    let stage_options: Vec<SelectItem> = view
         .stages
         .iter()
         .map(|stage| option(stage, stage))
@@ -356,8 +356,8 @@ fn rebuild_lists(ui: &AppWindow, view: &MusicView) {
     state.set_metronome_cells(ModelRc::new(VecModel::from(cells)));
 }
 
-fn option(value: &str, label: &str) -> SelectOption {
-    SelectOption {
+fn option(value: &str, label: &str) -> SelectItem {
+    SelectItem {
         value: value.into(),
         label: label.into(),
         ..Default::default()

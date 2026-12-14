@@ -1,55 +1,66 @@
-// Textarea (S5): multi-line text field on Slint's low-level `TextInput` (multi-line mode), so the
-// caret, selection, clipboard, undo and IME come from Slint. This file draws the frame and placeholder from Tokens.
+// Textarea (tier 1; spec packages/design/spec/components/Textarea.json). A multi-line text field on Slint's low-level `TextInput`
+// (multi-line mode), so the caret, selection, clipboard, undo and IME come from Slint. The frame, the padding, the text and the
+// placeholder take their look from the theme slots "root", "textarea" and "placeholder" through Ui.box and Ui.text. The
+// utility string `class` applies to the root slot, and `ui` (TextareaUi) adds a string per slot.
 //
-// rows, auto-grow up to a maximum row count,
-// and the same states as Input (default, hover, focus, disabled, read-only, invalid), with changed and submitted-free
-// editing. Enter inserts a line break unless `submit-on-enter` is set, then Enter submits and Shift+Enter inserts a break.
+// Rows: `rows` is the visible height. With `auto-grow` the field grows with its content up to `max-rows`, and beyond that
+// the text scrolls. Auto-grow counts the line breaks and the lines the text wraps to (a mirror Text measures them).
 //
-// Auto-grow: the height follows the number of line breaks in the text, clamped to `rows` (minimum) and `max-rows`
-// (maximum). Lines produced by soft wrapping are not counted (Slint 1.18.1 gives no measured line count to a plain
-// element); beyond `max-rows` the TextInput scrolls.
+// Keyboard: Tab reaches the field. Enter inserts a line break, unless `submit-on-enter` is set: then Enter fires `submit`
+// and Shift+Enter inserts a break. Escape fires `cancel` and is passed on, so an enclosing dialog still closes. The focus
+// ring shows on keyboard and pointer focus: a text field needs the caret.
 //
-// Keyboard: Tab reaches the field. Enter inserts a line break. The focus ring (2 px) shows on keyboard and pointer focus:
-// a text field needs the caret, so the README records why this differs from the buttons.
+// Slint-only members (not in the spec): `key-chord` (a keymap hook asked before the Enter and Escape handling), the
+// selection (`cursor-offset`, `anchor-offset`, `select-range`) and `focus-field`, which the mail composer uses for its
+// toolbar. `visible-rows` is the height in lines the field reserves.
+import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { TextareaUi } from "@rimelight_design/generated/structs.slint";
 import { Type } from "../typography.slint";
 import { InputFocus } from "input-focus.slint";
 
 export component Textarea inherits Rectangle {
-    in-out property <string> text <=> ti.text;
+    // The text. Controlled: the caller binds it and sets it from `update-value`.
+    in-out property <string> value <=> ti.text;
     in property <string> placeholder;
-    in property <string> accessible-name;
-    // Minimum and maximum visible lines.
-    in property <int> rows: 3;
+    // Form field name. Slint has no form submission, so the name is accepted for the spec and drawn nowhere.
+    in property <string> name;
+    // Visible lines; the minimum height with auto-grow.
+    in property <int> rows: 4;
+    // Most lines the field grows to with auto-grow.
     in property <int> max-rows: 8;
-    // Number of lines in the text (line breaks + 1). Slint 1.18.1 has no string split, so the caller counts them in Rust
-    // and sets this on every change (see README, "Slint port" S5).
-    in property <int> line-count: 1;
-    in property <bool> enabled: true;
-    in property <bool> read-only: false;
-    in property <bool> invalid: false;
-    // Forced look for captures: 0 none, 1 hover, 2 focus ring.
-    in property <int> forced-state: 0;
-    // True while the text area holds keyboard focus.
-    out property <bool> has-focus: ti.has-focus;
-    changed has-focus => { InputFocus.focused-count += self.has-focus ? 1 : -1; }
-    // The number of visible lines the height currently reserves (rows .. max-rows).
-    // Lines the wrapped text takes, measured by the layout (the mirror `measure` below), so long wrapped text grows the field too.
-    property <int> measured-lines: ceil(measure.height / Type.body.line-height);
-    out property <int> visible-rows: max(root.rows, min(root.max-rows, max(root.line-count, root.measured-lines)));
-
-    callback changed(string);
-    // When true, Return (without Shift) calls `submitted(text)` and inserts no line break; Shift+Return still inserts one
-    // (the chat-composer pattern). False (the default) keeps the plain field: Return inserts a line break.
+    // Grows with its content up to max-rows.
+    in property <bool> auto-grow: false;
+    // Enter submits and Shift+Enter inserts a line break. False (the default) makes Enter insert a line break.
     in property <bool> submit-on-enter: false;
-    // The submit key's text. Fires only when `submit-on-enter` is set.
-    callback submitted(string);
+    in property <Size> size: Size.md;
+    in property <bool> invalid: false;
+    in property <bool> disabled: false;
+    // Shows the value but blocks editing.
+    in property <bool> readonly: false;
+    // Kept for the spec. Slint's accessibility API has no required flag, so nothing is drawn for it.
+    in property <bool> required: false;
+    // Accessible name. The placeholder names the field when this is empty.
+    in property <string> aria-label;
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <TextareaUi> ui;
+
+    // Fires on each edit with the new text.
+    callback update-value(string);
+    // Fires on Enter when `submit-on-enter` is set, with the text.
+    callback submit(string);
+    // Fires on Escape. The key is passed on (not consumed) so an enclosing dialog still closes.
+    callback cancel();
     // Asked first on every key press, before the Enter and Escape handling above: (the text so far, the key's text, Ctrl,
     // Alt, Shift, Meta). Return true to take the key (the field then does nothing more with it); false leaves it to the field.
     // An app that maps its keys (through its keymap) answers here.
     callback key-chord(string, string, bool, bool, bool, bool) -> bool;
-    // Escape. Fires on every Escape; the key is passed on (not consumed) so an enclosing dialog still closes.
-    callback cancelled();
+
+    // The number of visible lines the height reserves (rows .. max-rows with auto-grow, else rows).
+    out property <int> visible-rows: root.auto-grow ? max(root.rows, min(root.max-rows, root.measured-lines)) : root.rows;
 
     // The caret and the selection, as UTF-8 BYTE offsets into `text` (the units Rust String indexes use). `anchor-offset` is
     // the end that stays put; with no selection both are equal. They follow the caret live, and they keep their value
@@ -68,111 +79,166 @@ export component Textarea inherits Rectangle {
         ti.set-selection-offsets(anchor, focus);
     }
 
-    property <bool> hovered: (hover-area.has-hover && root.enabled && !root.read-only) || root.forced-state == 1;
-    property <bool> focused: ti.has-focus || root.forced-state == 2;
-    property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
-    property <color> muted: root.enabled ? Tokens.text-muted : Tokens.disabled-text;
-    property <length> line-height: Type.body.line-height;
-
-    accessible-role: text-input;
-    accessible-label: root.accessible-name != "" ? root.accessible-name : root.placeholder;
-    accessible-enabled: root.enabled;
-    accessible-value: root.text;
-    forward-focus: ti;
-
-    height: root.visible-rows * root.line-height + Tokens.space-3 * 2;
-    min-width: 120px;
-    horizontal-stretch: 1;
-    border-radius: Tokens.radius-control;
-    background: !root.enabled ? Tokens.disabled-surface : Tokens.surface-raised;
-    border-width: root.focused ? 2px : 1px;
-    border-color: root.focused ? Tokens.focus-ring
-        : (root.invalid ? Tokens.status-danger-border
-        : (!root.enabled ? Tokens.disabled-border
-        : (root.hovered ? Tokens.border-strong : Tokens.border-subtle)));
-
-    hover-area := TouchArea {
-        mouse-cursor: root.enabled ? MouseCursor.text : MouseCursor.not-allowed;
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
     }
 
-    field := Rectangle {
-        x: Tokens.space-3;
-        y: Tokens.space-3;
-        width: parent.width - Tokens.space-3 * 2;
-        height: parent.height - Tokens.space-3 * 2;
-        clip: true;
+    // The variant key for the theme resolver: the size, the invalid state and the auto-grow flag.
+    property <string> variant-key: "size=" + root.size-name(root.size)
+        + " invalid=" + (root.invalid ? "true" : "false")
+        + " autoGrow=" + (root.auto-grow ? "true" : "false");
 
-        placeholder := Text {
-            width: 100%;
-            height: 100%;
-            wrap: word-wrap;
-            text: root.text == "" ? root.placeholder : "";
-            color: root.muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            accessible-role: none;
+    // True while the text area holds keyboard focus.
+    property <bool> field-focused: ti.has-focus;
+
+    // The state the theme reads: the pointer over an editable field, focus inside it, and disabled.
+    property <UiState> frame-state: {
+        hovered: hover-area.has-hover && !root.disabled && !root.readonly,
+        focus-within: root.field-focused,
+        focus-visible: root.field-focused,
+        disabled: root.disabled,
+    };
+
+    property <BoxStyle> root-style: Ui.box("textarea", "root", root.variant-key, root.ui.root + " " + root.class, root.frame-state, root.frame-state, Ui.env);
+    property <BoxStyle> textarea-style: Ui.box("textarea", "textarea", root.variant-key, root.ui.textarea, root.frame-state, root.frame-state, Ui.env);
+    // Text inherits from the root slot, so the root's class comes first (as CSS does).
+    property <UiTextStyle> text-style: Ui.text("textarea", "textarea", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.textarea, root.frame-state, root.frame-state, Ui.env);
+    property <UiTextStyle> placeholder-style: Ui.text("textarea", "placeholder", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.placeholder, root.frame-state, root.frame-state, Ui.env);
+
+    // The line height rows are counted in. The text's own line height is the body style's.
+    property <length> line-height: Type.body.line-height;
+    // Lines the wrapped text takes, measured by the mirror Text in the scroller (it counts the line breaks too).
+    property <int> measured-lines: ceil(measure.height / root.line-height);
+
+    accessible-role: text-input;
+    accessible-label: root.aria-label != "" ? root.aria-label : root.placeholder;
+    accessible-enabled: !root.disabled;
+    accessible-value: root.value;
+    forward-focus: ti;
+
+    height: Math.max(root-style.min-height, root.visible-rows * root.line-height + textarea-style.padding-top + textarea-style.padding-bottom);
+    min-width: 120px;
+    horizontal-stretch: 1;
+
+    changed field-focused => {
+        InputFocus.focused-count += self.field-focused ? 1 : -1;
+    }
+
+    // Pointer hover is tracked on the whole frame.
+    hover-area := TouchArea {
+        mouse-cursor: root.disabled ? MouseCursor.not-allowed : MouseCursor.text;
+    }
+
+    // The visible frame: the theme's root box, which draws the border, the background and the focus ring.
+    box := Rectangle {
+        visible: root-style.visible;
+        opacity: root-style.opacity;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+        width: parent.width;
+        height: parent.height;
+
+        // The ring (the web `focus-within:ring-2 ring-offset-2` utilities).
+        ring := Rectangle {
+            x: -(root-style.outline-offset + root-style.outline-width);
+            y: -(root-style.outline-offset + root-style.outline-width);
+            width: parent.width + 2 * (root-style.outline-offset + root-style.outline-width);
+            height: parent.height + 2 * (root-style.outline-offset + root-style.outline-width);
+            visible: root-style.outline-width > 0px;
+            border-width: root-style.outline-width;
+            border-color: root-style.outline-color;
+            border-radius: root-style.radius-top-left;
         }
 
-        // The text scrolls inside the field when it is taller than the visible rows: the wheel and a drag move it. The
-        // mirror Text sets the scrolled height (its wrapped height at the field's width); it is invisible.
-        scroller := Flickable {
-            width: parent.width;
-            height: parent.height;
-            content-width: parent.width;
-            content-height: max(parent.height, measure.height);
+        field := Rectangle {
+            x: textarea-style.padding-left;
+            y: textarea-style.padding-top;
+            width: parent.width - textarea-style.padding-left - textarea-style.padding-right;
+            height: parent.height - textarea-style.padding-top - textarea-style.padding-bottom;
+            clip: true;
+            opacity: textarea-style.opacity;
 
-            measure := Text {
-                x: 0px;
-                y: 0px;
-                width: scroller.width;
+            placeholder := Text {
+                width: 100%;
+                height: 100%;
                 wrap: word-wrap;
-                opacity: 0;
-                text: root.text == "" ? " " : root.text + " ";
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: Type.body.weight;
+                text: root.value == "" ? root.placeholder : "";
+                color: placeholder-style.color;
+                font-family: placeholder-style.font-family;
+                font-size: placeholder-style.font-size;
+                font-weight: placeholder-style.font-weight;
                 accessible-role: none;
             }
 
-            ti := TextInput {
+            // The text scrolls inside the field when it is taller than the visible rows: the wheel and a drag move it. The
+            // mirror Text sets the scrolled height (its wrapped height at the field's width); it is invisible.
+            scroller := Flickable {
                 width: parent.width;
-                height: scroller.content-height;
-                wrap: word-wrap;
-            single-line: false;
-            color: root.fg;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            selection-background-color: Tokens.accent-fill;
-            selection-foreground-color: Tokens.text-on-accent;
-            read-only: root.read-only;
-            enabled: root.enabled;
-            accessible-role: none;
+                height: parent.height;
+                content-width: parent.width;
+                content-height: max(parent.height, measure.height);
 
-            key-pressed(event) => {
-                if (root.key-chord(self.text, event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {
-                    return accept;
+                measure := Text {
+                    x: 0px;
+                    y: 0px;
+                    width: scroller.width;
+                    wrap: word-wrap;
+                    opacity: 0;
+                    text: root.value == "" ? " " : root.value + " ";
+                    font-family: text-style.font-family;
+                    font-size: text-style.font-size;
+                    font-weight: text-style.font-weight;
+                    accessible-role: none;
                 }
-                if (root.submit-on-enter && event.text == Key.Return && !event.modifiers.shift) {
-                    root.submitted(self.text);
-                    return accept;
-                }
-                if (event.text == Key.Escape) {
-                    root.cancelled();
-                }
-                return reject;
-            }
 
-            edited => {
-                root.changed(self.text);
-                // Typing at the end keeps the caret in view: the field scrolls to its bottom. (Slint has no caret rectangle,
-                // so an edit in the middle does not move the scroll; the wheel and drag still do.)
-                if (self.cursor-position-byte-offset >= root.text.character-count) {
-                    scroller.content-y = min(0px, scroller.height - scroller.content-height);
+                ti := TextInput {
+                    width: parent.width;
+                    height: scroller.content-height;
+                    wrap: word-wrap;
+                    single-line: false;
+                    color: text-style.color;
+                    font-family: text-style.font-family;
+                    font-size: text-style.font-size;
+                    font-weight: text-style.font-weight;
+                    selection-background-color: Tokens.accent-fill;
+                    selection-foreground-color: Tokens.text-on-accent;
+                    read-only: root.readonly;
+                    enabled: !root.disabled;
+                    accessible-role: none;
+
+                    key-pressed(event) => {
+                        if (root.key-chord(self.text, event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta)) {
+                            return accept;
+                        }
+                        if (root.submit-on-enter && event.text == Key.Return && !event.modifiers.shift) {
+                            root.submit(self.text);
+                            return accept;
+                        }
+                        if (event.text == Key.Escape) {
+                            root.cancel();
+                        }
+                        return reject;
+                    }
+
+                    edited => {
+                        root.update-value(self.text);
+                        // Typing at the end keeps the caret in view: the field scrolls to its bottom. (Slint has no caret rectangle,
+                        // so an edit in the middle does not move the scroll; the wheel and drag still do.)
+                        if (self.cursor-position-byte-offset >= root.value.character-count) {
+                            scroller.content-y = min(0px, scroller.height - scroller.content-height);
+                        }
+                    }
                 }
             }
-        }
         }
     }
 }

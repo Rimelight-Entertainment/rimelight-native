@@ -298,7 +298,7 @@ macro_rules! __canvas_state_models {
 ///
 /// The arguments are the generated types, in this order: the main window, `CanvasPopout`, `PageLoadState`, `CanvasState`,
 /// `CanvasItemView`, `CanvasGuide`, `CanvasMenuPanel`, `CanvasMenuRow`, `CanvasHierarchyRow`, `CanvasPeer`, `CanvasPeerBox`,
-/// `CanvasVideoControl`, `CanvasAssetRow`, `CanvasWindowItem`, `CanvasListState`, `TableColumn`, `TableDataRow`, `SelectOption`
+/// `CanvasVideoControl`, `CanvasAssetRow`, `CanvasWindowItem`, `CanvasListState`, `TableColumn`, `TableDataRow`, `SelectItem`
 /// and `AvatarItem` (the presence avatar group's item, from the design system's structs).
 #[macro_export]
 macro_rules! wire_canvas {
@@ -307,7 +307,7 @@ macro_rules! wire_canvas {
         $CanvasGuide:ident, $CanvasMenuPanel:ident, $CanvasMenuRow:ident, $CanvasHierarchyRow:ident,
         $CanvasPeer:ident, $CanvasPeerBox:ident, $CanvasVideoControl:ident, $CanvasAssetRow:ident,
         $CanvasWindowItem:ident, $CanvasListState:ident, $TableColumn:ident, $TableDataRow:ident,
-        $SelectOption:ident, $AvatarItem:ident $(,)?
+        $SelectItem:ident, $AvatarItem:ident $(,)?
     ) => {
         /// The item rows' model, the load-state mapping and the row conversions of the canvas glue.
         pub mod canvas_glue {
@@ -387,15 +387,16 @@ macro_rules! wire_canvas {
                 }
             }
 
-            /// A choice as the generated `SelectOption` (no icon, badge or group).
-            pub fn select_option(choice: &$crate::space_page_kit::picker::Choice) -> $SelectOption {
-                $SelectOption {
+            /// A choice as the generated `SelectItem` (no icon, badge or group).
+            pub fn select_option(choice: &$crate::space_page_kit::picker::Choice) -> $SelectItem {
+                $SelectItem {
                     value: choice.value.as_str().into(),
                     label: choice.label.as_str().into(),
                     icon: Default::default(),
                     badge: Default::default(),
                     disabled: false,
                     group: Default::default(),
+                    avatar: Default::default(),
                 }
             }
 
@@ -686,14 +687,14 @@ macro_rules! wire_canvas {
 }
 
 /// Expands, in the app crate, the sharing glue of the canvas list: the Share and Move to project dialogs and the Add person search. Call it after [`wire_canvas!`], in the same module, with the same
-/// `CanvasListState` and `SelectOption`. An app that does not call it has no sharing, and the list and the page do not need it.
+/// `CanvasListState` and `SelectItem`. An app that does not call it has no sharing, and the list and the page do not need it.
 #[macro_export]
 macro_rules! wire_canvas_sharing {
-    ($AppWindow:ident, $CanvasListState:ident, $SelectOption:ident $(,)?) => {
+    ($AppWindow:ident, $CanvasListState:ident, $SelectItem:ident $(,)?) => {
         impl $crate::window::CanvasSharingWindow for $AppWindow {
             fn init_share_models(&self, role_options: Vec<$crate::window::ListChoice>) {
                 let g = $crate::__slint::ComponentHandle::global::<$CanvasListState>(self);
-                let options: Vec<$SelectOption> = role_options
+                let options: Vec<$SelectItem> = role_options
                     .iter()
                     .map(canvas_glue::select_option)
                     .collect();
@@ -701,7 +702,7 @@ macro_rules! wire_canvas_sharing {
                     $crate::__slint::VecModel::from(options),
                 ));
                 g.set_move_options($crate::__slint::ModelRc::new(
-                    $crate::__slint::VecModel::from(Vec::<$SelectOption>::new()),
+                    $crate::__slint::VecModel::from(Vec::<$SelectItem>::new()),
                 ));
                 g.set_share_rows(canvas_glue::plain_rows(Vec::new()));
                 g.set_share_results(canvas_glue::plain_rows(Vec::new()));
@@ -747,13 +748,13 @@ macro_rules! wire_canvas_sharing {
                 g.set_move_title(title.into());
                 g.set_move_key("".into());
                 g.set_move_options($crate::__slint::ModelRc::new(
-                    $crate::__slint::VecModel::from(Vec::<$SelectOption>::new()),
+                    $crate::__slint::VecModel::from(Vec::<$SelectItem>::new()),
                 ));
                 g.set_move_open(true);
             }
 
             fn set_move_options(&self, options: Vec<$crate::window::ListChoice>) {
-                let options: Vec<$SelectOption> =
+                let options: Vec<$SelectItem> =
                     options.iter().map(canvas_glue::select_option).collect();
                 $crate::__slint::ComponentHandle::global::<$CanvasListState>(self)
                     .set_move_options($crate::__slint::ModelRc::new(

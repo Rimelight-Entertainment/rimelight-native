@@ -1,155 +1,325 @@
-// Checkbox (S5): a boolean or tri-state choice with a label. Own component, not the std-widgets
-// CheckBox: the Fluent style colours it from its own FluentPalette global, which Tokens cannot reach, and it has no
-// indeterminate state and no size (README, "Slint port" S5).
+// Checkbox (tier 1; spec packages/design/spec/components/Checkbox.json). A boolean or tri-state choice with a label and a
+// description. The look comes from the theme slots "root", "container", "base", "indicator", "icon", "wrapper", "label"
+// and "description" through Ui.box and Ui.text. The utility string `class` applies to the root slot, and `ui`
+// (CheckboxUi) adds a string per slot.
 //
-// unchecked, checked and indeterminate; sizes
-// sm (16 px) and md (20 px); disabled; invalid; and the label on the right. An indeterminate box becomes checked when it
-// is toggled, a checked box becomes unchecked, and an unchecked box becomes checked.
+// Controlled: the box never changes `checked` itself. A click, Space or the label toggles it and fires `update-checked`
+// with the next state (indeterminate and unchecked become checked; checked becomes unchecked). The caller sets `checked`.
 //
 // Keyboard: a FocusScope takes Tab focus. Space toggles. Enter does nothing (WAI-ARIA checkbox pattern). A pointer click
-// toggles but does not move keyboard focus, so the 2 px focus ring (Tokens.focus-ring) shows only for keyboard focus.
-// Disabled: not a Tab stop, and ignores clicks and keys.
+// toggles but does not move keyboard focus, so the focus ring (the theme's focus-visible outline) shows only for keyboard
+// focus. Disabled: not a Tab stop, and ignores clicks and keys.
 //
 // Accessibility: role checkbox, checked from the state. Slint's accessible-checked is a bool, so the indeterminate state
 // is reported as accessible-value "mixed" (a convention, not a Slint tri-state).
+//
+// `name`, `value` and `required` are carried for the caller's form; Slint has no form submission, so they do nothing here.
+// `label` and `description` are the default content of the `label-slot` and `description-slot` slots: the slot names
+// cannot be `label` and `description`, which the properties already use.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+import { Size, UiPalette, CheckboxLayout, CheckboxSide, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { CheckboxUi } from "@rimelight_design/generated/structs.slint";
 
-import { CheckState } from "@rimelight_design/generated/enums.slint";
-export enum CheckboxSize { sm, md }
+// One box: its container cell (the theme height), the box with its tick or dash, and the focus ring. Private to this file.
+component CheckboxMark inherits Rectangle {
+    in property <BoxStyle> container-style;
+    in property <BoxStyle> base-style;
+    in property <BoxStyle> indicator-style;
+    in property <BoxStyle> icon-style;
+    in property <UiTextStyle> icon-text-style;
+    in property <CheckState> check-state;
+    in property <string> icon;
+    in property <string> indeterminate-icon;
+    in property <bool> invalid;
 
-export component Checkbox inherits Rectangle {
-    // The state, two-way: the box edits it and the caller can set it.
-    in-out property <CheckState> check-state: CheckState.unchecked;
-    in property <string> text;
-    // Accessible name. Empty means the label text is the name.
-    in property <string> accessible-name;
-    in property <CheckboxSize> size: CheckboxSize.md;
-    in property <bool> enabled: true;
-    // Red border. Inside a Field, the caller passes `field.invalid || own-flag`.
-    in property <bool> invalid: false;
-    // Forced look for captures: 2 shows the focus ring. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
-    // True while the FocusScope holds keyboard focus.
-    out property <bool> has-focus: fs.has-focus;
-    // The checked value after the change: true when the box is now checked.
-    callback changed(bool);
+    width: root.base-style.width;
+    min-height: root.container-style.height;
 
-    property <length> box: root.size == CheckboxSize.sm ? 16px : 20px;
-    property <bool> filled: root.check-state != CheckState.unchecked;
-    property <bool> focused: fs.has-focus || root.forced-state == 2;
-    property <color> box-fill: !root.enabled
-        ? (root.filled ? Tokens.disabled-fill : Tokens.disabled-surface)
-        : (root.filled ? Tokens.accent-default : Tokens.surface-base);
-    property <color> box-border: !root.enabled
-        ? (root.filled ? Tokens.disabled-fill : Tokens.disabled-border)
-        : (root.invalid ? Tokens.status-danger : (root.filled ? Tokens.accent-default : Tokens.border-strong));
-    property <color> mark: !root.enabled
-        ? Tokens.surface-raised
-        : (root.filled ? Tokens.text-on-accent : Tokens.text-primary);
-    property <color> label-color: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
+    box := Rectangle {
+        width: root.base-style.width;
+        height: root.base-style.height;
+        y: (parent.height - self.height) / 2;
+        background: root.base-style.background;
+        border-width: root.base-style.border-width;
+        border-color: root.invalid ? Tokens.status-danger : root.base-style.border-color;
+        border-top-left-radius: root.base-style.radius-top-left;
+        border-top-right-radius: root.base-style.radius-top-right;
+        border-bottom-left-radius: root.base-style.radius-bottom-left;
+        border-bottom-right-radius: root.base-style.radius-bottom-right;
 
-    // indeterminate or unchecked becomes checked; checked becomes unchecked.
-    function toggle() {
-        if (root.enabled) {
-            if (root.check-state == CheckState.checked) {
-                root.check-state = CheckState.unchecked;
-            } else {
-                root.check-state = CheckState.checked;
+        indicator := Rectangle {
+            visible: root.indicator-style.visible && root.check-state != CheckState.unchecked;
+            width: parent.width;
+            height: parent.height;
+            background: root.indicator-style.background;
+            border-top-left-radius: root.indicator-style.radius-top-left;
+            border-top-right-radius: root.indicator-style.radius-top-right;
+            border-bottom-left-radius: root.indicator-style.radius-bottom-left;
+            border-bottom-right-radius: root.indicator-style.radius-bottom-right;
+
+            glyph := Image {
+                visible: root.check-state != CheckState.unchecked;
+                source: root.check-state == CheckState.indeterminate ? Icons.icon-for(root.indeterminate-icon) : Icons.icon-for(root.icon);
+                colorize: root.icon-text-style.color;
+                width: root.icon-style.width;
+                height: root.icon-style.height;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
             }
-            root.changed(root.check-state == CheckState.checked);
+        }
+
+        // The focus ring sits outside the box (the theme's outline), so it shows on a filled box too.
+        ring := Rectangle {
+            x: -(root.base-style.outline-offset + root.base-style.outline-width);
+            y: -(root.base-style.outline-offset + root.base-style.outline-width);
+            width: parent.width + 2 * (root.base-style.outline-offset + root.base-style.outline-width);
+            height: parent.height + 2 * (root.base-style.outline-offset + root.base-style.outline-width);
+            visible: root.base-style.outline-width > 0px;
+            border-width: root.base-style.outline-width;
+            border-color: root.base-style.outline-color;
+            border-radius: root.base-style.radius-top-left;
         }
     }
+}
 
-    // Test hook: a click on the row, as its pointer area does (toggles unless disabled).
-    public function test-click() {
-        root.toggle();
+export component Checkbox {
+    // The check state. Controlled: the caller sets it from `update-checked`.
+    in property <CheckState> checked: CheckState.unchecked;
+    // Value submitted with the form when checked. Carried for the caller; Slint has no form.
+    in property <string> value: "on";
+    // Form field name. Carried for the caller; Slint has no form.
+    in property <string> name: "";
+    // Visible label (the default content of `label-slot`).
+    in property <string> label: "";
+    // Text under the label (the default content of `description-slot`).
+    in property <string> description: "";
+    // Palette for the checked state.
+    in property <UiPalette> color: UiPalette.primary;
+    // Box size token.
+    in property <Size> size: Size.md;
+    // Plain row or bordered card.
+    in property <CheckboxLayout> layout: CheckboxLayout.list;
+    // Side of the box relative to the label.
+    in property <CheckboxSide> side: CheckboxSide.start;
+    // Shows the check box. Off for label-only selectors: the row then has no box, only the label.
+    in property <bool> has-indicator: true;
+    // Highlights the row when checked.
+    in property <bool> highlight: false;
+    // Icon name drawn when checked, and when indeterminate. Looked up by Icons.icon-for.
+    in property <string> icon: "check";
+    in property <string> indeterminate-icon: "minus";
+    // Blocks interaction.
+    in property <bool> disabled: false;
+    // Marks the field as required for the form. Carried for the caller; Slint has no form.
+    in property <bool> required: false;
+    // Shows the error styling (a red border on the box).
+    in property <bool> invalid: false;
+    // Accessible name when there is no visible label. Empty means the label is the name.
+    in property <string> aria-label: "";
+    // The web `class` prop: utilities appended to the root slot.
+    in property <string> class;
+    // Per-slot utility strings (web `ui` prop).
+    in property <CheckboxUi> ui;
+    // Slint-only, not in the spec: true while the FocusScope holds keyboard focus.
+    out property <bool> has-focus: fs.has-focus;
+    // Fired with the next check state when the user toggles the box (click, Space, or a click on the label).
+    callback update-checked(CheckState);
+
+    pure function size-name(s: Size) -> string {
+        if (s == Size.xs) { return "xs"; }
+        if (s == Size.sm) { return "sm"; }
+        if (s == Size.md) { return "md"; }
+        if (s == Size.lg) { return "lg"; }
+        return "xl";
+    }
+
+    pure function palette-name(p: UiPalette) -> string {
+        if (p == UiPalette.primary) { return "primary"; }
+        if (p == UiPalette.secondary) { return "secondary"; }
+        if (p == UiPalette.success) { return "success"; }
+        if (p == UiPalette.info) { return "info"; }
+        if (p == UiPalette.warning) { return "warning"; }
+        if (p == UiPalette.error) { return "error"; }
+        if (p == UiPalette.neutral) { return "neutral"; }
+        if (p == UiPalette.source) { return "source"; }
+        if (p == UiPalette.ideation) { return "ideation"; }
+        if (p == UiPalette.none) { return "none"; }
+        return "commentary";
+    }
+
+    pure function layout-name(l: CheckboxLayout) -> string {
+        if (l == CheckboxLayout.card) { return "card"; }
+        return "list";
+    }
+
+    pure function side-name(s: CheckboxSide) -> string {
+        if (s == CheckboxSide.end) { return "end"; }
+        return "start";
+    }
+
+    // A box with a tick or dash is filled; the theme's "checked" variant is true for both checked and indeterminate.
+    property <bool> filled: root.checked != CheckState.unchecked;
+
+    // The variant key for the theme resolver. It names every variant axis the theme can select on.
+    property <string> variant-key: "size=" + root.size-name(root.size)
+        + " color=" + root.palette-name(root.color)
+        + " layout=" + root.layout-name(root.layout)
+        + " side=" + root.side-name(root.side)
+        + " hasIndicator=" + (root.has-indicator ? "true" : "false")
+        + " highlight=" + (root.highlight ? "true" : "false")
+        + " checked=" + (root.filled ? "true" : "false");
+
+    // The interaction and check states the theme's state modifiers read (hover, focus-visible, checked, ...).
+    property <UiState> ui-state: {
+        hovered: ta.has-hover && !root.disabled,
+        pressed: ta.pressed && !root.disabled,
+        focus-visible: fs.has-focus,
+        disabled: root.disabled,
+        invalid: root.invalid,
+        checked: root.checked == CheckState.checked,
+        unchecked: root.checked == CheckState.unchecked,
+        indeterminate: root.checked == CheckState.indeterminate,
+    };
+
+    property <BoxStyle> root-style: Ui.box("checkbox", "root", root.variant-key, root.ui.root + " " + root.class, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> container-style: Ui.box("checkbox", "container", root.variant-key, root.ui.container, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> base-style: Ui.box("checkbox", "base", root.variant-key, root.ui.base, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> indicator-style: Ui.box("checkbox", "indicator", root.variant-key, root.ui.indicator, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> icon-style: Ui.box("checkbox", "icon", root.variant-key, root.ui.icon, root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> icon-text-style: Ui.text("checkbox", "icon", root.variant-key, root.ui.icon, root.ui-state, root.ui-state, Ui.env);
+    property <BoxStyle> wrapper-style: Ui.box("checkbox", "wrapper", root.variant-key, root.ui.wrapper, root.ui-state, root.ui-state, Ui.env);
+    // The label and description inherit from the root slot, so the root's class comes first (as CSS does).
+    property <UiTextStyle> label-style: Ui.text("checkbox", "label", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.label, root.ui-state, root.ui-state, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("checkbox", "description", root.variant-key, root.ui.root + " " + root.class + " " + root.ui.description, root.ui-state, root.ui-state, Ui.env);
+
+    // The next state of a toggle: an indeterminate or unchecked box becomes checked; a checked box becomes unchecked.
+    function toggle() {
+        if (!root.disabled) {
+            root.update-checked(root.checked == CheckState.checked ? CheckState.unchecked : CheckState.checked);
+        }
     }
 
     accessible-role: checkbox;
-    accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
-    accessible-enabled: root.enabled;
+    accessible-label: root.aria-label != "" ? root.aria-label : root.label;
+    accessible-enabled: !root.disabled;
     accessible-checkable: true;
-    accessible-checked: root.check-state == CheckState.checked;
-    accessible-value: root.check-state == CheckState.indeterminate ? "mixed" : "";
+    accessible-checked: root.checked == CheckState.checked;
+    accessible-value: root.checked == CheckState.indeterminate ? "mixed" : "";
     accessible-action-default => { root.toggle(); }
 
+    // The root box: the theme's root, with its content inside. A disabled box is drawn faded, since the theme has no
+    // disabled classes for it.
+    opacity: root.disabled ? 0.5 : 1;
+    visible: root-style.visible;
     min-width: 16px;
-    height: max(Tokens.size-control-sm, layout.preferred-height);
+    height: Math.max(root-style.min-height, content.preferred-height);
+    preferred-width: content.preferred-width;
     horizontal-stretch: 0;
 
-    layout := HorizontalLayout {
-        spacing: Tokens.space-2;
+    // The theme's root paint, behind the content.
+    box := Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: root-style.background;
+        border-width: root-style.border-width;
+        border-color: root-style.border-color;
+        border-top-left-radius: root-style.radius-top-left;
+        border-top-right-radius: root-style.radius-top-right;
+        border-bottom-left-radius: root-style.radius-bottom-left;
+        border-bottom-right-radius: root-style.radius-bottom-right;
+    }
+
+    // The content row: the box (when shown) on the side the spec gives, and the label and description between.
+    content := HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding-left: root-style.padding-left;
+        padding-top: root-style.padding-top;
+        padding-right: root-style.padding-right;
+        padding-bottom: root-style.padding-bottom;
+        spacing: 0px;
         alignment: start;
 
-        // A full-height cell, so the box can be centred vertically with `y` (layouts would otherwise pin it to the top).
-        Rectangle {
-            width: root.box;
-            min-height: root.box;
-
-            box-shape := Rectangle {
-                width: root.box;
-                height: root.box;
-                y: (parent.height - self.height) / 2;
-                border-radius: Tokens.radius-r4;
-                background: root.box-fill;
-                border-width: 1px;
-                border-color: root.box-border;
-
-                if root.check-state == CheckState.checked : Image {
-                    source: Icons.check;
-                    colorize: root.mark;
-                    width: root.box - Tokens.space-1;
-                    height: root.box - Tokens.space-1;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    accessible-role: none;
-                }
-                if root.check-state == CheckState.indeterminate : Rectangle {
-                    width: root.size == CheckboxSize.sm ? Tokens.space-2 : Tokens.space-3;
-                    height: 2px;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    background: root.mark;
-                }
-            }
-
-            // The focus ring sits outside the box, with a 2 px gap, so it shows on a filled box too (an inner ring in
-            // the accent colour would match the fill).
-            focus-ring := Rectangle {
-                visible: root.focused;
-                x: -4px;
-                y: (parent.height - root.box) / 2 - 4px;
-                width: root.box + 8px;
-                height: root.box + 8px;
-                border-radius: Tokens.radius-r6;
-                border-width: 2px;
-                border-color: Tokens.focus-ring;
-            }
+        if root.has-indicator && root.side == CheckboxSide.start : CheckboxMark {
+            container-style: root.container-style;
+            base-style: root.base-style;
+            indicator-style: root.indicator-style;
+            icon-style: root.icon-style;
+            icon-text-style: root.icon-text-style;
+            check-state: root.checked;
+            icon: root.icon;
+            indeterminate-icon: root.indeterminate-icon;
+            invalid: root.invalid;
         }
 
-        if root.text != "" : Text {
+        wrapper := VerticalLayout {
             horizontal-stretch: 1;
-            text: root.text;
-            color: root.label-color;
-            font-family: Type.label.family;
-            font-size: Type.label.size;
-            font-weight: Type.label.weight;
-            vertical-alignment: center;
-            wrap: word-wrap;
-            accessible-role: none;
+            padding-left: root.wrapper-style.margin-left;
+            padding-right: root.wrapper-style.margin-right;
+            alignment: start;
+
+            // The label, then the description. Custom content replaces the default text.
+            label-slot {}
+            description-slot {}
+        }
+
+        if root.has-indicator && root.side == CheckboxSide.end : CheckboxMark {
+            container-style: root.container-style;
+            base-style: root.base-style;
+            indicator-style: root.indicator-style;
+            icon-style: root.icon-style;
+            icon-text-style: root.icon-text-style;
+            check-state: root.checked;
+            icon: root.icon;
+            indeterminate-icon: root.indeterminate-icon;
+            invalid: root.invalid;
         }
     }
 
-    // The whole row toggles on a click, the label included. Declared after the layout so it is on top.
+    // The label: the default content of `label-slot`.
+    slot label-slot << label-default := Text {
+        visible: label-style.visible && root.label != "";
+        text: root.label;
+        font-family: label-style.font-family;
+        font-italic: label-style.font-italic;
+        color: label-style.color;
+        font-size: label-style.font-size;
+        line-height-factor: UiText.line-height-factor(label-style.line-height, label-style.font-size);
+        font-weight: label-style.font-weight;
+        letter-spacing: label-style.letter-spacing;
+        wrap: label-style.wrap;
+        overflow: label-style.overflow;
+        horizontal-alignment: label-style.horizontal-alignment;
+        accessible-role: none;
+    }
+
+    // The description: the default content of `description-slot`.
+    slot description-slot << description-default := Text {
+        visible: description-style.visible && root.description != "";
+        text: root.description;
+        font-family: description-style.font-family;
+        font-italic: description-style.font-italic;
+        color: description-style.color;
+        font-size: description-style.font-size;
+        line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+        font-weight: description-style.font-weight;
+        letter-spacing: description-style.letter-spacing;
+        wrap: description-style.wrap;
+        overflow: description-style.overflow;
+        horizontal-alignment: description-style.horizontal-alignment;
+        accessible-role: none;
+    }
+
+    // A click on the row toggles it, the label included. Declared after the content so it is on top.
     ta := TouchArea {
-        enabled: root.enabled;
+        enabled: !root.disabled;
         clicked => { root.toggle(); }
     }
 
     fs := FocusScope {
-        enabled: root.enabled;
+        enabled: !root.disabled;
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.Space) {

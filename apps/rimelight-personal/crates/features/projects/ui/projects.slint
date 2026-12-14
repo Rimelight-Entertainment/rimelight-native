@@ -9,9 +9,9 @@ import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
@@ -85,9 +85,9 @@ export component ProjectsPage inherits VerticalLayout {
 
             Input {
                 placeholder: @tr("New board name");
-                accessible-name: @tr("New board name");
-                text <=> root.new-board-title;
-                submitted(value) => { root.create-board-requested(); }
+                aria-label: @tr("New board name");
+                value <=> root.new-board-title;
+                submit(value) => { root.create-board-requested(); }
             }
             Button {
                 label: @tr("+ Board");
@@ -97,11 +97,14 @@ export component ProjectsPage inherits VerticalLayout {
     }
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: @tr("Something went wrong");
-        description: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        dismissible: true;
+        dismiss => { root.dismiss-error-requested(); }
+        Text {
+            text: root.error;
+            wrap: word-wrap;
+        }
     }
 
     if root.loading : HorizontalLayout {
@@ -154,9 +157,9 @@ export component ProjectsPage inherits VerticalLayout {
 
             Input {
                 placeholder: @tr("Task card title");
-                accessible-name: @tr("Task card title");
-                text <=> root.card-title;
-                submitted(value) => { root.submit-card-requested(); }
+                aria-label: @tr("Task card title");
+                value <=> root.card-title;
+                submit(value) => { root.submit-card-requested(); }
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
@@ -204,9 +207,9 @@ export component ProjectsPage inherits VerticalLayout {
 
             Input {
                 placeholder: @tr("e.g. Blocked, Testing");
-                accessible-name: @tr("New column name");
-                text <=> root.new-list-title;
-                submitted(value) => { root.create-list-requested(); }
+                aria-label: @tr("New column name");
+                value <=> root.new-list-title;
+                submit(value) => { root.create-list-requested(); }
             }
             Button {
                 label: @tr("+ Add Column");

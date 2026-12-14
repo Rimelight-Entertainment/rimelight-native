@@ -10,10 +10,11 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { ColorField, ColorMath } from "@rimelight_ui/components/color-picker.slint";
 import { TableRow, TableCell } from "@rimelight_ui/components/table.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 // One issue type in its table. `name` is the stored value, and `label` shows it as stored.
 export struct TypeRow {
@@ -70,9 +71,9 @@ export component AdminTypesTagsPage inherits Rectangle {
             VerticalLayout {
                 spacing: Tokens.space-2;
                 Input {
-                    text <=> AdminTypesTagsState.new-name;
+                    value <=> AdminTypesTagsState.new-name;
                     placeholder: "Area name";
-                    accessible-name: "Area name";
+                    aria-label: "Area name";
                 }
                 ColorField {
                     accessible-name: "Area colour";
@@ -117,9 +118,15 @@ export component AdminTypesTagsPage inherits Rectangle {
         }
 
         if !AdminTypesTagsState.denied && AdminTypesTagsState.action-error != "" : Banner {
-            tone: BannerTone.danger;
+            Text {
+                text: AdminTypesTagsState.action-error;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+            color: UiPalette.error;
             title: "Could not save";
-            description: AdminTypesTagsState.action-error;
         }
 
         if !AdminTypesTagsState.denied && AdminTypesTagsState.state != PageLoadState.loaded : PageState {

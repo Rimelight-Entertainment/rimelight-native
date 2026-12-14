@@ -1,5 +1,6 @@
 // Test markup for tests/ui/text_fields.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { InputType as InputKind } from "@rimelight_design/generated/enums.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 
@@ -12,11 +13,9 @@ export component Form inherits Window {
     out property <int> changes: 0;
     out property <string> submitted-value: "";
     out property <int> submits: 0;
-    out property <string> name-text: name.text;
-    out property <string> disabled-text: disabled.text;
-    out property <string> readonly-text: readonly.text;
-    out property <bool> secret-revealed: secret.revealed;
-    out property <bool> secret-masked: secret.masked;
+    out property <string> name-text: name.value;
+    out property <string> disabled-text: disabled.value;
+    out property <string> readonly-text: readonly.value;
 
     // Test hooks: a click on each labelled element, running the action its pointer area or button runs.
     public function click-name() { name.test-focus(); }
@@ -28,34 +27,31 @@ export component Form inherits Window {
 
     VerticalLayout {
         name := Input {
-            accessible-name: "Name";
+            aria-label: "Name";
             placeholder: "Name";
             clearable: true;
-            clear-label: "Clear name";
-            changed(value) => {
+            update-value(value) => {
                 root.changed-value = value;
                 root.changes += 1;
             }
-            submitted(value) => {
+            submit(value) => {
                 root.submitted-value = value;
                 root.submits += 1;
             }
         }
         disabled := Input {
-            accessible-name: "Disabled";
-            text: "fixed";
-            enabled: false;
+            aria-label: "Disabled";
+            value: "fixed";
+            disabled: true;
         }
         readonly := Input {
-            accessible-name: "Read only";
-            text: "locked";
-            read-only: true;
+            aria-label: "Read only";
+            value: "locked";
+            readonly: true;
         }
         secret := Input {
-            accessible-name: "Secret";
-            password: true;
-            show-label: "Show password";
-            hide-label: "Hide password";
+            aria-label: "Secret";
+            type: InputKind.password;
         }
     }
 }

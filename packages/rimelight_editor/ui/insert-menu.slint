@@ -9,7 +9,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { InsertItem } from "types.slint";
 
 export component AddBlockPicker inherits Rectangle {
@@ -84,14 +84,16 @@ export component AddBlockPicker inherits Rectangle {
             width: parent.width;
             spacing: Tokens.space-2;
 
-            search := Search {
-                text <=> root.query;
+            search := Input {
+                value <=> root.query;
                 placeholder: "Search blocks";
-                accessible-name: "Search blocks";
-                changed(value) => {
+                aria-label: "Search blocks";
+                leading-icon: "search";
+                clearable: true;
+                update-value(value) => {
                     root.query-changed(value);
                 }
-                submitted(value) => {
+                submit(value) => {
                     if (root.highlight >= 0) {
                         root.picked(root.highlight);
                     }

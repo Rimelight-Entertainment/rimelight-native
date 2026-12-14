@@ -53,23 +53,23 @@ export component SetupWindow inherits Window {
         Group {
             title: "SCREENSHOTS AND RECORDING";
             Switch {
-                text: "Start with Windows";
-                detail: "Launches Rimelight Media in the tray at sign-in, so Print Screen snipping and recording are ready even when no window is open. Close to tray is the matching setting in Settings.";
-                checked <=> root.startup;
+                label: "Start with Windows";
+                description: "Launches Rimelight Media in the tray at sign-in, so Print Screen snipping and recording are ready even when no window is open. Close to tray is the matching setting in Settings.";
+                checked: root.startup; update-checked(on) => { root.startup = on; }
             }
             if root.windows-printscreen-on: Switch {
-                text: "Use Print Screen for Rimelight Media";
-                detail: "Turns off Windows' own Print Screen snipping, which would take the key first. Uninstalling turns it back on.";
-                checked <=> root.take-printscreen;
+                label: "Use Print Screen for Rimelight Media";
+                description: "Turns off Windows' own Print Screen snipping, which would take the key first. Uninstalling turns it back on.";
+                checked: root.take-printscreen; update-checked(on) => { root.take-printscreen = on; }
             }
         }
 
         Group {
             title: "DEFAULT APP FOR";
-            Switch { text: "Pictures"; detail: "PNG, JPEG, WebP, GIF, SVG, BMP, ICO"; checked <=> root.pictures; }
-            Switch { text: "Video"; detail: "MP4, MKV, WebM, MOV, AVI, MPEG and more"; checked <=> root.video; }
-            Switch { text: "Music"; detail: "MP3, FLAC, WAV, OGG, M4A and more"; checked <=> root.music; }
-            Switch { text: "Text"; detail: "TXT, Markdown, JSON, TOML, YAML, CSV, logs and more"; checked <=> root.text; }
+            Switch { label: "Pictures"; description: "PNG, JPEG, WebP, GIF, SVG, BMP, ICO"; checked: root.pictures; update-checked(on) => { root.pictures = on; } }
+            Switch { label: "Video"; description: "MP4, MKV, WebM, MOV, AVI, MPEG and more"; checked: root.video; update-checked(on) => { root.video = on; } }
+            Switch { label: "Music"; description: "MP3, FLAC, WAV, OGG, M4A and more"; checked: root.music; update-checked(on) => { root.music = on; } }
+            Switch { label: "Text"; description: "TXT, Markdown, JSON, TOML, YAML, CSV, logs and more"; checked: root.text; update-checked(on) => { root.text = on; } }
             Text {
                 text: "Windows lets only you set defaults: after Finish, its Default apps page opens on Rimelight Media so you can confirm. Or pick \"Always\" the next time Windows asks how to open a file.";
                 color: Tokens.text-faint;
@@ -81,7 +81,7 @@ export component SetupWindow inherits Window {
         Rectangle { height: 1px; background: Tokens.border-subtle; }
         HorizontalLayout {
             spacing: Tokens.space-3;
-            Switch { text: "Open Rimelight Media now"; checked <=> root.open-now; }
+            Switch { label: "Open Rimelight Media now"; checked: root.open-now; update-checked(on) => { root.open-now = on; } }
             Button { label: "Finish"; variant: ButtonVariant.solid; click => { root.finish(); }}
         }
     }

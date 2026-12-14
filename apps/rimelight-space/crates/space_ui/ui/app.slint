@@ -30,7 +30,7 @@ import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
 import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { SelectOption } from "@rimelight_ui/components/select.slint";
+
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
@@ -62,7 +62,7 @@ import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { CreateProjectDialog } from "@space_area_projects/create-project.slint";
 import { IssueDetailPage, IssueDetailView, IssueRef, LinkRow, CommentRow, WorkRow, AttachmentRow } from "@space_area_projects/issue.slint";
-import { SelectOption } from "@rimelight_ui/components/select.slint";
+
 import { ProfilePage, ProfileView, ProfileDraft } from "@space_area_company/profile.slint";
 import { TeamsPage, OrgRow } from "@space_area_company/teams.slint";
 import { TeamPage, TeamView } from "@space_area_company/team.slint";
@@ -93,6 +93,7 @@ import { ContentPageView } from "@space_area_content/page.slint";
 import { ContentCollectionsPage } from "@space_area_content/collections.slint";
 import { ContentReviewsPage } from "@space_area_content/reviews.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 export { TileGroup } from "@rimelight_shell/app-shell.slint";
 // A bar between the two children of a split. `vertical-bar` is true for a side-by-side split (the bar runs down).
@@ -348,19 +349,19 @@ export component AppWindow inherits Window {
     callback new-issue-requested();
     callback new-issue-show();
     callback new-issue-close();
-    in-out property <[SelectOption]> new-issue-project-options;
+    in-out property <[SelectItem]> new-issue-project-options;
     in-out property <string> new-issue-project;
     in-out property <string> new-issue-summary;
     in-out property <string> new-issue-description;
-    in-out property <[SelectOption]> new-issue-type-options;
+    in-out property <[SelectItem]> new-issue-type-options;
     in-out property <string> new-issue-type: "Task";
-    in-out property <[SelectOption]> new-issue-state-options;
+    in-out property <[SelectItem]> new-issue-state-options;
     in-out property <string> new-issue-state;
-    in-out property <[SelectOption]> new-issue-priority-options;
+    in-out property <[SelectItem]> new-issue-priority-options;
     in-out property <string> new-issue-priority: "Normal";
-    in-out property <[SelectOption]> new-issue-assignee-options;
+    in-out property <[SelectItem]> new-issue-assignee-options;
     in-out property <string> new-issue-assignee;
-    in-out property <[SelectOption]> new-issue-sprint-options;
+    in-out property <[SelectItem]> new-issue-sprint-options;
     in-out property <string> new-issue-sprint;
     in-out property <string> new-issue-due-date;
     in-out property <string> new-issue-tags;
@@ -2344,10 +2345,10 @@ export component AppWindow inherits Window {
                 spacing: Tokens.space-3;
 
                 Input {
-                    text <=> root.rename-text;
+                    value <=> root.rename-text;
                     placeholder: "Automatic";
-                    accessible-name: "Workspace name";
-                    submitted(value) => {
+                    aria-label: "Workspace name";
+                    submit(value) => {
                         root.workspace-renamed(root.rename-index, value);
                         rename-dialog.close();
                     }

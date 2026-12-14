@@ -3,16 +3,16 @@
 // `navigate-requested` so the shell owns the routes. The Rust controller (src/lib.rs of this crate) holds the state.
 // No colour, size, font or duration literal here: everything comes from Tokens, Type and Icons.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Stat } from "@rimelight_ui/components/stat.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
@@ -102,11 +102,14 @@ export component OverviewPage inherits VerticalLayout {
     }
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: @tr("Something went wrong");
-        description: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        dismissible: true;
+        dismiss => { root.dismiss-error-requested(); }
+        Text {
+            text: root.error;
+            wrap: word-wrap;
+        }
     }
 
     // Metrics row.

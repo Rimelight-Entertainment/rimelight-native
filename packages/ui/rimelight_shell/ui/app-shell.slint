@@ -5,11 +5,12 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
 import { SidebarSize } from "@rimelight_shell/components/sidebar.slint";
 import { ProfileMenu, PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
@@ -259,10 +260,18 @@ export component ShellTopBar inherits Rectangle {
             click => { root.palette-requested(); }}
 
         // Desktop: the search input, with the Ctrl K hint inside it. Enter opens the command palette.
-        if !root.phone : Search {
+        if !root.phone : Input {
             width: 240px;
-            shortcut-hint: "Ctrl K";
-            submitted(value) => { root.palette-requested(); }
+            placeholder: UiStrings.search-placeholder;
+            aria-label: UiStrings.search-placeholder;
+            leading-icon: "search";
+            clearable: true;
+            trailing << Text {
+                text: "Ctrl K";
+                color: Tokens.text-muted;
+                font-size: Type.caption.size;
+            }
+            submit(value) => { root.palette-requested(); }
         }
 
         // The bell opens the notifications panel under it. The badge over its corner is the unread count.

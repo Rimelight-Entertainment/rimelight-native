@@ -5,10 +5,10 @@
 //!
 //! Callers use the emitted functions by path, for example `glue::select::wire_nav(&ui.global::<SelectNav>())`.
 
-/// The Select rules on the generated `SelectOption` and `SelectNav`: `entries`, `filter_options` and `wire_nav`.
+/// The Select rules on the generated `SelectItem` and `SelectNav`: `entries`, `filter_options` and `wire_nav`.
 pub mod select {
-    use crate::slint_ui::{SelectNav, SelectOption};
-    rimelight_ui_kit::wire_select!(SelectOption, SelectNav);
+    use crate::slint_ui::{SelectItem, SelectNav};
+    rimelight_ui_kit::wire_select!(SelectItem, SelectNav);
 }
 
 /// The Menu and ContextMenu rules on the generated `MenuItem`, `MenuRow`, `MenuNav`, `MenuItemKind`, `CheckState` and `UiPalette`.

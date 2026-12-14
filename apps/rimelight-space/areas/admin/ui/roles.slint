@@ -6,11 +6,13 @@ import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
-import { SelectOption } from "@rimelight_ui/components/select.slint";
+
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 // One member of a role.
 export struct RolePerson {
@@ -28,7 +30,7 @@ export global AdminRolesState {
     in-out property <string> action-error;
     in-out property <[RolePerson]> admins;
     in-out property <[RolePerson]> hr;
-    in-out property <[SelectOption]> person-options;
+    in-out property <[SelectItem]> person-options;
     in-out property <string> pick-admin;
     in-out property <string> pick-hr;
 
@@ -45,7 +47,7 @@ component RoleList inherits VerticalLayout {
     in property <string> role-key;
     in property <[RolePerson]> members;
     in-out property <string> pick;
-    in property <[SelectOption]> options;
+    in property <[SelectItem]> options;
     in property <string> description;
 
     spacing: Tokens.space-2;
@@ -163,9 +165,15 @@ export component AdminRolesPage inherits Rectangle {
         }
 
         if !AdminRolesState.denied && AdminRolesState.action-error != "" : Banner {
-            tone: BannerTone.danger;
+            Text {
+                text: AdminRolesState.action-error;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+            color: UiPalette.error;
             title: "Could not change the role";
-            description: AdminRolesState.action-error;
         }
 
         if !AdminRolesState.denied && AdminRolesState.state != PageLoadState.loaded : PageState {

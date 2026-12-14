@@ -14,7 +14,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 use crate::AppWindow;
 use crate::generated::{
     CalendarDay, FinanceChip, FinanceField, FinanceRow, FinanceSection, FinanceStat, FinancesState,
-    SelectOption,
+    SelectItem,
 };
 
 rimelight_ui_kit::wire_clipboard!(crate::AppWindow);
@@ -143,7 +143,7 @@ fn form_fields(form: &FormView) -> Vec<FinanceField> {
             options: ModelRc::new(VecModel::from(
                 f.choices
                     .iter()
-                    .map(|c| SelectOption {
+                    .map(|c| SelectItem {
                         value: c.value.as_str().into(),
                         label: c.label.as_str().into(),
                         ..Default::default()

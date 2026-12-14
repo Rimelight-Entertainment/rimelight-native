@@ -6,8 +6,8 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Progress } from "@rimelight_ui/components/progress.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
@@ -190,16 +190,16 @@ export component HealthPage inherits VerticalLayout {
     spacing: Tokens.space-3;
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-requested(); }
+        dismissible: true;
+        dismiss => { root.dismiss-requested(); }
     }
     if root.notice != "" : Banner {
-        tone: BannerTone.info;
+        color: UiPalette.info;
         title: root.notice;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-requested(); }
+        dismissible: true;
+        dismiss => { root.dismiss-requested(); }
     }
 
     // ===== Fasting =====
@@ -220,17 +220,20 @@ export component HealthPage inherits VerticalLayout {
             }
             if root.protocol == 5 : Input {
                 placeholder: @tr("e.g. 14, 22, 48");
-                accessible-name: @tr("Custom fast hours");
-                text <=> root.custom-hours;
-                changed(value) => { root.custom-hours-changed(value); }
+                aria-label: @tr("Custom fast hours");
+                value <=> root.custom-hours;
+                update-value(value) => { root.custom-hours-changed(value); }
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 Switch {
-                    text: @tr("Set custom start time (retroactive fast)");
-                    accessible-name: @tr("Set custom start time");
-                    checked <=> root.custom-start-on;
-                    changed(on) => { root.custom-start-toggled(on); }
+                    label: @tr("Set custom start time (retroactive fast)");
+                    aria-label: @tr("Set custom start time");
+                    checked: root.custom-start-on;
+                    update-checked(on) => {
+                        root.custom-start-on = on;
+                        root.custom-start-toggled(on);
+                    }
                 }
             }
             if root.custom-start-on : VerticalLayout {
@@ -417,8 +420,8 @@ export component HealthPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Input {
                         placeholder: @tr("Workout day name, e.g. Chest & triceps");
-                        accessible-name: @tr("Workout day name");
-                        text <=> root.new-day-name;
+                        aria-label: @tr("Workout day name");
+                        value <=> root.new-day-name;
                     }
                     Button {
                         label: @tr("Add Category");
@@ -428,8 +431,8 @@ export component HealthPage inherits VerticalLayout {
                 }
                 Input {
                     placeholder: @tr("Exercise name");
-                    accessible-name: @tr("Exercise name");
-                    text <=> root.new-exercise-name;
+                    aria-label: @tr("Exercise name");
+                    value <=> root.new-exercise-name;
                 }
 
                 for day[di] in root.exercise-days : VerticalLayout {
@@ -482,11 +485,11 @@ export component HealthPage inherits VerticalLayout {
                                 click => { root.delete-exercise-requested(day.id, ex.id); }}
                         }
                         Input {
-                            size: InputSize.sm;
+                            size: Size.sm;
                             placeholder: @tr("Notes or cues");
-                            accessible-name: @tr("Notes for {}", ex.name);
-                            text: ex.notes;
-                            submitted(value) => { root.exercise-notes-changed(day.id, ex.id, value); }
+                            aria-label: @tr("Notes for {}", ex.name);
+                            value: ex.notes;
+                            submit(value) => { root.exercise-notes-changed(day.id, ex.id, value); }
                         }
 
                         for set[si] in ex.sets : HorizontalLayout {
@@ -499,25 +502,25 @@ export component HealthPage inherits VerticalLayout {
                                 size: Size.sm;
                                 click => { root.toggle-set-requested(day.id, ex.id, set.id); }}
                             Input {
-                                size: InputSize.sm;
+                                size: Size.sm;
                                 placeholder: @tr("kg");
-                                accessible-name: @tr("Weight, set {}", si + 1);
-                                text: set.kg;
-                                submitted(value) => { root.set-field-changed(day.id, ex.id, set.id, 0, value); }
+                                aria-label: @tr("Weight, set {}", si + 1);
+                                value: set.kg;
+                                submit(value) => { root.set-field-changed(day.id, ex.id, set.id, 0, value); }
                             }
                             Input {
-                                size: InputSize.sm;
+                                size: Size.sm;
                                 placeholder: @tr("reps");
-                                accessible-name: @tr("Reps, set {}", si + 1);
-                                text: set.reps;
-                                submitted(value) => { root.set-field-changed(day.id, ex.id, set.id, 1, value); }
+                                aria-label: @tr("Reps, set {}", si + 1);
+                                value: set.reps;
+                                submit(value) => { root.set-field-changed(day.id, ex.id, set.id, 1, value); }
                             }
                             Input {
-                                size: InputSize.sm;
+                                size: Size.sm;
                                 placeholder: @tr("rest s");
-                                accessible-name: @tr("Rest seconds, set {}", si + 1);
-                                text: set.rest;
-                                submitted(value) => { root.set-field-changed(day.id, ex.id, set.id, 2, value); }
+                                aria-label: @tr("Rest seconds, set {}", si + 1);
+                                value: set.rest;
+                                submit(value) => { root.set-field-changed(day.id, ex.id, set.id, 2, value); }
                             }
                             Button {
                                 label: @tr("Remove");
@@ -598,8 +601,8 @@ export component HealthPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Input {
                         placeholder: @tr("Routine name, e.g. Morning full body");
-                        accessible-name: @tr("Routine name");
-                        text <=> root.new-routine-name;
+                        aria-label: @tr("Routine name");
+                        value <=> root.new-routine-name;
                     }
                     Button {
                         label: @tr("Add Routine");
@@ -611,13 +614,13 @@ export component HealthPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Input {
                         placeholder: @tr("Stretch name");
-                        accessible-name: @tr("Stretch name");
-                        text <=> root.new-stretch-name;
+                        aria-label: @tr("Stretch name");
+                        value <=> root.new-stretch-name;
                     }
                     Input {
                         placeholder: @tr("Seconds");
-                        accessible-name: @tr("Stretch duration in seconds");
-                        text <=> root.new-stretch-duration;
+                        aria-label: @tr("Stretch duration in seconds");
+                        value <=> root.new-stretch-duration;
                     }
                 }
 
@@ -739,11 +742,11 @@ export component HealthPage inherits VerticalLayout {
                 ModalBody {
                     VerticalLayout {
                         spacing: Tokens.space-2;
-                        Input { placeholder: @tr("Unit: kg or lb"); accessible-label: @tr("Weight unit"); text <=> root.goal-unit; }
-                        Input { placeholder: @tr("Current weight"); accessible-label: @tr("Current weight"); text <=> root.goal-current-weight; }
-                        Input { placeholder: @tr("Target weight"); accessible-label: @tr("Target weight"); text <=> root.goal-target-weight; }
-                        Input { placeholder: @tr("Current body fat %"); accessible-label: @tr("Current body fat"); text <=> root.goal-current-body-fat; }
-                        Input { placeholder: @tr("Target body fat %"); accessible-label: @tr("Target body fat"); text <=> root.goal-target-body-fat; }
+                        Input { placeholder: @tr("Unit: kg or lb"); aria-label: @tr("Weight unit"); value <=> root.goal-unit; }
+                        Input { placeholder: @tr("Current weight"); aria-label: @tr("Current weight"); value <=> root.goal-current-weight; }
+                        Input { placeholder: @tr("Target weight"); aria-label: @tr("Target weight"); value <=> root.goal-target-weight; }
+                        Input { placeholder: @tr("Current body fat %"); aria-label: @tr("Current body fat"); value <=> root.goal-current-body-fat; }
+                        Input { placeholder: @tr("Target body fat %"); aria-label: @tr("Target body fat"); value <=> root.goal-target-body-fat; }
                     }
                 }
 
@@ -775,9 +778,9 @@ export component HealthPage inherits VerticalLayout {
             // Add a track.
             HorizontalLayout {
                 spacing: Tokens.space-2;
-                Input { placeholder: @tr("Track name, e.g. Waist"); accessible-label: @tr("Track name"); text <=> root.new-metric-name; }
-                Input { size: InputSize.sm; placeholder: @tr("Unit"); accessible-label: @tr("Track unit"); text <=> root.new-metric-unit; }
-                Input { size: InputSize.sm; placeholder: @tr("Target"); accessible-label: @tr("Track target"); text <=> root.new-metric-target; }
+                Input { placeholder: @tr("Track name, e.g. Waist"); aria-label: @tr("Track name"); value <=> root.new-metric-name; }
+                Input { size: Size.sm; placeholder: @tr("Unit"); aria-label: @tr("Track unit"); value <=> root.new-metric-unit; }
+                Input { size: Size.sm; placeholder: @tr("Target"); aria-label: @tr("Track target"); value <=> root.new-metric-target; }
                 Button {
                     label: @tr("Add Dimension Track");
                     aria-label: @tr("Add dimension track");
@@ -825,11 +828,11 @@ export component HealthPage inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: Tokens.space-1;
                     for cell[ci] in metric.cells : Input {
-                        size: InputSize.sm;
+                        size: Size.sm;
                         placeholder: @tr("Month {}", ci + 1);
-                        accessible-name: @tr("{}, month {}", metric.name, ci + 1);
-                        text: cell;
-                        submitted(value) => { root.cell-changed(metric.id, ci, value); }
+                        aria-label: @tr("{}, month {}", metric.name, ci + 1);
+                        value: cell;
+                        submit(value) => { root.cell-changed(metric.id, ci, value); }
                     }
                 }
             }

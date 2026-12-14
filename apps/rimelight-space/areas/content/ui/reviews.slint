@@ -49,10 +49,10 @@ export component ContentReviewsPage inherits Rectangle {
                     Text { text: "\{row.scope-label} · \{row.updated}"; font-size: Type.caption.size; color: Tokens.text-muted; }
                     HorizontalLayout {
                         spacing: Tokens.space-2;
-                        reason-input := Input { placeholder: "Reason, if you reject"; accessible-name: "Reason"; }
+                        reason-input := Input { placeholder: "Reason, if you reject"; aria-label: "Reason"; }
                         Button { label: "Open"; variant: ButtonVariant.ghost; click => { ContentReviewsState.open(i); }}
                         Button { label: "Approve"; variant: ButtonVariant.solid; click => { ContentReviewsState.approve(i); }}
-                        Button { label: "Reject"; variant: ButtonVariant.solid;  color: UiPalette.error; click => { ContentReviewsState.reject(i, reason-input.text); }}
+                        Button { label: "Reject"; variant: ButtonVariant.solid;  color: UiPalette.error; click => { ContentReviewsState.reject(i, reason-input.value); }}
                     }
                 }
             }

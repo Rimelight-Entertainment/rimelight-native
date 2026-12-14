@@ -7,13 +7,14 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 // The shared list template (ST5.4): header, search, filter row, bulk bar, table and its states.
@@ -79,13 +80,13 @@ export component WatchlistPage inherits Rectangle {
     in property <string> form-title;
     in property <string> form-description;
     in property <bool> form-busy;
-    in property <[SelectOption]> form-category-options;
+    in property <[SelectItem]> form-category-options;
     in property <bool> form-no-category-hint;
     in property <bool> form-can-save;
     in property <string> form-save-label;
-    in property <[SelectOption]> section-options;
-    in property <[SelectOption]> status-options;
-    in property <[SelectOption]> form-status-options;
+    in property <[SelectItem]> section-options;
+    in property <[SelectItem]> status-options;
+    in property <[SelectItem]> form-status-options;
     // The table's columns, in order, with their visibility and sort state.
     in property <[WatchlistColumn]> column-chips;
 
@@ -139,11 +140,14 @@ export component WatchlistPage inherits Rectangle {
         spacing: Tokens.space-3;
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: @tr("Something went wrong");
-        description: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        dismissible: true;
+        dismiss => { root.dismiss-error-requested(); }
+        Text {
+            text: root.error;
+            wrap: word-wrap;
+        }
     }
 
     // The shared list template: the header, the search, the filter row (the children), the bulk bar, the table and its
@@ -231,8 +235,8 @@ export component WatchlistPage inherits Rectangle {
 
                     Input {
                         placeholder: @tr("New Category (e.g. Favorites, Re-watch)...");
-                        accessible-name: @tr("New category");
-                        text <=> root.new-category;
+                        aria-label: @tr("New category");
+                        value <=> root.new-category;
                     }
                     Button {
                         label: @tr("Add");
@@ -319,10 +323,11 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 if !root.form-editing : Select {
-                    accessible-name: @tr("Media Type");
-                    options: root.section-options;
+                    placeholder: @tr("Select an option");
+                    aria-label: @tr("Media Type");
+                    items: root.section-options;
                     value <=> root.form-section;
-                    changed(value) => { root.form-section-requested(value); }
+                    update-value(value) => { root.form-section-requested(value); }
                 }
 
                 Text {
@@ -333,12 +338,12 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Select {
-                    accessible-name: @tr("Category");
+                    aria-label: @tr("Category");
                     placeholder: @tr("No category");
-                    options: root.form-category-options;
+                    items: root.form-category-options;
                     value <=> root.form-category;
-                    enabled: !root.form-editing && root.form-category-options.length > 0;
-                    changed(value) => { root.form-category-requested(value); }
+                    disabled: root.form-editing || root.form-category-options.length == 0;
+                    update-value(value) => { root.form-category-requested(value); }
                 }
                 if root.form-no-category-hint : Text {
                     text: @tr("Create a category first, then add items to it.");
@@ -357,8 +362,8 @@ export component WatchlistPage inherits Rectangle {
                 }
                 Input {
                     placeholder: @tr("e.g. Interstellar, Severance, Neuromancer...");
-                    accessible-name: @tr("Title");
-                    text <=> root.draft-title;
+                    aria-label: @tr("Title");
+                    value <=> root.draft-title;
                 }
 
                 Text {
@@ -369,8 +374,8 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Input {
-                    accessible-name: root.form-section == "books" ? @tr("Author") : @tr("Director / Creator");
-                    text <=> root.draft-creator;
+                    aria-label: root.form-section == "books" ? @tr("Author") : @tr("Director / Creator");
+                    value <=> root.draft-creator;
                 }
 
                 Text {
@@ -381,8 +386,9 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Select {
-                    accessible-name: @tr("Status");
-                    options: root.form-status-options;
+                    placeholder: @tr("Select an option");
+                    aria-label: @tr("Status");
+                    items: root.form-status-options;
                     value <=> root.draft-status;
                 }
 
@@ -395,8 +401,8 @@ export component WatchlistPage inherits Rectangle {
                 }
                 Input {
                     placeholder: "9.5";
-                    accessible-name: @tr("Rating");
-                    text <=> root.draft-rating;
+                    aria-label: @tr("Rating");
+                    value <=> root.draft-rating;
                 }
 
                 Text {
@@ -408,8 +414,8 @@ export component WatchlistPage inherits Rectangle {
                 }
                 Input {
                     placeholder: @tr("Sci-Fi, Cyberpunk...");
-                    accessible-name: @tr("Genre");
-                    text <=> root.draft-genre;
+                    aria-label: @tr("Genre");
+                    value <=> root.draft-genre;
                 }
 
                 Text {
@@ -421,8 +427,8 @@ export component WatchlistPage inherits Rectangle {
                 }
                 Input {
                     placeholder: "2024";
-                    accessible-name: @tr("Release Year");
-                    text <=> root.draft-year;
+                    aria-label: @tr("Release Year");
+                    value <=> root.draft-year;
                 }
 
                 if root.form-section == "movies" : VerticalLayout {
@@ -437,8 +443,8 @@ export component WatchlistPage inherits Rectangle {
                     }
                     Input {
                         placeholder: @tr("e.g. 164m, 2h 44m");
-                        accessible-name: @tr("Duration");
-                        text <=> root.draft-duration;
+                        aria-label: @tr("Duration");
+                        value <=> root.draft-duration;
                     }
                 }
 
@@ -453,8 +459,8 @@ export component WatchlistPage inherits Rectangle {
                         font-weight: Type.body-strong.weight;
                     }
                     Input {
-                        accessible-name: @tr("Seasons");
-                        text <=> root.draft-seasons;
+                        aria-label: @tr("Seasons");
+                        value <=> root.draft-seasons;
                     }
                     Text {
                         text: @tr("Episodes");
@@ -464,8 +470,8 @@ export component WatchlistPage inherits Rectangle {
                         font-weight: Type.body-strong.weight;
                     }
                     Input {
-                        accessible-name: @tr("Episodes");
-                        text <=> root.draft-episodes;
+                        aria-label: @tr("Episodes");
+                        value <=> root.draft-episodes;
                     }
                 }
 
@@ -480,8 +486,8 @@ export component WatchlistPage inherits Rectangle {
                         font-weight: Type.body-strong.weight;
                     }
                     Input {
-                        accessible-name: @tr("Page Count");
-                        text <=> root.draft-pages;
+                        aria-label: @tr("Page Count");
+                        value <=> root.draft-pages;
                     }
                 }
 
@@ -494,8 +500,8 @@ export component WatchlistPage inherits Rectangle {
                 }
                 Input {
                     placeholder: @tr("Friend, Twitter, Podcast...");
-                    accessible-name: @tr("Recommended By");
-                    text <=> root.draft-recommended-by;
+                    aria-label: @tr("Recommended By");
+                    value <=> root.draft-recommended-by;
                 }
 
                 Text {
@@ -506,9 +512,10 @@ export component WatchlistPage inherits Rectangle {
                     font-weight: Type.body-strong.weight;
                 }
                 Textarea {
+                    auto-grow: true;
                     placeholder: @tr("Thoughts or streaming link...");
-                    accessible-name: @tr("Notes / Review");
-                    text <=> root.draft-notes;
+                    aria-label: @tr("Notes / Review");
+                    value <=> root.draft-notes;
                 }
             }
         }

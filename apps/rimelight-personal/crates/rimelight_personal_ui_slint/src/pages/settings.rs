@@ -10,7 +10,7 @@ use rimelight_personal_core::api::{ApiClient, ApiError, UserSettings, UserSettin
 use rimelight_ui_kit::theme::{Mode, TextScale};
 use slint::{ComponentHandle as _, Model as _, ModelRc, VecModel};
 
-use crate::generated::{AppWindow, SelectOption, SettingsState};
+use crate::generated::{AppWindow, SelectItem, SettingsState};
 use crate::theme;
 
 /// The IANA zones the Time zone list offers. The server accepts any IANA name; a zone the account already has that is not
@@ -62,7 +62,7 @@ impl Settings {
     /// Connects `ui` to the API and fills the time zone list. Nothing is fetched until [`Settings::activate`].
     pub fn new(ui: &AppWindow, api: Arc<ApiClient>) -> Self {
         let state = ui.global::<SettingsState>();
-        let zones: Vec<SelectOption> = TIMEZONES.iter().map(|z| option(z, z)).collect();
+        let zones: Vec<SelectItem> = TIMEZONES.iter().map(|z| option(z, z)).collect();
         state.set_timezone_options(ModelRc::new(VecModel::from(zones)));
 
         let weak = ui.as_weak();
@@ -193,7 +193,7 @@ fn show(ui: &AppWindow, settings: &UserSettings) {
     state.set_language(settings.language.as_str().into());
     state.set_zoom(settings.zoom.to_string().into());
     if !TIMEZONES.contains(&settings.timezone.as_str()) {
-        let mut rows: Vec<SelectOption> = state.get_timezone_options().iter().collect();
+        let mut rows: Vec<SelectItem> = state.get_timezone_options().iter().collect();
         rows.push(option(&settings.timezone, &settings.timezone));
         state.set_timezone_options(ModelRc::new(VecModel::from(rows)));
     }
@@ -213,8 +213,8 @@ fn fail(ui: &AppWindow, code: i32, error: &ApiError) {
 }
 
 /// A select option with a label and no icon.
-fn option(value: &str, label: &str) -> SelectOption {
-    SelectOption {
+fn option(value: &str, label: &str) -> SelectItem {
+    SelectItem {
         value: value.into(),
         label: label.into(),
         ..Default::default()

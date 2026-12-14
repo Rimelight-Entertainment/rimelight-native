@@ -43,7 +43,7 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// - `$AppWindow`: the window. `$PageLoadState`: the load-state enum of the kit.
 /// - `$HomeState`, `$PageState`, `$CollectionsState`, `$ReviewsState`: the page globals (see `ui/*.slint`).
 /// - `$TableDataRow` (the shared table's row), `$MultiOption` (the Type filter's choice), `$ListRowItem`, `$ChoiceItem`,
-///   `$SelectOption` (a Select's option), `$PageHeaderItem`, `$CollectionRowItem`, `$FieldRowItem`, `$ReviewRowItem`,
+///   `$SelectItem` (a Select's option), `$PageHeaderItem`, `$CollectionRowItem`, `$FieldRowItem`, `$ReviewRowItem`,
 ///   `$PropertyItem`: the structs the globals hold.
 /// - `$Icons` (the icon set global, for `invoke_icon_for`) and `$IconOption` (an icon picker's option).
 /// - `$copy`: the app's clipboard function, `fn(&AppWindow, &str, impl FnOnce(bool) + 'static)` (as the projects area takes).
@@ -52,7 +52,7 @@ macro_rules! wire_content {
     (
         $AppWindow:ident, $PageLoadState:ident, $HomeState:ident, $PageState:ident, $CollectionsState:ident,
         $ReviewsState:ident, $TableDataRow:ident, $ListRowItem:ident, $MultiOption:ident, $ChoiceItem:ident,
-        $SelectOption:ident, $PageHeaderItem:ident, $CollectionRowItem:ident, $FieldRowItem:ident,
+        $SelectItem:ident, $PageHeaderItem:ident, $CollectionRowItem:ident, $FieldRowItem:ident,
         $ReviewRowItem:ident, $PropertyItem:ident, $Icons:ident, $IconOption:ident, $copy:path $(,)?
     ) => {
         /// The conversions and the load-state helper of the content glue (expanded in the app crate).
@@ -90,17 +90,18 @@ macro_rules! wire_content {
                 )
             }
 
-            pub fn select_options(pairs: Vec<(String, String)>) -> ModelRc<$SelectOption> {
+            pub fn select_options(pairs: Vec<(String, String)>) -> ModelRc<$SelectItem> {
                 model(
                     pairs
                         .into_iter()
-                        .map(|(value, label)| $SelectOption {
+                        .map(|(value, label)| $SelectItem {
                             value: value.into(),
                             label: label.into(),
                             icon: Default::default(),
                             badge: SharedString::new(),
                             disabled: false,
                             group: SharedString::new(),
+                            avatar: Default::default(),
                         })
                         .collect(),
                 )

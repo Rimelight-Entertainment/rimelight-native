@@ -20,7 +20,7 @@ space_area_company::wire_company!(
     TableColumn,
     TableDataRow,
     SelectNav,
-    SelectOption,
+    SelectItem,
     EmployeesTable,
     EmployeeRow,
     TeamsTable,
@@ -42,14 +42,14 @@ space_area_management::wire_management!(
     ProjectSettingsState,
     ProjectMembersState,
     MemberRow,
-    SelectOption
+    SelectItem
 );
 
 // Admin area window glue (SP.3e): Users, Organisation, Roles and Types & tags (`space_area_admin`).
 space_area_admin::wire_admin!(
     AppWindow,
     PageLoadState,
-    SelectOption,
+    SelectItem,
     TableColumn,
     TableDataRow,
     CalendarDay,
@@ -95,7 +95,7 @@ space_area_home::wire_mail!(
     MailMessageRow,
     MailComposeData,
     MailLabelRow,
-    SelectOption,
+    SelectItem,
     MailContactRow,
     MailInviteData,
     MailEventDraft,
@@ -114,7 +114,7 @@ space_area_home::wire_home!(
 space_area_projects::wire_projects!(
     AppWindow,
     PageLoadState,
-    SelectOption,
+    SelectItem,
     MultiOption,
     CalendarDay,
     IssueRow,
@@ -154,11 +154,11 @@ canvas_ui::wire_canvas!(
     CanvasListState,
     TableColumn,
     TableDataRow,
-    SelectOption,
+    SelectItem,
     AvatarItem,
 );
 // The sharing parts of the canvas list (Share, Move to project): Space places them; Personal does not.
-canvas_ui::wire_canvas_sharing!(AppWindow, CanvasListState, SelectOption);
+canvas_ui::wire_canvas_sharing!(AppWindow, CanvasListState, SelectItem);
 
 // Content area window glue (CMS.6): the content pages (space_area_content).
 space_area_content::wire_content!(
@@ -172,7 +172,7 @@ space_area_content::wire_content!(
     ListRowItem,
     MultiOption,
     ChoiceItem,
-    SelectOption,
+    SelectItem,
     PageHeaderItem,
     CollectionRowItem,
     FieldRowItem,

@@ -27,7 +27,7 @@ pub fn banner_action_and_dismiss_fire_once_each() {
     let dismisses = Rc::new(Cell::new(0));
     {
         let n = actions.clone();
-        ui.on_action_clicked(move || n.set(n.get() + 1));
+        ui.on_action_clicked(move |_value| n.set(n.get() + 1));
     }
     {
         let n = dismisses.clone();

@@ -7,12 +7,13 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
 // The settings page's state. `can-edit` is true for a project admin or a global admin.
 export global ProjectSettingsState {
@@ -55,9 +56,15 @@ export component ProjectSettingsPage inherits Rectangle {
         }
 
         if ProjectSettingsState.action-error != "" : Banner {
-            tone: BannerTone.danger;
+            Text {
+                text: ProjectSettingsState.action-error;
+                wrap: word-wrap;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+            }
+            color: UiPalette.error;
             title: "Could not save the settings";
-            description: ProjectSettingsState.action-error;
         }
 
         if ProjectSettingsState.state != PageLoadState.loaded : PageState {
@@ -81,7 +88,7 @@ export component ProjectSettingsPage inherits Rectangle {
                 spacing: Tokens.space-4;
                 alignment: start;
 
-                Field {
+                FormField {
                     label: "Icon";
                     HorizontalLayout {
                         spacing: Tokens.space-3;
@@ -108,35 +115,36 @@ export component ProjectSettingsPage inherits Rectangle {
                             }}
                     }
                 }
-                Field {
+                FormField {
                     label: "Key";
                     Input {
-                        text <=> ProjectSettingsState.key;
+                        value <=> ProjectSettingsState.key;
                         placeholder: "EMB";
-                        accessible-name: "Key";
-                        enabled: ProjectSettingsState.can-edit;
+                        aria-label: "Key";
+                        disabled: !(ProjectSettingsState.can-edit);
                     }
                 }
 
-                Field {
+                FormField {
                     label: "Name";
                     Input {
-                        text <=> ProjectSettingsState.name;
+                        value <=> ProjectSettingsState.name;
                         placeholder: "Project name";
-                        accessible-name: "Name";
-                        enabled: ProjectSettingsState.can-edit;
+                        aria-label: "Name";
+                        disabled: !(ProjectSettingsState.can-edit);
                     }
                 }
 
-                Field {
+                FormField {
                     label: "Description";
                     Textarea {
-                        text <=> ProjectSettingsState.description;
+                        auto-grow: true;
+                        value <=> ProjectSettingsState.description;
                         placeholder: "Describe the project";
-                        accessible-name: "Description";
+                        aria-label: "Description";
                         rows: 4;
                         max-rows: 10;
-                        enabled: ProjectSettingsState.can-edit;
+                        disabled: !(ProjectSettingsState.can-edit);
                     }
                 }
 

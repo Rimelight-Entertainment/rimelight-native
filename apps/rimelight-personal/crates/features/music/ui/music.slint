@@ -9,12 +9,13 @@ import { ButtonVariant, ActionButtonVariant, Size } from "@rimelight_design/gene
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
@@ -92,9 +93,9 @@ component MusicBlockCard inherits Card {
             spacing: Tokens.space-2;
             Input {
                 placeholder: @tr("Block Title");
-                accessible-name: @tr("Block title");
-                text: root.block.name;
-                changed(value) => { root.name-edited(root.block.id, value); }
+                aria-label: @tr("Block title");
+                value: root.block.name;
+                update-value(value) => { root.name-edited(root.block.id, value); }
             }
             Button {
                 label: @tr("Remove Block");
@@ -106,9 +107,9 @@ component MusicBlockCard inherits Card {
         for item in root.block.items : HorizontalLayout {
             spacing: Tokens.space-2;
             Checkbox {
-                check-state: item.done ? CheckState.checked : CheckState.unchecked;
-                accessible-name: @tr("Done {}", item.name);
-                changed(checked) => { root.item-check-changed(item.id, checked); }
+                checked: item.done ? CheckState.checked : CheckState.unchecked;
+                aria-label: @tr("Done {}", item.name);
+                update-checked(state) => { root.item-check-changed(item.id, state == CheckState.checked); }
             }
             // A done task is struck through: the line runs through the editable field.
             Rectangle {
@@ -120,9 +121,9 @@ component MusicBlockCard inherits Card {
                     width: parent.width;
                     height: parent.height;
                     placeholder: @tr("Task / Exercise");
-                    accessible-name: @tr("Task");
-                    text: item.name;
-                    changed(value) => { root.item-edited(root.block.id, item.id, value); }
+                    aria-label: @tr("Task");
+                    value: item.name;
+                    update-value(value) => { root.item-edited(root.block.id, item.id, value); }
                 }
                 Rectangle {
                     x: 0;
@@ -162,8 +163,8 @@ export component MusicPage inherits VerticalLayout {
     in property <[MusicPieceRow]> pieces;
     // The repertoire before any filter: zero means the empty state with its add button.
     in property <int> piece-count;
-    in property <[SelectOption]> stage-options;
-    in property <[SelectOption]> filter-options;
+    in property <[SelectItem]> stage-options;
+    in property <[SelectItem]> filter-options;
     in property <[MusicBlockRow]> blocks;
     // The routine's blocks, two to a row.
     in property <[MusicBlockPair]> block-pairs;
@@ -272,11 +273,14 @@ export component MusicPage inherits VerticalLayout {
     }
 
     if root.notice != "" : Banner {
-        tone: BannerTone.danger;
+        color: UiPalette.error;
         title: @tr("Music");
-        description: root.notice;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.music-dismiss-notice-requested(); }
+        dismissible: true;
+        dismiss => { root.music-dismiss-notice-requested(); }
+        Text {
+            text: root.notice;
+            wrap: word-wrap;
+        }
     }
 
     if !root.loaded : Text {
@@ -337,9 +341,9 @@ export component MusicPage inherits VerticalLayout {
                     alignment: start;
 
                     Checkbox {
-                        check-state: row.done ? CheckState.checked : CheckState.unchecked;
-                        accessible-name: @tr("Practised {}", row.name);
-                        changed(checked) => { root.music-exercise-check-changed(row.id, checked); }
+                        checked: row.done ? CheckState.checked : CheckState.unchecked;
+                        aria-label: @tr("Practised {}", row.name);
+                        update-checked(state) => { root.music-exercise-check-changed(row.id, state == CheckState.checked); }
                     }
                     Button {
                         label: "▲";
@@ -365,9 +369,9 @@ export component MusicPage inherits VerticalLayout {
                             width: parent.width;
                             height: parent.height;
                             placeholder: @tr("e.g. Major Scale Alt Picking");
-                            accessible-name: @tr("Exercise name");
-                            text: row.name;
-                            changed(value) => { root.music-exercise-name-edited(row.id, value); }
+                            aria-label: @tr("Exercise name");
+                            value: row.name;
+                            update-value(value) => { root.music-exercise-name-edited(row.id, value); }
                         }
                         Rectangle {
                             x: 0;
@@ -389,9 +393,9 @@ export component MusicPage inherits VerticalLayout {
                     Input {
                         width: Tokens.size-control-md * 2;
                         placeholder: "60";
-                        accessible-name: @tr("Current BPM");
-                        text: row.bpm-text;
-                        changed(value) => { root.music-exercise-bpm-edited(row.id, value); }
+                        aria-label: @tr("Current BPM");
+                        value: row.bpm-text;
+                        update-value(value) => { root.music-exercise-bpm-edited(row.id, value); }
                     }
                     Text {
                         text: @tr("TARGET BPM");
@@ -404,9 +408,9 @@ export component MusicPage inherits VerticalLayout {
                     Input {
                         width: Tokens.size-control-md * 2;
                         placeholder: "—";
-                        accessible-name: @tr("Target BPM");
-                        text: row.target-text;
-                        changed(value) => { root.music-exercise-target-edited(row.id, value); }
+                        aria-label: @tr("Target BPM");
+                        value: row.target-text;
+                        update-value(value) => { root.music-exercise-target-edited(row.id, value); }
                     }
                     Button {
                         leading-icon: "x";
@@ -425,15 +429,16 @@ export component MusicPage inherits VerticalLayout {
                     spacing: Tokens.space-2;
                     Input {
                         placeholder: @tr("Search repertoire songs & composers...");
-                        accessible-name: @tr("Search repertoire");
-                        text <=> root.search;
-                        changed(value) => { root.music-search-edited(value); }
+                        aria-label: @tr("Search repertoire");
+                        value <=> root.search;
+                        update-value(value) => { root.music-search-edited(value); }
                     }
                     Select {
-                        options: root.filter-options;
+                        placeholder: @tr("Select an option");
+                        items: root.filter-options;
                         value <=> root.status-filter;
-                        accessible-name: @tr("Stage filter");
-                        changed(value) => { root.music-filter-picked(value); }
+                        aria-label: @tr("Stage filter");
+                        update-value(value) => { root.music-filter-picked(value); }
                     }
                     Button {
                         label: @tr("Add Song / Piece");
@@ -467,21 +472,22 @@ export component MusicPage inherits VerticalLayout {
                             Input {
                                 horizontal-stretch: 2;
                                 placeholder: @tr("Piece Title");
-                                accessible-name: @tr("Piece title");
-                                text: piece.title;
-                                changed(value) => { root.music-piece-title-edited(piece.id, value); }
+                                aria-label: @tr("Piece title");
+                                value: piece.title;
+                                update-value(value) => { root.music-piece-title-edited(piece.id, value); }
                             }
                             Input {
                                 placeholder: @tr("Composer / Artist");
-                                accessible-name: @tr("Composer of {}", piece.title);
-                                text: piece.composer;
-                                changed(value) => { root.music-piece-composer-edited(piece.id, value); }
+                                aria-label: @tr("Composer of {}", piece.title);
+                                value: piece.composer;
+                                update-value(value) => { root.music-piece-composer-edited(piece.id, value); }
                             }
                             Select {
-                                options: root.stage-options;
+                                placeholder: @tr("Select an option");
+                                items: root.stage-options;
                                 value: piece.status;
-                                accessible-name: @tr("Stage of {}", piece.title);
-                                changed(value) => { root.music-piece-status-picked(piece.id, value); }
+                                aria-label: @tr("Stage of {}", piece.title);
+                                update-value(value) => { root.music-piece-status-picked(piece.id, value); }
                             }
                             for step in root.difficulty-steps : Button {
                                 label: step <= piece.difficulty ? "★" : "☆";
@@ -737,10 +743,10 @@ export component MusicPage inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         Checkbox {
-                            text: @tr("5-minute countdown");
-                            accessible-name: @tr("5-minute countdown");
-                            check-state: root.countdown ? CheckState.checked : CheckState.unchecked;
-                            changed(checked) => { root.music-metronome-countdown-changed(checked); }
+                            label: @tr("5-minute countdown");
+                            aria-label: @tr("5-minute countdown");
+                            checked: root.countdown ? CheckState.checked : CheckState.unchecked;
+                            update-checked(state) => { root.music-metronome-countdown-changed(state == CheckState.checked); }
                         }
                         if root.remaining-text != "" : Text {
                             text: root.remaining-text;

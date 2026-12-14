@@ -25,14 +25,12 @@ use mail_ui::{
 };
 use rimelight_personal_core::{ApiClient, ApiError, BearerSource};
 use serde_json::Value;
-use slint::{
-    Color, ComponentHandle as _, Image, ModelRc, SharedString, Timer, TimerMode, VecModel,
-};
+use slint::{Color, ComponentHandle as _, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::AppWindow;
 use crate::generated::{
     MailAttachmentRow, MailComposeData, MailContactRow, MailFolderRow, MailInboxRow,
-    MailInviteData, MailLabelRow, MailMessageRow, MailState, MailThreadRow, SelectOption,
+    MailInviteData, MailLabelRow, MailMessageRow, MailState, MailThreadRow, SelectItem,
 };
 
 // The view the window last showed. Only the event loop reads and writes it.
@@ -1317,7 +1315,7 @@ fn push_compose(
 }
 
 /// The From choices. Select matches on value, so a value is the address, or `inbox_id|address` when two inboxes share it.
-fn sender_options(view: &MailView) -> Vec<SelectOption> {
+fn sender_options(view: &MailView) -> Vec<SelectItem> {
     view.senders
         .iter()
         .map(|sender| {
@@ -1337,13 +1335,14 @@ fn sender_options(view: &MailView) -> Vec<SelectOption> {
             } else {
                 format!("{} <{}>", sender.name, sender.address)
             };
-            SelectOption {
+            SelectItem {
                 value: text(&value),
                 label: text(&label),
-                icon: Image::default(),
+                icon: SharedString::default(),
                 badge: SharedString::default(),
                 disabled: false,
                 group: SharedString::default(),
+                avatar: Default::default(),
             }
         })
         .collect()

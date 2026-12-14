@@ -7,9 +7,10 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
-import { SwitchRow } from "@rimelight_ui/components/switch.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { Label } from "@rimelight_ui/components/label.slint";
 import { ModalDialog } from "@rimelight_shell/about.slint";
@@ -19,20 +20,19 @@ import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 export global SettingsState {
     // Option lists. The labels are translated here; the values are the server's. Rust fills only the time zone list.
     // Values: theme "system" | "light" | "dark"; language "en" | "pt"; zoom "100" | "125" | "150" | "200" (per cent).
-    // The icon is an unset image, which draws nothing.
-    out property <image> no-icon;
-    out property <[SelectOption]> language-options: [
-        { value: "en", label: @tr("English"), icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "pt", label: @tr("Português"), icon: no-icon, badge: "", disabled: false, group: "" },
+    // The icon is an empty name, which draws nothing.
+    out property <[SelectItem]> language-options: [
+        { value: "en", label: @tr("English"), icon: "", badge: "", disabled: false, group: "" },
+        { value: "pt", label: @tr("Português"), icon: "", badge: "", disabled: false, group: "" },
     ];
-    out property <[SelectOption]> zoom-options: [
-        { value: "100", label: "100%", icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "125", label: "125%", icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "150", label: "150%", icon: no-icon, badge: "", disabled: false, group: "" },
-        { value: "200", label: "200%", icon: no-icon, badge: "", disabled: false, group: "" },
+    out property <[SelectItem]> zoom-options: [
+        { value: "100", label: "100%", icon: "", badge: "", disabled: false, group: "" },
+        { value: "125", label: "125%", icon: "", badge: "", disabled: false, group: "" },
+        { value: "150", label: "150%", icon: "", badge: "", disabled: false, group: "" },
+        { value: "200", label: "200%", icon: "", badge: "", disabled: false, group: "" },
     ];
     // The IANA zones, filled by Rust (zone names are not translated).
-    in property <[SelectOption]> timezone-options;
+    in property <[SelectItem]> timezone-options;
 
     in property <string> theme: "system";
     in property <string> language: "en";
@@ -129,23 +129,23 @@ export component SettingsModal inherits ModalDialog {
                     }
                 }
 
-                Field {
+                FormField {
                     label: @tr("Language");
                     Select {
-                        accessible-name: @tr("Language");
-                        options: SettingsState.language-options;
+                        aria-label: @tr("Language");
+                        items: SettingsState.language-options;
                         value: SettingsState.language;
-                        changed(value) => { SettingsState.language-picked(value); }
+                        update-value(value) => { SettingsState.language-picked(value); }
                     }
                 }
-                Field {
+                FormField {
                     label: @tr("Zoom");
-                    help: @tr("Makes the text and the controls larger.");
+                    description: @tr("Makes the text and the controls larger.");
                     Select {
-                        accessible-name: @tr("Zoom");
-                        options: SettingsState.zoom-options;
+                        aria-label: @tr("Zoom");
+                        items: SettingsState.zoom-options;
                         value: SettingsState.zoom;
-                        changed(value) => { SettingsState.zoom-picked(value); }
+                        update-value(value) => { SettingsState.zoom-picked(value); }
                     }
                 }
             }
@@ -153,15 +153,15 @@ export component SettingsModal inherits ModalDialog {
             Section {
                 title: @tr("Time zone");
 
-                Field {
+                FormField {
                     label: @tr("Time zone");
-                    help: @tr("Used for due dates, reminders and the day's plan.");
+                    description: @tr("Used for due dates, reminders and the day's plan.");
                     Select {
-                        accessible-name: @tr("Time zone");
-                        enabled: !SettingsState.timezone-busy;
-                        options: SettingsState.timezone-options;
+                        aria-label: @tr("Time zone");
+                        disabled: SettingsState.timezone-busy;
+                        items: SettingsState.timezone-options;
                         value: SettingsState.timezone;
-                        changed(value) => { SettingsState.timezone-picked(value); }
+                        update-value(value) => { SettingsState.timezone-picked(value); }
                     }
                 }
             }
@@ -169,23 +169,23 @@ export component SettingsModal inherits ModalDialog {
             Section {
                 title: @tr("Notifications");
 
-                SwitchRow {
-                    text: @tr("Task reminders");
-                    detail: @tr("When a task is due today or overdue.");
+                Switch {
+                    label: @tr("Task reminders");
+                    description: @tr("When a task is due today or overdue.");
                     checked: SettingsState.notify-tasks;
-                    changed(on) => { SettingsState.notify-changed("tasks", on); }
+                    update-checked(on) => { SettingsState.notify-changed("tasks", on); }
                 }
-                SwitchRow {
-                    text: @tr("Inbox alerts");
-                    detail: @tr("When new mail arrives.");
+                Switch {
+                    label: @tr("Inbox alerts");
+                    description: @tr("When new mail arrives.");
                     checked: SettingsState.notify-inbox;
-                    changed(on) => { SettingsState.notify-changed("inbox", on); }
+                    update-checked(on) => { SettingsState.notify-changed("inbox", on); }
                 }
-                SwitchRow {
-                    text: @tr("Weekly summary");
-                    detail: @tr("A digest of the week, on Sunday.");
+                Switch {
+                    label: @tr("Weekly summary");
+                    description: @tr("A digest of the week, on Sunday.");
                     checked: SettingsState.notify-digest;
-                    changed(on) => { SettingsState.notify-changed("digest", on); }
+                    update-checked(on) => { SettingsState.notify-changed("digest", on); }
                 }
                 if SettingsState.show-notification-permission : HorizontalLayout {
                     alignment: start;

@@ -6,17 +6,17 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ButtonActiveVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Input, InputSize } from "@rimelight_ui/components/input.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
-import { Checkbox, CheckboxSize } from "@rimelight_ui/components/checkbox.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size, UiPalette, BadgeVariant } from "@rimelight_design/generated/enums.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
-import { Select, SelectOption, SelectSize } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 
 // One filter tab: its label, the Filter::TABS order, and the count shown beside it.
@@ -78,10 +78,10 @@ component TodoRowItem inherits Rectangle {
             Checkbox {
                 horizontal-stretch: 1;
                 min-width: 0px;
-                text: root.task.title;
-                accessible-name: root.task.title;
-                check-state: root.task.completed ? CheckState.checked : CheckState.unchecked;
-                changed(checked) => { root.toggle-requested(root.task.id, checked); }
+                label: root.task.title;
+                aria-label: root.task.title;
+                checked: root.task.completed ? CheckState.checked : CheckState.unchecked;
+                update-checked(s) => { root.toggle-requested(root.task.id, s == CheckState.checked); }
             }
         }
         // Recurrence: fixed width.
@@ -237,12 +237,14 @@ export component TodosPage inherits VerticalLayout {
         spacing: Tokens.space-2;
         alignment: space-between;
 
-        Search {
+        Input {
             min-width: 320px;
+            leading-icon: "search";
+            clearable: true;
             placeholder: @tr("Search tasks");
-            accessible-name: @tr("Search tasks");
-            text <=> root.search;
-            changed(value) => { root.search-changed(value); }
+            aria-label: @tr("Search tasks");
+            value <=> root.search;
+            update-value(value) => { root.search-changed(value); }
         }
         Button {
             label: @tr("New Task");
@@ -342,11 +344,14 @@ export component TodosPage inherits VerticalLayout {
     }
 
     if root.error != "" : Banner {
-        tone: BannerTone.danger;
+        dismissible: true;
+        color: UiPalette.error;
         title: @tr("Something went wrong");
-        description: root.error;
-        dismiss-label: @tr("Dismiss");
-        dismiss-clicked => { root.dismiss-error-requested(); }
+        Text {
+            text: root.error;
+            wrap: word-wrap;
+        }
+        dismiss => { root.dismiss-error-requested(); }
     }
 
     if root.no-rows && !root.loading : Empty {
@@ -430,7 +435,7 @@ export component QuickTodoModal inherits Rectangle {
     in-out property <bool> recurring: false;
     in-out property <string> interval: "daily";
     // The recurring interval choices, as the add form offered them.
-    property <[SelectOption]> intervals: [
+    property <[SelectItem]> intervals: [
         { value: "daily", label: @tr("Daily") },
         { value: "weekly", label: @tr("Weekly") },
         { value: "monthly", label: @tr("Monthly") },
@@ -468,15 +473,16 @@ export component QuickTodoModal inherits Rectangle {
 
                 Input {
                     placeholder: @tr("What needs to be done?");
-                    accessible-name: @tr("Task title");
-                    text <=> root.title;
-                    submitted(value) => { root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval); }
+                    aria-label: @tr("Task title");
+                    value <=> root.title;
+                    submit(value) => { root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval); }
                 }
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Select {
-                        accessible-name: @tr("Category");
-                        options: [
+                        placeholder: @tr("Select an option");
+                        aria-label: @tr("Category");
+                        items: [
                             { value: "General", label: @tr("General") },
                             { value: "Work", label: @tr("Work") },
                             { value: "Home", label: @tr("Home") },
@@ -486,8 +492,9 @@ export component QuickTodoModal inherits Rectangle {
                         value <=> root.category;
                     }
                     Select {
-                        accessible-name: @tr("Priority");
-                        options: [
+                        placeholder: @tr("Select an option");
+                        aria-label: @tr("Priority");
+                        items: [
                             { value: "low", label: @tr("Low priority") },
                             { value: "medium", label: @tr("Medium priority") },
                             { value: "high", label: @tr("High priority") },
@@ -500,29 +507,33 @@ export component QuickTodoModal inherits Rectangle {
                     spacing: Tokens.space-2;
                     Input {
                         placeholder: @tr("Due date (YYYY-MM-DD)");
-                        accessible-name: @tr("Due date");
-                        text <=> root.due;
+                        aria-label: @tr("Due date");
+                        value <=> root.due;
                     }
                     Checkbox {
-                        text: @tr("Recurring");
-                        accessible-name: @tr("Recurring");
-                        size: CheckboxSize.sm;
-                        check-state: root.recurring ? CheckState.checked : CheckState.unchecked;
-                        changed(checked) => { root.recurring = checked; }
+                        label: @tr("Recurring");
+                        aria-label: @tr("Recurring");
+                        size: Size.sm;
+                        checked: root.recurring ? CheckState.checked : CheckState.unchecked;
+                        update-checked(s) => { root.recurring = s == CheckState.checked; }
                     }
                 }
                 if root.recurring : HorizontalLayout {
                     spacing: Tokens.space-2;
                     Select {
-                        accessible-name: @tr("Recurring interval");
-                        options: root.intervals;
+                        placeholder: @tr("Select an option");
+                        aria-label: @tr("Recurring interval");
+                        items: root.intervals;
                         value <=> root.interval;
                     }
                 }
                 if root.error != "" : Banner {
-                    tone: BannerTone.danger;
+                    color: UiPalette.error;
                     title: @tr("Could not create the task");
-                    description: root.error;
+                    Text {
+                        text: root.error;
+                        wrap: word-wrap;
+                    }
                 }
             }
         }

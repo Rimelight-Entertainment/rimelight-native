@@ -8,12 +8,13 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 // The locations page's state, set by crates/areas/company/src/locations.rs. `can-manage` is true for an admin: only then do New, the
 // row's edit and the form work. `ids` holds the location id of each table row, in the same order as the rows. `selected` is
@@ -32,7 +33,7 @@ export global LocationsState {
     in-out property <bool> confirming: false;
     in-out property <string> name;
     in-out property <string> kind;
-    in-out property <[SelectOption]> kind-options;
+    in-out property <[SelectItem]> kind-options;
     in-out property <string> address;
     in-out property <string> city;
     in-out property <string> country;
@@ -169,66 +170,79 @@ export component LocationsPage inherits Rectangle {
             alignment: start;
 
             if LocationsState.form-error != "" : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: LocationsState.form-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Could not save";
-                description: LocationsState.form-error;
             }
-            Field {
+            FormField {
                 label: "Name";
                 required: true;
                 Input {
-                    text <=> LocationsState.name;
-                    accessible-name: "Name";
+                    value <=> LocationsState.name;
+                    aria-label: "Name";
                 }
             }
-            Field {
+            FormField {
                 label: "Kind";
                 required: true;
                 Select {
+                    placeholder: "Select an option";
                     value <=> LocationsState.kind;
-                    options: LocationsState.kind-options;
-                    accessible-name: "Kind";
+                    items: LocationsState.kind-options;
+                    aria-label: "Kind";
                 }
             }
-            Field {
+            FormField {
                 label: "Address";
                 Input {
-                    text <=> LocationsState.address;
-                    accessible-name: "Address";
+                    value <=> LocationsState.address;
+                    aria-label: "Address";
                 }
             }
-            Field {
+            FormField {
                 label: "City";
                 Input {
-                    text <=> LocationsState.city;
-                    accessible-name: "City";
+                    value <=> LocationsState.city;
+                    aria-label: "City";
                 }
             }
-            Field {
+            FormField {
                 label: "Country";
                 Input {
-                    text <=> LocationsState.country;
-                    accessible-name: "Country";
+                    value <=> LocationsState.country;
+                    aria-label: "Country";
                 }
             }
-            Field {
+            FormField {
                 label: "Timezone (for example Europe/London)";
                 Input {
-                    text <=> LocationsState.timezone;
-                    accessible-name: "Timezone";
+                    value <=> LocationsState.timezone;
+                    aria-label: "Timezone";
                 }
             }
-            Field {
+            FormField {
                 label: "Note";
                 Input {
-                    text <=> LocationsState.note;
-                    accessible-name: "Note";
+                    value <=> LocationsState.note;
+                    aria-label: "Note";
                 }
             }
             if LocationsState.confirming : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: "This cannot be undone.";
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Delete this location?";
-                description: "This cannot be undone.";
             }
             HorizontalLayout {
                 spacing: Tokens.space-2;

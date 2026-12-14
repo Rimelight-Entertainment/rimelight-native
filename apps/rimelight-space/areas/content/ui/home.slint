@@ -7,15 +7,14 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
-import { MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItem, SelectItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
@@ -39,9 +38,9 @@ export global ContentHomeState {
     in-out property <string> notice;
     in-out property <bool> new-open: false;
     // The page types the New page dialog offers, as the Type select's options.
-    in-out property <[SelectOption]> new-collections;
+    in-out property <[SelectItem]> new-collections;
     // The templates the New page dialog offers, as the Start from select's options (Blank page first, from Rust).
-    in-out property <[SelectOption]> new-templates;
+    in-out property <[SelectItem]> new-templates;
     in-out property <string> new-error;
     in-out property <string> move-page;
     in-out property <[string]> move-labels;
@@ -96,9 +95,6 @@ export component ContentHomePage inherits Rectangle {
 
     // The New page dialog's template choice.
     property <string> new-template;
-    // An empty image: the menu items have no icon.
-    property <image> no-icon;
-
     // True while the list is the drafts (Drafts or In review), not the pages.
     property <bool> drafts-shown: ContentHomeState.status != "published";
 
@@ -254,11 +250,12 @@ export component ContentHomePage inherits Rectangle {
         // Row 1: search (it fills the width) and New page at the right.
         HorizontalLayout {
             spacing: 12px;
-            Search {
-                horizontal-stretch: 1;
+            Input {
+                leading-icon: "search";
+                clearable: true;
                 placeholder: "Search pages";
-                accessible-name: "Search pages";
-                changed(text) => { ContentHomeState.search(text); }
+                aria-label: "Search pages";
+                update-value(text) => { ContentHomeState.search(text); }
             }
             Button {
                 label: "New page";
@@ -283,14 +280,14 @@ export component ContentHomePage inherits Rectangle {
                 toggled(value) => { ContentHomeState.type-toggled(value); }
             }
             Select {
-                accessible-name: "Status";
+                aria-label: "Status";
                 value: ContentHomeState.status;
-                options: [
-                    { value: "published", label: "Published", icon: root.no-icon, badge: "", disabled: false, group: "" },
-                    { value: "drafts", label: "Drafts", icon: root.no-icon, badge: "", disabled: false, group: "" },
-                    { value: "review", label: "In review", icon: root.no-icon, badge: "", disabled: false, group: "" },
+                items: [
+                    { value: "published", label: "Published", icon: "", badge: "", disabled: false, group: "" },
+                    { value: "drafts", label: "Drafts", icon: "", badge: "", disabled: false, group: "" },
+                    { value: "review", label: "In review", icon: "", badge: "", disabled: false, group: "" },
                 ];
-                changed(value) => {
+                update-value(value) => {
                     ContentHomeState.status = value;
                     ContentHomeState.status-picked(value);
                 }
@@ -531,10 +528,11 @@ export component ContentHomePage inherits Rectangle {
             spacing: 8px;
             Text { text: "Type"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
             Select {
-                accessible-name: "Page type";
+                aria-label: "Page type";
                 value: ContentHomeState.new-picked;
-                options: ContentHomeState.new-collections;
-                changed(value) => {
+                items: ContentHomeState.new-collections;
+                placeholder: "Select an option";
+                update-value(value) => {
                     ContentHomeState.new-picked = value;
                     root.new-template = "";
                     ContentHomeState.new-collection(value);
@@ -546,22 +544,23 @@ export component ContentHomePage inherits Rectangle {
             spacing: 8px;
             Text { text: "Start from"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
             Select {
-                accessible-name: "Start from";
+                aria-label: "Start from";
                 value: root.new-template;
-                options: ContentHomeState.new-templates;
-                changed(value) => { root.new-template = value; }
+                items: ContentHomeState.new-templates;
+                placeholder: "Select an option";
+                update-value(value) => { root.new-template = value; }
             }
         }
 
         VerticalLayout {
             spacing: 8px;
             Text { text: "Title"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
-            new-title := Input { placeholder: "Page title"; accessible-name: "Title"; }
+            new-title := Input { placeholder: "Page title"; aria-label: "Title"; }
         }
         VerticalLayout {
             spacing: 8px;
             Text { text: "Address"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
-            new-slug := Input { placeholder: "Made from the title when left empty"; accessible-name: "Address"; }
+            new-slug := Input { placeholder: "Made from the title when left empty"; aria-label: "Address"; }
         }
 
         if ContentHomeState.new-error != "" : Text { text: ContentHomeState.new-error; color: Tokens.palette-error-text; wrap: word-wrap; }
@@ -573,7 +572,7 @@ export component ContentHomePage inherits Rectangle {
                 label: "Create page";
                 variant: ButtonVariant.solid;
                 click => {
-                    ContentHomeState.new-create(ContentHomeState.new-picked, new-title.text, new-slug.text, root.new-template);
+                    ContentHomeState.new-create(ContentHomeState.new-picked, new-title.value, new-slug.value, root.new-template);
                 }}
         }
     }

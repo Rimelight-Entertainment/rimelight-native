@@ -11,7 +11,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
@@ -129,10 +129,12 @@ export component TeamsPage inherits Rectangle {
             vertical-stretch: 1;
             spacing: Tokens.space-2;
 
-            Search {
+            Input {
+                leading-icon: "search";
+                clearable: true;
                 placeholder: "Find person";
-                accessible-name: "Find person";
-                changed(text) => {
+                aria-label: "Find person";
+                update-value(text) => {
                     root.find(text);
                 }
             }

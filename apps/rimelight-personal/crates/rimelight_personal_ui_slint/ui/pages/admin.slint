@@ -110,10 +110,10 @@ export component AdminAuditRoute inherits VerticalLayout {
                 picked(format) => { AuditPanel.export-picked(format); }
             }
             Switch {
-                text: @tr("Live");
-                accessible-name: @tr("Live");
-                checked <=> AuditPanel.live;
-                changed(on) => { AuditPanel.live-changed(on); }
+                label: @tr("Live");
+                aria-label: @tr("Live");
+                checked: AuditPanel.live;
+                update-checked(on) => { AuditPanel.live = on; AuditPanel.live-changed(on); }
             }
         }
         AuditVerifyPanel {
@@ -199,10 +199,10 @@ export component AdminAuditRoute inherits VerticalLayout {
                 set-days(area, days) => { AuditPanel.retention-set(area, days); }
             }
             Switch {
-                text: @tr("Record reads of data");
-                accessible-name: @tr("Record reads of data");
+                label: @tr("Record reads of data");
+                aria-label: @tr("Record reads of data");
                 checked: AuditPanel.log-reads;
-                changed(on) => { AuditPanel.log-reads-set(on); }
+                update-checked(on) => { AuditPanel.log-reads-set(on); }
             }
             AuditRulesEditor {
                 rules: AuditPanel.rules;

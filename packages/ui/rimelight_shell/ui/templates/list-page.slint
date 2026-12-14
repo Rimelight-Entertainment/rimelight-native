@@ -14,7 +14,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
@@ -116,11 +116,13 @@ export component ListPage inherits Rectangle {
         }
 
         // Search.
-        Search {
-            text <=> root.search-text;
+        Input {
+            value <=> root.search-text;
             placeholder: root.search-placeholder;
-            accessible-name: root.search-placeholder;
-            changed(text) => {
+            aria-label: root.search-placeholder;
+            leading-icon: "search";
+            clearable: true;
+            update-value(text) => {
                 root.search(text);
             }
         }

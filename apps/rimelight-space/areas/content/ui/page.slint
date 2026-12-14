@@ -18,7 +18,7 @@ import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { EditorBridge, LocaleSwitcher, CommentPanel, Inspector } from "@rimelight_editor/block-editor.slint";
@@ -409,57 +409,58 @@ export component ContentPageView inherits Rectangle {
                                 padding-right: 24px;
                                 spacing: 16px;
 
-                                Field {
+                                FormField {
                                     label: "Collection";
                                     Text { text: ContentPageState.header.collection; font-family: Type.body.family; font-size: Type.body.size; color: Tokens.text-primary; }
                                 }
                                 // The title and description are the page's own, shared with the editor's inline fields: both
                                 // bind to EditorBridge and write through title-edited / description-edited.
-                                Field {
+                                FormField {
                                     label: "Title";
                                     Input {
-                                        text <=> EditorBridge.title;
-                                        accessible-name: "Title";
-                                        read-only: !root.editing;
-                                        changed(text) => { EditorBridge.title-edited(text); }
+                                        value <=> EditorBridge.title;
+                                        aria-label: "Title";
+                                        readonly: !root.editing;
+                                        update-value(text) => { EditorBridge.title-edited(text); }
                                     }
                                 }
-                                Field {
+                                FormField {
                                     label: "Description";
                                     Textarea {
-                                        text <=> EditorBridge.description;
+                                        auto-grow: true;
+                                        value <=> EditorBridge.description;
                                         rows: 3;
-                                        accessible-name: "Description";
-                                        read-only: !root.editing;
-                                        changed(text) => { EditorBridge.description-edited(text); }
+                                        aria-label: "Description";
+                                        readonly: !root.editing;
+                                        update-value(text) => { EditorBridge.description-edited(text); }
                                     }
                                 }
-                                Field {
+                                FormField {
                                     label: "Address";
                                     Input {
-                                        text: ContentPageState.slug;
-                                        accessible-name: "Address";
-                                        read-only: !ContentPageState.header.can-manage;
-                                        submitted(text) => { ContentPageState.slug-changed(text); }
+                                        value: ContentPageState.slug;
+                                        aria-label: "Address";
+                                        readonly: !ContentPageState.header.can-manage;
+                                        submit(text) => { ContentPageState.slug-changed(text); }
                                     }
                                 }
-                                if EditorBridge.locales.length > 0 : Field {
+                                if EditorBridge.locales.length > 0 : FormField {
                                     label: "Language";
                                     LocaleSwitcher {
                                         locales: EditorBridge.locales;
                                         chosen(code) => { EditorBridge.locale-chosen(code); }
                                     }
                                 }
-                                Field {
+                                FormField {
                                     label: "Visibility";
                                     Switch {
-                                        text: ContentPageState.public ? "Public on the website" : "Internal to Space";
+                                        label: ContentPageState.public ? "Public on the website" : "Internal to Space";
                                         checked: ContentPageState.public;
-                                        enabled: ContentPageState.header.can-manage;
-                                        changed(on) => { ContentPageState.visibility-changed(on); }
+                                        disabled: !(ContentPageState.header.can-manage);
+                                        update-checked(on) => { ContentPageState.visibility-changed(on); }
                                     }
                                 }
-                                Field {
+                                FormField {
                                     label: "Location";
                                     if ContentPageState.move-open : VerticalLayout {
                                         spacing: 4px;
@@ -520,13 +521,13 @@ export component ContentPageView inherits Rectangle {
                                         font-weight: Type.body-strong.weight;
                                         color: Tokens.text-primary;
                                     }
-                                    for prop in ContentPageState.properties : Field {
+                                    for prop in ContentPageState.properties : FormField {
                                         label: prop.label;
                                         if prop.kind == "boolean" : Switch {
-                                            text: prop.value == "true" ? "Yes" : "No";
+                                            label: prop.value == "true" ? "Yes" : "No";
                                             checked: prop.value == "true";
-                                            enabled: root.editing;
-                                            changed(on) => { ContentPageState.property-changed(prop.key, on ? "true" : "false"); }
+                                            disabled: !(root.editing);
+                                            update-checked(on) => { ContentPageState.property-changed(prop.key, on ? "true" : "false"); }
                                         }
                                         if prop.kind == "select" : HorizontalLayout {
                                             spacing: 4px;
@@ -540,17 +541,19 @@ export component ContentPageView inherits Rectangle {
                                                 click => { ContentPageState.property-changed(prop.key, choice.value); }}
                                         }
                                         if prop.kind == "textarea" || prop.kind == "richtext" || prop.kind == "json" : Textarea {
-                                            text: prop.value;
-                                            read-only: !root.editing;
-                                            accessible-name: prop.label;
-                                            changed(text) => { ContentPageState.property-changed(prop.key, text); }
+                                            auto-grow: true;
+                                            rows: 3;
+                                            value: prop.value;
+                                            readonly: !root.editing;
+                                            aria-label: prop.label;
+                                            update-value(text) => { ContentPageState.property-changed(prop.key, text); }
                                         }
                                         if prop.kind != "boolean" && prop.kind != "select" && prop.kind != "textarea"
                                             && prop.kind != "richtext" && prop.kind != "json" : Input {
-                                            text: prop.value;
-                                            accessible-name: prop.label;
-                                            read-only: !root.editing;
-                                            changed(text) => { ContentPageState.property-changed(prop.key, text); }
+                                            value: prop.value;
+                                            aria-label: prop.label;
+                                            readonly: !root.editing;
+                                            update-value(text) => { ContentPageState.property-changed(prop.key, text); }
                                         }
                                     }
                                 }
@@ -558,14 +561,15 @@ export component ContentPageView inherits Rectangle {
                                 if root.editing : VerticalLayout {
                                     spacing: 12px;
                                     Rectangle { height: 1px; background: Tokens.border-subtle; }
-                                    Field {
+                                    FormField {
                                         label: "Change summary";
                                         Textarea {
-                                            text: ContentPageState.summary;
+                                            auto-grow: true;
+                                            value: ContentPageState.summary;
                                             rows: 2;
                                             placeholder: "What changed (shown in the history)";
-                                            accessible-name: "Change summary";
-                                            changed(text) => { ContentPageState.summary = text; }
+                                            aria-label: "Change summary";
+                                            update-value(text) => { ContentPageState.summary = text; }
                                         }
                                     }
                                 }

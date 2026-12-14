@@ -16,10 +16,10 @@ import { Button } from "@rimelight_ui/components/button.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
-import { Search } from "@rimelight_ui/components/search.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
 import { Confirm } from "@rimelight_ui/components/modal.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 
 // One way to press the action: its key caps, one cap per key.
 export struct KeyboardShortcutChord {
@@ -179,8 +179,7 @@ component ShortcutBindingRow inherits VerticalLayout {
     }
 
     if root.entry.conflict != "" : Banner {
-        tone: BannerTone.warning;
-        compact: true;
+        color: UiPalette.warning;
         title: root.entry.conflict;
     }
 }
@@ -215,11 +214,13 @@ export component KeyboardShortcutsSettings inherits VerticalLayout {
         root.opened();
     }
 
-    Search {
+    Input {
         placeholder: "Search shortcuts";
-        accessible-name: "Search keyboard shortcuts";
-        text <=> root.query;
-        changed(value) => { root.search-changed(value); }
+        aria-label: "Search keyboard shortcuts";
+        leading-icon: "search";
+        clearable: true;
+        value <=> root.query;
+        update-value(value) => { root.search-changed(value); }
     }
 
     for section in root.sections : Section {

@@ -20,6 +20,18 @@ pub fn press_key<C: slint::ComponentHandle>(ui: &C, text: char) {
         .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
+/// A click on the centre of the element labelled `label`, through the testing backend (as dialog.rs does).
+fn click_labelled<C: slint::ComponentHandle + 'static>(ui: &C, label: &str) {
+    let element = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label)
+        .find(|e| e.size().width > 0.0)
+        .unwrap_or_else(|| panic!("no element labelled {label}"));
+    let (p, s) = (element.absolute_position(), element.size());
+    click_at(
+        ui,
+        LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0),
+    );
+}
+
 /// A real pointer press and release at a point in window coordinates.
 fn click_at<C: slint::ComponentHandle>(ui: &C, at: LogicalPosition) {
     ui.window().dispatch_event(WindowEvent::PointerPressed {
@@ -42,11 +54,11 @@ pub fn choice_controls_with_real_key_and_pointer_events() {
     {
         let ui = CheckForm::new().expect("create the form");
         ui.show().expect("show the form");
-        ui.invoke_click_newsletter();
+        click_labelled(&ui, "Newsletter");
         assert_eq!(ui.get_changes(), 1, "a click fires changed once");
         assert!(ui.get_last_checked(), "changed reports checked");
         assert_eq!(ui.get_newsletter_state(), CheckState::Checked);
-        ui.invoke_click_newsletter();
+        click_labelled(&ui, "Newsletter");
         assert!(!ui.get_last_checked(), "a second click unchecks");
         assert_eq!(ui.get_newsletter_state(), CheckState::Unchecked);
         assert_eq!(ui.get_changes(), 2);
@@ -75,7 +87,7 @@ pub fn choice_controls_with_real_key_and_pointer_events() {
     {
         let ui = CheckForm::new().expect("create the form");
         ui.show().expect("show the form");
-        ui.invoke_click_newsletter();
+        click_labelled(&ui, "Newsletter");
         assert!(
             !ui.get_newsletter_focused(),
             "a pointer click does not take keyboard focus"
@@ -86,7 +98,7 @@ pub fn choice_controls_with_real_key_and_pointer_events() {
     {
         let ui = CheckForm::new().expect("create the form");
         ui.show().expect("show the form");
-        ui.invoke_click_disabled();
+        click_labelled(&ui, "Disabled");
         assert_eq!(
             ui.get_disabled_changes(),
             0,
@@ -108,14 +120,14 @@ pub fn choice_controls_with_real_key_and_pointer_events() {
         let ui = CheckForm::new().expect("create the form");
         ui.show().expect("show the form");
         assert_eq!(ui.get_mixed_state(), CheckState::Indeterminate);
-        ui.invoke_click_mixed();
+        click_labelled(&ui, "Mixed");
         assert_eq!(
             ui.get_mixed_state(),
             CheckState::Checked,
             "indeterminate becomes checked"
         );
         assert_eq!(ui.get_mixed_changes(), 1);
-        ui.invoke_click_mixed();
+        click_labelled(&ui, "Mixed");
         assert_eq!(
             ui.get_mixed_state(),
             CheckState::Unchecked,
@@ -198,7 +210,7 @@ pub fn choice_controls_with_real_key_and_pointer_events() {
     {
         let ui = SwitchForm::new().expect("create the form");
         ui.show().expect("show the form");
-        ui.invoke_click_email();
+        click_labelled(&ui, "Email updates");
         assert!(ui.get_on_state(), "a click turns the switch on");
         assert!(ui.get_last_on(), "changed reports on");
         assert_eq!(ui.get_changes(), 1);
@@ -216,7 +228,7 @@ pub fn choice_controls_with_real_key_and_pointer_events() {
     {
         let ui = SwitchForm::new().expect("create the form");
         ui.show().expect("show the form");
-        ui.invoke_click_locked();
+        click_labelled(&ui, "Locked");
         assert_eq!(
             ui.get_disabled_changes(),
             0,

@@ -18,7 +18,7 @@ export component RadioForm inherits Window {
     public function click-option(index: int) { group.test-pick(index); }
 
     VerticalLayout {
-        before := Input { accessible-name: "Before"; placeholder: "Before"; }
+        before := Input { aria-label: "Before"; placeholder: "Before"; }
         group := RadioGroup {
             accessible-name: "Size";
             value: "alpha";
@@ -32,7 +32,7 @@ export component RadioForm inherits Window {
                 root.last-value = value;
             }
         }
-        after := Input { accessible-name: "After"; placeholder: "After"; }
+        after := Input { aria-label: "After"; placeholder: "After"; }
     }
 }
 
@@ -42,6 +42,8 @@ export component SwitchForm inherits Window {
     width: 360px;
     height: 240px;
 
+    // The switches' checked state is the caller's: each switch is bound to it and updates it from `update-checked`.
+    in-out property <bool> sw-on: false;
     out property <int> changes: 0;
     out property <bool> last-on: false;
     out property <bool> on-focused: sw.has-focus;
@@ -49,24 +51,26 @@ export component SwitchForm inherits Window {
     out property <int> disabled-changes: 0;
     out property <bool> disabled-state: off.checked;
 
-    // Test hooks: a click on the Before field, and on the switch rows, as their pointer areas run them.
+    // Test hooks: a click on the Before field, as its pointer area runs it. The switches are clicked by their label.
     public function click-before() { before.test-focus(); }
-    public function click-email() { sw.test-click(); }
-    public function click-locked() { off.test-click(); }
 
     VerticalLayout {
-        before := Input { accessible-name: "Before"; placeholder: "Before"; }
+        before := Input { aria-label: "Before"; placeholder: "Before"; }
         sw := Switch {
-            text: "Email updates";
-            changed(value) => {
+            label: "Email updates";
+            aria-label: "Email updates";
+            checked: root.sw-on;
+            update-checked(on) => {
+                root.sw-on = on;
                 root.changes += 1;
-                root.last-on = value;
+                root.last-on = on;
             }
         }
         off := Switch {
-            text: "Locked";
-            enabled: false;
-            changed(value) => { root.disabled-changes += 1; }
+            label: "Locked";
+            aria-label: "Locked";
+            disabled: true;
+            update-checked(on) => { root.disabled-changes += 1; }
         }
     }
 }
@@ -96,7 +100,7 @@ export component SliderForm inherits Window {
     public function click-before() { before.test-focus(); }
 
     VerticalLayout {
-        before := Input { accessible-name: "Before"; placeholder: "Before"; }
+        before := Input { aria-label: "Before"; placeholder: "Before"; }
         vol := Slider {
             accessible-name: "Volume";
             minimum: 0;
@@ -120,45 +124,58 @@ export component CheckForm inherits Window {
     width: 360px;
     height: 240px;
 
+    // The checkboxes' checked state is the caller's: each box is bound to it and updates it from `update-checked`.
+    in-out property <CheckState> news-state: CheckState.unchecked;
+    in-out property <CheckState> enter-state: CheckState.unchecked;
+    in-out property <CheckState> mixed-state: CheckState.indeterminate;
+
     out property <int> changes: 0;
     out property <bool> last-checked: false;
     out property <bool> newsletter-focused: news.has-focus;
-    out property <CheckState> newsletter-state: news.check-state;
+    out property <CheckState> newsletter-state: news.checked;
     out property <int> enter-changes: 0;
     out property <int> disabled-changes: 0;
-    out property <CheckState> mixed-state: mixed.check-state;
     out property <int> mixed-changes: 0;
 
-    // Test hooks: a click on the Before field, and on the checkbox rows, as their pointer areas run them.
+    // Test hooks: a click on the Before field, as its pointer area runs it. The boxes are clicked by their label.
     public function click-before() { before.test-focus(); }
-    public function click-newsletter() { news.test-click(); }
-    public function click-disabled() { disabled-box.test-click(); }
-    public function click-mixed() { mixed.test-click(); }
 
     VerticalLayout {
-        before := Input { accessible-name: "Before"; placeholder: "Before"; }
+        before := Input { aria-label: "Before"; placeholder: "Before"; }
         news := Checkbox {
-            text: "Newsletter";
-            changed(value) => {
+            label: "Newsletter";
+            aria-label: "Newsletter";
+            checked: root.news-state;
+            update-checked(state) => {
+                root.news-state = state;
                 root.changes += 1;
-                root.last-checked = value;
+                root.last-checked = state == CheckState.checked;
             }
         }
         enter-box := Checkbox {
-            text: "Enter box";
-            accessible-name: "Enter box";
-            changed(value) => { root.enter-changes += 1; }
+            label: "Enter box";
+            aria-label: "Enter box";
+            checked: root.enter-state;
+            update-checked(state) => {
+                root.enter-state = state;
+                root.enter-changes += 1;
+            }
         }
         disabled-box := Checkbox {
-            text: "Disabled";
-            enabled: false;
-            changed(value) => { root.disabled-changes += 1; }
+            label: "Disabled";
+            aria-label: "Disabled";
+            disabled: true;
+            update-checked(state) => { root.disabled-changes += 1; }
         }
         mixed := Checkbox {
-            text: "Mixed";
-            check-state: CheckState.indeterminate;
-            changed(value) => { root.mixed-changes += 1; }
+            label: "Mixed";
+            aria-label: "Mixed";
+            checked: root.mixed-state;
+            update-checked(state) => {
+                root.mixed-state = state;
+                root.mixed-changes += 1;
+            }
         }
-        after := Input { accessible-name: "After"; placeholder: "After"; }
+        after := Input { aria-label: "After"; placeholder: "After"; }
     }
 }

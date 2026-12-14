@@ -14,12 +14,12 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// and the `management_glue` helpers (load state, select options).
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `ProjectSettingsState`,
-/// `ProjectMembersState`, `MemberRow` and `SelectOption`.
+/// `ProjectMembersState`, `MemberRow` and `SelectItem`.
 #[macro_export]
 macro_rules! wire_management {
     (
         $AppWindow:ident, $PageLoadState:ident, $ProjectSettingsState:ident, $ProjectMembersState:ident,
-        $MemberRow:ident, $SelectOption:ident $(,)?
+        $MemberRow:ident, $SelectItem:ident $(,)?
     ) => {
         /// The load-state and select-option helpers of the management glue.
         pub mod management_glue {
@@ -27,7 +27,7 @@ macro_rules! wire_management {
             #[allow(unused_imports)]
             use super::*;
             $crate::space_page_kit::load_glue!($PageLoadState);
-            $crate::space_page_kit::picker_glue!($SelectOption);
+            $crate::space_page_kit::picker_glue!($SelectItem);
         }
 
         impl $crate::settings::SettingsWindow for $AppWindow {

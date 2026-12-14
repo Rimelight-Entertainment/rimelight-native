@@ -9,15 +9,16 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { Field } from "@rimelight_ui/components/field.slint";
-import { Select, SelectOption } from "@rimelight_ui/components/select.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
-import { Banner, BannerTone } from "@rimelight_ui/components/banner.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 
 // One row of the current tab. `detail` is a short line under the title.
 export struct AdminRow {
@@ -54,11 +55,11 @@ export global AdminOrgState {
     in-out property <string> level;
     // The Level picker's value (Positions and Seats): the preset that matches `level`, or empty (None). Picking an option sets `level`.
     in-out property <string> level-choice;
-    in-out property <[SelectOption]> level-options;
+    in-out property <[SelectItem]> level-options;
     in-out property <string> description;
     in-out property <string> form-error;
-    in-out property <[SelectOption]> parent-options;
-    in-out property <[SelectOption]> person-options;
+    in-out property <[SelectItem]> parent-options;
+    in-out property <[SelectItem]> person-options;
     // Seats (tab 3): the team is `parent`, the position is `position` (its id), the reporting seat, and the state (planned, open,
     // closed; a person makes it filled). Positions (tab 2) and Budgets (tab 4) use `currency`; positions also use the salary
     // range. Budgets (tab 4): the team is the selected id, `cap` is its yearly cap (empty removes it).
@@ -69,10 +70,10 @@ export global AdminOrgState {
     in-out property <string> salary-max;
     in-out property <string> currency;
     in-out property <string> cap;
-    in-out property <[SelectOption]> team-options;
-    in-out property <[SelectOption]> position-options;
-    in-out property <[SelectOption]> seat-options;
-    in-out property <[SelectOption]> state-options;
+    in-out property <[SelectItem]> team-options;
+    in-out property <[SelectItem]> position-options;
+    in-out property <[SelectItem]> seat-options;
+    in-out property <[SelectItem]> state-options;
 
     callback opened();
     callback retry();
@@ -212,97 +213,109 @@ export component AdminOrganisationPage inherits Rectangle {
             alignment: start;
 
             if AdminOrgState.form-error != "" : Banner {
-                tone: BannerTone.danger;
+                Text {
+                    text: AdminOrgState.form-error;
+                    wrap: word-wrap;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: Type.body.weight;
+                }
+                color: UiPalette.error;
                 title: "Could not save";
-                description: AdminOrgState.form-error;
             }
-            if AdminOrgState.tab == 0 || AdminOrgState.tab == 1 || AdminOrgState.tab == 2 : Field {
+            if AdminOrgState.tab == 0 || AdminOrgState.tab == 1 || AdminOrgState.tab == 2 : FormField {
                 label: AdminOrgState.tab == 2 ? "Title" : "Name";
                 required: true;
                 Input {
-                    text <=> AdminOrgState.name;
-                    accessible-name: AdminOrgState.tab == 2 ? "Title" : "Name";
+                    value <=> AdminOrgState.name;
+                    aria-label: AdminOrgState.tab == 2 ? "Title" : "Name";
                 }
             }
-            if AdminOrgState.tab == 3 : Field {
+            if AdminOrgState.tab == 3 : FormField {
                 label: "Team";
                 required: true;
                 Select {
+                    placeholder: "Select an option";
                     value <=> AdminOrgState.parent;
-                    options: AdminOrgState.team-options;
-                    accessible-name: "Team";
+                    items: AdminOrgState.team-options;
+                    aria-label: "Team";
                 }
             }
-            if AdminOrgState.tab == 3 : Field {
+            if AdminOrgState.tab == 3 : FormField {
                 label: "Position";
                 required: true;
                 Select {
+                    placeholder: "Select an option";
                     value <=> AdminOrgState.position;
-                    options: AdminOrgState.position-options;
-                    accessible-name: "Position";
+                    items: AdminOrgState.position-options;
+                    aria-label: "Position";
                 }
             }
-            if AdminOrgState.tab == 3 : Field {
+            if AdminOrgState.tab == 3 : FormField {
                 label: "Reports to (optional)";
                 Select {
+                    placeholder: "Select an option";
                     value <=> AdminOrgState.reports;
-                    options: AdminOrgState.seat-options;
-                    accessible-name: "Reports to";
+                    items: AdminOrgState.seat-options;
+                    aria-label: "Reports to";
                 }
             }
-            if AdminOrgState.tab == 3 : Field {
+            if AdminOrgState.tab == 3 : FormField {
                 label: "State";
                 Select {
+                    placeholder: "Select an option";
                     value <=> AdminOrgState.seat-state;
-                    options: AdminOrgState.state-options;
-                    accessible-name: "Seat state";
+                    items: AdminOrgState.state-options;
+                    aria-label: "Seat state";
                 }
             }
-            if AdminOrgState.tab == 2 : Field {
+            if AdminOrgState.tab == 2 : FormField {
                 label: "Salary minimum (optional)";
                 Input {
-                    text <=> AdminOrgState.salary-min;
-                    accessible-name: "Salary minimum";
+                    value <=> AdminOrgState.salary-min;
+                    aria-label: "Salary minimum";
                 }
             }
-            if AdminOrgState.tab == 2 : Field {
+            if AdminOrgState.tab == 2 : FormField {
                 label: "Salary maximum (optional)";
                 Input {
-                    text <=> AdminOrgState.salary-max;
-                    accessible-name: "Salary maximum";
+                    value <=> AdminOrgState.salary-max;
+                    aria-label: "Salary maximum";
                 }
             }
-            if AdminOrgState.tab == 2 || AdminOrgState.tab == 4 : Field {
+            if AdminOrgState.tab == 2 || AdminOrgState.tab == 4 : FormField {
                 label: "Currency (for example GBP)";
                 Input {
-                    text <=> AdminOrgState.currency;
-                    accessible-name: "Currency";
+                    value <=> AdminOrgState.currency;
+                    aria-label: "Currency";
                 }
             }
-            if AdminOrgState.tab == 4 : Field {
+            if AdminOrgState.tab == 4 : FormField {
                 label: "Yearly budget cap (empty removes it)";
                 Input {
-                    text <=> AdminOrgState.cap;
-                    accessible-name: "Budget cap";
+                    value <=> AdminOrgState.cap;
+                    aria-label: "Budget cap";
                 }
             }
-            if AdminOrgState.tab == 0 : Field {
+            if AdminOrgState.tab == 0 : FormField {
                 label: "Parent department";
                 Select {
+                    placeholder: "Select an option";
                     value <=> AdminOrgState.parent;
-                    options: AdminOrgState.parent-options;
-                    accessible-name: "Parent department";
+                    items: AdminOrgState.parent-options;
+                    aria-label: "Parent department";
                 }
             }
-            if AdminOrgState.tab == 1 : Field {
+            if AdminOrgState.tab == 1 : FormField {
                 label: "Department";
                 Select {
+                    placeholder: "Select an option";
                     value <=> AdminOrgState.parent;
-                    options: AdminOrgState.parent-options;
-                    accessible-name: "Department";
+                    items: AdminOrgState.parent-options;
+                    aria-label: "Department";
                 }
             }
-            if AdminOrgState.tab == 0 || AdminOrgState.tab == 1 || AdminOrgState.tab == 3 : Field {
+            if AdminOrgState.tab == 0 || AdminOrgState.tab == 1 || AdminOrgState.tab == 3 : FormField {
                 label: AdminOrgState.tab == 0 ? "Head (optional)" : (AdminOrgState.tab == 1 ? "Lead (optional)" : "Person (empty when vacant)");
                 InputMenu {
                     value <=> AdminOrgState.person;
@@ -310,22 +323,23 @@ export component AdminOrganisationPage inherits Rectangle {
                     accessible-name: AdminOrgState.tab == 0 ? "Head" : (AdminOrgState.tab == 1 ? "Lead" : "Person");
                 }
             }
-            if AdminOrgState.tab == 2 : Field {
+            if AdminOrgState.tab == 2 : FormField {
                 label: "Level";
                 Select {
+                    placeholder: "Select an option";
                     value <=> AdminOrgState.level-choice;
-                    options: AdminOrgState.level-options;
-                    accessible-name: "Level";
-                    changed(choice) => {
+                    items: AdminOrgState.level-options;
+                    aria-label: "Level";
+                    update-value(choice) => {
                         AdminOrgState.level = choice;
                     }
                 }
             }
-            if AdminOrgState.tab == 2 : Field {
+            if AdminOrgState.tab == 2 : FormField {
                 label: "Description";
                 Input {
-                    text <=> AdminOrgState.description;
-                    accessible-name: "Description";
+                    value <=> AdminOrgState.description;
+                    aria-label: "Description";
                 }
             }
             HorizontalLayout {

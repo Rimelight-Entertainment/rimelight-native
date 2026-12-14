@@ -5,7 +5,7 @@ import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { SwitchRow } from "@rimelight_ui/components/switch.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { ModalDialog } from "@rimelight_shell/about.slint";
@@ -87,38 +87,38 @@ export component SettingsModal inherits ModalDialog {
 
             Section {
                 title: "Keys and background";
-                SwitchRow {
-                    text: "Close to tray";
-                    detail: "Keep running in the system tray when the window is closed.";
-                    checked <=> Settings.background;
-                    changed => { Settings.changed(); }
+                Switch {
+                    label: "Close to tray";
+                    description: "Keep running in the system tray when the window is closed.";
+                    checked: Settings.background;
+                    update-checked(on) => { Settings.background = on; Settings.changed(); }
                 }
-                SwitchRow {
-                    text: "Start with Windows";
-                    detail: "Launch Rimelight Media in the tray when you sign in.";
-                    checked <=> Settings.start-with-windows;
-                    changed => { Settings.changed(); }
+                Switch {
+                    label: "Start with Windows";
+                    description: "Launch Rimelight Media in the tray when you sign in.";
+                    checked: Settings.start-with-windows;
+                    update-checked(on) => { Settings.start-with-windows = on; Settings.changed(); }
                 }
-                SwitchRow {
-                    text: "Use Print Screen for Rimelight Media";
-                    detail: "Turns off Windows' own Print Screen snipping, which takes the key first. Win+Shift+S comes to Rimelight Media once the Snipping Tool is uninstalled.";
-                    checked <=> Settings.printscreen-ours;
-                    changed => { Settings.changed(); }
+                Switch {
+                    label: "Use Print Screen for Rimelight Media";
+                    description: "Turns off Windows' own Print Screen snipping, which takes the key first. Win+Shift+S comes to Rimelight Media once the Snipping Tool is uninstalled.";
+                    checked: Settings.printscreen-ours;
+                    update-checked(on) => { Settings.printscreen-ours = on; Settings.changed(); }
                 }
             }
 
             Section {
                 title: "Screenshots";
-                SwitchRow { text: "Copy each snip to the clipboard"; checked <=> Settings.snip-copy; changed => { Settings.changed(); } }
-                SwitchRow { text: "Save each snip as a PNG"; checked <=> Settings.snip-save; changed => { Settings.changed(); } }
-                SwitchRow { text: "Open each snip for markup"; checked <=> Settings.snip-open; changed => { Settings.changed(); } }
+                Switch { label: "Copy each snip to the clipboard"; checked: Settings.snip-copy; update-checked(on) => { Settings.snip-copy = on; Settings.changed(); } }
+                Switch { label: "Save each snip as a PNG"; checked: Settings.snip-save; update-checked(on) => { Settings.snip-save = on; Settings.changed(); } }
+                Switch { label: "Open each snip for markup"; checked: Settings.snip-open; update-checked(on) => { Settings.snip-open = on; Settings.changed(); } }
                 FolderRow { label: "Screenshots folder"; path: Settings.screenshot-folder; change => { Settings.pick-folder(true); } }
             }
 
             Section {
                 title: "Screen recording";
-                SwitchRow { text: "Record the computer's sound"; checked <=> Settings.rec-system-audio; changed => { Settings.changed(); } }
-                SwitchRow { text: "Record the microphone"; checked <=> Settings.rec-mic; changed => { Settings.changed(); } }
+                Switch { label: "Record the computer's sound"; checked: Settings.rec-system-audio; update-checked(on) => { Settings.rec-system-audio = on; Settings.changed(); } }
+                Switch { label: "Record the microphone"; checked: Settings.rec-mic; update-checked(on) => { Settings.rec-mic = on; Settings.changed(); } }
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     alignment: start;

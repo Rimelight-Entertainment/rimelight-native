@@ -19,7 +19,7 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// Expands, in the app crate, the projects window glue: the trait implementations of the converted pages for the generated
 /// window, and the `projects_glue` helpers (load state, select options, calendar days).
 ///
-/// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectOption`, `MultiOption`,
+/// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectItem`, `MultiOption`,
 /// `CalendarDay`, `IssueRow`, `BoardChip`, `BoardItem`, `BoardLane`, `OverviewCountRow`, `OverviewAreaRow`, then the issue
 /// page's `AreaChip`, `IssueDetailView`, `IssueRef`, `LinkRow`, `CommentRow`, `WorkRow`, `AttachmentRow`, `AttachmentItem`
 /// and `ImageViewerItem`, and last the path of the app's clipboard function `fn(&AppWindow, &str, impl FnOnce(bool) + 'static)`
@@ -27,7 +27,7 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 #[macro_export]
 macro_rules! wire_projects {
     (
-        $AppWindow:ident, $PageLoadState:ident, $SelectOption:ident, $MultiOption:ident, $CalendarDay:ident,
+        $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $MultiOption:ident, $CalendarDay:ident,
         $IssueRow:ident, $BoardChip:ident, $BoardItem:ident, $BoardLane:ident, $OverviewCountRow:ident,
         $OverviewAreaRow:ident, $AreaChip:ident, $IssueDetailView:ident, $IssueRef:ident, $LinkRow:ident,
         $CommentRow:ident, $WorkRow:ident, $AttachmentRow:ident, $AttachmentItem:ident,
@@ -39,7 +39,7 @@ macro_rules! wire_projects {
             #[allow(unused_imports)]
             use super::*;
             $crate::space_page_kit::load_glue!($PageLoadState);
-            $crate::space_page_kit::picker_glue!($SelectOption);
+            $crate::space_page_kit::picker_glue!($SelectItem);
 
             /// The month's cells as the window's day model.
             pub fn days(
@@ -426,12 +426,13 @@ macro_rules! wire_projects {
                 self.set_new_issue_project(key.into());
             }
             fn show_project_options(&self, options: Vec<$crate::new_issue::ProjectOption>) {
-                let rows: Vec<$SelectOption> = options
+                let rows: Vec<$SelectItem> = options
                     .into_iter()
-                    .map(|option| $SelectOption {
+                    .map(|option| $SelectItem {
                         value: option.choice.value.as_str().into(),
                         label: option.choice.label.as_str().into(),
-                        icon: option.icon.unwrap_or_default(),
+                        icon: Default::default(),
+                        avatar: option.icon.unwrap_or_default(),
                         badge: option.badge.as_str().into(),
                         disabled: false,
                         group: Default::default(),

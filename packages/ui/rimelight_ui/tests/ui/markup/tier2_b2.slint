@@ -78,9 +78,12 @@ export component T2Form inherits Window {
             activated(index) => { root.step-picked(index); }
         }
         pager := Pagination {
-            total: root.page-total;
-            page <=> root.page-now;
-            page-changed(n) => { root.page-picked(n); }
+            total-pages: root.page-total;
+            page: root.page-now;
+            update-page(n) => {
+                root.page-now = n;
+                root.page-picked(n);
+            }
         }
         accordion := Accordion {
             width: 360px;

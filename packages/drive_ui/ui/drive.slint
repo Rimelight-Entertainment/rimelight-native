@@ -584,7 +584,7 @@ export component DriveGrid inherits VerticalLayout {
     callback visible-range-changed(int, int);
 
     // The scroll position and the visible height, from the scroll area.
-    property <length> view-top: sa.viewport-y;
+    property <length> view-top: -sa.content-y;
     property <length> view-height: sa.visible-height;
     // Loading: true while the listing is fetched. The empty state gives way to a spinner then.
     in property <bool> loading: false;
@@ -651,11 +651,12 @@ export component DriveGrid inherits VerticalLayout {
         title: root.title;
     }
 
-    sa := ScrollArea {
+    sa := ScrollView {
         vertical-stretch: 1;
-        accessible-name: @tr("Files and folders");
+        content-height: column.preferred-height;
 
-        VerticalLayout {
+        column := VerticalLayout {
+            width: parent.width;
             padding: Tokens.space-2;
             spacing: Tokens.space-3;
             alignment: start;
@@ -1085,7 +1086,7 @@ export component DriveInspector inherits HorizontalLayout {
 
             if root.kind != "" : ScrollArea {
                 vertical-stretch: 1;
-                accessible-name: @tr("Details");
+                aria-label: @tr("Details");
 
                 VerticalLayout {
                     spacing: Tokens.space-3;
@@ -1657,7 +1658,7 @@ export component DriveDialogs inherits Rectangle {
             }
             ScrollArea {
                 height: Tokens.size-control-xl * 6;
-                accessible-name: @tr("Folders");
+                aria-label: @tr("Folders");
 
                 VerticalLayout {
                     spacing: Tokens.space-1;
@@ -1712,7 +1713,7 @@ export component DriveDialogs inherits Rectangle {
             }
             ScrollArea {
                 height: Tokens.size-control-xl * 6;
-                accessible-name: @tr("Drives");
+                aria-label: @tr("Drives");
 
                 VerticalLayout {
                     spacing: Tokens.space-2;

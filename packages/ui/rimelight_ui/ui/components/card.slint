@@ -1,42 +1,167 @@
-// Card (P0.17 batch 1). A surface that groups related content: an optional title, then its children.
-// Two surfaces: `raised` (the raised surface colour, the default) and `sunken` (the sunken surface colour, for a
-// well inside a raised area). Drawn from the Tokens global. A 1 px border-strong edge keeps the raised card apart from the section surface, which is close in value in the dark theme.
+// Card (tier 4; spec packages/design/spec/components/Card.json). A surface that groups a header, media, body and footer.
+// The look comes from the theme slots "root", "header", "title", "description", "body", "footer", "overlay" and "media"
+// through Ui.box and Ui.text, for the `variant` prop (solid, outline, soft, subtle).
 //
-// Keyboard: a Card takes no focus of its own and is not a Tab stop. Interactive content (a Button or Link) inside the
-// card keeps its own Tab stop and keys. A whole-card click target is not part of this batch.
-import { Tokens } from "@rimelight_design/tokens.slint";
-import { Type } from "../typography.slint";
+// Regions. The header slot's default is the title and description, shown when either is set. The media slot's default
+// is the `media-src` image, shown when it is set. The body is `@children`. The footer has no default and takes no space
+// until the caller fills it. The overlay slot sits on top of the card's content.
+//
+// Link. When `href` is set, a click anywhere on the card that no child handles calls Router.navigate(href). The card takes
+// no focus of its own: interactive content inside it (a Button or Link) keeps its own Tab stop and keys.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText, Router } from "../ui.slint";
 
-export enum CardSurface { raised, sunken }
+export enum CardVariant { solid, outline, soft, subtle }
 
 export component Card inherits Rectangle {
+    // Title in the header. Ignored when the header slot is filled.
     in property <string> title;
-    in property <CardSurface> surface: CardSurface.raised;
+    // Description under the title. Ignored when the header slot is filled.
+    in property <string> description;
+    // Image for the media area. Ignored when the media slot is filled.
+    in property <image> media-src;
+    // Surface style.
+    in property <CardVariant> variant: CardVariant.soft;
+    // When set, the card is a link to this route.
+    in property <string> href;
+    // Accessible name of the root.
+    in property <string> aria-label;
+
+    pure function variant-name(v: CardVariant) -> string {
+        if (v == CardVariant.solid) { return "solid"; }
+        if (v == CardVariant.outline) { return "outline"; }
+        if (v == CardVariant.subtle) { return "subtle"; }
+        return "soft";
+    }
+
+    // The variant key for the theme resolver.
+    property <string> variant-key: "variant=" + root.variant-name(root.variant);
+
+    // A card takes no pointer or keyboard input of its own: the rest state.
+    property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
+
+    property <BoxStyle> root-style: Ui.box("card", "root", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> header-style: Ui.box("card", "header", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <BoxStyle> body-style: Ui.box("card", "body", root.variant-key, "", root.rest, root.rest, Ui.env);
+    // Text inherits from the root slot, so the root's strings come first.
+    property <UiTextStyle> title-style: Ui.text("card", "title", root.variant-key, "", root.rest, root.rest, Ui.env);
+    property <UiTextStyle> description-style: Ui.text("card", "description", root.variant-key, "", root.rest, root.rest, Ui.env);
 
     accessible-role: none;
+    accessible-label: root.aria-label;
 
-    background: root.surface == CardSurface.raised ? Tokens.surface-raised : Tokens.surface-sunken;
-    border-radius: Tokens.radius-surface;
-    border-width: 1px;
-    border-color: Tokens.border-strong;
+    background: root-style.background;
+    border-width: root-style.border-width;
+    border-color: root-style.border-color;
+    border-top-left-radius: root-style.radius-top-left;
+    border-top-right-radius: root-style.radius-top-right;
+    border-bottom-left-radius: root-style.radius-bottom-left;
+    border-bottom-right-radius: root-style.radius-bottom-right;
+    opacity: root-style.opacity;
     clip: true;
 
-    VerticalLayout {
-        padding: Tokens.space-4;
-        spacing: Tokens.space-3;
-        alignment: start;
+    min-width: content.min-width;
+    min-height: content.min-height;
+
+    // The link target. It sits under the content, so a child that handles the pointer keeps its own click.
+    link-area := TouchArea {
+        enabled: root.href != "";
+        width: parent.width;
+        height: parent.height;
+        clicked => { Router.navigate(root.href); }
+    }
+
+    // The header: the caller's slot, or the title and description.
+    slot header << header-default := VerticalLayout {
+        visible: root.title != "" || root.description != "";
+        padding-left: header-style.padding-left;
+        padding-top: header-style.padding-top;
+        padding-right: header-style.padding-right;
+        padding-bottom: header-style.padding-bottom;
+        spacing: header-style.spacing;
 
         if root.title != "" : Text {
             text: root.title;
-            color: Tokens.text-primary;
-            font-family: Type.subheading.family;
-            font-size: Type.subheading.size;
-            font-weight: Type.subheading.weight;
+            visible: title-style.visible;
+            font-family: title-style.font-family;
+            font-italic: title-style.font-italic;
+            color: title-style.color;
+            font-size: title-style.font-size;
+            line-height-factor: UiText.line-height-factor(title-style.line-height, title-style.font-size);
+            font-weight: title-style.font-weight;
+            letter-spacing: title-style.letter-spacing;
             wrap: word-wrap;
+            overflow: title-style.overflow;
+            horizontal-alignment: left;
             accessible-role: text;
             accessible-label: root.title;
         }
+        if root.description != "" : Text {
+            text: root.description;
+            visible: description-style.visible;
+            font-family: description-style.font-family;
+            font-italic: description-style.font-italic;
+            color: description-style.color;
+            font-size: description-style.font-size;
+            line-height-factor: UiText.line-height-factor(description-style.line-height, description-style.font-size);
+            font-weight: description-style.font-weight;
+            letter-spacing: description-style.letter-spacing;
+            wrap: word-wrap;
+            overflow: description-style.overflow;
+            horizontal-alignment: left;
+            accessible-role: text;
+            accessible-label: root.description;
+        }
+    }
 
-        @children
+    // The media: the caller's slot, or the `media-src` image. It takes no room while empty.
+    slot media << media-default := HorizontalLayout {
+        visible: root.media-src.width > 0;
+
+        media-image := Image {
+            source: root.media-src;
+            horizontal-stretch: 1;
+            image-fit: cover;
+        }
+    }
+
+    // The footer has no default content. A filled slot is laid out after the body.
+    slot footer << footer-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    slot overlay << overlay-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    content := VerticalLayout {
+        alignment: start;
+
+        header {}
+
+        media {}
+
+        body-layout := VerticalLayout {
+            padding-left: body-style.padding-left;
+            padding-top: body-style.padding-top;
+            padding-right: body-style.padding-right;
+            padding-bottom: body-style.padding-bottom;
+            spacing: body-style.spacing;
+
+            @children
+        }
+
+        footer {}
+    }
+
+    // The overlay covers the card. It is drawn last, over the regions above.
+    overlay-layer := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+
+        overlay {}
     }
 }

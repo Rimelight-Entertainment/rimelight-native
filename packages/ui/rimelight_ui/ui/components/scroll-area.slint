@@ -7,18 +7,21 @@
 //   at the right (or bottom) edge and only a strip beside it takes pointer events, so the content stays clickable.
 // - `ScrollArea`: a vertical scroll container with a keyboard Tab stop, built on ScrollView.
 //
-// ScrollArea. The caller puts its content in the area as children, and sets the content's height; the area scrolls it.
+// ScrollArea. The caller puts its content in the area as children; the area scrolls it. `orientation` picks the bars
+// (vertical, horizontal or both). Its height is the element's own `height`; unset, it fills the parent.
 //
-// Keyboard: the area is ONE Tab stop. Down and Up scroll one step (space-6). Page Down and Page Up scroll one visible
-// height. Home and End go to the top and the bottom. The focus ring is drawn around the area.
+// Keyboard: the area is ONE Tab stop. Down and Up scroll one step (space-6), Left and Right too when it scrolls
+// horizontally. Page Down and Page Up scroll one visible height. Home and End go to the top and the bottom. The focus
+// ring is drawn around the area.
 //
 // Pointer: the mouse wheel and touch drag scroll the view. The thumb can be dragged; a press on the track beside it
 // centres it on the pointer and drags from there.
 //
-// Read-only state. `scroll-fraction` is 0 at the top and 1 at the bottom (0 when nothing scrolls). `scrollable` is true when
-// the content is taller than the area. Both are read by tests and captures.
+// Bars: they show while the content moves and hide `scroll-hide-delay` ms after the last move (0 keeps them shown).
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ScrollView as StdScrollView } from "std-widgets.slint";
+
+export enum ScrollAreaOrientation { vertical, horizontal, both }
 
 // One scrollbar thumb along one axis. Shown per `policy`: always-on, or as-needed (only when the content overflows).
 // The thumb's offset is `content-offset`, two-way: a drag writes it. It is 0 at the start and negative when scrolled.
@@ -94,6 +97,12 @@ export component ScrollView inherits Rectangle {
     out property <length> visible-width <=> sv.visible-width;
     out property <length> visible-height <=> sv.visible-height;
     callback scrolled <=> sv.scrolled;
+    // Both bars fade with this (on by default). A ScrollArea turns it off between scrolls to hide them.
+    in property <bool> bars-visible: true;
+    // Fires whenever the content's vertical or horizontal offset changes, by the wheel, a drag or code.
+    callback scroll-activity();
+    changed content-y => { root.scroll-activity(); }
+    changed content-x => { root.scroll-activity(); }
 
     min-width: 50px;
     min-height: 50px;
@@ -119,6 +128,8 @@ export component ScrollView inherits Rectangle {
         content-length: sv.content-height;
         visible-length: sv.visible-height;
         content-offset <=> sv.content-y;
+        opacity: root.bars-visible ? 1 : 0;
+        animate opacity { duration: Tokens.motion-base; }
     }
 
     hthumb := ScrollThumb {
@@ -129,60 +140,96 @@ export component ScrollView inherits Rectangle {
         content-length: sv.content-width;
         visible-length: sv.visible-width;
         content-offset <=> sv.content-x;
+        opacity: root.bars-visible ? 1 : 0;
+        animate opacity { duration: Tokens.motion-base; }
     }
 }
 
 export component ScrollArea inherits Rectangle {
-    // Accessible name of the scroll region.
-    in property <string> accessible-name: "Scrolling region";
-    // Forced look for captures: 2 shows the focus ring. Real keyboard focus takes precedence.
-    in property <int> forced-state: 0;
-    out property <bool> has-focus: fs.has-focus;
-    out property <bool> scrollable: root.overflow > 0px;
-    out property <float> scroll-fraction: root.overflow > 0px ? (-sv.content-y) / root.overflow : 0;
-    // The top of the visible part, from the top of the content, and the visible height. Lets a list work out which rows
-    // are on screen (its rows are measured from the content's top).
-    out property <length> viewport-y: -sv.content-y;
-    out property <length> visible-height: sv.visible-height;
+    // Which scrollbars are shown.
+    in property <ScrollAreaOrientation> orientation: ScrollAreaOrientation.vertical;
+    // Time in ms before the scrollbars hide after the content last moved. 0 keeps them shown.
+    in property <int> scroll-hide-delay: 600;
+    // Accessible name of the region.
+    in property <string> aria-label: "Scrolling region";
 
+    property <bool> scrolls-x: root.orientation != ScrollAreaOrientation.vertical;
+    property <bool> scrolls-y: root.orientation != ScrollAreaOrientation.horizontal;
     property <length> overflow: max(0px, sv.content-height - sv.visible-height);
+    property <length> overflow-x: max(0px, sv.content-width - sv.visible-width);
     property <length> step: Tokens.space-6;
-    property <bool> ring-on: fs.has-focus || root.forced-state == 2;
+    property <bool> ring-on: fs.has-focus;
+    property <bool> bars-shown: root.scroll-hide-delay <= 0;
+
+    // Shows the bars, and hides them again after `scroll-hide-delay` ms without movement.
+    function wake() {
+        root.bars-shown = true;
+        hide-timer.running = false;
+        if (root.scroll-hide-delay > 0) {
+            hide-timer.running = true;
+        }
+    }
 
     // Scrolls by d (negative is down), keeping the content inside the area. Public so a drag can scroll it at the edge.
     public function scroll-by(d: length) {
         sv.content-y = max(-root.overflow, min(0px, sv.content-y + d));
     }
 
+    // Scrolls sideways by d (negative is right), keeping the content inside the area.
+    public function scroll-by-x(d: length) {
+        sv.content-x = max(-root.overflow-x, min(0px, sv.content-x + d));
+    }
+
     clip: true;
     min-width: 40px;
     min-height: 40px;
+    preferred-height: 100%;
+    vertical-stretch: 1;
+
+    hide-timer := Timer {
+        interval: root.scroll-hide-delay * 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.bars-shown = false;
+        }
+    }
 
     // The one Tab stop of the area. It has no size: it takes focus and keys only.
     fs := FocusScope {
         focus-on-click: false;
+        accessible-role: groupbox;
+        accessible-label: root.aria-label;
         key-pressed(event) => {
-            if (event.text == Key.DownArrow) {
+            if (root.scrolls-y && event.text == Key.DownArrow) {
                 root.scroll-by(-root.step);
                 return accept;
             }
-            if (event.text == Key.UpArrow) {
+            if (root.scrolls-y && event.text == Key.UpArrow) {
                 root.scroll-by(root.step);
                 return accept;
             }
-            if (event.text == Key.PageDown) {
+            if (root.scrolls-x && event.text == Key.RightArrow) {
+                root.scroll-by-x(-root.step);
+                return accept;
+            }
+            if (root.scrolls-x && event.text == Key.LeftArrow) {
+                root.scroll-by-x(root.step);
+                return accept;
+            }
+            if (root.scrolls-y && event.text == Key.PageDown) {
                 root.scroll-by(-sv.visible-height);
                 return accept;
             }
-            if (event.text == Key.PageUp) {
+            if (root.scrolls-y && event.text == Key.PageUp) {
                 root.scroll-by(sv.visible-height);
                 return accept;
             }
-            if (event.text == Key.Home) {
+            if (root.scrolls-y && event.text == Key.Home) {
                 sv.content-y = 0px;
                 return accept;
             }
-            if (event.text == Key.End) {
+            if (root.scrolls-y && event.text == Key.End) {
                 sv.content-y = -root.overflow;
                 return accept;
             }
@@ -190,18 +237,20 @@ export component ScrollArea inherits Rectangle {
         }
     }
 
-    // The content is a column of the children. The view needs the content height set explicitly (as the command
-    // palette list does), so it is the column's preferred height.
+    // The content is a column of the children. The view needs the content size set explicitly (as the command palette
+    // list does). A horizontal or both area sizes the column to its preferred width, so wide content scrolls.
     sv := ScrollView {
         width: parent.width;
         height: parent.height;
-        horizontal-scrollbar-policy: always-off;
+        vertical-scrollbar-policy: root.scrolls-y ? ScrollBarPolicy.as-needed : ScrollBarPolicy.always-off;
+        horizontal-scrollbar-policy: root.scrolls-x ? ScrollBarPolicy.as-needed : ScrollBarPolicy.always-off;
+        bars-visible: root.bars-shown;
         content-height: column.preferred-height;
-        // No horizontal scrolling: the content is exactly as wide as the visible area.
-        content-width: self.visible-width;
+        content-width: root.scrolls-x ? column.preferred-width : self.visible-width;
+        scroll-activity => { root.wake(); }
 
         column := VerticalLayout {
-            width: parent.width;
+            width: root.scrolls-x ? self.preferred-width : parent.width;
             alignment: start;
             @children
         }

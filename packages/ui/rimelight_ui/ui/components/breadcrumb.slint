@@ -1,47 +1,169 @@
-// Breadcrumb (P0.17 batch 1). A trail of segments from the top of a hierarchy to the current page. Every segment but
-// the last is a Link that calls `activated(index)`. The last segment is the current page: text, not clickable, not a
-// Tab stop. Segments are separated by a chevron.
+// Breadcrumb. Spec: packages/design/spec/components/Breadcrumb.json. A trail of segments from the top of a hierarchy to the
+// current page. Every segment but the last is a Link. A segment without `href` reports `select(index)` when clicked. The
+// last segment is the current page (or any item with `active`): text, not clickable, not a Tab stop. Segments are
+// separated by the `separator-icon`.
 //
 // Collapsing. With `max-visible` set to 2 or more and more items than that, the middle segments collapse into an
 // ellipsis. The first item and the last `max-visible - 1` items stay, and the ellipsis is text (not clickable). A
 // collapsed segment is not drawn and cannot be reached. `max-visible` 0 (the default) never collapses.
-// Collapsing follows the count, not the window width: a width-based rule needs text measurement that Slint 1.18.1
-// does not expose to markup in a loop, so the caller picks `max-visible` (see the README gaps).
+// Collapsing follows the count, not the window width: a width-based rule needs text measurement that Slint does not
+// expose to markup in a loop, so the caller picks `max-visible`.
+//
+// Slots. `item` is the whole trail; its default content is the loop over `items`, one `BreadcrumbSegment` per item. A
+// caller replaces `item` with its own loop of `BreadcrumbSegment` parts. Inside each segment, `separator`, `item-leading`,
+// `item-label` and `item-trailing` are named slots with default content. The per-item slots live on the part because a
+// slot cannot sit inside a `for` (see the design README, "Per-item slot").
 //
 // Keyboard: Tab moves between the clickable segments in order (the Link rules: Enter and Space activate). The current
 // segment is skipped. Separators and the ellipsis take no focus.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 import { Link } from "link.slint";
 
-// The separator between two segments: a chevron with a space on each side. Decorative.
-component BreadcrumbSeparator inherits Rectangle {
-    width: Tokens.icon-small * Tokens.text-factor + Tokens.space-2 * 2;
-    accessible-role: none;
+// One segment of the trail, exported so a caller can build its own loop. `index` and `show-separator` are the data the
+// separator needs: the separator is drawn before every segment after the first. `ellipsis-before` draws the ellipsis
+// that stands for the collapsed run, then the segment. A segment's `active` marks it as the current page (plain text).
+export component BreadcrumbSegment inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> icon;
+    in property <string> href;
+    in property <bool> active: false;
+    in property <bool> disabled: false;
+    in property <string> aria-label;
+    // The web `class` prop: utilities appended to the link.
+    in property <string> class;
+    // The icon between segments (Breadcrumb's `separator-icon`).
+    in property <string> separator-icon: "chevron-right";
+    // True for every segment after the first.
+    in property <bool> show-separator: false;
+    // True for the segment after a collapsed run: the ellipsis is drawn before it.
+    in property <bool> ellipsis-before: false;
+    // A non-link segment was clicked.
+    callback picked();
 
-    Image {
-        x: Tokens.space-2;
-        y: (parent.height - self.height) / 2;
-        width: Tokens.icon-small * Tokens.text-factor;
-        height: Tokens.icon-small * Tokens.text-factor;
-        source: Icons.chevron-right;
-        colorize: Tokens.text-faint;
+    // The separator, shown before the segment. Replaceable by the caller.
+    slot separator << separator-default := Rectangle {
+        visible: root.show-separator;
+        width: self.visible ? Tokens.icon-small * Tokens.text-factor + Tokens.space-2 * 2 : 0px;
+        accessible-role: none;
+
+        Image {
+            x: Tokens.space-2;
+            y: (parent.height - self.height) / 2;
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
+            source: Icons.icon-for(root.separator-icon);
+            colorize: Tokens.text-faint;
+        }
     }
+
+    // The leading part: the icon. Replaces nothing on the web's `avatar` (see the note on the item struct in the spec).
+    slot item-leading << item-leading-default := Rectangle {
+        visible: root.icon != "";
+        width: self.visible ? Tokens.icon-small * Tokens.text-factor + Tokens.space-1 : 0px;
+        accessible-role: none;
+
+        Image {
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
+            source: Icons.icon-for(root.icon);
+            colorize: Tokens.text-primary;
+        }
+    }
+
+    // The label: a Link (with the link rules) unless the segment is active, then text.
+    slot item-label << item-label-default := HorizontalLayout {
+        // The Link keeps its own height, so it is centred in the row like the other parts.
+        if !root.active : Link {
+            label: root.label;
+            href: root.href;
+            disabled: root.disabled;
+            aria-label: root.aria-label;
+            class: root.class;
+            click => {
+                if (root.href == "") {
+                    root.picked();
+                }
+            }
+        }
+        if root.active : Text {
+            y: 0;
+            height: parent.height;
+            text: root.label;
+            color: Tokens.text-primary;
+            font-family: Type.body-strong.family;
+            font-size: Type.body-strong.size;
+            font-weight: Type.body-strong.weight;
+            vertical-alignment: center;
+            accessible-role: text;
+            accessible-label: root.label;
+        }
+    }
+
+    // The trailing part: empty by default.
+    slot item-trailing << item-trailing-default := Rectangle {
+        width: 0px;
+    }
+
+    spacing: Tokens.space-0;
+    alignment: start;
+    height: Tokens.size-control-md;
+
+    separator {}
+
+    if root.ellipsis-before : Text {
+        y: 0;
+        height: parent.height;
+        text: "…";
+        color: Tokens.text-muted;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+        font-weight: Type.body.weight;
+        vertical-alignment: center;
+        accessible-role: text;
+        accessible-label: "…";
+    }
+    // The separator between the ellipsis and the segment after it. It is not a slot: the separator slot sits before the
+    // ellipsis.
+    if root.ellipsis-before : Rectangle {
+        width: Tokens.icon-small * Tokens.text-factor + Tokens.space-2 * 2;
+        accessible-role: none;
+
+        Image {
+            x: Tokens.space-2;
+            y: (parent.height - self.height) / 2;
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
+            source: Icons.icon-for(root.separator-icon);
+            colorize: Tokens.text-faint;
+        }
+    }
+
+    item-leading {}
+
+    item-label {}
+
+    item-trailing {}
 }
 
 export component Breadcrumb inherits HorizontalLayout {
-    // The labels, from the top of the hierarchy to the current page. The last one is the current page.
-    in property <[string]> items;
+    // The segments, from the top of the hierarchy to the current page. The last one is the current page by default.
+    in property <[BreadcrumbItem]> items: [];
+    // Icon between items.
+    in property <string> separator-icon: "chevron-right";
     // 0 never collapses. 2 or more collapses the middle when there are more items than this.
     in property <int> max-visible: 0;
-    // The index of the segment that was clicked or activated with the keyboard.
-    callback activated(int);
+    // A non-link item was chosen. Carries the item's index.
+    callback select(index: int);
 
     // True when the middle is collapsed right now.
-    out property <bool> collapsed: root.max-visible >= 2 && root.items.length > root.max-visible;
+    property <bool> collapsed: root.max-visible >= 2 && root.items.length > root.max-visible;
     // Items after the first that stay visible when collapsed.
-    out property <int> tail-count: root.max-visible - 1;
+    property <int> tail-count: root.max-visible - 1;
 
     // Whether the segment at `index` is drawn. Every item is drawn when not collapsed.
     pure function shown(index: int) -> bool {
@@ -55,8 +177,8 @@ export component Breadcrumb inherits HorizontalLayout {
     // Test hooks. `test-click` is what the Link of segment `index` does on a click: only a drawn, clickable segment
     // (not the current one) reports. `test-shown` and `test-ellipsis-drawn` report what is drawn.
     public function test-click(index: int) {
-        if (root.shown(index) && index < root.items.length - 1) {
-            root.activated(index);
+        if (root.shown(index) && index < root.items.length - 1 && !root.items[index].active) {
+            root.select(index);
         }
     }
     public function test-shown(index: int) -> bool {
@@ -67,51 +189,35 @@ export component Breadcrumb inherits HorizontalLayout {
     }
 
     // A fixed row height: the segments centre inside it, and nothing here sizes itself from its parent.
+    // The whole trail. A caller replaces it with its own loop of `BreadcrumbSegment`.
+    slot item << item-default := HorizontalLayout {
+        spacing: Tokens.space-0;
+        alignment: start;
+
+        for item[index] in root.items : HorizontalLayout {
+            spacing: Tokens.space-0;
+
+            if root.shown(index) : BreadcrumbSegment {
+                label: item.label;
+                icon: item.icon;
+                href: item.href;
+                // The item's own `active` marks the current page; the last item is the current page by default.
+                active: item.active || index == root.items.length - 1;
+                disabled: item.disabled;
+                aria-label: item.aria-label;
+                class: item.class;
+                separator-icon: root.separator-icon;
+                show-separator: index > 0;
+                ellipsis-before: root.ellipsis-before(index);
+                picked => { root.select(index); }
+            }
+        }
+    }
+
     height: Tokens.size-control-md;
     spacing: Tokens.space-0;
     alignment: start;
     accessible-role: none;
 
-    for item[index] in root.items : HorizontalLayout {
-        spacing: Tokens.space-0;
-        alignment: start;
-
-        if root.ellipsis-before(index) : BreadcrumbSeparator { }
-        if root.ellipsis-before(index) : Text {
-            y: 0;
-            height: parent.height;
-            text: "…";
-            color: Tokens.text-muted;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            vertical-alignment: center;
-            accessible-role: text;
-            accessible-label: "…";
-        }
-        if index > 0 && root.shown(index) : BreadcrumbSeparator { }
-        // The Link keeps its own height, so it is centered in a full-height wrapper like the other segments.
-        if root.shown(index) && index < root.items.length - 1 : Rectangle {
-            width: crumb-link.width;
-            height: parent.height;
-
-            crumb-link := Link {
-                y: (parent.height - self.height) / 2;
-                label: item;
-                click => { root.activated(index); }
-            }
-        }
-        if root.shown(index) && index == root.items.length - 1 : Text {
-            y: 0;
-            height: parent.height;
-            text: item;
-            color: Tokens.text-primary;
-            font-family: Type.body-strong.family;
-            font-size: Type.body-strong.size;
-            font-weight: Type.body-strong.weight;
-            vertical-alignment: center;
-            accessible-role: text;
-            accessible-label: item;
-        }
-    }
+    item {}
 }

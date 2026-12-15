@@ -36,9 +36,9 @@ use crate::slint_ui::tiles::{
 use crate::slint_ui::webviews::WebHost;
 use crate::slint_ui::workspace::{MemoryStore, Saver, Store, Workspaces, startup};
 use crate::slint_ui::{
-    AppWindow, CheckState, HomeState, Icons, MenuItem, MenuItemKind, PaletteRow, ProjectChoice,
-    QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone,
-    TrayAction, UiPalette,
+    AppWindow, BreadcrumbItem, CheckState, HomeState, Icons, MenuItem, MenuItemKind, PaletteRow,
+    ProjectChoice, QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastEntry,
+    ToastTone, TrayAction, UiPalette,
 };
 use crate::theme::ThemeMode;
 use canvas_ui::list::{self as canvas_list, CanvasList};
@@ -317,7 +317,7 @@ struct Tabs {
     /// The page tab model of each group, by group id (see `group_tab_model`).
     group_tabs: RefCell<HashMap<i32, Rc<VecModel<TabItem>>>>,
     /// The breadcrumbs model of each group, by group id (see `group_crumb_model`).
-    group_crumbs: RefCell<HashMap<i32, Rc<VecModel<SharedString>>>>,
+    group_crumbs: RefCell<HashMap<i32, Rc<VecModel<BreadcrumbItem>>>>,
     /// The bars between the groups (`tile-handles`).
     bars: Rc<VecModel<TileHandle>>,
     /// The bars of the last layout, in the order of `bars`: a drag finds its split from the path.
@@ -606,7 +606,7 @@ impl Tabs {
     }
 
     /// The breadcrumbs model of group `id`, kept for the life of the group like `group_tab_model`: a sync only replaces its rows.
-    fn group_crumb_model(&self, id: i32) -> Rc<VecModel<SharedString>> {
+    fn group_crumb_model(&self, id: i32) -> Rc<VecModel<BreadcrumbItem>> {
         self.group_crumbs
             .borrow_mut()
             .entry(id)
@@ -1498,24 +1498,32 @@ pub fn build_with_store(
 
 /// The breadcrumbs of `page` at `route`: its area, then its section (a project page's middle crumb is the project's name,
 /// `Projects > Grand Tale > Issues`), then the page itself.
-fn page_crumbs(page: &Page, route: &str) -> Vec<SharedString> {
-    let mut crumbs: Vec<SharedString> = vec![page.area.title().into()];
+fn page_crumbs(page: &Page, route: &str) -> Vec<BreadcrumbItem> {
+    let mut labels: Vec<SharedString> = vec![page.area.title().into()];
     match project_name_crumb(page.route, route) {
-        Some(name) => crumbs.push(name.into()),
+        Some(name) => labels.push(name.into()),
         None => {
             if let Some(section) = page.section_info() {
-                crumbs.push(section.title.into());
+                labels.push(section.title.into());
             }
         }
     }
-    crumbs.push(page.title.into());
-    crumbs
+    labels.push(page.title.into());
+    labels.into_iter().map(crumb_item).collect()
+}
+
+/// A breadcrumb segment with only its label (no icon, link or state): the trail's crumbs are plain text links.
+fn crumb_item(label: SharedString) -> BreadcrumbItem {
+    BreadcrumbItem {
+        label,
+        ..Default::default()
+    }
 }
 
 /// The page header of one tile group: the breadcrumbs, title and inspector flag of its active page, the values
 /// `show_route` sets for the focused page. `None` when `route` is not a known page.
 struct PageHeader {
-    crumbs: Vec<SharedString>,
+    crumbs: Vec<BreadcrumbItem>,
     title: SharedString,
     inspector: bool,
 }
@@ -1920,7 +1928,7 @@ fn focus_group(ui: &AppWindow, tabs: &Tabs, group: i32) -> bool {
 /// Clears the page header for the empty state (no open tab). The rail and sidebar stay as they are,
 /// with no sidebar row selected.
 fn clear_page(ui: &AppWindow) {
-    ui.set_page_crumbs(ModelRc::new(VecModel::<SharedString>::default()));
+    ui.set_page_crumbs(ModelRc::new(VecModel::<BreadcrumbItem>::default()));
     ui.set_page_title("".into());
     ui.set_page_route("".into());
     ui.set_share_items(ModelRc::new(VecModel::<MenuItem>::default()));

@@ -57,7 +57,7 @@ import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-vie
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
 import { ToastStack, ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
-import { Card, CardSurface } from "@rimelight_ui/components/card.slint";
+import { Card, CardVariant } from "@rimelight_ui/components/card.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { StatusDot } from "@rimelight_ui/components/status-dot.slint";
 import { PresenceDot, Presence } from "@rimelight_ui/components/presence-dot.slint";
@@ -1638,7 +1638,7 @@ export component BannerStory inherits VerticalLayout {
     }
 }
 
-// Card (P0.17 batch 1): raised and sunken surfaces, with and without a title.
+// Card (P0.17 batch 1): soft and outline variants, with and without a title.
 export component CardStory inherits VerticalLayout {
     in property <bool> pt: false;
     in property <int> variant: 0;
@@ -1653,8 +1653,8 @@ export component CardStory inherits VerticalLayout {
         Card { width: 260px; title: "Raised with title";
             Text { text: "Body text inside the card."; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; wrap: word-wrap; }
         }
-        Card { width: 260px; surface: CardSurface.sunken; title: "Sunken with title";
-            Text { text: "A well inside a raised area."; color: Tokens.text-muted; font-family: Type.body.family; font-size: Type.body.size; wrap: word-wrap; }
+        Card { width: 260px; variant: CardVariant.outline; title: "Outline with title";
+            Text { text: "An outlined card."; color: Tokens.text-muted; font-family: Type.body.family; font-size: Type.body.size; wrap: word-wrap; }
         }
         Card { width: 260px;
             Text { text: "Raised, no title."; color: Tokens.text-primary; font-family: Type.body.family; font-size: Type.body.size; }
@@ -1747,13 +1747,25 @@ export component BreadcrumbStory inherits VerticalLayout {
     StoryHeading { text: "Breadcrumb"; }
 
     CaptionRow { caption: "Short";
-        Breadcrumb { items: ["Projects", "Rimelight", "Launch plan"]; }
+        Breadcrumb { items: [
+            {label: "Projects", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Rimelight", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Launch plan", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+        ]; }
     }
     CaptionRow { caption: "Collapsed";
-        Breadcrumb { items: ["Projects", "Rimelight", "Design", "Components", "Breadcrumb"]; max-visible: 3; }
+        Breadcrumb { items: [
+            {label: "Projects", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Rimelight", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Design", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Components", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+            {label: "Breadcrumb", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+        ]; max-visible: 3; }
     }
     CaptionRow { caption: "Single";
-        Breadcrumb { items: ["Home"]; }
+        Breadcrumb { items: [
+            {label: "Home", icon: "", avatar: "", class: "", href: "", active: false, disabled: false, aria-label: ""},
+        ]; }
     }
 }
 
@@ -1845,13 +1857,13 @@ export component PaginationStory inherits VerticalLayout {
     StoryHeading { text: "Pagination"; }
 
     CaptionRow { caption: "Five pages";
-        Pagination { total: 5; page: 2; }
+        Pagination { total-pages: 5; page: 2; }
     }
     CaptionRow { caption: "Twelve, middle";
-        Pagination { total: 12; page: 6; }
+        Pagination { total-pages: 12; page: 6; }
     }
     CaptionRow { caption: "Twelve, first";
-        Pagination { total: 12; page: 1; }
+        Pagination { total-pages: 12; page: 1; }
     }
 }
 

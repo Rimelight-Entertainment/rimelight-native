@@ -43,10 +43,10 @@ use tasks_ui::{QuickTodoController, QuickTodoView};
 
 use crate::CanvasListState;
 use crate::generated::{
-    AppWindow, CheckState, FocusState, Icons, MenuItem, MenuItemKind, MenuNav, NotebookRouteState,
-    NotificationRow, OverviewState, PaletteRow, QuickCategory, QuickItem, RailItem, Session,
-    SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry, ToastTone, TodosState,
-    TrayAction, UiPalette,
+    AppWindow, BreadcrumbItem, CheckState, FocusState, Icons, MenuItem, MenuItemKind, MenuNav,
+    NotebookRouteState, NotificationRow, OverviewState, PaletteRow, QuickCategory, QuickItem,
+    RailItem, Session, SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry,
+    ToastTone, TodosState, TrayAction, UiPalette,
 };
 use crate::pages::{
     admin, finances, focus, habits, health, housing, inbox, music, notebooks, notes, overview,
@@ -380,7 +380,7 @@ pub struct Tabs {
     /// The page tab model of each group, by group id, kept for the life of the group (see `group_tab_model`).
     group_tabs: RefCell<HashMap<i32, Rc<VecModel<TabItem>>>>,
     /// The breadcrumbs model of each group, by group id.
-    group_crumbs: RefCell<HashMap<i32, Rc<VecModel<SharedString>>>>,
+    group_crumbs: RefCell<HashMap<i32, Rc<VecModel<BreadcrumbItem>>>>,
     /// The bars between the groups (`tile-handles`).
     bars: Rc<VecModel<TileHandle>>,
     /// The bars of the last layout, in the order of `bars`: a drag finds its split from the path.
@@ -628,7 +628,7 @@ impl Tabs {
     }
 
     /// The group's breadcrumbs model, kept for the life of the group like [`Tabs::group_tab_model`].
-    fn group_crumb_model(&self, id: i32) -> Rc<VecModel<SharedString>> {
+    fn group_crumb_model(&self, id: i32) -> Rc<VecModel<BreadcrumbItem>> {
         self.group_crumbs
             .borrow_mut()
             .entry(id)
@@ -840,9 +840,12 @@ impl Tabs {
                     replace_rows(&tabs_model, items.clone());
                     let route = pages.active_route().unwrap_or_default();
                     let crumbs_model = self.group_crumb_model(rect.id.0 as i32);
-                    let crumb_rows: Vec<SharedString> = crumbs_of(&route)
+                    let crumb_rows: Vec<BreadcrumbItem> = crumbs_of(&route)
                         .into_iter()
-                        .map(SharedString::from)
+                        .map(|label| BreadcrumbItem {
+                            label: SharedString::from(label),
+                            ..Default::default()
+                        })
                         .collect();
                     replace_rows(&crumbs_model, crumb_rows);
                     if is_focused {

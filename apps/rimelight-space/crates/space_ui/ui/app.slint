@@ -93,9 +93,10 @@ import { ContentPageView } from "@space_area_content/page.slint";
 import { ContentCollectionsPage } from "@space_area_content/collections.slint";
 import { ContentReviewsPage } from "@space_area_content/reviews.slint";
 import { BlockEditor } from "@rimelight_editor/block-editor.slint";
-import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { SelectItem, BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 
 export { TileGroup } from "@rimelight_shell/app-shell.slint";
+export { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 // A bar between the two children of a split. `vertical-bar` is true for a side-by-side split (the bar runs down).
 export struct TileHandle {
     x: float,
@@ -594,7 +595,7 @@ export component AppWindow inherits Window {
     // Page header and tile groups (T2a). The page header is global and shows the focused group's page. `tile-groups` are
     // the groups of the active workspace (each with its own page tab strip), and `tile-handles` the bars between them.
     // `open-tabs`, `open-active` and `open-pinned-count` mirror the focused group's strip.
-    in property <[string]> page-crumbs;
+    in property <[BreadcrumbItem]> page-crumbs;
     in property <[TileGroup]> tile-groups;
     in property <[TileHandle]> tile-handles;
     // The tab drag ghost (T2b): the chip with the dragged tab's label, drawn over the page area at the pointer (page area px).

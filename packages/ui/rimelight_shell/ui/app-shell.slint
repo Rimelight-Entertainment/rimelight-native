@@ -7,6 +7,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
+import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover } from "@rimelight_ui/components/popover.slint";
@@ -551,7 +552,7 @@ export struct TileGroup {
     // The group's own page header (its active page): the title, the crumbs, and the header's controls.
     title: string,
     route: string,
-    crumbs: [string],
+    crumbs: [BreadcrumbItem],
     can-share: bool,
     inspector-available: bool,
 }
@@ -667,7 +668,7 @@ export component ShellTileFrame inherits Rectangle {
                                                 group-crumbs := Breadcrumb {
                                                     horizontal-stretch: 1;
                                                     items: group.crumbs;
-                                                    activated(index) => {
+                                                    select(index) => {
                                                         root.crumb-picked(index);
                                                     }
                                                 }

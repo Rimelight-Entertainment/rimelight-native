@@ -429,10 +429,13 @@ fn push(app: &Rc<App>) {
         st.side_paths = paths;
         st.side_kinds = kinds;
         f.set_side_rows(ModelRc::new(VecModel::from(items)));
-        let crumbs: Vec<SharedString> = st
+        let crumbs: Vec<ui::BreadcrumbItem> = st
             .crumbs
             .iter()
-            .map(|c| SharedString::from(c.label.as_str()))
+            .map(|c| ui::BreadcrumbItem {
+                label: SharedString::from(c.label.as_str()),
+                ..Default::default()
+            })
             .collect();
         f.set_crumbs(ModelRc::new(VecModel::from(crumbs)));
     }

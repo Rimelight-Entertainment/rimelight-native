@@ -9,6 +9,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
+import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
@@ -50,7 +51,7 @@ export global Files {
     in property <bool> can-pin: false;
     in property <bool> pin-active: false;
     // The trail, from the top folder to the current one.
-    in property <[string]> crumbs;
+    in property <[BreadcrumbItem]> crumbs;
     in property <string> status;
     // A worker job's label while it runs (Compressing, Extracting), or empty.
     in property <string> busy;
@@ -287,7 +288,7 @@ export component FilesPage inherits Rectangle {
                     padding-right: Tokens.space-2;
                     Breadcrumb {
                         items: Files.crumbs;
-                        activated(index) => { Files.navigate(index); }
+                        select(index) => { Files.navigate(index); }
                     }
                 }
             }

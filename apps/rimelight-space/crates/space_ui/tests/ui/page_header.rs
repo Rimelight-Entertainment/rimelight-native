@@ -230,7 +230,11 @@ pub fn page_header_project_crumb_shows_the_project_name() {
     assert!(space_page_kit::projects::set_current("grand-tale"));
     let app = app_shell::build("/p/grand-tale/issues", ThemeMode::Light).expect("window builds");
     let ui = &app.ui;
-    let crumbs: Vec<String> = ui.get_page_crumbs().iter().map(|c| c.to_string()).collect();
+    let crumbs: Vec<String> = ui
+        .get_page_crumbs()
+        .iter()
+        .map(|c| c.label.to_string())
+        .collect();
     assert_eq!(
         crumbs,
         ["Projects", "Grand Tale", "Issues"],

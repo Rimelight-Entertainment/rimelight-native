@@ -28,7 +28,10 @@ export component T3Form inherits Window {
     callback tree-selected-node(int);
     callback tree-toggled(int, bool);
 
-    out property <float> scroll-fraction: scroller.scroll-fraction;
+    // The area's scroll offset as a fraction: the body's top sits at the area's top when scrolled to the start (0) and at
+    // the area's bottom when scrolled to the end (1). Same as -content-y / (content-height - visible-height).
+    out property <float> scroll-fraction: (scroller.absolute-position.y - scroll-body.absolute-position.y)
+        / (scroll-body.height - scroller.height);
 
     in-out property <length> panel-size: 240px;
     callback panel-resized(length);
@@ -102,7 +105,7 @@ export component T3Form inherits Window {
         scroller := ScrollArea {
             width: 240px;
             height: 120px;
-            Rectangle {
+            scroll-body := Rectangle {
                 width: 200px;
                 height: 300px;
             }

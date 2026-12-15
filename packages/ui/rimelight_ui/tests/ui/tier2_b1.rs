@@ -20,11 +20,14 @@ fn press_special(ui: &B1Form, key: Key) {
         .dispatch_event(WindowEvent::KeyReleased { text });
 }
 
-fn crumbs(items: &[&str]) -> ModelRc<SharedString> {
+fn crumbs(items: &[&str]) -> ModelRc<BreadcrumbItem> {
     ModelRc::new(VecModel::from(
         items
             .iter()
-            .map(|s| SharedString::from(*s))
+            .map(|s| BreadcrumbItem {
+                label: SharedString::from(*s),
+                ..Default::default()
+            })
             .collect::<Vec<_>>(),
     ))
 }
@@ -57,7 +60,7 @@ pub fn tier2_batch1_components_draw_and_breadcrumbs_navigate() {
     let activations = Rc::new(RefCell::new(Vec::<i32>::new()));
     {
         let log = activations.clone();
-        ui.on_activated(move |index: i32| log.borrow_mut().push(index));
+        ui.on_select(move |index: i32| log.borrow_mut().push(index));
     }
 
     ui.invoke_test_crumb_click(0);

@@ -9,8 +9,9 @@
 // The current page and a disabled Previous or Next are not used: the current page button is drawn as primary and does not
 // report a change. Previous is disabled on page 1 and Next on the last page, so neither is a Tab stop there.
 //
-// Callbacks. `page-changed(page)` fires once for each press that picks a different page, with the new 1-based page. `page`
-// is set before it runs. A caller that changes `page` from outside gets no callback.
+// Controlled: the component never changes `page` itself. `update-page(page)` fires once for each press that picks a
+// different page, with the new 1-based page; the caller sets `page` from it. A caller that changes `page` from outside
+// gets no callback.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
@@ -20,18 +21,18 @@ import { Type } from "../typography.slint";
 
 export component Pagination inherits HorizontalLayout {
     // The number of pages, at least 1.
-    in property <int> total: 1;
-    // The current page, 1-based, two-way.
-    in-out property <int> page: 1;
-    callback page-changed(int);
+    in property <int> total-pages: 1;
+    // The current page, 1-based. Controlled: the caller sets it from `update-page`.
+    in property <int> page: 1;
+    callback update-page(int);
 
     // The seven slot keys, one per slot. Each slot's page comes from `slot-value`.
     property <[int]> slot-keys: [0, 1, 2, 3, 4, 5, 6];
 
     // The number shown in slot k: a page (1-based), -1 for an ellipsis, -2 for an empty slot.
     pure function slot-value(k: int) -> int {
-        if (root.total <= 7) {
-            if (k < root.total) {
+        if (root.total-pages <= 7) {
+            if (k < root.total-pages) {
                 return k + 1;
             }
             return -2;
@@ -41,18 +42,18 @@ export component Pagination inherits HorizontalLayout {
                 return -1;
             }
             if (k == 6) {
-                return root.total;
+                return root.total-pages;
             }
             return k + 1;
         }
-        if (root.page >= root.total - 3) {
+        if (root.page >= root.total-pages - 3) {
             if (k == 0) {
                 return 1;
             }
             if (k == 1) {
                 return -1;
             }
-            return root.total - 6 + k;
+            return root.total-pages - 6 + k;
         }
         if (k == 0) {
             return 1;
@@ -64,16 +65,15 @@ export component Pagination inherits HorizontalLayout {
             return -1;
         }
         if (k == 6) {
-            return root.total;
+            return root.total-pages;
         }
         return root.page + k - 3;
     }
 
-    // Picks a page when it is in range and not the current one.
+    // Reports a page when it is in range and not the current one.
     function choose(n: int) {
-        if (n >= 1 && n <= root.total && n != root.page) {
-            root.page = n;
-            root.page-changed(n);
+        if (n >= 1 && n <= root.total-pages && n != root.page) {
+            root.update-page(n);
         }
     }
 
@@ -92,7 +92,7 @@ export component Pagination inherits HorizontalLayout {
         }
     }
     public function test-next() {
-        if (root.page < root.total) {
+        if (root.page < root.total-pages) {
             root.choose(root.page + 1);
         }
     }
@@ -141,6 +141,6 @@ export component Pagination inherits HorizontalLayout {
         variant: ButtonVariant.ghost;
         size: Size.md;
         trailing-icon: "chevron-right";
-        disabled: !(root.page < root.total);
+        disabled: !(root.page < root.total-pages);
         click => { root.choose(root.page + 1); }}
 }

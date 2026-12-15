@@ -695,7 +695,9 @@ fn check_spec(
 
     // Props: presence in both directions, then type and default.
     for name in &spec_props {
-        if !actual.contains_key(name) {
+        // Element geometry is built into every Slint element, so the interpreter does not list it as a property.
+        let builtin_geometry = matches!(name.as_str(), "x" | "y" | "width" | "height");
+        if !actual.contains_key(name) && !builtin_geometry {
             out.push((Kind::MissingProp, name.clone()));
         }
     }

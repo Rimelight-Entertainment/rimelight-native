@@ -48,13 +48,13 @@ export component ViewSwitcher inherits Rectangle {
     function open-list() {
         if (root.options.length > 0) {
             root.highlight = root.has-current ? root.active : 0;
-            popover.open();
+            popover.show();
         }
     }
 
     function toggle-list() {
-        if (popover.is-open) {
-            popover.close();
+        if (popover.open) {
+            popover.hide();
         } else {
             root.open-list();
         }
@@ -64,15 +64,15 @@ export component ViewSwitcher inherits Rectangle {
     accessible-label: root.accessible-name;
     accessible-value: root.current.label;
     accessible-expandable: true;
-    accessible-expanded: popover.is-open;
+    accessible-expanded: popover.open;
     accessible-action-default => { root.toggle-list(); }
 
     horizontal-stretch: 0;
     min-width: 140px;
     height: root.trigger-height;
-    border-width: root.trigger-focused || popover.is-open ? 2px : 1px;
+    border-width: root.trigger-focused || popover.open ? 2px : 1px;
     border-color: root.trigger-focused ? Tokens.focus-ring
-        : (popover.is-open ? Tokens.border-strong : Tokens.border-subtle);
+        : (popover.open ? Tokens.border-strong : Tokens.border-subtle);
     border-radius: Tokens.radius-control;
     background: Tokens.surface-raised;
     clip: true;
@@ -99,7 +99,7 @@ export component ViewSwitcher inherits Rectangle {
             y: 0px;
             width: root.width;
             height: root.height;
-            accessible-name: root.accessible-name + " options";
+            aria-label: root.accessible-name + " options";
             panel-width: root.width;
             content-padding: Tokens.space-1;
             content-spacing: 0px;
@@ -177,7 +177,7 @@ export component ViewSwitcher inherits Rectangle {
                     }
                     if (event.text == Key.Return || event.text == Key.Space) {
                         root.choose(root.highlight);
-                        popover.close();
+                        popover.hide();
                         return accept;
                     }
                     reject
@@ -202,7 +202,7 @@ export component ViewSwitcher inherits Rectangle {
                         icon-size: Tokens.icon-small;
                         picked => {
                             root.choose(index);
-                            popover.close();
+                            popover.hide();
                         }
                         hovered => { root.highlight = index; }
                     }

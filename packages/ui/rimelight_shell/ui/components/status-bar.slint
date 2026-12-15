@@ -11,7 +11,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 
-import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 
@@ -203,13 +203,13 @@ export component StatusLanguage inherits Rectangle {
     callback language-picked(int);
 
     // True while the menu is open.
-    out property <bool> is-open: lang.is-open;
+    out property <bool> is-open: lang.open;
 
     width: Tokens.size-control-sm;
     height: Tokens.size-control-sm;
 
     public function close() {
-        lang.close();
+        lang.hide();
     }
 
     // Test hook: a click on the button, as its press opens the menu.
@@ -223,8 +223,8 @@ export component StatusLanguage inherits Rectangle {
         y: 0px;
         width: root.width;
         height: root.height;
-        accessible-name: "Language";
-        align-end: true;
+        aria-label: "Language";
+        align: PopoverAlign.end;
         panel-width: 180px;
         bottom-limit: TooltipBounds.height;
 
@@ -241,7 +241,7 @@ export component StatusLanguage inherits Rectangle {
             names: root.names;
             current: root.language-index;
             picked(index) => {
-                lang.close();
+                lang.hide();
                 root.language-picked(index);
             }
         }
@@ -309,7 +309,7 @@ export component JobsMenu inherits VerticalLayout {
 export component StatusJobs inherits Rectangle {
     in property <[JobItem]> jobs: [];
     // True while the jobs popover is open.
-    out property <bool> jobs-open: jobs-pop.is-open;
+    out property <bool> jobs-open: jobs-pop.open;
     callback jobs-clicked();
 
     // Test state: whether the indicator is drawn, and the count text and accessible label of it (empty while idle).
@@ -321,7 +321,7 @@ export component StatusJobs inherits Rectangle {
     height: Tokens.size-control-sm;
 
     public function close() {
-        jobs-pop.close();
+        jobs-pop.hide();
     }
 
     // Test hook: a click on the indicator, as its button runs it. Does nothing while there are no jobs.
@@ -340,7 +340,7 @@ export component StatusJobs inherits Rectangle {
         jobs-pop := Popover {
             width: root.jobs.length > 0 ? Tokens.size-control-sm : 0px;
             height: root.height;
-            accessible-name: "Background jobs";
+            aria-label: "Background jobs";
             bottom-limit: TooltipBounds.height;
 
             trigger << StatusButton {

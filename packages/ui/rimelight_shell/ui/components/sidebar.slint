@@ -533,15 +533,15 @@ component ProjectSwitch inherits Rectangle {
 
     // Closes the project list when it is open (the shell's Back key, gaps D7). True when it was open.
     public function close-menu() -> bool {
-        if (pop.is-open) {
-            pop.close();
+        if (pop.open) {
+            pop.hide();
             return true;
         }
         return false;
     }
 
     // True while the project list is open (read by tests).
-    out property <bool> menu-open: pop.is-open;
+    out property <bool> menu-open: pop.open;
 
     // Test hook: a click on the switcher's name, as its trigger does.
     public function test-open-menu() {
@@ -557,7 +557,7 @@ component ProjectSwitch inherits Rectangle {
         y: 0px;
         width: root.width;
         height: root.height;
-        accessible-name: root.list-label;
+        aria-label: root.list-label;
         panel-width: root.sidebar-width;
         content-padding: Tokens.space-2;
 
@@ -667,7 +667,7 @@ component ProjectSwitch inherits Rectangle {
                     accessible-label: "Create New Project";
                     clicked => {
                         root.create-requested();
-                        pop.close();
+                        pop.hide();
                     }
                 }
             }
@@ -745,7 +745,7 @@ component ProjectSwitch inherits Rectangle {
                             accessible-label: project.name;
                             clicked => {
                                 root.picked(project.key);
-                                pop.close();
+                                pop.hide();
                             }
                         }
                     }

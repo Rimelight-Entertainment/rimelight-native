@@ -131,14 +131,14 @@ export component MenuDialogForm inherits Window {
     height: 600px;
 
     out property <bool> open: dlg.is-open;
-    out property <bool> menu-open: menu.is-open;
+    out property <bool> menu-open: menu.open;
     out property <int> row-clicks: 0;
 
     // The popover owns the trigger: its press opens the panel.
     menu := Popover {
         x: 20px;
         y: 20px;
-        accessible-name: "Menu";
+        aria-label: "Menu";
         panel-width: 200px;
 
         trigger << Button {
@@ -152,7 +152,7 @@ export component MenuDialogForm inherits Window {
             TouchArea {
                 clicked => {
                     root.row-clicks += 1;
-                    menu.close();
+                    menu.hide();
                     dlg.open();
                 }
             }

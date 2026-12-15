@@ -14,19 +14,19 @@ export component PopoverForm inherits Window {
     out property <int> opens: 0;
     out property <int> closes: 0;
     out property <int> saves: 0;
-    out property <bool> open: pop.is-open;
+    out property <bool> open: pop.open;
     property <bool> trig-focused: false;
     out property <bool> trigger-focused: root.trig-focused;
 
-    public function open-pop() { pop.open(); }
-    public function close-pop() { pop.close(); }
+    public function open-pop() { pop.show(); }
+    public function close-pop() { pop.hide(); }
     public function toggle-pop() { pop.toggle(); }
 
     // The popover owns the trigger: its press opens the panel.
     pop := Popover {
         x: 20px;
         y: 20px;
-        accessible-name: "Rename";
+        aria-label: "Rename";
         panel-width: 280px;
         opened => { root.opens += 1; }
         closed => { root.closes += 1; }

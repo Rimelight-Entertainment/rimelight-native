@@ -6,23 +6,35 @@
 //     declares the members of `DropdownMenuTriggerCtx` (`in property <bool> open` and `callback toggle()`). The slot is
 //     required: a typed slot has no default content.
 //   - `pop := DropdownMenuPanel` is a child of the menu. `DropdownMenuPanel` inherits PopupWindow, so its named slot
-//     `rows` (default content: the item loop) is declared on the popup itself, and placed below the trigger.
+//     `rows` (default content: the item loop) is declared on the popup itself, and placed by the menu.
 //
 // No `rows` on DropdownMenu. Forwarding a named slot into a popup is an error ("The slot 'rows' cannot appear in a
 // PopupWindow"), so the menu cannot pass a caller's rows down to the panel. A caller that needs its own loop composes
 // the parts: its trigger, and `DropdownMenuPanel { rows << ... }` placed in the same parent, bound to its own `open`.
-// The Slint limit is recorded in the report; the default loop is what DropdownMenu shows.
+// The default loop is what DropdownMenu shows.
 //
-// Items. `DropdownMenuItemRow` is the exported item part: it draws a separator, a label, or an item (optionally a
-// checkbox) from `Ui.box`/`Ui.text` with the web's item slot names, and takes its highlight from `context`. It reports
-// `hovered` and `clicked`. The default loop wires them to the highlight and to `choose`.
+// No `item-icon` slot on DropdownMenu, for the same reason: the rows are drawn inside the popup, and a typed slot cannot
+// be forwarded into it. A row's leading icon is its `icon` field.
 //
-// Keyboard (the panel is focused on open): Down and Up move the highlight over selectable rows (not separators, labels
+// Items. `MenuItem` is the spec's item model (the web `MenuItem`). Its `kind` is `MenuItemKind` (action, checkbox,
+// radio, group, separator). `MenuItemRow` is the exported row part: it draws a separator, a group heading, or a row
+// (with an indicator for checkbox and radio rows) from `Ui.box`/`Ui.text` with the web's slot names, and takes its
+// highlight from `context`. It reports `hovered` and `clicked`. The default loop wires them to the highlight and `pick`.
+//
+// Keyboard (the panel is focused on open): Down and Up move the highlight over selectable rows (not separators, groups
 // or disabled items; up to three unselectable rows are skipped in a row). Enter and Space choose the highlighted row.
-// Escape, Tab and Back close. A checkbox row reports `select` and stays open; any other chosen row closes the menu.
+// Escape, Tab and Back close. A checkbox row reports `update-checked` and stays open; any other chosen row reports
+// `select` and closes the menu.
 //
-// Open. `open` is `in-out` with `update-open(bool)`, as Modal: a caller binds it two-way or sets it once. A press outside
-// the panel closes it (core, close-on-click-outside). The menu watches the panel through `panel-open` and sets `open`.
+// Open. `open` is `in-out` with `update-open(bool)`, as Modal: a caller binds it two-way or sets it once. `show()`,
+// `hide()` and `toggle()` are for markup and Rust, as on Popover. A press outside the panel closes it (core,
+// close-on-click-outside). The menu watches the panel through `panel-open` and sets `open`. A `disabled` menu does not
+// open.
+//
+// Placement. The menu is the size of its trigger. The panel hangs `side-offset` px from the trigger on `side`, and is
+// aligned to the trigger by `align` (start, center or end along the trigger's edge). Slint does not flip or clamp a
+// popup, so the placement is not flipped at the window edge. With `has-arrow` the popup has `arrow-room` px of room on
+// every side, and a small diamond sits on the panel edge that faces the trigger.
 //
 // Known gap (Slint). Core closes the panel on the press outside, and the trigger's click comes after that press, so the
 // same click could reopen the menu. `just-closed` swallows that one toggle after an auto-close. Side effect: a press
@@ -32,10 +44,11 @@
 // Enum fields. A partial struct literal gives an enum its first member, so `color` defaults to UiPalette.primary. Items
 // that have no colour set `color: UiPalette.neutral` (neutral is the default text colour; the web is `color: undefined`).
 //
-// Not in this spike: web `align`, `side`, `shortcut`, `avatar`, `href`, `children` (nested menus), `label`/`icon` on the
-// trigger (the caller's trigger element draws its own), and the arrow.
+// Not in this spike: `shortcut`, `mark`, `description`, `avatar`, `href`, `target` and nested `children` on a row (the
+// fields exist on MenuItem; the row does not draw them yet), radio-group mutual exclusion (the caller owns `checked`),
+// `aria-describedby` (the trigger is the caller's element; it sets its own accessible-description).
 import { Ui, UiState, BoxStyle, Size, UiText } from "../ui.slint";
-import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { UiPalette, MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 
@@ -45,16 +58,32 @@ export interface DropdownMenuTriggerCtx {
     callback toggle();
 }
 
-// One menu row (web DropdownMenuItem). `type` is "item" (the default when empty), "checkbox", "label" or "separator".
-export struct DropdownMenuItem {
-    type: string,
+// Side of the trigger the panel opens on (spec `side`).
+export enum DropdownMenuSide { top, bottom, left, right }
+// Alignment of the panel to the trigger along the edge it opens on (spec `align`).
+export enum DropdownMenuAlign { start, center, end }
+
+// One menu row (web MenuItem). The fields are the spec's model. Slint has no struct defaults: a row sets `kind`,
+// `color` and `checked` where they matter, and `mark: UiPalette.none` where there is no dot.
+export struct MenuItem {
+    id: string,
     label: string,
     icon: string,
+    shortcut: string,
+    mark: UiPalette,
     kbds: [string],
-    color: UiPalette,
-    checked: bool,
-    disabled: bool,
+    kind: MenuItemKind,
     value: string,
+    group: string,
+    description: string,
+    open: bool,
+    color: UiPalette,
+    checked: CheckState,
+    disabled: bool,
+    slot: string,
+    parent: string,
+    href: string,
+    target: string,
 }
 
 // One utility string per theme slot (web `ui` prop). `body` is the panel (web slot name); `class` is added to it.
@@ -104,8 +133,8 @@ export global DropdownMenuNames {
 }
 
 // One row of a menu. The exported part: a caller's own `rows` loop uses it with `context` from the menu.
-export component DropdownMenuItemRow inherits Rectangle {
-    in property <DropdownMenuItem> item;
+export component MenuItemRow inherits Rectangle {
+    in property <MenuItem> item;
     in property <int> index: 0;
     in property <DropdownMenuContext> context;
     // The pointer entered the row (the default loop highlights it).
@@ -113,9 +142,10 @@ export component DropdownMenuItemRow inherits Rectangle {
     // The row was pressed (the default loop chooses it when it is selectable).
     callback clicked();
 
-    property <bool> is-separator: root.item.type == "separator";
-    property <bool> is-label: root.item.type == "label";
-    property <bool> is-checkbox: root.item.type == "checkbox";
+    property <bool> is-separator: root.item.kind == MenuItemKind.separator;
+    property <bool> is-label: root.item.kind == MenuItemKind.group;
+    // Checkbox and radio rows draw an indicator (the caller owns a radio's `checked`).
+    property <bool> is-checkbox: root.item.kind == MenuItemKind.checkbox || root.item.kind == MenuItemKind.radio;
     property <bool> selectable: !root.is-separator && !root.is-label && !root.item.disabled;
     property <bool> highlighted: root.context.highlight == root.index;
     property <string> variants: root.context.variants + " color=" + DropdownMenuNames.palette(root.item.color);
@@ -123,7 +153,7 @@ export component DropdownMenuItemRow inherits Rectangle {
     property <UiState> row-state: {
         hovered: root.highlighted,
         disabled: root.item.disabled,
-        checked: root.item.checked,
+        checked: root.item.checked == CheckState.checked,
     };
     property <BoxStyle> separator-style: Ui.box("dropdown-menu", "separator", root.variants, root.context.ui.separator, { }, { }, Ui.env);
     property <BoxStyle> label-style: Ui.box("dropdown-menu", "label", root.variants, root.context.ui.label, { }, { }, Ui.env);
@@ -142,7 +172,7 @@ export component DropdownMenuItemRow inherits Rectangle {
         background: root.separator-style.border-color;
     }
 
-    // Label: a heading, not interactive.
+    // Group: a heading, not interactive.
     lbl := Rectangle {
         visible: root.is-label;
         width: parent.width;
@@ -229,8 +259,8 @@ export component DropdownMenuItemRow inherits Rectangle {
                     height: Tokens.icon-small * Tokens.text-factor;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    source: Icons.check;
-                    visible: root.item.checked;
+                    source: root.item.checked == CheckState.indeterminate ? Icons.minus : Icons.check;
+                    visible: root.item.checked != CheckState.unchecked;
                     colorize: Ui.text("dropdown-menu", "item-indicator-icon", root.variants, root.context.ui.item-indicator-icon, root.row-state, { }, Ui.env).color;
                 }
             }
@@ -254,10 +284,17 @@ export component DropdownMenuItemRow inherits Rectangle {
 export component DropdownMenuPanel inherits PopupWindow {
     // Shows the panel when true, hides it when false. The menu binds it to its `open`.
     in property <bool> open: false;
-    in property <[DropdownMenuItem]> items;
+    in property <[MenuItem]> items;
     in property <DropdownMenuContext> context;
     // The highlighted row (-1 for none). The keys move it and a row's hover sets it. The menu binds it two-way.
     in-out property <int> highlight: -1;
+    // Accessible name of the panel (spec `ariaLabel` on the menu).
+    in property <string> aria-label;
+    // Side and alignment the menu places the panel by. They only matter for the arrow.
+    in property <DropdownMenuSide> side: DropdownMenuSide.bottom;
+    in property <DropdownMenuAlign> align: DropdownMenuAlign.start;
+    // Draws an arrow on the edge of the panel that faces the trigger (spec `hasArrow`).
+    in property <bool> has-arrow: false;
     // Escape, Tab or Back: the menu should close.
     callback dismiss();
     // Enter, Space or a press on row `index`: the menu should choose it.
@@ -266,7 +303,7 @@ export component DropdownMenuPanel inherits PopupWindow {
     // The item loop: the default content. It highlights a row on hover and picks it on press. A caller that composes the
     // menu itself fills `rows` on this part (see the header: DropdownMenu has no `rows` of its own).
     slot rows << VerticalLayout {
-        for item[index] in root.items : DropdownMenuItemRow {
+        for item[index] in root.items : MenuItemRow {
             item: item;
             index: index;
             context: root.context;
@@ -285,10 +322,30 @@ export component DropdownMenuPanel inherits PopupWindow {
     property <int> focus-request: 0;
     property <BoxStyle> style: Ui.box("dropdown-menu", "body", root.context.variants, root.context.ui.body + " " + root.context.class, { open: true }, { }, Ui.env);
 
+    // The panel's size, read by the menu to place it.
+    out property <length> panel-width: max(root.style.min-width, root.style.width);
+    out property <length> panel-height: rows-layout.preferred-height + root.style.padding-top + root.style.padding-bottom;
+    // Room around the panel inside the popup, for the arrow. Zero without an arrow.
+    out property <length> arrow-room: root.has-arrow ? 6px : 0px;
+
+    // Distance from the panel's edge to the arrow's centre, along the edge (start 16px in, as the web `left-4`).
+    property <bool> side-horizontal: root.side == DropdownMenuSide.left || root.side == DropdownMenuSide.right;
+    property <length> arrow-anchor: root.align == DropdownMenuAlign.center
+        ? (root.side-horizontal ? root.panel-height / 2 : root.panel-width / 2)
+        : (root.align == DropdownMenuAlign.end
+            ? (root.side-horizontal ? root.panel-height - 16px : root.panel-width - 16px)
+            : 16px);
+    property <length> arrow-cx: root.side == DropdownMenuSide.left
+        ? root.arrow-room + root.panel-width
+        : (root.side == DropdownMenuSide.right ? root.arrow-room : root.arrow-room + root.arrow-anchor);
+    property <length> arrow-cy: root.side == DropdownMenuSide.top
+        ? root.arrow-room + root.panel-height
+        : (root.side == DropdownMenuSide.bottom ? root.arrow-room : root.arrow-room + root.arrow-anchor);
+
     // True when row `i` exists and can be highlighted or chosen.
     pure function selectable-at(i: int) -> bool {
         i >= 0 && i < root.items.length
-            && root.items[i].type != "separator" && root.items[i].type != "label" && !root.items[i].disabled
+            && root.items[i].kind != MenuItemKind.separator && root.items[i].kind != MenuItemKind.group && !root.items[i].disabled
     }
 
     // The next selectable row from the highlight in `dir` (1 or -1), skipping up to three unselectable rows. Stays put
@@ -314,12 +371,27 @@ export component DropdownMenuPanel inherits PopupWindow {
 
     x: 0px;
     y: 0px;
+    width: root.panel-width + 2 * root.arrow-room;
+    height: root.panel-height + 2 * root.arrow-room;
     close-policy: PopupClosePolicy.close-on-click-outside;
+
+    // The arrow: a diamond on the trigger-facing edge. It comes before the panel, so the panel covers its inner half.
+    arrow := Rectangle {
+        visible: root.has-arrow;
+        width: 8px;
+        height: 8px;
+        x: root.arrow-cx - 4px;
+        y: root.arrow-cy - 4px;
+        rotation-angle: 45deg;
+        background: root.style.background;
+        border-color: root.style.border-color;
+        border-width: root.style.border-width;
+    }
 
     // The key scope: the first focus stop of the panel. Keys bubble up to it.
     keys := FocusScope {
-        x: 0px;
-        y: 0px;
+        x: root.arrow-room;
+        y: root.arrow-room;
         width: panel.width;
         height: panel.height;
 
@@ -351,8 +423,8 @@ export component DropdownMenuPanel inherits PopupWindow {
         }
 
         panel := Rectangle {
-            width: max(root.style.min-width, root.style.width);
-            height: rows-layout.preferred-height + root.style.padding-top + root.style.padding-bottom;
+            width: root.panel-width;
+            height: root.panel-height;
             background: root.style.background;
             border-color: root.style.border-color;
             border-width: root.style.border-width;
@@ -364,6 +436,7 @@ export component DropdownMenuPanel inherits PopupWindow {
             drop-shadow-blur: root.style.shadow-blur;
             drop-shadow-offset-y: root.style.shadow-offset-y;
             accessible-role: list;
+            accessible-label: root.aria-label;
 
             // Absorbs presses on the panel body, so they do not fall through to the page behind it.
             TouchArea {
@@ -383,22 +456,32 @@ export component DropdownMenuPanel inherits PopupWindow {
     }
 }
 
-// The menu. Its trigger is the typed slot (filled by the caller), its rows the `rows` slot (default: the panel's loop).
+// The menu. Its trigger is the typed slot (filled by the caller), its rows the default loop of `pop`.
 export component DropdownMenu inherits Rectangle {
     // Open state. Bind two-way (`open <=> x`) or set once. See Modal for the controlled contract.
     in-out property <bool> open: false;
     callback update-open(bool);
     // The trigger element. Required.
     slot <DropdownMenuTriggerCtx> trigger;
-    // The rows, in order (web `items`).
-    in property <[DropdownMenuItem]> items;
+    // Accessible name of the menu (the panel). The caller can also set the trigger's own accessible-label.
+    in property <string> aria-label;
+    // A disabled menu does not open (spec `disabled`). The caller styles its trigger from this too.
+    in property <bool> disabled: false;
+    // The rows, in order (web `items`). A flat list: Slint has no union type, so the web's grouped [[MenuItem]] is not offered.
+    in property <[MenuItem]> items;
+    // Side of the trigger the panel opens on (spec `side`).
+    in property <DropdownMenuSide> side: DropdownMenuSide.bottom;
+    // Alignment of the panel to the trigger (spec `align`).
+    in property <DropdownMenuAlign> align: DropdownMenuAlign.start;
+    // Gap between the trigger and the panel (spec `sideOffset`).
+    in property <length> side-offset: Tokens.space-1;
+    // Draws an arrow on the panel edge that faces the trigger (spec `hasArrow`).
+    in property <bool> has-arrow: false;
     // Row size (web `size`).
     in property <Size> size: Size.md;
     // Utility strings: one per slot; `class` is added to the panel.
     in property <DropdownMenuUi> ui;
     in property <string> class;
-    // Gap between the trigger and the panel.
-    in property <length> side-offset: 4px;
     // The highlighted row (-1 for none).
     in-out property <int> highlight: -1;
     // What a custom row needs: pass it as its `context`.
@@ -408,8 +491,10 @@ export component DropdownMenu inherits Rectangle {
         ui: root.ui,
         class: root.class,
     };
-    // A row was chosen. The caller acts on `item.value`.
-    callback select(item: DropdownMenuItem);
+    // A row was chosen. The caller acts on the value (spec `select`).
+    callback select(value: string);
+    // A checkbox row changed. The menu stays open (spec `updateChecked`).
+    callback update-checked(value: string, checked: bool);
     // True while the panel is shown, as the core sees it (a press outside closes the panel by itself).
     out property <bool> panel-open: pop.is-open;
     // Set when the core closed the panel: the press that closed it is followed by the trigger's click, which must not
@@ -417,12 +502,14 @@ export component DropdownMenu inherits Rectangle {
     property <bool> just-closed: false;
 
     // Chooses row `index` from `items`. The default loop calls it; a custom `rows` calls it on press.
-    public function choose(index: int) {
+    function choose(index: int) {
         if (index >= 0 && index < root.items.length) {
             let item = root.items[index];
-            if (!item.disabled && item.type != "separator" && item.type != "label") {
-                root.select(item);
-                if (item.type != "checkbox") {
+            if (!item.disabled && item.kind != MenuItemKind.separator && item.kind != MenuItemKind.group) {
+                if (item.kind == MenuItemKind.checkbox) {
+                    root.update-checked(item.value, item.checked != CheckState.checked);
+                } else {
+                    root.select(item.value);
                     root.set-open(false);
                 }
             }
@@ -430,10 +517,24 @@ export component DropdownMenu inherits Rectangle {
     }
 
     function set-open(next: bool) {
-        root.update-open(next);
-        if (root.open != next) {
-            root.open = next;
+        if (!(next && root.disabled)) {
+            root.update-open(next);
+            if (root.open != next) {
+                root.open = next;
+            }
         }
+    }
+
+    public function show() {
+        root.set-open(true);
+    }
+
+    public function hide() {
+        root.set-open(false);
+    }
+
+    public function toggle() {
+        root.set-open(!root.open);
     }
 
     changed panel-open => {
@@ -442,6 +543,26 @@ export component DropdownMenu inherits Rectangle {
             root.set-open(false);
         }
     }
+
+    // Placement. The panel's offset from the trigger's top left, from the side and the alignment. Along the trigger's
+    // edge, `start` is the trigger's first edge, `end` its last, and `center` the middle.
+    property <length> cross-x: root.align == DropdownMenuAlign.center
+        ? (root.width - pop.panel-width) / 2
+        : (root.align == DropdownMenuAlign.end ? root.width - pop.panel-width : 0px);
+    property <length> cross-y: root.align == DropdownMenuAlign.center
+        ? (root.height - pop.panel-height) / 2
+        : (root.align == DropdownMenuAlign.end ? root.height - pop.panel-height : 0px);
+    // The popup's top left: the panel's top left is `arrow-room` inside it on every side.
+    property <length> popup-x: root.side == DropdownMenuSide.left
+        ? -(root.side-offset + pop.panel-width) - pop.arrow-room
+        : (root.side == DropdownMenuSide.right
+            ? root.width + root.side-offset - pop.arrow-room
+            : root.cross-x - pop.arrow-room);
+    property <length> popup-y: root.side == DropdownMenuSide.top
+        ? -(root.side-offset + pop.panel-height) - pop.arrow-room
+        : (root.side == DropdownMenuSide.bottom
+            ? root.height + root.side-offset - pop.arrow-room
+            : root.cross-y - pop.arrow-room);
 
     // The root sizes to the trigger; the panel hangs under it.
     width: trigger-line.preferred-width;
@@ -459,7 +580,7 @@ export component DropdownMenu inherits Rectangle {
                 if (root.just-closed) {
                     root.just-closed = false;
                 } else {
-                    root.set-open(!root.open);
+                    root.toggle();
                 }
             }
         }
@@ -474,11 +595,16 @@ export component DropdownMenu inherits Rectangle {
     }
 
     pop := DropdownMenuPanel {
-        y: root.height + root.side-offset;
+        x: root.popup-x;
+        y: root.popup-y;
         open: root.open;
         items: root.items;
         context: root.context;
         highlight <=> root.highlight;
+        aria-label: root.aria-label;
+        side: root.side;
+        align: root.align;
+        has-arrow: root.has-arrow;
 
         dismiss => {
             root.set-open(false);

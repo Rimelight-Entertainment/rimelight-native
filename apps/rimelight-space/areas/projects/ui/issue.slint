@@ -15,7 +15,7 @@ import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
 import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
@@ -406,8 +406,8 @@ export component IssueDetailPage inherits Rectangle {
                                 more-pop := Popover {
                                     width: parent.width;
                                     height: parent.height;
-                                    accessible-name: "More actions";
-                                    align-end: true;
+                                    aria-label: "More actions";
+                                    align: PopoverAlign.end;
                                     panel-width: 240px;
 
                                     trigger << Button {
@@ -416,7 +416,7 @@ export component IssueDetailPage inherits Rectangle {
                                         icon: "ellipsis";
                                         aria-label: "More actions";
                                         tooltip: "More";
-                                        variant: more-pop.is-open ? ButtonVariant.solid : ButtonVariant.ghost;
+                                        variant: more-pop.open ? ButtonVariant.solid : ButtonVariant.ghost;
                                         color: UiPalette.primary;
                                         size: Size.sm;
                                     }
@@ -447,7 +447,7 @@ export component IssueDetailPage inherits Rectangle {
                                                 variant: ButtonVariant.ghost;
                                                 click => {
                                                     root.delete-cancel();
-                                                    more-pop.close();
+                                                    more-pop.hide();
                                                 }}
                                             Button {
                                                 label: "Delete";
@@ -455,7 +455,7 @@ export component IssueDetailPage inherits Rectangle {
                                                 color: UiPalette.error;
                                                 aria-label: "Confirm delete";
                                                 click => {
-                                                    more-pop.close();
+                                                    more-pop.hide();
                                                     root.delete-confirm();
                                                 }}
                                         }

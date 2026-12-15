@@ -14,7 +14,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverAlign, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Tooltip, TooltipBounds, TooltipHub } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -42,11 +42,11 @@ export component QuickAction inherits Rectangle {
     callback item-picked(string);
     // Each change opens the menu (AppShell raises it for the Ctrl+Alt+N shortcut). Opening an open menu changes nothing.
     in property <int> open-request: 0;
-    changed open-request => { pop.open(); }
+    changed open-request => { pop.show(); }
     // True while the "Quick action" tooltip is drawn (read by tests).
     out property <bool> tooltip-shown;
     // True while the menu is open (its items are in the tree then; read by tests).
-    out property <bool> menu-open: pop.is-open;
+    out property <bool> menu-open: pop.open;
     // The trigger's state, read from the PopoverTrigger: the primary button's look and focus ring.
     property <bool> btn-pressed: false;
     property <bool> btn-hovered: false;
@@ -90,8 +90,8 @@ export component QuickAction inherits Rectangle {
             y: 0px;
             width: root.width;
             height: root.height;
-            accessible-name: "Quick action menu";
-            align-end: true;
+            aria-label: "Quick action menu";
+            align: PopoverAlign.end;
             bounds-width: TooltipBounds.width;
             bottom-limit: root.absolute-position.y + root.height;
             panel-width: 240px;
@@ -159,7 +159,7 @@ export component QuickAction inherits Rectangle {
                         disabled: !(item.enabled);
                         click => {
                             root.item-picked(item.id);
-                            pop.close();
+                            pop.hide();
                             keys.focus();
                         }}
 
@@ -178,8 +178,8 @@ export component QuickAction inherits Rectangle {
 
     // Closes the menu when it is open (the shell's Back key, gaps D7). True when it was open.
     public function close-menu() -> bool {
-        if (pop.is-open) {
-            pop.close();
+        if (pop.open) {
+            pop.hide();
             return true;
         }
         return false;
@@ -194,13 +194,13 @@ export component QuickAction inherits Rectangle {
     // Test hook: a tap on the button, as its trigger does (focus, then open the menu).
     public function test-tap() {
         keys.focus();
-        pop.open();
+        pop.show();
     }
 
     // Test hook: a click on the item `id`, as the item's click handler does (fire the pick, close, focus the button).
     public function test-pick-item(id: string) {
         root.item-picked(id);
-        pop.close();
+        pop.hide();
         keys.focus();
     }
 }

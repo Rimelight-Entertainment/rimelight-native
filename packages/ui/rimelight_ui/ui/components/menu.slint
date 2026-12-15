@@ -32,7 +32,7 @@ import { TooltipHub } from "tooltip.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Popover } from "popover.slint";
+import { Popover, PopoverAlign } from "popover.slint";
 // Typed trigger slot context (generated from the web spec). Pin bump needed: not in the current pin.
 import { PopoverTriggerContext } from "@rimelight_design/generated/slots.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
@@ -414,7 +414,7 @@ export component Menu inherits Rectangle {
     in property <length> bounds-width: 0px;
     // The submenu that is open, or empty. Two-way with the list.
     in-out property <string> expanded-id: "";
-    out property <bool> menu-open: pop.is-open;
+    out property <bool> menu-open: pop.open;
     // However the menu opens (press edge, Down, or open()), it highlights its first selectable row and takes the focus.
     // Highlights the first selectable row. Called by open() as well as on the press edge, so the highlight is set at once
     // and does not wait for the `changed` callback to run.
@@ -453,19 +453,19 @@ export component Menu inherits Rectangle {
 
     // Opens the menu with the first selectable row highlighted. Does nothing when it is open or has no items.
     public function open() {
-        if (!pop.is-open && root.items.length > 0) {
-            pop.open();
+        if (!pop.open && root.items.length > 0) {
+            pop.show();
             root.highlight-first();
         }
     }
 
     public function close() {
-        pop.close();
+        pop.hide();
     }
 
     public function toggle() {
-        if (pop.is-open) {
-            pop.close();
+        if (pop.open) {
+            pop.hide();
         } else {
             root.open();
         }
@@ -475,7 +475,7 @@ export component Menu inherits Rectangle {
     public function test-click-item(index: int) {
         let it = root.items[index];
         if (it.kind == MenuItemKind.action && !it.disabled && !MenuNav.is-submenu(root.items, index)) {
-            pop.close();
+            pop.hide();
             root.selected(it.id);
         }
     }
@@ -483,10 +483,10 @@ export component Menu inherits Rectangle {
     accessible-role: none;
 
     pop := Popover {
-        accessible-name: root.accessible-name;
+        aria-label: root.accessible-name;
         open-on-down: true;
         trigger << trigger;
-        align-end: root.align-end;
+        align: root.align-end ? PopoverAlign.end : PopoverAlign.start;
         bounds-width: root.bounds-width;
         panel-width: root.panel-width;
         content-padding: Tokens.space-1;
@@ -509,10 +509,10 @@ export component Menu inherits Rectangle {
                 focus-request: root.focus-request;
                 expanded-id <=> root.expanded-id;
                 activated(id) => {
-                    pop.close();
+                    pop.hide();
                     root.selected(id);
                 }
-                close-requested => { pop.close(); }
+                close-requested => { pop.hide(); }
             }
         }
     }

@@ -5,15 +5,16 @@
 //
 // Placement. The popover is zero-sized and sits at the trigger's top left (the caller puts it there, next to the
 // trigger, in the same parent). The panel is a PopupWindow child of the popover, so its position is relative to the
-// trigger. It opens below the trigger, `gap` px under it. Slint 1.18.1 does not flip a popup, so the flip is computed
-// here (as in Select): the panel opens above when `bottom-limit` is set and there is no room below.
+// trigger. `side` picks the side (bottom by default), `side-offset` px away from it. Slint 1.18.1 does not flip a popup,
+// so the flip is computed here (as in Select): a bottom panel opens above when `bottom-limit` is set and there is no
+// room below. Left and right have no flip and no window clamp on the cross axis (see `side`).
 //
 // Trigger. The trigger is the `trigger` slot, placed inside the popover: `pop := Popover { trigger << Button {...} ... }`.
 // The popover sizes to the trigger and the panel hangs below it. The trigger's state is read-only (PopoverTriggerContext:
 // focused, hovered, pressed). The panel opens on the press edge (`pressed` going true while the panel is closed). Core
 // closes the panel on the press that lands outside it, after the trigger has seen the press, so that press never
 // reopens it. `open-on-down` (menus) also opens on Down, which the trigger passes up to the popover's key scope.
-// `open()`, `close()` and `toggle()` are for markup and Rust.
+// `show()`, `hide()` and `toggle()` are for markup and Rust. `open` is the controlled state they all write.
 //
 // Focus. Slint focuses no popup content by itself, so on open a zero-sized FocusScope (`probe`) inside the panel is
 // focused with `focus()`. Its focus is refused (it is disabled), so Slint walks on to the first focusable child, as
@@ -68,11 +69,18 @@ export component PopoverTrigger inherits Rectangle {
     @children
 }
 
+// Side of the trigger the panel opens on (spec `side`).
+export enum PopoverSide { top, bottom, left, right }
+// Alignment of the panel to the trigger along the edge it opens on (spec `align`).
+export enum PopoverAlign { start, center, end }
+
 export component Popover inherits Rectangle {
-    // Accessible name of the panel. Required: it is what a screen reader announces on open.
-    in property <string> accessible-name;
-    // The panel opens `gap` px below the trigger.
-    in property <length> gap: Tokens.space-1;
+    // Accessible name of the panel (spec `ariaLabel`). Required: it is what a screen reader announces on open.
+    in property <string> aria-label;
+    // Gap between the trigger and the panel, px (spec `sideOffset`).
+    in property <length> side-offset: Tokens.space-1;
+    // Side of the trigger the panel opens on (spec `side`). A bottom panel flips to top when there is no room below.
+    in property <PopoverSide> side: PopoverSide.bottom;
     // Menus set it: Down opens the panel.
     in property <bool> open-on-down: false;
     in property <length> panel-width: 280px;
@@ -80,8 +88,8 @@ export component Popover inherits Rectangle {
     // height is written back here once the popup has laid out, so the placement above the trigger can use it. It is 0
     // until then, so an upward placement on the very first open can sit a little off until the next layout.
     out property <length> effective-panel-height: 0px;
-    // Panel right edge on the trigger's right edge (the menu opens leftward).
-    in property <bool> align-end: false;
+    // Alignment of the panel to the trigger (spec `align`). Ignored for left and right, which align to the trigger's top.
+    in property <PopoverAlign> align: PopoverAlign.start;
     // Window width the panel is kept inside (0 disables the clamp): the panel stays inside the window on both sides.
     in property <length> bounds-width: 0px;
     // The one inset every popover uses: the panel's content sits this far from its edges on all sides. A caller that
@@ -90,12 +98,16 @@ export component Popover inherits Rectangle {
     in property <length> content-padding: Tokens.space-2;
     // The gap between the children of the panel.
     in property <length> content-spacing: Tokens.space-1;
-    // Window y the panel must stay above. The panel opens upward when there is no room below and room above. 0 disables.
+    // Window y the panel must stay above (bottom side only). The panel opens upward when there is no room below and room
+    // above. 0 disables.
     in property <length> bottom-limit: 0px;
     // Incremented on each open: moves the focus into the panel once the popup is shown.
     property <int> focus-request: 0;
-    // True while the panel is shown.
-    out property <bool> is-open: pop.is-open;
+    // Controlled open state (spec `open`): true while the panel is shown. Set it to open or close the panel. show(),
+    // hide() and toggle() write it too, and so does the popup when it closes itself on an outside click.
+    in-out property <bool> open: false;
+    // The popup's own shown state, mirrored into `open`.
+    property <bool> panel-shown: pop.is-open;
 
     callback opened();
     callback closed();
@@ -103,17 +115,26 @@ export component Popover inherits Rectangle {
     // Room around the panel inside the popup window, for the overlay shadow (blur plus offset).
     property <length> shadow-room: Tokens.shadow-overlay-blur + Tokens.shadow-overlay-offset-y;
 
-    // Panel left edge relative to the trigger, clamped to the window when bounds-width is set.
-    property <length> panel-rel-x: root.align-end ? root.width - root.panel-width : 0px;
+    // Panel left edge relative to the trigger (top and bottom), by `align`.
+    property <length> panel-rel-x: root.align == PopoverAlign.end
+        ? root.width - root.panel-width
+        : (root.align == PopoverAlign.center ? (root.width - root.panel-width) / 2 : 0px);
+    // Clamped to the window when bounds-width is set.
     property <length> panel-clamped-x: root.bounds-width > 0px
         ? max(-root.absolute-position.x, min(root.panel-rel-x, root.bounds-width - root.absolute-position.x - root.panel-width))
         : root.panel-rel-x;
 
-    out property <bool> menu-above: root.bottom-limit > 0px
-        && root.absolute-position.y + root.height + root.gap + root.effective-panel-height > root.bottom-limit
-        && root.absolute-position.y - root.gap - root.effective-panel-height >= 0px;
+    // Left and right place the panel beside the trigger; their cross axis is the trigger's top.
+    property <bool> side-horizontal: root.side == PopoverSide.left || root.side == PopoverSide.right;
 
-    public function open() {
+    // True when the panel sits above the trigger: always for top, and for bottom only when there is no room below.
+    out property <bool> menu-above: root.side == PopoverSide.top
+        || (root.side == PopoverSide.bottom
+            && root.bottom-limit > 0px
+            && root.absolute-position.y + root.height + root.side-offset + root.effective-panel-height > root.bottom-limit
+            && root.absolute-position.y - root.side-offset - root.effective-panel-height >= 0px);
+
+    public function show() {
         if (!pop.is-open) {
             // The trigger takes the focus first, so the focus the core restores on close is the trigger's.
             trigger.restore-focus();
@@ -122,7 +143,7 @@ export component Popover inherits Rectangle {
         }
     }
 
-    public function close() {
+    public function hide() {
         if (pop.is-open) {
             pop.close();
         }
@@ -130,9 +151,9 @@ export component Popover inherits Rectangle {
 
     public function toggle() {
         if (pop.is-open) {
-            root.close();
+            root.hide();
         } else {
-            root.open();
+            root.show();
         }
     }
 
@@ -140,16 +161,27 @@ export component Popover inherits Rectangle {
     // (core, outside click), so it is not reopened.
     function on-trigger-pressed(pressed: bool) {
         if (pressed && !pop.is-open) {
-            root.open();
+            root.show();
         }
     }
 
-    changed is-open => {
+    // The popup's shown state goes to `open` and the opened/closed callbacks.
+    changed panel-shown => {
         TooltipHub.popup-event();
-        if (root.is-open) {
+        root.open = root.panel-shown;
+        if (root.panel-shown) {
             root.opened();
         } else {
             root.closed();
+        }
+    }
+
+    // A write to `open` opens or closes the popup. Guarded, so the round trip through panel-shown does nothing more.
+    changed open => {
+        if (root.open && !pop.is-open) {
+            root.show();
+        } else if (!root.open && pop.is-open) {
+            root.hide();
         }
     }
 
@@ -170,7 +202,7 @@ export component Popover inherits Rectangle {
 
         key-pressed(event) => {
             if (root.open-on-down && event.text == Key.DownArrow && !pop.is-open) {
-                root.open();
+                root.show();
                 return accept;
             }
             return reject;
@@ -195,20 +227,31 @@ export component Popover inherits Rectangle {
     // has no size of its own: its layout takes the panel's height, and Slint sizes the window from that layout.
     out property <length> dbg-panel-h: 0px;
     out property <length> dbg-content-h: 0px;
-    out property <length> dbg-pop-y: root.menu-above ? -(root.gap + root.effective-panel-height + root.shadow-room) : root.height;
+    out property <length> dbg-pop-y: root.side-horizontal ? -root.shadow-room
+        : (root.menu-above ? -(root.side-offset + root.effective-panel-height + root.shadow-room) : root.height);
     pop := PopupWindow {
-        x: root.panel-clamped-x - root.shadow-room;
-        y: root.menu-above ? -(root.gap + root.effective-panel-height + root.shadow-room) : root.height;
+        // Top and bottom: the panel is aligned by `align` and clamped to the window. Left: the panel's right edge is
+        // side-offset left of the trigger. Right: the panel's left edge is side-offset right of the trigger's right edge.
+        x: root.side == PopoverSide.right
+            ? root.width + root.side-offset
+            : (root.side == PopoverSide.left
+                ? -(root.side-offset + root.panel-width + 2 * root.shadow-room)
+                : root.panel-clamped-x - root.shadow-room);
+        // Left and right: the panel's top is the trigger's top (the window starts one shadow-room above it).
+        y: root.side-horizontal ? -root.shadow-room
+            : (root.menu-above ? -(root.side-offset + root.effective-panel-height + root.shadow-room) : root.height);
         width: root.panel-width + 2 * root.shadow-room;
         close-policy: PopupClosePolicy.close-on-click-outside;
 
-        // The window has room for the shadow on the sides and on the far side (the window is cut at its own edge). On the
-        // trigger side it stops at the trigger, so the window never covers the trigger (a click on it must still reach it).
+        // The window has room for the shadow on the far sides (the window is cut at its own edge). On the trigger side it
+        // stops at the trigger, so the window never covers the trigger (a click on it must still reach it). Left and right
+        // have no gap on the trigger side: the window edge sits side-offset from the trigger.
         VerticalLayout {
-            padding-left: root.shadow-room;
-            padding-right: root.shadow-room;
-            padding-top: root.menu-above ? root.shadow-room : root.gap;
-            padding-bottom: root.menu-above ? root.gap : root.shadow-room;
+            padding-left: root.side == PopoverSide.right ? 0px
+                : (root.side == PopoverSide.left ? 2 * root.shadow-room : root.shadow-room);
+            padding-right: root.side == PopoverSide.left ? 0px : root.shadow-room;
+            padding-top: (root.side == PopoverSide.bottom && !root.menu-above) ? root.side-offset : root.shadow-room;
+            padding-bottom: root.menu-above ? root.side-offset : root.shadow-room;
 
             panel := Rectangle {
                 width: root.panel-width;
@@ -221,7 +264,7 @@ export component Popover inherits Rectangle {
                 drop-shadow-blur: Tokens.shadow-overlay-blur;
                 clip: true;
                 accessible-role: region;
-                accessible-label: root.accessible-name;
+                accessible-label: root.aria-label;
 
                 changed height => { root.effective-panel-height = self.height; root.dbg-panel-h = self.height; }
 
@@ -231,7 +274,7 @@ export component Popover inherits Rectangle {
                 back-scope := FocusScope {
                     key-pressed(event) => {
                         if (event.text == Key.Back) {
-                            root.close();
+                            root.hide();
                             return accept;
                         }
                         return reject;
@@ -284,7 +327,7 @@ export component IconPicker inherits Rectangle {
     pop := Popover {
         x: 0px;
         y: 0px;
-        accessible-name: root.accessible-name;
+        aria-label: root.accessible-name;
         panel-width: 320px;
 
         trigger << Button {
@@ -334,7 +377,7 @@ export component IconPicker inherits Rectangle {
                             accessible-label: icon.name;
                             clicked => {
                                 root.picked(icon.name);
-                                pop.close();
+                                pop.hide();
                             }
                         }
                     }

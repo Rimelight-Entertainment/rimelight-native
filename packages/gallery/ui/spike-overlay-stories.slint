@@ -4,7 +4,7 @@
 //   1  DropdownMenu, open on init, with the default rows (icons, shortcut keys, a label, a checkbox, a disabled item,
 //      an error-coloured item and separators).
 //   2  The parts composed by the caller: its own trigger toggles a DropdownMenuPanel whose `rows` is the caller's loop of
-//      DropdownMenuItemRow (open on init).
+//      MenuItemRow (open on init).
 //   3  DropdownMenu with a trigger that shows its open state (closed until clicked).
 // Triggers and footer buttons are plain elements drawn from Ui.box/Ui.text; the Button spike is not used yet.
 //
@@ -12,9 +12,9 @@
 // the open state of each overlay is owned by this root and bound in; a PopupWindow is not conditional, so the modal and
 // the composed panel are always present and their `open` decides.
 import { Ui, UiState, UiText } from "@rimelight_ui/ui.slint";
-import { UiPalette } from "@rimelight_design/generated/enums.slint";
+import { UiPalette, MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { DropdownMenu, DropdownMenuItem, DropdownMenuItemRow, DropdownMenuPanel, DropdownMenuContext } from "@rimelight_ui/spike/dropdown-menu.slint";
+import { DropdownMenu, MenuItem, MenuItemRow, DropdownMenuPanel, DropdownMenuContext } from "@rimelight_ui/spike/dropdown-menu.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 // A plain button for the stories: outline by default, or the solid variant for the primary action.
@@ -117,16 +117,16 @@ export component SpikeOverlayStories inherits Rectangle {
         TooltipBounds.height = root.height;
     }
 
-    property <[DropdownMenuItem]> default-items: [
-        { type: "label", label: "Account", color: UiPalette.neutral },
-        { type: "item", label: "Profile", icon: "user-round", kbds: ["Ctrl", "P"], color: UiPalette.neutral },
-        { type: "item", label: "Settings", icon: "settings", kbds: ["Ctrl", ","], color: UiPalette.neutral },
-        { type: "separator", color: UiPalette.neutral },
-        { type: "checkbox", label: "Show sidebar", checked: true, color: UiPalette.neutral },
-        { type: "item", label: "Copy link", icon: "copy", kbds: ["Ctrl", "C"], color: UiPalette.neutral },
-        { type: "item", label: "Archive", icon: "archive", disabled: true, color: UiPalette.neutral },
-        { type: "separator", color: UiPalette.neutral },
-        { type: "item", label: "Delete", icon: "trash", color: UiPalette.error },
+    property <[MenuItem]> default-items: [
+        { kind: MenuItemKind.group, label: "Account", color: UiPalette.neutral },
+        { kind: MenuItemKind.action, label: "Profile", icon: "user-round", kbds: ["Ctrl", "P"], color: UiPalette.neutral },
+        { kind: MenuItemKind.action, label: "Settings", icon: "settings", kbds: ["Ctrl", ","], color: UiPalette.neutral },
+        { kind: MenuItemKind.separator, color: UiPalette.neutral },
+        { kind: MenuItemKind.checkbox, label: "Show sidebar", checked: CheckState.checked, color: UiPalette.neutral },
+        { kind: MenuItemKind.action, label: "Copy link", icon: "copy", kbds: ["Ctrl", "C"], color: UiPalette.neutral },
+        { kind: MenuItemKind.action, label: "Archive", icon: "archive", disabled: true, color: UiPalette.neutral },
+        { kind: MenuItemKind.separator, color: UiPalette.neutral },
+        { kind: MenuItemKind.action, label: "Delete", icon: "trash", color: UiPalette.error },
     ];
 
     // Open state owned here, bound into the overlays.
@@ -224,7 +224,7 @@ export component SpikeOverlayStories inherits Rectangle {
                     color: Ui.text("dropdown-menu", "label", "", "", { }, { }, Ui.env).color;
                     font-size: Ui.text("dropdown-menu", "label", "", "", { }, { }, Ui.env).font-size;
                 }
-                for item[index] in root.default-items : DropdownMenuItemRow {
+                for item[index] in root.default-items : MenuItemRow {
                     item: item;
                     index: index;
                     context: root.composed-context;

@@ -10,7 +10,7 @@ import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
-import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
 import { SidebarSize } from "@rimelight_shell/components/sidebar.slint";
@@ -180,7 +180,7 @@ export component ShellTopBar inherits Rectangle {
     in property <[NotificationRow]> notifications;
     in property <int> notification-count;
     out property <bool> profile-open: profile.menu-open;
-    out property <bool> notifications-open: notif.is-open;
+    out property <bool> notifications-open: notif.open;
     out property <string> avatar-initials: top-avatar.text;
     out property <bool> has-notifications: notif.visible;
     out property <bool> has-avatar: profile.visible;
@@ -204,7 +204,7 @@ export component ShellTopBar inherits Rectangle {
     }
 
     public function close-notifications() {
-        notif.close();
+        notif.hide();
     }
 
     public function trigger-profile() {
@@ -287,8 +287,8 @@ export component ShellTopBar inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                accessible-name: @tr("Notifications");
-                align-end: true;
+                aria-label: @tr("Notifications");
+                align: PopoverAlign.end;
                 bounds-width: root.width;
                 panel-width: 360px;
 
@@ -306,7 +306,7 @@ export component ShellTopBar inherits Rectangle {
                     rows: root.notifications;
                     unread: root.notification-count;
                     opened(id, route) => {
-                        notif.close();
+                        notif.hide();
                         root.notification-opened(id, route);
                     }
                     dismissed(id) => { root.notification-dismissed(id); }

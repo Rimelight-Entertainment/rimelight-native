@@ -48,7 +48,7 @@ export component MultiSelect inherits Rectangle {
     // The chosen labels, joined by the caller. Empty shows the placeholder.
     in property <string> summary;
     in property <string> placeholder: "None";
-    in property <string> accessible-name;
+    in property <string> aria-label;
     in property <bool> enabled: true;
     in-out property <string> query;
 
@@ -64,13 +64,13 @@ export component MultiSelect inherits Rectangle {
     pop := Popover {
         x: 0px;
         y: 0px;
-        aria-label: root.accessible-name;
+        aria-label: root.aria-label;
 
         // Fills the popover (at least the 160px minimum above); the content sets the width otherwise.
         trigger << Button {
             block: true;
             label: root.summary == "" ? root.placeholder : root.summary;
-            aria-label: root.accessible-name;
+            aria-label: root.aria-label;
             disabled: !(root.enabled);
         }
 
@@ -80,7 +80,7 @@ export component MultiSelect inherits Rectangle {
             Input {
                 value <=> root.query;
                 placeholder: "Filter items";
-                aria-label: "Filter " + root.accessible-name;
+                aria-label: "Filter " + root.aria-label;
             }
 
             for option[index] in root.options : Rectangle {

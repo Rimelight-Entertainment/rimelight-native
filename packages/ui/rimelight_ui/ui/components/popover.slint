@@ -312,7 +312,7 @@ export component IconPicker inherits Rectangle {
     // The chosen icon's name (for example `file-text`). Shown with its icon.
     in property <string> value;
     // Accessible name of the trigger and the popover.
-    in property <string> accessible-name;
+    in property <string> aria-label;
     in property <[IconOption]> icons;
     // The search text changed.
     callback search(string);
@@ -327,7 +327,7 @@ export component IconPicker inherits Rectangle {
     pop := Popover {
         x: 0px;
         y: 0px;
-        aria-label: root.accessible-name;
+        aria-label: root.aria-label;
         panel-width: 320px;
 
         trigger << Button {
@@ -336,7 +336,7 @@ export component IconPicker inherits Rectangle {
             label: root.value;
             leading-icon: root.value;
             trailing-icon: "chevron-down";
-            aria-label: root.accessible-name;
+            aria-label: root.aria-label;
         }
 
         VerticalLayout {

@@ -56,13 +56,13 @@ export component VoicePage inherits Rectangle {
                 Slider {
                     on-stage: false;
                     controlled: true;
-                    minimum: 0;
-                    maximum: 1;
+                    min: 0;
+                    max: 1;
                     step: 0;
                     width: 140px;
                     value: (Voice.gain-db + 12) / 36;
-                    changed(v) => { Voice.set-gain(v * 36 - 12); }
-                    released(v) => { Voice.save-gain(); }
+                    update-value(v) => { Voice.set-gain(v * 36 - 12); }
+                    value-commit(v) => { Voice.save-gain(); }
                 }
                 Text {
                     text: (Voice.gain-db > 0 ? "+" : "") + round(Voice.gain-db) + " dB";

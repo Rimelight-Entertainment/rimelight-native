@@ -16,8 +16,8 @@ export component DatePicker inherits Rectangle {
     // The chosen date, formatted by the caller. Empty shows the placeholder.
     in property <string> text;
     in property <string> placeholder: "Pick a date";
-    // Accessible name of the trigger and the popover.
-    in property <string> accessible-name;
+    // Accessible name of the trigger and the popover (the Popover's aria-label).
+    in property <string> aria-label;
     in property <bool> enabled: true;
     // The grid's cells, weekday labels and month title (from the caller's calendar rules).
     in property <[CalendarDay]> days;
@@ -33,13 +33,13 @@ export component DatePicker inherits Rectangle {
         x: 0px;
         y: 0px;
         width: root.width;
-        aria-label: root.accessible-name;
+        aria-label: root.aria-label;
         panel-width: 320px;
 
         trigger << Button {
             width: parent.width;
             label: root.text == "" ? root.placeholder : root.text;
-            aria-label: root.accessible-name;
+            aria-label: root.aria-label;
             disabled: !(root.enabled);
         }
 
@@ -49,7 +49,7 @@ export component DatePicker inherits Rectangle {
             days: root.days;
             weekday-labels: root.weekday-labels;
             title: root.title;
-            accessible-name: root.accessible-name;
+            accessible-name: root.aria-label;
             focus-index <=> root.focus-index;
             picked(index) => {
                 pop.hide();

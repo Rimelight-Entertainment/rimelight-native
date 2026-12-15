@@ -2,9 +2,9 @@
 // tabs for the Hex, RGB, HSL and OKLCH notations with one field per channel, and an optional row of preset swatches.
 // ColorField is the form control: a swatch and the hex value on a button, which opens a Popover holding a ColorPicker.
 //
-// The colour is `color`, two-way, and the picker never assigns it. The caller binds it and writes it back in `changed`.
-// `changed(color)` fires when the user has finished a change: on release of a square or hue drag, on a preset, or on Enter
-// in a field. A drag in progress only moves the preview, so a caller that saves on `changed` saves once per gesture.
+// The colour is `color`, two-way, and the picker never assigns it. The caller binds it and writes it back in `update-value`.
+// `update-value(color)` fires when the user has finished a change: on release of a square or hue drag, on a preset, or on Enter
+// in a field. A drag in progress only moves the preview, so a caller that saves on `update-value` saves once per gesture.
 //
 // Colour maths. HSV (the picker's state) is Slint's own `hsv()` and `to-hsv()`. OKLCH is Slint's `oklch()` and
 // `to-oklch()`. HSL is converted from HSV in `ColorMath`. Slint cannot read the characters of a string, so the Hex
@@ -89,6 +89,7 @@ component ChannelCaption inherits Text {
 component NotationTab inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
+    in property <bool> disabled: false;
     callback activated();
     height: Tokens.size-control-md;
     horizontal-stretch: 1;
@@ -112,6 +113,7 @@ component NotationTab inherits Rectangle {
     TouchArea {
         accessible-role: button;
         accessible-label: root.label;
+        enabled: !root.disabled;
         clicked => {
             root.activated();
         }
@@ -127,8 +129,10 @@ export component ColorPicker inherits FocusScope {
     in property <[color]> presets;
     // Accessible name of the picker.
     in property <string> accessible-name;
+    // Disables every control of the picker.
+    in property <bool> disabled: false;
     // Fires when the user has finished a change (see the header).
-    callback changed(color);
+    callback update-value(color);
 
     // The picker's state in HSV. It is kept here, not read back from `color`, so the hue survives a grey (saturation 0)
     // and a drag does not snap.
@@ -214,7 +218,7 @@ export component ColorPicker inherits FocusScope {
             }
         }
         root.refresh();
-        root.changed(root.current);
+        root.update-value(root.current);
     }
 
     changed color => {
@@ -257,6 +261,7 @@ export component ColorPicker inherits FocusScope {
 
         TouchArea {
             accessible-role: slider;
+            enabled: !root.disabled;
             accessible-label: "Saturation and value";
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down) {
@@ -264,7 +269,7 @@ export component ColorPicker inherits FocusScope {
                     root.val = 1 - ColorMath.clamp01(self.mouse-y / parent.height);
                 } else if (ev.kind == PointerEventKind.up) {
                     root.refresh();
-                    root.changed(root.current);
+                    root.update-value(root.current);
                 }
             }
             moved => {
@@ -294,13 +299,14 @@ export component ColorPicker inherits FocusScope {
 
         TouchArea {
             accessible-role: slider;
+            enabled: !root.disabled;
             accessible-label: "Hue";
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down) {
                     root.hue = ColorMath.clamp01(self.mouse-x / parent.width) * 359.99;
                 } else if (ev.kind == PointerEventKind.up) {
                     root.refresh();
-                    root.changed(root.current);
+                    root.update-value(root.current);
                 }
             }
             moved => {
@@ -337,6 +343,7 @@ export component ColorPicker inherits FocusScope {
         NotationTab {
             label: "Hex";
             selected: root.mode == 0;
+            disabled: root.disabled;
             activated => {
                 root.mode = 0;
                 root.refresh();
@@ -345,6 +352,7 @@ export component ColorPicker inherits FocusScope {
         NotationTab {
             label: "RGB";
             selected: root.mode == 1;
+            disabled: root.disabled;
             activated => {
                 root.mode = 1;
                 root.refresh();
@@ -353,6 +361,7 @@ export component ColorPicker inherits FocusScope {
         NotationTab {
             label: "HSL";
             selected: root.mode == 2;
+            disabled: root.disabled;
             activated => {
                 root.mode = 2;
                 root.refresh();
@@ -361,6 +370,7 @@ export component ColorPicker inherits FocusScope {
         NotationTab {
             label: "OKLCH";
             selected: root.mode == 3;
+            disabled: root.disabled;
             activated => {
                 root.mode = 3;
                 root.refresh();
@@ -376,6 +386,7 @@ export component ColorPicker inherits FocusScope {
             text: "Hex";
         }
         Input {
+            disabled: root.disabled;
             value <=> root.field-1;
             aria-label: "Hex value";
             submit => {
@@ -396,6 +407,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Red";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-1;
                 aria-label: "Red";
                 submit => {
@@ -410,6 +422,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Green";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-2;
                 aria-label: "Green";
                 submit => {
@@ -424,6 +437,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Blue";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-3;
                 aria-label: "Blue";
                 submit => {
@@ -442,6 +456,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Hue";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-1;
                 aria-label: "Hue";
                 submit => {
@@ -456,6 +471,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Saturation %";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-2;
                 aria-label: "Saturation";
                 submit => {
@@ -470,6 +486,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Lightness %";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-3;
                 aria-label: "Lightness";
                 submit => {
@@ -488,6 +505,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Lightness";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-1;
                 aria-label: "OKLCH lightness";
                 submit => {
@@ -502,6 +520,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Chroma";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-2;
                 aria-label: "OKLCH chroma";
                 submit => {
@@ -516,6 +535,7 @@ export component ColorPicker inherits FocusScope {
                 text: "Hue";
             }
             Input {
+                disabled: root.disabled;
                 value <=> root.field-3;
                 aria-label: "OKLCH hue";
                 submit => {
@@ -538,9 +558,10 @@ export component ColorPicker inherits FocusScope {
             TouchArea {
                 accessible-role: button;
                 accessible-label: ColorMath.color-to-hex(preset);
+                enabled: !root.disabled;
                 clicked => {
                     root.take(preset);
-                    root.changed(root.current);
+                    root.update-value(root.current);
                 }
             }
         }
@@ -555,12 +576,14 @@ export component ColorPicker inherits FocusScope {
 export component ColorField inherits FocusScope {
     // A container with no focus stop of its own: the trigger takes focus.
     enabled: false;
-    // The colour. Two-way: set it from the caller and write it back in `changed`.
+    // The colour. Two-way: set it from the caller and write it back in `update-value`.
     in-out property <color> color;
     in property <[color]> presets;
     // Accessible name of the trigger and of the picker.
-    in property <string> accessible-name;
-    callback changed(color);
+    in property <string> aria-label;
+    // Disables the trigger and the picker.
+    in property <bool> disabled: false;
+    callback update-value(color);
 
     height: Tokens.size-control-md;
     // Hugs its content: the swatch, the gap and the hex button. A layout gives it this width (it was 0 with absolute children).
@@ -591,22 +614,24 @@ export component ColorField inherits FocusScope {
         }
 
         pop := Popover {
-            aria-label: root.accessible-name;
+            aria-label: root.aria-label;
             panel-width: 256px;
 
             // Fills the row: the row is the field's own width, so a fixed width (admin tables) keeps the button full.
             trigger << Button {
                 block: true;
                 label: ColorMath.color-to-hex(root.color);
-                aria-label: root.accessible-name;
+                aria-label: root.aria-label;
+                disabled: root.disabled;
             }
 
             ColorPicker {
                 color <=> root.color;
                 presets: root.presets;
-                accessible-name: root.accessible-name;
-                changed(c) => {
-                    root.changed(c);
+                accessible-name: root.aria-label;
+                disabled: root.disabled;
+                update-value(c) => {
+                    root.update-value(c);
                 }
             }
         }

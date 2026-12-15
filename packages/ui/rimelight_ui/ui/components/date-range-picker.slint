@@ -16,7 +16,7 @@ export component DateRangePicker inherits Rectangle {
     // The range, formatted by the caller (for example "10 Nov 2026 to 20 Nov 2026"). Empty shows the placeholder.
     in property <string> text;
     in property <string> placeholder: "Pick a date range";
-    in property <string> accessible-name;
+    in property <string> aria-label;
     in property <bool> enabled: true;
     // Set by the caller after each pick: true when the range has both ends, so the popover closes.
     in property <bool> range-complete: false;
@@ -33,13 +33,13 @@ export component DateRangePicker inherits Rectangle {
         x: 0px;
         y: 0px;
         width: root.width;
-        aria-label: root.accessible-name;
+        aria-label: root.aria-label;
         panel-width: 320px;
 
         trigger << Button {
             width: parent.width;
             label: root.text == "" ? root.placeholder : root.text;
-            aria-label: root.accessible-name;
+            aria-label: root.aria-label;
             variant: ButtonVariant.outline;
             color: UiPalette.neutral;
             disabled: !(root.enabled);
@@ -51,7 +51,7 @@ export component DateRangePicker inherits Rectangle {
             days: root.days;
             weekday-labels: root.weekday-labels;
             title: root.title;
-            accessible-name: root.accessible-name;
+            accessible-name: root.aria-label;
             focus-index <=> root.focus-index;
             picked(index) => {
                 root.picked(index);

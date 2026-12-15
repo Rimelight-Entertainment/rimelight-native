@@ -2,43 +2,43 @@
 // Slider: its Fluent style colours the track and thumb from FluentPalette, which Tokens cannot reach, and it has no
 // keyboard clamp or step (README, "Slint port" S5).
 //
-// minimum, maximum and step; a single value; a
+// min, max and step; a single value; a
 // disabled slider that still shows its thumb; and an optional value label. Fixed: the thumb snaps to the
 // step while the pointer drags, because the value is snapped on every move, not only when the drag ends.
 //
-// Keyboard: Tab reaches the slider. Left and Down step down by one step, Right and Up step up, Home goes to the minimum
-// and End to the maximum. Every change is clamped to the range and snapped to the step; a key that cannot move the value
-// does not fire `changed`. Disabled: not a Tab stop, and ignores pointer and keys. A pointer press moves the value but does
+// Keyboard: Tab reaches the slider. Left and Down step down by one step, Right and Up step up, Home goes to the min
+// and End to the max. Every change is clamped to the range and snapped to the step; a key that cannot move the value
+// does not fire `update-value`. Disabled: not a Tab stop, and ignores pointer and keys. A pointer press moves the value but does
 // not move keyboard focus, so the focus ring (Tokens.focus-ring) shows only for keyboard focus.
 //
-// Release: `released` fires when a pointer drag ends (the button goes up on the track) and after a key moves the value.
+// Release: `value-commit` fires when a pointer drag ends (the button goes up on the track) and after a key moves the value.
 // It carries the value at that point, for the settings that commit on release (voice gain, speed, zoom).
 //
 // Controlled: by default the slider writes `value` when the user moves it (two-way use, as the zoom in the status bar).
 // Set `controlled` when the caller drives `value` from a binding (playback position, a setting): the slider then leaves
-// the binding alone, and the caller sets its state in `changed`.
+// the binding alone, and the caller sets its state in `update-value`.
 //
 // Looks: `on-stage` is the light-on-dark look for a picture or video stage. `show-range` draws a band on the track from
 // range-start to range-end (in value units), for a trim range.
 //
-// Accessibility: role slider, with the value, minimum, maximum and step.
+// Accessibility: role slider, with the value, min, max and step.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 
 export component Slider inherits Rectangle {
     // The value, two-way. Set it from the caller; it is always clamped and snapped when the user changes it.
     in-out property <float> value: 0;
-    in property <float> minimum: 0;
-    in property <float> maximum: 100;
+    in property <float> min: 0;
+    in property <float> max: 100;
     // Distance between values. A step of 0 or less means any value in the range.
     in property <float> step: 1;
-    in property <bool> enabled: true;
+    in property <bool> disabled: false;
     // Shows the value to the right of the track.
     in property <bool> show-value: false;
     // Text after the value in that label, for example "%".
     in property <string> value-suffix: "";
     // Accessible name of the slider.
-    in property <string> accessible-name;
+    in property <string> aria-label;
     // Forced look for captures: 2 shows the focus ring on the thumb. Real keyboard focus takes precedence.
     in property <int> forced-state: 0;
     // The caller drives `value` from a binding, so the slider does not write it (see the header).
@@ -47,15 +47,15 @@ export component Slider inherits Rectangle {
     in property <bool> on-stage: false;
     // Draws a band on the track from range-start to range-end, in value units (a trim range).
     in property <bool> show-range: false;
-    in property <float> range-start: root.minimum;
-    in property <float> range-end: root.maximum;
+    in property <float> range-start: root.min;
+    in property <float> range-end: root.max;
     in property <color> range-colour: Tokens.accent-default.with-alpha(0.5);
     // True while the FocusScope holds keyboard focus.
     out property <bool> has-focus: fs.has-focus;
     // The new value, after a change.
-    callback changed(float);
+    callback update-value(float);
     // The value when the user lets go: a pointer drag ends, or a key moved the value.
-    callback released(float);
+    callback value-commit(float);
 
     property <length> thumb: Tokens.icon-small;
     property <length> label-w: 40px * Tokens.zoom-factor;
@@ -65,38 +65,45 @@ export component Slider inherits Rectangle {
     property <float> fraction: root.fraction-of(root.value);
     property <float> range-from: root.fraction-of(root.range-start);
     property <float> range-to: root.fraction-of(root.range-end);
-    property <color> fill-colour: root.enabled ? Tokens.accent-default : Tokens.disabled-fill;
-    property <color> rail-colour: root.on-stage ? #FFFFFF40 : root.enabled ? Tokens.border-strong : Tokens.disabled-border;
+    property <color> fill-colour: !root.disabled ? Tokens.accent-default : Tokens.disabled-fill;
+    property <color> rail-colour: root.on-stage ? #FFFFFF40 : !root.disabled ? Tokens.border-strong : Tokens.disabled-border;
     property <color> thumb-colour: root.on-stage ? #FFFFFF : Tokens.surface-raised;
+
+    // Builtin min() and max() are shadowed by the min and max properties, so the clamps are written out.
+    function clamp01(f: float) -> float {
+        return f < 0 ? 0 : (f > 1 ? 1 : f);
+    }
+    // The track length the rail, fill and thumb travel along (never negative).
+    property <length> track-span: root.track-w - root.thumb > 0px ? root.track-w - root.thumb : 0px;
 
     // Position of `v` in the range, 0 to 1.
     function fraction-of(v: float) -> float {
-        return root.maximum > root.minimum ? max(0, min(1, (v - root.minimum) / (root.maximum - root.minimum))) : 0;
+        return root.max > root.min ? root.clamp01((v - root.min) / (root.max - root.min)) : 0;
     }
 
     // The nearest step to `v` inside the range (or `v` clamped when there is no step).
     function snap(v: float) -> float {
-        let stepped = root.step > 0 ? root.minimum + round((v - root.minimum) / root.step) * root.step : v;
-        return max(root.minimum, min(root.maximum, stepped));
+        let stepped = root.step > 0 ? root.min + round((v - root.min) / root.step) * root.step : v;
+        return stepped < root.min ? root.min : (stepped > root.max ? root.max : stepped);
     }
 
     // Moves to `v` (snapped). Returns true when the value changed.
     function set-value(v: float) -> bool {
         let next = root.snap(v);
-        if (!root.enabled || next == root.value) {
+        if (root.disabled || next == root.value) {
             return false;
         }
         if (!root.controlled) {
             root.value = next;
         }
-        root.changed(next);
+        root.update-value(next);
         return true;
     }
 
     // A key move: changes the value and, when it did, reports the release.
     function set-by-key(v: float) {
         if (root.set-value(v)) {
-            root.released(root.value);
+            root.value-commit(root.value);
         }
     }
 
@@ -104,17 +111,17 @@ export component Slider inherits Rectangle {
     function set-from-x(x: length) {
         let span = root.track-w - root.thumb;
         if (span > 0) {
-            let f = max(0, min(1, (x - root.thumb / 2) / span));
-            root.set-value(root.minimum + f * (root.maximum - root.minimum));
+            let f = root.clamp01((x - root.thumb / 2) / span);
+            root.set-value(root.min + f * (root.max - root.min));
         }
     }
 
     accessible-role: slider;
-    accessible-label: root.accessible-name;
-    accessible-enabled: root.enabled;
+    accessible-label: root.aria-label;
+    accessible-enabled: !root.disabled;
     accessible-value: "\{root.value}";
-    accessible-value-minimum: root.minimum;
-    accessible-value-maximum: root.maximum;
+    accessible-value-minimum: root.min;
+    accessible-value-maximum: root.max;
     accessible-value-step: root.step;
 
     min-width: 120px * Tokens.zoom-factor;
@@ -126,7 +133,7 @@ export component Slider inherits Rectangle {
     // The rail, and the range band (when shown), and the filled part from the start to the thumb centre.
     rail := Rectangle {
         x: root.thumb / 2;
-        width: max(0px, root.track-w - root.thumb);
+        width: root.track-span;
         height: Tokens.size-progress-height;
         y: (parent.height - self.height) / 2;
         border-radius: Tokens.radius-pill;
@@ -134,8 +141,8 @@ export component Slider inherits Rectangle {
     }
     range-band := Rectangle {
         visible: root.show-range;
-        x: root.thumb / 2 + max(0px, root.track-w - root.thumb) * root.range-from;
-        width: max(0px, root.track-w - root.thumb) * max(0, root.range-to - root.range-from);
+        x: root.thumb / 2 + root.track-span * root.range-from;
+        width: root.track-span * (root.range-to > root.range-from ? root.range-to - root.range-from : 0);
         y: (parent.height - self.height) / 2;
         height: 8px;
         border-radius: Tokens.radius-pill;
@@ -143,7 +150,7 @@ export component Slider inherits Rectangle {
     }
     fill := Rectangle {
         x: root.thumb / 2;
-        width: max(0px, root.track-w - root.thumb) * root.fraction;
+        width: root.track-span * root.fraction;
         height: Tokens.size-progress-height;
         y: (parent.height - self.height) / 2;
         border-radius: Tokens.radius-pill;
@@ -155,7 +162,7 @@ export component Slider inherits Rectangle {
         width: root.thumb;
         height: root.thumb;
         y: (parent.height - self.height) / 2;
-        x: max(0px, root.track-w - root.thumb) * root.fraction;
+        x: root.track-span * root.fraction;
         border-radius: Tokens.radius-pill;
         background: root.thumb-colour;
         border-width: root.on-stage ? 0px : 2px;
@@ -176,13 +183,13 @@ export component Slider inherits Rectangle {
 
     value-label := Text {
         visible: root.show-value;
-        // Starts space-2 past the track edge. At the maximum the thumb's right edge is at the track edge, so the gap to the
+        // Starts space-2 past the track edge. At the max the thumb's right edge is at the track edge, so the gap to the
         // thumb is space-2 at every value (it was zero before: the label started half a thumb inside the track).
         x: root.track-w + Tokens.space-2;
         width: root.label-w;
         height: parent.height;
         text: "\{root.value}\{root.value-suffix}";
-        color: root.on-stage ? #FFFFFF : root.enabled ? Tokens.text-primary : Tokens.disabled-text;
+        color: root.on-stage ? #FFFFFF : !root.disabled ? Tokens.text-primary : Tokens.disabled-text;
         font-family: Type.label.family;
         font-size: Type.label.size;
         font-weight: Type.label.weight;
@@ -197,13 +204,13 @@ export component Slider inherits Rectangle {
         x: 0px;
         width: root.track-w;
         height: parent.height;
-        enabled: root.enabled;
+        enabled: !root.disabled;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 root.set-from-x(self.mouse-x);
             }
             if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
-                root.released(root.value);
+                root.value-commit(root.value);
             }
         }
         moved => {
@@ -214,7 +221,7 @@ export component Slider inherits Rectangle {
     }
 
     fs := FocusScope {
-        enabled: root.enabled;
+        enabled: !root.disabled;
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
@@ -226,11 +233,11 @@ export component Slider inherits Rectangle {
                 return accept;
             }
             if (event.text == Key.Home) {
-                root.set-by-key(root.minimum);
+                root.set-by-key(root.min);
                 return accept;
             }
             if (event.text == Key.End) {
-                root.set-by-key(root.maximum);
+                root.set-by-key(root.max);
                 return accept;
             }
             return reject;

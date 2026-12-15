@@ -30,17 +30,19 @@ import { SelectNav, SelectRow } from "select.slint";
 export component InputMenu inherits Rectangle {
     // The value of the chosen option, two-way. Empty means nothing is chosen.
     in-out property <string> value;
-    in property <[SelectItem]> options;
+    // The choices, in order (spec `items`).
+    in property <[SelectItem]> items;
     // Shown on the trigger while nothing is chosen.
     in property <string> placeholder: "Select an option";
     // Placeholder of the filter field at the top of the menu.
     in property <string> filter-placeholder: "Search";
     // Shown in the menu when the filter matches nothing. The caller supplies the words.
     in property <string> no-results-text: "No results";
-    // Accessible name of the control. Required when no visible label sits next to it.
-    in property <string> accessible-name;
+    // Accessible name of the control (spec `ariaLabel`). Required when no visible label sits next to it.
+    in property <string> aria-label;
     in property <Size> size: Size.md;
-    in property <bool> enabled: true;
+    // Blocks interaction (spec `disabled`).
+    in property <bool> disabled: false;
     in property <bool> invalid: false;
     // Largest number of result rows the menu shows before it scrolls.
     in property <int> max-visible: 8;
@@ -62,18 +64,22 @@ export component InputMenu inherits Rectangle {
     // Number of options that match the filter now. Read by tests.
     out property <int> result-count: root.shown.length;
 
-    callback changed(string);
+    // Fires when the chosen value changes (spec `updateValue`).
+    callback update-value(string);
+    // Fires as the filter text changes (spec `updateQuery`).
+    callback update-query(string);
     callback opened();
     callback closed();
 
-    property <bool> hovered: (hover-area.has-hover && root.enabled) || root.forced-state == 1;
+    property <bool> hovered: (hover-area.has-hover && !root.disabled) || root.forced-state == 1;
     property <bool> focused: fs.has-focus || root.forced-state == 2;
     // True when the press now being released began with the menu open (see Select).
     property <bool> pressed-open: false;
 
     // The filter text, two-way with the filter field in the menu. It lives here because a PopupWindow's children cannot be
     // reached from outside it (Slint: "Cannot access property or callback inside of a PopupWindow").
-    property <string> query;
+    // Spec `query`: controlled with update-query.
+    in-out property <string> query;
     // Counts up each time the menu opens, so the filter field (inside the popup) takes keyboard focus.
     property <int> focus-tick: 0;
 
@@ -83,7 +89,7 @@ export component InputMenu inherits Rectangle {
     property <[SelectItem]> shown: [];
 
     function refresh-shown() {
-        root.shown = SelectNav.filter-options(root.options, root.query);
+        root.shown = SelectNav.filter-options(root.items, root.query);
     }
 
     property <length> control-height: root.size == Size.sm
@@ -97,12 +103,12 @@ export component InputMenu inherits Rectangle {
             : Type.body);
     property <length> text-size: root.text-style.size;
     property <length> icon-size: root.size == Size.lg ? Tokens.icon-medium : Tokens.icon-small;
-    property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
-    property <color> muted: root.enabled ? Tokens.text-muted : Tokens.disabled-text;
+    property <color> fg: !root.disabled ? Tokens.text-primary : Tokens.disabled-text;
+    property <color> muted: !root.disabled ? Tokens.text-muted : Tokens.disabled-text;
 
-    property <bool> has-choice: SelectNav.index-of(root.options, root.value) >= 0;
-    property <string> shown-label: root.has-choice ? root.options[SelectNav.index-of(root.options, root.value)].label : "";
-    property <string> shown-icon: root.has-choice ? root.options[SelectNav.index-of(root.options, root.value)].icon : "check";
+    property <bool> has-choice: SelectNav.index-of(root.items, root.value) >= 0;
+    property <string> shown-label: root.has-choice ? root.items[SelectNav.index-of(root.items, root.value)].label : "";
+    property <string> shown-icon: root.has-choice ? root.items[SelectNav.index-of(root.items, root.value)].icon : "check";
 
     // The menu: the filter field, then the result rows (or the no-results line), with a little padding.
     property <length> heading-h: Tokens.size-menu-row-height * 0.75;
@@ -116,7 +122,7 @@ export component InputMenu inherits Rectangle {
         && root.absolute-position.y - Tokens.space-1 - root.menu-h >= 0px;
 
     function open-menu() {
-        if (root.enabled && root.options.length > 0 && !popup.is-open) {
+        if (!root.disabled && root.items.length > 0 && !popup.is-open) {
             root.query = root.forced-filter;
             root.refresh-shown();
             let chosen = SelectNav.index-of(root.shown, root.value);
@@ -140,7 +146,7 @@ export component InputMenu inherits Rectangle {
     function choose(i: int) {
         if (i >= 0 && i < root.shown.length && !root.shown[i].disabled) {
             root.value = root.shown[i].value;
-            root.changed(root.value);
+            root.update-value(root.value);
         }
     }
 
@@ -173,14 +179,14 @@ export component InputMenu inherits Rectangle {
     }
 
     accessible-role: combobox;
-    accessible-label: root.accessible-name;
+    accessible-label: root.aria-label;
     accessible-value: root.shown-label;
-    accessible-enabled: root.enabled;
+    accessible-enabled: !root.disabled;
     accessible-expandable: true;
     accessible-expanded: popup.is-open;
     accessible-action-default => { root.open-menu(); }
 
-    changed options => {
+    changed items => {
         root.refresh-shown();
     }
 
@@ -196,19 +202,19 @@ export component InputMenu inherits Rectangle {
     min-width: 160px;
     horizontal-stretch: 1;
     border-radius: Tokens.radius-control;
-    background: !root.enabled ? Tokens.disabled-surface : Tokens.surface-raised;
+    background: root.disabled ? Tokens.disabled-surface : Tokens.surface-raised;
     border-width: root.focused ? 2px : 1px;
     border-color: root.focused ? Tokens.focus-ring
         : (root.invalid ? Tokens.status-danger-border
-        : (!root.enabled ? Tokens.disabled-border
+        : (root.disabled ? Tokens.disabled-border
         : (root.hovered || popup.is-open ? Tokens.border-strong : Tokens.border-subtle)));
 
     // The trigger's pointer area: a press opens the menu, which moves focus into the filter.
     hover-area := TouchArea {
         x: 0px;
         y: 0px;
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.not-allowed;
+        enabled: !root.disabled;
+        mouse-cursor: root.disabled ? MouseCursor.not-allowed : MouseCursor.pointer;
         pointer-event(pe) => {
             if (pe.kind == PointerEventKind.down) {
                 root.pressed-open = popup.is-open;
@@ -267,9 +273,9 @@ export component InputMenu inherits Rectangle {
     fs := FocusScope {
         // The trigger takes focus in its own click handler (hover-area), so the scope itself must not swallow the press.
         focus-on-click: false;
-        enabled: root.enabled;
+        enabled: !root.disabled;
         key-pressed(event) => {
-            if (!root.enabled) {
+            if (root.disabled) {
                 return reject;
             }
             // The menu is closed here: the trigger is the focus stop, and these keys open it.
@@ -300,7 +306,7 @@ export component InputMenu inherits Rectangle {
             drop-shadow-blur: Tokens.shadow-overlay-blur;
             clip: true;
             accessible-role: list;
-            accessible-label: root.accessible-name + " options";
+            accessible-label: root.aria-label + " options";
 
             // Captures the list keys before the filter's text field sees them. Declared as an ancestor of the field.
             kb := FocusScope {
@@ -342,9 +348,10 @@ export component InputMenu inherits Rectangle {
                         size: Size.sm;
                         leading-icon: "search";
                         placeholder: root.filter-placeholder;
-                        aria-label: root.accessible-name + " filter";
+                        aria-label: root.aria-label + " filter";
                         value <=> root.query;
                         update-value(text) => {
+                            root.update-query(text);
                             // A new filter starts the highlight at the first result again.
                             root.refresh-shown();
                             root.highlight = SelectNav.next-enabled(root.shown, -1, 1);

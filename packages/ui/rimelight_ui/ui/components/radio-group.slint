@@ -19,7 +19,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 
-export struct RadioOption {
+export struct RadioItem {
     value: string,
     label: string,
     disabled: bool,
@@ -112,20 +112,20 @@ component RadioRow inherits Rectangle {
 export component RadioGroup inherits Rectangle {
     // The value of the selected option, two-way. Empty means no option is selected.
     in-out property <string> value;
-    in property <[RadioOption]> options;
+    in property <[RadioItem]> items;
     in property <RadioOrientation> orientation: RadioOrientation.vertical;
-    // false disables every option and the group is not a Tab stop.
-    in property <bool> enabled: true;
+    // true disables every option and the group is not a Tab stop.
+    in property <bool> disabled: false;
     // Red dots and borders, for an error. Inside a Field, the caller passes `field.invalid || own-flag`.
     in property <bool> invalid: false;
     // Accessible name of the group.
-    in property <string> accessible-name;
+    in property <string> aria-label;
     // Forced look for captures: 2 shows the focus ring on the focus option. Real keyboard focus takes precedence.
     in property <int> forced-state: 0;
     // True while the group holds keyboard focus.
     out property <bool> has-focus: fs.has-focus;
     // Fires with the new value when the selection changes (by click or arrow key).
-    callback changed(string);
+    callback update-value(string);
 
     property <bool> ring-on: fs.has-focus || root.forced-state == 2;
     // The option selected by value, or -1.
@@ -134,12 +134,12 @@ export component RadioGroup inherits Rectangle {
     property <int> focus-index: root.selected-index >= 0 ? root.selected-index : root.first-enabled();
 
     function option-enabled(k: int) -> bool {
-        return root.enabled && !root.options[k].disabled;
+        return !root.disabled && !root.items[k].disabled;
     }
 
     // Maps an index that may be out of range by one step in either direction onto 0 .. length - 1.
     function wrap-index(x: int) -> int {
-        let n = root.options.length;
+        let n = root.items.length;
         if (x < 0) {
             return x + n;
         }
@@ -151,167 +151,167 @@ export component RadioGroup inherits Rectangle {
 
     // The next enabled option from `start` in direction `dir` (1 or -1), wrapping; -1 when no other option is enabled.
     function index-of-value() -> int {
-        if (root.options.length > 0) {
-            if (root.options[0].value == root.value) { return 0; }
+        if (root.items.length > 0) {
+            if (root.items[0].value == root.value) { return 0; }
         }
-        if (root.options.length > 1) {
-            if (root.options[1].value == root.value) { return 1; }
+        if (root.items.length > 1) {
+            if (root.items[1].value == root.value) { return 1; }
         }
-        if (root.options.length > 2) {
-            if (root.options[2].value == root.value) { return 2; }
+        if (root.items.length > 2) {
+            if (root.items[2].value == root.value) { return 2; }
         }
-        if (root.options.length > 3) {
-            if (root.options[3].value == root.value) { return 3; }
+        if (root.items.length > 3) {
+            if (root.items[3].value == root.value) { return 3; }
         }
-        if (root.options.length > 4) {
-            if (root.options[4].value == root.value) { return 4; }
+        if (root.items.length > 4) {
+            if (root.items[4].value == root.value) { return 4; }
         }
-        if (root.options.length > 5) {
-            if (root.options[5].value == root.value) { return 5; }
+        if (root.items.length > 5) {
+            if (root.items[5].value == root.value) { return 5; }
         }
-        if (root.options.length > 6) {
-            if (root.options[6].value == root.value) { return 6; }
+        if (root.items.length > 6) {
+            if (root.items[6].value == root.value) { return 6; }
         }
-        if (root.options.length > 7) {
-            if (root.options[7].value == root.value) { return 7; }
+        if (root.items.length > 7) {
+            if (root.items[7].value == root.value) { return 7; }
         }
-        if (root.options.length > 8) {
-            if (root.options[8].value == root.value) { return 8; }
+        if (root.items.length > 8) {
+            if (root.items[8].value == root.value) { return 8; }
         }
-        if (root.options.length > 9) {
-            if (root.options[9].value == root.value) { return 9; }
+        if (root.items.length > 9) {
+            if (root.items[9].value == root.value) { return 9; }
         }
-        if (root.options.length > 10) {
-            if (root.options[10].value == root.value) { return 10; }
+        if (root.items.length > 10) {
+            if (root.items[10].value == root.value) { return 10; }
         }
-        if (root.options.length > 11) {
-            if (root.options[11].value == root.value) { return 11; }
+        if (root.items.length > 11) {
+            if (root.items[11].value == root.value) { return 11; }
         }
-        if (root.options.length > 12) {
-            if (root.options[12].value == root.value) { return 12; }
+        if (root.items.length > 12) {
+            if (root.items[12].value == root.value) { return 12; }
         }
-        if (root.options.length > 13) {
-            if (root.options[13].value == root.value) { return 13; }
+        if (root.items.length > 13) {
+            if (root.items[13].value == root.value) { return 13; }
         }
-        if (root.options.length > 14) {
-            if (root.options[14].value == root.value) { return 14; }
+        if (root.items.length > 14) {
+            if (root.items[14].value == root.value) { return 14; }
         }
-        if (root.options.length > 15) {
-            if (root.options[15].value == root.value) { return 15; }
+        if (root.items.length > 15) {
+            if (root.items[15].value == root.value) { return 15; }
         }
         return -1;
     }
 
     function first-enabled() -> int {
-        if (root.options.length > 0) {
+        if (root.items.length > 0) {
             if (root.option-enabled(0)) { return 0; }
         }
-        if (root.options.length > 1) {
+        if (root.items.length > 1) {
             if (root.option-enabled(1)) { return 1; }
         }
-        if (root.options.length > 2) {
+        if (root.items.length > 2) {
             if (root.option-enabled(2)) { return 2; }
         }
-        if (root.options.length > 3) {
+        if (root.items.length > 3) {
             if (root.option-enabled(3)) { return 3; }
         }
-        if (root.options.length > 4) {
+        if (root.items.length > 4) {
             if (root.option-enabled(4)) { return 4; }
         }
-        if (root.options.length > 5) {
+        if (root.items.length > 5) {
             if (root.option-enabled(5)) { return 5; }
         }
-        if (root.options.length > 6) {
+        if (root.items.length > 6) {
             if (root.option-enabled(6)) { return 6; }
         }
-        if (root.options.length > 7) {
+        if (root.items.length > 7) {
             if (root.option-enabled(7)) { return 7; }
         }
-        if (root.options.length > 8) {
+        if (root.items.length > 8) {
             if (root.option-enabled(8)) { return 8; }
         }
-        if (root.options.length > 9) {
+        if (root.items.length > 9) {
             if (root.option-enabled(9)) { return 9; }
         }
-        if (root.options.length > 10) {
+        if (root.items.length > 10) {
             if (root.option-enabled(10)) { return 10; }
         }
-        if (root.options.length > 11) {
+        if (root.items.length > 11) {
             if (root.option-enabled(11)) { return 11; }
         }
-        if (root.options.length > 12) {
+        if (root.items.length > 12) {
             if (root.option-enabled(12)) { return 12; }
         }
-        if (root.options.length > 13) {
+        if (root.items.length > 13) {
             if (root.option-enabled(13)) { return 13; }
         }
-        if (root.options.length > 14) {
+        if (root.items.length > 14) {
             if (root.option-enabled(14)) { return 14; }
         }
-        if (root.options.length > 15) {
+        if (root.items.length > 15) {
             if (root.option-enabled(15)) { return 15; }
         }
         return -1;
     }
 
     function next-enabled(start: int, dir: int) -> int {
-        if (root.options.length > 1) {
+        if (root.items.length > 1) {
             let k = root.wrap-index(start + 1 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 2) {
+        if (root.items.length > 2) {
             let k = root.wrap-index(start + 2 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 3) {
+        if (root.items.length > 3) {
             let k = root.wrap-index(start + 3 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 4) {
+        if (root.items.length > 4) {
             let k = root.wrap-index(start + 4 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 5) {
+        if (root.items.length > 5) {
             let k = root.wrap-index(start + 5 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 6) {
+        if (root.items.length > 6) {
             let k = root.wrap-index(start + 6 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 7) {
+        if (root.items.length > 7) {
             let k = root.wrap-index(start + 7 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 8) {
+        if (root.items.length > 8) {
             let k = root.wrap-index(start + 8 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 9) {
+        if (root.items.length > 9) {
             let k = root.wrap-index(start + 9 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 10) {
+        if (root.items.length > 10) {
             let k = root.wrap-index(start + 10 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 11) {
+        if (root.items.length > 11) {
             let k = root.wrap-index(start + 11 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 12) {
+        if (root.items.length > 12) {
             let k = root.wrap-index(start + 12 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 13) {
+        if (root.items.length > 13) {
             let k = root.wrap-index(start + 13 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 14) {
+        if (root.items.length > 14) {
             let k = root.wrap-index(start + 14 * dir);
             if (root.option-enabled(k)) { return k; }
         }
-        if (root.options.length > 15) {
+        if (root.items.length > 15) {
             let k = root.wrap-index(start + 15 * dir);
             if (root.option-enabled(k)) { return k; }
         }
@@ -320,8 +320,8 @@ export component RadioGroup inherits Rectangle {
 
     function pick(i: int) {
         if (root.option-enabled(i)) {
-            root.value = root.options[i].value;
-            root.changed(root.value);
+            root.value = root.items[i].value;
+            root.update-value(root.value);
         }
     }
 
@@ -331,7 +331,7 @@ export component RadioGroup inherits Rectangle {
     }
 
     function move(dir: int) {
-        if (root.enabled && root.options.length > 0) {
+        if (!root.disabled && root.items.length > 0) {
             if (root.selected-index < 0) {
                 if (root.focus-index >= 0) {
                     root.pick(root.focus-index);
@@ -346,12 +346,12 @@ export component RadioGroup inherits Rectangle {
     }
 
     accessible-role: radio-group;
-    accessible-label: root.accessible-name;
-    accessible-enabled: root.enabled;
+    accessible-label: root.aria-label;
+    accessible-enabled: !root.disabled;
 
     // Height: rows are 28 px, with the group's spacing between them for a vertical group.
     height: root.orientation == RadioOrientation.vertical
-        ? root.options.length * Tokens.size-control-sm + max(0, root.options.length - 1) * Tokens.space-2
+        ? root.items.length * Tokens.size-control-sm + max(0, root.items.length - 1) * Tokens.space-2
         : Tokens.size-control-sm;
     min-width: 120px;
     horizontal-stretch: 1;
@@ -361,10 +361,10 @@ export component RadioGroup inherits Rectangle {
         height: parent.height;
         spacing: Tokens.space-2;
         alignment: start;
-        for opt[i] in root.options : RadioRow {
+        for opt[i] in root.items : RadioRow {
             label: opt.label;
             selected: root.selected-index == i;
-            off: !root.enabled || opt.disabled;
+            off: root.disabled || opt.disabled;
             invalid: root.invalid;
             focused: root.ring-on && root.focus-index == i;
             picked => { root.pick(i); }
@@ -376,10 +376,10 @@ export component RadioGroup inherits Rectangle {
         height: parent.height;
         spacing: Tokens.space-4;
         alignment: start;
-        for opt[i] in root.options : RadioRow {
+        for opt[i] in root.items : RadioRow {
             label: opt.label;
             selected: root.selected-index == i;
-            off: !root.enabled || opt.disabled;
+            off: root.disabled || opt.disabled;
             invalid: root.invalid;
             focused: root.ring-on && root.focus-index == i;
             picked => { root.pick(i); }
@@ -388,7 +388,7 @@ export component RadioGroup inherits Rectangle {
 
     // The one Tab stop of the group. It has no size: it only takes focus and keys.
     fs := FocusScope {
-        enabled: root.enabled;
+        enabled: !root.disabled;
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.DownArrow || event.text == Key.RightArrow) {

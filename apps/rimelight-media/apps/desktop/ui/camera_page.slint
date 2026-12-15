@@ -48,15 +48,15 @@ export component CameraPage inherits Rectangle {
                 Slider {
                     on-stage: false;
                     controlled: true;
-                    minimum: 0;
-                    maximum: 1;
+                    min: 0;
+                    max: 1;
                     step: 0;
                     width: 120px;
                     value: Camera.timer-index / 3;
-                    changed(v) => {
+                    update-value(v) => {
                         if !Camera.video-mode && Camera.countdown == 0 { Camera.set-timer(round(v * 3)); }
                     }
-                    released(v) => {
+                    value-commit(v) => {
                         if !Camera.video-mode && Camera.countdown == 0 { Camera.set-timer(round(v * 3)); }
                     }
                 }

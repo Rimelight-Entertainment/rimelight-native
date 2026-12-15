@@ -286,7 +286,7 @@ export component ContentCollectionsPage inherits Rectangle {
                     description: "Shown next to pages of this type.";
                     IconPicker {
                         value: ContentCollectionsState.icon;
-                        accessible-name: "Icon";
+                        aria-label: "Icon";
                         icons: ContentCollectionsState.icon-options;
                         search(text) => { ContentCollectionsState.icon-search(text); }
                         picked(name) => { ContentCollectionsState.form-field(-1, "icon", name); }
@@ -305,8 +305,8 @@ export component ContentCollectionsPage inherits Rectangle {
                             click => { ContentCollectionsState.form-field(-1, "color", "#3b82f6"); }}
                         if ContentCollectionsState.color != "": ColorField {
                             color: ColorHex.parse-hex(ContentCollectionsState.color);
-                            accessible-name: "Colour";
-                            changed(c) => { ContentCollectionsState.form-field(-1, "color", ColorMath.color-to-hex(c)); }
+                            aria-label: "Colour";
+                            update-value(c) => { ContentCollectionsState.form-field(-1, "color", ColorMath.color-to-hex(c)); }
                         }
                         if ContentCollectionsState.color != "": Button {
                             icon: "x";
@@ -333,7 +333,7 @@ export component ContentCollectionsPage inherits Rectangle {
                             options: ContentCollectionsState.taxonomy-options;
                             summary: ContentCollectionsState.taxonomy-summary;
                             placeholder: "None";
-                            accessible-name: "Taxonomies";
+                            aria-label: "Taxonomies";
                             toggled(name) => { ContentCollectionsState.form-field(-1, "taxonomy", name); }
                         }
                     }

@@ -1,5 +1,5 @@
 // InputNumber (S5): a numeric field on Slint's TextInput, with labelled decrement and increment
-// buttons. minimum, maximum and step,
+// buttons. min, max and step,
 // Up and Down step the value, and the value is clamped on Enter and on focus loss.
 //
 // Editing: TextInput does the caret, selection, clipboard, undo and IME. A key is rejected when the text would no longer be
@@ -20,16 +20,18 @@ import { InputFocus } from "input-focus.slint";
 export component InputNumber inherits Rectangle {
     // The number. Changing it from outside updates the text too (see `init` and the sync below).
     in-out property <float> value: 0;
-    in property <float> minimum: -1000000;
-    in property <float> maximum: 1000000;
+    in property <float> min: -1000000;
+    in property <float> max: 1000000;
     in property <float> step: 1;
-    in property <string> accessible-name;
+    in property <string> aria-label;
+    // Hint shown while the field is empty.
+    in property <string> placeholder;
     // Caller-supplied words for the buttons.
     in property <string> increase-label: "Increase";
     in property <string> decrease-label: "Decrease";
     in property <Size> size: Size.md;
-    in property <bool> enabled: true;
-    in property <bool> read-only: false;
+    in property <bool> disabled: false;
+    in property <bool> readonly: false;
     in property <bool> invalid: false;
     // Forced look for captures: 0 none, 1 hover, 2 focus ring.
     in property <int> forced-state: 0;
@@ -37,31 +39,35 @@ export component InputNumber inherits Rectangle {
     in-out property <string> text;
     out property <bool> has-focus: ti.has-focus;
 
-    callback changed(float);
+    callback update-value(float);
+    // Fire when the field gains and loses keyboard focus.
+    callback focused();
+    callback blurred();
 
     property <string> last-good: "";
-    property <bool> editable: root.enabled && !root.read-only;
-    property <bool> hovered: (hover-area.has-hover && root.enabled && !root.read-only) || root.forced-state == 1;
-    property <bool> focused: ti.has-focus || root.forced-state == 2;
-    property <color> fg: root.enabled ? Tokens.text-primary : Tokens.disabled-text;
-    property <color> muted: root.enabled ? Tokens.text-muted : Tokens.disabled-text;
-    property <length> control-height: root.size == Size.sm
+    property <bool> editable: !root.disabled && !root.readonly;
+    property <bool> hovered: (hover-area.has-hover && !root.disabled && !root.readonly) || root.forced-state == 1;
+    property <bool> frame-focused: ti.has-focus || root.forced-state == 2;
+    property <color> fg: !root.disabled ? Tokens.text-primary : Tokens.disabled-text;
+    property <color> muted: !root.disabled ? Tokens.text-muted : Tokens.disabled-text;
+    property <length> control-height: root.size == Size.xs || root.size == Size.sm
         ? Tokens.size-control-sm
-        : (root.size == Size.lg ? Tokens.size-control-lg : Tokens.size-control-md);
+        : (root.size == Size.lg ? Tokens.size-control-lg
+        : (root.size == Size.xl ? Tokens.size-control-xl : Tokens.size-control-md));
     property <length> icon-size: root.size == Size.lg ? Tokens.icon-medium : Tokens.icon-small;
 
     function clamp-value(v: float) -> float {
-        return max(root.minimum, min(root.maximum, v));
+        return v < root.min ? root.min : (v > root.max ? root.max : v);
     }
 
-    // Stores `v` clamped, and shows it. Fires `changed` only when the value moves.
+    // Stores `v` clamped, and shows it. Fires `update-value` only when the value moves.
     function commit(v: float) {
         let next = root.clamp-value(v);
         root.text = "\{next}";
         root.last-good = root.text;
         if (next != root.value) {
             root.value = next;
-            root.changed(next);
+            root.update-value(next);
         }
     }
 
@@ -96,8 +102,8 @@ export component InputNumber inherits Rectangle {
     public function test-step(direction: float) { root.step-by(direction); }
 
     accessible-role: spinbox;
-    accessible-label: root.accessible-name;
-    accessible-enabled: root.enabled;
+    accessible-label: root.aria-label;
+    accessible-enabled: !root.disabled;
     accessible-value: root.text;
     forward-focus: ti;
 
@@ -105,16 +111,16 @@ export component InputNumber inherits Rectangle {
     min-width: 120px;
     horizontal-stretch: 1;
     border-radius: Tokens.radius-control;
-    background: !root.enabled ? Tokens.disabled-surface : Tokens.surface-raised;
-    border-width: root.focused ? 2px : 1px;
-    border-color: root.focused ? Tokens.focus-ring
+    background: root.disabled ? Tokens.disabled-surface : Tokens.surface-raised;
+    border-width: root.frame-focused ? 2px : 1px;
+    border-color: root.frame-focused ? Tokens.focus-ring
         : (root.invalid ? Tokens.status-danger-border
-        : (!root.enabled ? Tokens.disabled-border
+        : (root.disabled ? Tokens.disabled-border
         : (root.hovered ? Tokens.border-strong : Tokens.border-subtle)));
 
     // Behind the children: a click on the frame, including the empty part past the text, focuses the field.
     hover-area := TouchArea {
-        mouse-cursor: root.enabled ? MouseCursor.text : MouseCursor.not-allowed;
+        mouse-cursor: !root.disabled ? MouseCursor.text : MouseCursor.not-allowed;
         clicked => { ti.focus(); }
     }
 
@@ -140,7 +146,7 @@ export component InputNumber inherits Rectangle {
                 selection-background-color: Tokens.accent-fill;
                 selection-foreground-color: Tokens.text-on-accent;
                 read-only: !root.editable;
-                enabled: root.enabled;
+                enabled: !root.disabled;
                 accessible-role: none;
 
                 key-pressed(event) => {
@@ -168,13 +174,27 @@ export component InputNumber inherits Rectangle {
                     root.commit-text();
                 }
             }
+
+            // The placeholder: shown only while the field is empty.
+            Text {
+                visible: root.text == "";
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: Type.body.weight;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
         }
 
         InputAction {
             label: root.decrease-label;
             icon: Icons.minus;
             ink: root.muted;
-            enabled: root.enabled && !root.read-only;
+            enabled: !root.disabled && !root.readonly;
             icon-size: root.icon-size;
             activated => { root.step-by(-1); }
         }
@@ -183,7 +203,7 @@ export component InputNumber inherits Rectangle {
             label: root.increase-label;
             icon: Icons.plus;
             ink: root.muted;
-            enabled: root.enabled && !root.read-only;
+            enabled: !root.disabled && !root.readonly;
             icon-size: root.icon-size;
             activated => { root.step-by(1); }
         }
@@ -194,6 +214,9 @@ export component InputNumber inherits Rectangle {
         InputFocus.focused-count += self.has-focus ? 1 : -1;
         if (!ti.has-focus) {
             root.commit-text();
+            root.blurred();
+        } else {
+            root.focused();
         }
     }
 }

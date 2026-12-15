@@ -26,19 +26,19 @@ export component ComboForm inherits Window {
 
     VerticalLayout {
         combo := InputMenu {
-            accessible-name: "Fruit";
+            aria-label: "Fruit";
             placeholder: "Pick a fruit";
             filter-placeholder: "Search fruit";
             no-results-text: "No fruit matches";
             value <=> root.value;
-            options: [
+            items: [
                 { value: "apple", label: "Apple", disabled: false, group: "Pome" },
                 { value: "apricot", label: "Apricot", disabled: true, group: "Stone" },
                 { value: "banana", label: "Banana", disabled: false, group: "Tropical" },
                 { value: "blueberry", label: "Blueberry", disabled: false, group: "" },
                 { value: "cherry", label: "Cherry", disabled: true, group: "" },
             ];
-            changed(value) => {
+            update-value(value) => {
                 root.changes += 1;
                 root.last-value = value;
             }

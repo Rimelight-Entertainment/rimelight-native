@@ -2562,11 +2562,11 @@ export component MailDialogs inherits Rectangle {
                             // Controlled: the value follows playback and is never written back. `released` fires only when the
                             // person ends a drag, so playback updates never seek.
                             Slider {
-                                accessible-name: "Seek";
+                                aria-label: "Seek";
                                 controlled: true;
-                                maximum: MailState.preview.duration-ms;
+                                max: MailState.preview.duration-ms;
                                 value: MailState.preview.position-ms;
-                                released(ms) => {
+                                value-commit(ms) => {
                                     MailState.preview-seeked(ms);
                                 }
                             }
@@ -2583,11 +2583,11 @@ export component MailDialogs inherits Rectangle {
                                 vertical-alignment: center;
                             }
                             Slider {
-                                accessible-name: "Volume";
+                                aria-label: "Volume";
                                 controlled: true;
-                                maximum: 1;
+                                max: 1;
                                 value: MailState.preview.volume;
-                                released(v) => {
+                                value-commit(v) => {
                                     MailState.preview-volume-changed(v);
                                 }
                             }

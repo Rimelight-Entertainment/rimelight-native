@@ -2,7 +2,7 @@
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { CheckState } from "@rimelight_design/generated/enums.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
-import { RadioGroup, RadioOption } from "@rimelight_ui/components/radio-group.slint";
+import { RadioGroup, RadioItem } from "@rimelight_ui/components/radio-group.slint";
 
 export component RadioForm inherits Window {
     width: 360px;
@@ -20,14 +20,14 @@ export component RadioForm inherits Window {
     VerticalLayout {
         before := Input { aria-label: "Before"; placeholder: "Before"; }
         group := RadioGroup {
-            accessible-name: "Size";
+            aria-label: "Size";
             value: "alpha";
-            options: [
+            items: [
                 { value: "alpha", label: "Alpha", disabled: false },
                 { value: "beta", label: "Beta", disabled: true },
                 { value: "gamma", label: "Gamma", disabled: false },
             ];
-            changed(value) => {
+            update-value(value) => {
                 root.changes += 1;
                 root.last-value = value;
             }
@@ -102,20 +102,20 @@ export component SliderForm inherits Window {
     VerticalLayout {
         before := Input { aria-label: "Before"; placeholder: "Before"; }
         vol := Slider {
-            accessible-name: "Volume";
-            minimum: 0;
-            maximum: 100;
+            aria-label: "Volume";
+            min: 0;
+            max: 100;
             step: 10;
             value: 40;
-            changed(value) => { root.changes += 1; }
+            update-value(value) => { root.changes += 1; }
         }
         locked := Slider {
-            accessible-name: "Locked";
-            minimum: 0;
-            maximum: 100;
+            aria-label: "Locked";
+            min: 0;
+            max: 100;
             step: 10;
             value: 30;
-            enabled: false;
+            disabled: true;
         }
     }
 }

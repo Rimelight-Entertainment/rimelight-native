@@ -276,14 +276,14 @@ export component ImagePage inherits Rectangle {
                 Slider {
                     on-stage: false;
                     controlled: true;
-                    minimum: 0;
-                    maximum: 1;
+                    min: 0;
+                    max: 1;
                     step: 0;
                     width: parent.width;
                     y: (parent.height - self.height) / 2;
                     value: (Viewer.ink-width - 1) / 39;
-                    changed(v) => { Viewer.ink-width = 1 + v * 39; }
-                    released(v) => { Viewer.ink-width = 1 + v * 39; }
+                    update-value(v) => { Viewer.ink-width = 1 + v * 39; }
+                    value-commit(v) => { Viewer.ink-width = 1 + v * 39; }
                 }
             }
             Text { text: round(Viewer.ink-width) + " px"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
@@ -1024,14 +1024,14 @@ export component ImagePage inherits Rectangle {
                         Slider {
                             on-stage: false;
                             controlled: true;
-                            minimum: 0;
-                            maximum: 1;
+                            min: 0;
+                            max: 1;
                             step: 0;
                             width: parent.width;
                             y: (parent.height - self.height) / 2;
                             value: log(root.cur-scale / 0.02, 2000);
-                            changed(v) => { root.zoom-to(0.02 * pow(2000, v)); }
-                            released(v) => { root.zoom-to(0.02 * pow(2000, v)); }
+                            update-value(v) => { root.zoom-to(0.02 * pow(2000, v)); }
+                            value-commit(v) => { root.zoom-to(0.02 * pow(2000, v)); }
                         }
                     }
                     Text {

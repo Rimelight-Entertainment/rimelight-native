@@ -154,13 +154,13 @@ component SpeedPopup inherits PopupWindow {
             Slider {
                 on-stage: false;
                 controlled: true;
-                minimum: 0;
-                maximum: 1;
+                min: 0;
+                max: 1;
                 step: 0;
                 height: Tokens.size-control-md;
                 value: (Player.speed-value - 0.25) / 2.75;
-                changed(v) => { Player.set-speed(0.25 + v * 2.75); }
-                released(v) => { Player.set-speed(0.25 + v * 2.75); }
+                update-value(v) => { Player.set-speed(0.25 + v * 2.75); }
+                value-commit(v) => { Player.set-speed(0.25 + v * 2.75); }
             }
             HorizontalLayout {
                 spacing: Tokens.space-1;
@@ -530,8 +530,8 @@ export component MediaPage inherits Rectangle {
                         Slider {
                             on-stage: true;
                             controlled: true;
-                            minimum: 0;
-                            maximum: 1;
+                            min: 0;
+                            max: 1;
                             step: 0;
                             range-colour: #FFC14D80;
                             y: root.seek-y;
@@ -542,12 +542,12 @@ export component MediaPage inherits Rectangle {
                             show-range: Player.trim-mode;
                             range-start: Player.trim-start;
                             range-end: Player.trim-end;
-                            changed(v) => {
+                            update-value(v) => {
                                 Player.scrubbing = true;
                                 Player.scrub-pos = v;
                                 Player.seek-preview(v);
                             }
-                            released(v) => {
+                            value-commit(v) => {
                                 Player.seek(v);
                                 Player.scrubbing = false;
                             }
@@ -752,14 +752,14 @@ export component MediaPage inherits Rectangle {
                         Slider {
                             on-stage: true;
                             controlled: true;
-                            minimum: 0;
-                            maximum: 1;
+                            min: 0;
+                            max: 1;
                             step: 0;
                             width: 96px;
                             height: Tokens.size-control-md;
                             value: Player.volume;
-                            changed(v) => { Player.set-volume(v); }
-                            released(v) => { Player.set-volume(v); }
+                            update-value(v) => { Player.set-volume(v); }
+                            value-commit(v) => { Player.set-volume(v); }
                         }
                         ToolDivider { }
                         // Speed: the button opens the flyout (slider and presets).

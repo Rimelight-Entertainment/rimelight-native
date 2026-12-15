@@ -26,13 +26,13 @@ export component TimePicker inherits HorizontalLayout {
     hour-field := InputNumber {
         width: 96px;
         value <=> root.hour;
-        minimum: 0;
-        maximum: 23;
-        accessible-name: root.accessible-name + ", hour";
+        min: 0;
+        max: 23;
+        aria-label: root.accessible-name + ", hour";
         increase-label: "Later hour";
         decrease-label: "Earlier hour";
-        enabled: root.enabled;
-        changed(v) => { root.time-changed(root.hour, root.minute); }
+        disabled: !root.enabled;
+        update-value(v) => { root.time-changed(root.hour, root.minute); }
     }
 
     Text {
@@ -48,12 +48,12 @@ export component TimePicker inherits HorizontalLayout {
     minute-field := InputNumber {
         width: 96px;
         value <=> root.minute;
-        minimum: 0;
-        maximum: 59;
-        accessible-name: root.accessible-name + ", minute";
+        min: 0;
+        max: 59;
+        aria-label: root.accessible-name + ", minute";
         increase-label: "Later minute";
         decrease-label: "Earlier minute";
-        enabled: root.enabled;
-        changed(v) => { root.time-changed(root.hour, root.minute); }
+        disabled: !root.enabled;
+        update-value(v) => { root.time-changed(root.hour, root.minute); }
     }
 }

@@ -1,6 +1,9 @@
-// Tabs (P0.17 batch 2). Content tabs that switch the panel below them. Not the shell TabStrip (tabs.slint), which is for
-// workspace documents and has close and drag. Underline style: the active tab has a 2 px accent line under its label, and
-// the row has a 1 px subtle rule beneath it. The component draws no panel: the caller shows the content for `active`.
+// Tabs. Spec: packages/design/spec/components/Tabs.json (web Tabs). Content tabs that switch the panel below them. Not the
+// shell TabStrip (tabs.slint), which is for workspace documents and has close and drag.
+//
+// Model: `items` is a `[TabItem]`. A tab's `value` is its key; an empty key falls back to the tab's index. `value` is the
+// active key, two-way: an empty value shows the first tab. `update-value` fires on every activation (Enter, Space or click),
+// after `value` is set. Tabs beyond `max-tabs` (when set above 0) are listed in an overflow menu.
 //
 // Keyboard (roving focus): the whole tab list is ONE Tab stop, as RadioGroup is. Tab from before the list lands on the
 // focused tab, which starts on the active one. Right and Left move the focus to the next and previous tab and wrap at the
@@ -8,39 +11,162 @@
 // move the focus, so a focused tab that is not active shows the focus ring alone. A click activates the tab and does not
 // move keyboard focus. The next Tab after the list leaves it.
 //
-// Callbacks. `activated(index)` fires on every activation (Enter, Space or click), including the tab that is already
-// active. `active` is set before the callback runs.
-//
-// Limit: a change of `active` from outside does not move the focus; the focus follows the user's own keys and clicks.
+// Limit: a change of `value` from outside does not move the keyboard focus; the active tab becomes the roving stop only
+// when the tab list is first laid out or when a tab becomes active.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
+import { Icon } from "icon.slint";
 
-export struct ContentTab {
+export struct TabItem {
+    value: string,
     label: string,
+    // Icon name, rendered before the label.
+    icon: string,
+    // Text of the badge, rendered after the label. Empty shows no badge. Numbers are passed as text.
+    badge: string,
+    // Panel content, shown when the tab is active and `panels` is set.
+    content: string,
+    disabled: bool,
+}
+
+export enum TabsVariant { solid, link }
+export enum TabsOrientation { horizontal, vertical }
+
+// One tab of the bar. Not exported: the bar is built from `Tabs`.
+component TabsCell inherits Rectangle {
+    in property <TabItem> entry;
+    in property <int> index;
+    in property <bool> is-active;
+    in property <bool> has-ring;
+    in property <TabsVariant> variant;
+    in property <TabsOrientation> orientation;
+    in property <Size> size;
+
+    property <length> trigger-height: root.size == Size.xs || root.size == Size.sm
+        ? Tokens.size-control-sm
+        : (root.size == Size.lg ? Tokens.size-control-lg
+        : (root.size == Size.xl ? Tokens.size-control-xl : Tokens.size-control-md));
+
+    callback clicked();
+    // Fires when this tab is, or becomes, the active one. The bar moves the roving focus to it.
+    callback became-active(int);
+
+    init => {
+        if (root.is-active) {
+            root.became-active(root.index);
+        }
+    }
+    changed is-active => {
+        if (root.is-active) {
+            root.became-active(root.index);
+        }
+    }
+
+    // A vertical bar stretches each cell across the column; a horizontal bar hugs the label.
+    horizontal-stretch: root.orientation == TabsOrientation.vertical ? 1 : 0;
+    min-width: content.preferred-width;
+    height: root.trigger-height;
+    border-radius: Tokens.radius-control;
+    border-width: root.has-ring ? 2px : 0px;
+    border-color: Tokens.focus-ring;
+    background: root.variant == TabsVariant.solid && root.is-active ? Tokens.surface-raised : transparent;
+    opacity: root.entry.disabled ? 0.5 : 1;
+
+    content := HorizontalLayout {
+        padding-left: Tokens.space-3;
+        padding-right: Tokens.space-3;
+        spacing: Tokens.space-1;
+        alignment: center;
+
+        if root.entry.icon != "" : Icon {
+            name: root.entry.icon;
+            size: root.size;
+        }
+        Text {
+            text: root.entry.label;
+            color: root.is-active ? Tokens.text-primary : Tokens.text-muted;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            font-weight: root.is-active ? Type.body-strong.weight : Type.body.weight;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.entry.badge != "" : Text {
+            text: root.entry.badge;
+            color: Tokens.text-muted;
+            font-family: Type.body.family;
+            font-size: Type.body.size;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    // The underline of the active tab on the link variant, on the bottom edge of the cell.
+    if root.variant == TabsVariant.link && root.is-active : Rectangle {
+        x: 0px;
+        y: parent.height - 2px;
+        width: parent.width;
+        height: 2px;
+        background: Tokens.accent-default;
+    }
+
+    TouchArea {
+        enabled: !root.entry.disabled;
+        accessible-role: tab;
+        accessible-label: root.entry.label;
+        accessible-checkable: true;
+        accessible-checked: root.is-active;
+        accessible-enabled: !root.entry.disabled;
+        clicked => { root.clicked(); }
+    }
 }
 
 export component Tabs inherits Rectangle {
-    in property <[ContentTab]> tabs;
-    // The index of the active tab, two-way. Out of range shows no active tab.
-    in-out property <int> active: 0;
+    // The tabs, in order.
+    in property <[TabItem]> items;
+    // The active tab's key, two-way. Empty shows the first tab.
+    in-out property <string> value: "";
+    // Shows the panel below the bar: each tab's content, then the caller's children. False shows the bar only.
+    in property <bool> panels: true;
+    // When false, every tab's content stays in the tree and only the active one is visible. When true, inactive tabs'
+    // content is not built at all.
+    in property <bool> unmount-on-hide: false;
+    // Tabs shown before the overflow menu. 0 shows all.
+    in property <int> max-tabs: 0;
+    in property <TabsVariant> variant: TabsVariant.link;
+    in property <TabsOrientation> orientation: TabsOrientation.horizontal;
+    in property <Size> size: Size.md;
     // Accessible name of the tab list.
     in property <string> accessible-name;
     // Forced look for captures: 2 shows the focus ring on the focused tab. Real keyboard focus takes precedence.
     in property <int> forced-state: 0;
     // True while the tab list holds keyboard focus.
     out property <bool> has-focus: fs.has-focus;
-    callback activated(int);
+    // Fires on every activation, after `value` is set.
+    callback update-value(string);
 
-    // The tab that holds the roving focus. It starts on the active tab and follows the keys and clicks.
-    property <int> focus-index: root.active;
-    property <int> count: root.tabs.length;
+    // The tab that holds the roving focus.
+    property <int> focus-index: 0;
+    property <int> count: root.items.length;
+    property <int> shown: root.max-tabs > 0 && root.max-tabs < root.count ? root.max-tabs : root.count;
+    property <int> overflow-count: root.count - root.shown;
     property <bool> ring-on: fs.has-focus || root.forced-state == 2;
 
+    // The key of tab i: its `value`, or its index when unset.
+    function entry-value(i: int) -> string {
+        return root.items[i].value == "" ? "\{i}" : root.items[i].value;
+    }
+    // Whether tab i is the active one. An empty `value` makes the first tab active.
+    function is-active(i: int) -> bool {
+        return root.value == "" ? i == 0 : root.entry-value(i) == root.value;
+    }
+
     function activate(i: int) {
-        if (i >= 0 && i < root.count) {
+        if (i >= 0 && i < root.count && !root.items[i].disabled) {
             root.focus-index = i;
-            root.active = i;
-            root.activated(i);
+            root.value = root.entry-value(i);
+            root.update-value(root.value);
         }
     }
 
@@ -48,17 +174,9 @@ export component Tabs inherits Rectangle {
     function move(dir: int) {
         if (root.count > 0) {
             if (dir > 0) {
-                if (root.focus-index + 1 < root.count) {
-                    root.focus-index = root.focus-index + 1;
-                } else {
-                    root.focus-index = 0;
-                }
+                root.focus-index = root.focus-index + 1 < root.count ? root.focus-index + 1 : 0;
             } else {
-                if (root.focus-index > 0) {
-                    root.focus-index = root.focus-index - 1;
-                } else {
-                    root.focus-index = root.count - 1;
-                }
+                root.focus-index = root.focus-index > 0 ? root.focus-index - 1 : root.count - 1;
             }
         }
     }
@@ -68,71 +186,149 @@ export component Tabs inherits Rectangle {
         root.activate(i);
     }
     public function test-tab-label(i: int) -> string {
-        return root.tabs[i].label;
+        return root.items[i].label;
     }
 
     accessible-role: tab-list;
     accessible-label: root.accessible-name;
 
-    height: Tokens.size-control-md;
     min-width: 120px;
     horizontal-stretch: 1;
 
-    HorizontalLayout {
-        width: parent.width;
-        height: parent.height;
-        spacing: Tokens.space-1;
-        alignment: start;
+    slot trigger << trigger-default := Rectangle {
+        if root.orientation == TabsOrientation.horizontal : HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            spacing: Tokens.space-1;
+            alignment: start;
 
-        for entry[i] in root.tabs : Rectangle {
-            width: content.preferred-width;
-            height: root.height;
-            border-radius: Tokens.radius-control;
-            border-width: root.ring-on && root.focus-index == i ? 2px : 0px;
-            border-color: Tokens.focus-ring;
-
-            content := HorizontalLayout {
-                padding-left: Tokens.space-3;
-                padding-right: Tokens.space-3;
-                alignment: center;
-
-                Text {
-                    text: entry.label;
-                    color: i == root.active ? Tokens.text-primary : Tokens.text-muted;
-                    font-family: Type.body.family;
-                    font-size: Type.body.size;
-                    font-weight: i == root.active ? Type.body-strong.weight : Type.body.weight;
-                    vertical-alignment: center;
-                    accessible-role: none;
-                }
-            }
-
-            // The underline of the active tab, on the bottom edge of the cell.
-            Rectangle {
-                x: 0px;
-                y: parent.height - 2px;
-                width: parent.width;
-                height: 2px;
-                background: i == root.active ? Tokens.accent-default : transparent;
-            }
-
-            TouchArea {
-                accessible-role: tab;
-                accessible-label: entry.label;
-                accessible-checkable: true;
-                accessible-checked: i == root.active;
+            for item[i] in root.items : TabsCell {
+                visible: i < root.shown;
+                entry: item;
+                index: i;
+                is-active: root.is-active(i);
+                has-ring: root.ring-on && root.focus-index == i;
+                variant: root.variant;
+                orientation: root.orientation;
+                size: root.size;
                 clicked => { root.activate(i); }
+                became-active(idx) => { root.focus-index = idx; }
+            }
+        }
+        if root.orientation == TabsOrientation.vertical : VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            spacing: Tokens.space-1;
+            alignment: start;
+
+            for item[i] in root.items : TabsCell {
+                visible: i < root.shown;
+                entry: item;
+                index: i;
+                is-active: root.is-active(i);
+                has-ring: root.ring-on && root.focus-index == i;
+                variant: root.variant;
+                orientation: root.orientation;
+                size: root.size;
+                clicked => { root.activate(i); }
+                became-active(idx) => { root.focus-index = idx; }
+            }
+        }
+
+        // The overflow menu: tabs past `max-tabs`, listed in a popup opened from the "+N" button.
+        overflow := Rectangle {
+            visible: root.overflow-count > 0;
+            x: root.orientation == TabsOrientation.horizontal ? parent.width - self.width : 0px;
+            y: root.orientation == TabsOrientation.vertical ? parent.height - self.height : 0px;
+            width: overflow-label.preferred-width + Tokens.space-3 * 2;
+            height: Tokens.size-control-md;
+
+            overflow-label := Text {
+                text: "+\{root.overflow-count}";
+                color: Tokens.text-muted;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            overflow-touch := TouchArea {
+                accessible-role: button;
+                accessible-label: "More tabs";
+                clicked => { overflow-popup.show(); }
+            }
+            overflow-popup := PopupWindow {
+                x: 0px;
+                y: Tokens.size-control-md;
+                width: 180px;
+
+                Rectangle {
+                    background: Tokens.surface-raised;
+                    border-radius: Tokens.radius-control;
+                    border-width: 1px;
+                    border-color: Tokens.border-subtle;
+
+                    VerticalLayout {
+                        padding: Tokens.space-1;
+                        spacing: Tokens.space-0;
+
+                        for item[i] in root.items : Rectangle {
+                            visible: i >= root.shown;
+                            height: Tokens.size-control-sm;
+                            background: root.is-active(i) ? Tokens.surface-hover : transparent;
+                            opacity: item.disabled ? 0.5 : 1;
+
+                            Text {
+                                x: Tokens.space-2;
+                                width: parent.width - Tokens.space-2 * 2;
+                                height: parent.height;
+                                text: item.label;
+                                color: Tokens.text-primary;
+                                font-family: Type.body.family;
+                                font-size: Type.body.size;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            TouchArea {
+                                enabled: !item.disabled;
+                                accessible-role: tab;
+                                accessible-label: item.label;
+                                accessible-checkable: true;
+                                accessible-checked: root.is-active(i);
+                                clicked => {
+                                    root.activate(i);
+                                    overflow-popup.close();
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
-    // The bottom rule across the whole row.
-    Rectangle {
-        x: 0px;
-        y: root.height - 1px;
-        width: root.width;
-        height: 1px;
-        background: Tokens.border-subtle;
+    VerticalLayout {
+        spacing: Tokens.space-2;
+
+        // The bar. Its default lays the tabs out in a row or a column; a caller's `trigger` replaces the whole bar.
+        trigger {}
+
+        // The panel: each tab's content, then the caller's children. `panels` false hides the whole panel, children included.
+        VerticalLayout {
+            visible: root.panels;
+
+            for item[i] in root.items : VerticalLayout {
+                visible: root.is-active(i) || !root.unmount-on-hide;
+
+                if root.is-active(i) || !root.unmount-on-hide : Text {
+                    text: item.content;
+                    wrap: word-wrap;
+                    color: Tokens.text-primary;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                }
+            }
+            @children
+        }
     }
 
     // The one Tab stop of the list. It has no size: it takes focus and keys only.

@@ -625,9 +625,9 @@ macro_rules! wire_admin {
         }
 
         impl $crate::organisation::OrganisationWindow for $AppWindow {
-            fn tab(&self) -> i32 {
+            fn tab(&self) -> String {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminOrgState>(self);
-                g.get_tab()
+                g.get_tab().to_string()
             }
             fn show_state(&self, state: $crate::space_page_kit::load::LoadState) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminOrgState>(self);
@@ -726,9 +726,9 @@ macro_rules! wire_admin {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminOrgState>(self);
                 g.on_retry(move || f());
             }
-            fn on_tab_changed(&self, f: impl Fn(i32) + 'static) {
+            fn on_tab_changed(&self, f: impl Fn(String) + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminOrgState>(self);
-                g.on_tab_changed(move |tab| f(tab));
+                g.on_tab_changed(move |tab| f(tab.to_string()));
             }
             fn on_pick(&self, f: impl Fn(String) + 'static) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminOrgState>(self);

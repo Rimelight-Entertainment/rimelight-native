@@ -55,14 +55,14 @@ import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_
 import { Slideover, SlideoverPlacement } from "@rimelight_ui/components/slideover.slint";
 import { ImageViewer, ImageViewerItem } from "@rimelight_ui/components/image-viewer.slint";
 import { AttachmentGrid, AttachmentItem } from "@rimelight_ui/components/attachment-tile.slint";
-import { ToastStack, ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
+import { ToastStack, ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Card, CardVariant } from "@rimelight_ui/components/card.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { StatusDot } from "@rimelight_ui/components/status-dot.slint";
 import { PresenceDot, Presence } from "@rimelight_ui/components/presence-dot.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
-import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
+import { Tabs, TabItem } from "@rimelight_ui/components/content-tabs.slint";
 import { Accordion, AccordionEntry } from "@rimelight_ui/components/accordion.slint";
 import { Stepper, StepItem } from "@rimelight_ui/components/stepper.slint";
 import { Pagination } from "@rimelight_ui/components/pagination.slint";
@@ -1782,7 +1782,11 @@ export component TabsStory inherits VerticalLayout {
         Tabs {
             width: 360px;
             accessible-name: "Project views";
-            tabs: [{ label: "Overview" }, { label: "Activity" }, { label: "Settings" }];
+            items: [
+                { value: "0", label: "Overview", icon: "", badge: "", content: "", disabled: false },
+                { value: "1", label: "Activity", icon: "", badge: "", content: "", disabled: false },
+                { value: "2", label: "Settings", icon: "", badge: "", content: "", disabled: false },
+            ];
         }
     }
     CaptionRow { caption: "Panel";
@@ -2533,8 +2537,8 @@ export component DetailPageStory inherits VerticalLayout {
                     : PageLoadState.loaded;
                 error: "The server returned an error.";
                 empty-description: "This person does not exist, or you cannot see them.";
-                tabs: [{ label: "Overview" }, { label: "Activity" }, { label: "Files" }];
-                active-tab: 0;
+                tabs: [{ value: "0", label: "Overview", icon: "", badge: "", content: "", disabled: false }, { value: "1", label: "Activity", icon: "", badge: "", content: "", disabled: false }, { value: "2", label: "Files", icon: "", badge: "", content: "", disabled: false }];
+                active-tab: "0";
                 side-items: [
                     { term: "Email", value: "ada@example.com" },
                     { term: "Team", value: "Design" },

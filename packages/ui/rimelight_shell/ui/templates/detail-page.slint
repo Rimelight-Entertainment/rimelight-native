@@ -14,7 +14,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
+import { Tabs, TabItem } from "@rimelight_ui/components/content-tabs.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 
@@ -34,9 +34,9 @@ export component DetailPage inherits Rectangle {
     in property <string> error-description: "This record could not be loaded.";
     // The primary action in the header. Empty hides it.
     in property <string> action-label;
-    // The tab strip. Empty hides it. `active-tab` is the selected tab (two-way).
-    in property <[ContentTab]> tabs;
-    in-out property <int> active-tab: 0;
+    // The tab strip. Empty hides it. `active-tab` is the selected tab's value (two-way).
+    in property <[TabItem]> tabs;
+    in-out property <string> active-tab: "0";
     // The side panel: its title and its label and value pairs. Shown when `wide` is set and there is at least one pair.
     in property <string> side-title: "Details";
     // Label and value pairs of the side panel. The value is text; a panel that needs richer values is a Card with its own content.
@@ -47,8 +47,8 @@ export component DetailPage inherits Rectangle {
     callback retry();
     callback back();
     callback action();
-    // A tab was picked: its index. `active-tab` already holds it.
-    callback tab-changed(int);
+    // A tab was picked: its value. `active-tab` already holds it.
+    callback tab-changed(string);
 
     background: transparent;
     init => {
@@ -105,11 +105,11 @@ export component DetailPage inherits Rectangle {
 
         // Tab strip, when the record has tabs.
         if root.tabs.length > 0 && root.state == PageLoadState.loaded : Tabs {
-            tabs: root.tabs;
-            active <=> root.active-tab;
+            items: root.tabs;
+            value <=> root.active-tab;
             accessible-name: root.title + " sections";
-            activated(index) => {
-                root.tab-changed(index);
+            update-value(v) => {
+                root.tab-changed(v);
             }
         }
 

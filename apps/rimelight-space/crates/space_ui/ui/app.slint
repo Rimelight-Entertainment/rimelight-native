@@ -19,7 +19,7 @@ import { CommandPalette, PaletteRow } from "@rimelight_shell/components/command-
 import { JobItem, StatusBar, StatusTimer, StatusJobs, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { TabBar } from "@rimelight_shell/components/tab-bar.slint";
 import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
-import { ToastStack, ToastEntry } from "@rimelight_ui/components/toast.slint";
+import { ToastStack, ToastItem } from "@rimelight_ui/components/toast.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { TabStrip, TabItem } from "@rimelight_ui/components/tabs.slint";
@@ -737,7 +737,7 @@ export component AppWindow inherits Window {
     in-out property <string> palette-query;
 
     // Toasts, newest first. Rust owns the queue and its countdown (rimelight-rs `crates/rimelight_ui_kit/src/toast.rs`).
-    in property <[ToastEntry]> toasts;
+    in property <[ToastItem]> toasts;
 
     // Connection (OQ26, SA.9): the state Rust sets from the periodic health check. While signed in and offline, the
     // full-window "Connection lost" overlay blocks the whole app (see the overlay at the end of this component).

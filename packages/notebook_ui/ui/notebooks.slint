@@ -698,7 +698,8 @@ export component NotebooksRoute inherits VerticalLayout {
 }
 
 export global NotebookRouteState {
-    in-out property <int> tab: 0;
+    // The active tab's key: "notes" or "topics".
+    in-out property <string> tab: "notes";
 }
 
 export component NotebookRoute inherits VerticalLayout {
@@ -706,15 +707,15 @@ export component NotebookRoute inherits VerticalLayout {
     spacing: Tokens.space-3;
 
     Tabs {
-        tabs: [{ label: @tr("Notes") }, { label: @tr("Topics") }];
-        active <=> NotebookRouteState.tab;
+        items: [{ value: "notes", label: @tr("Notes"), icon: "", badge: "", content: "", disabled: false }, { value: "topics", label: @tr("Topics"), icon: "", badge: "", content: "", disabled: false }];
+        value <=> NotebookRouteState.tab;
         accessible-name: @tr("Notebook");
     }
 
-    if NotebookRouteState.tab == 0 : NotesRoute {
+    if NotebookRouteState.tab == "notes" : NotesRoute {
         vertical-stretch: 1;
     }
-    if NotebookRouteState.tab != 0 : NotebooksRoute {
+    if NotebookRouteState.tab != "notes" : NotebooksRoute {
         vertical-stretch: 1;
     }
 }

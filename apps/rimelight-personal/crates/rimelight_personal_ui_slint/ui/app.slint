@@ -16,7 +16,7 @@ import { StatusBar, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusC
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
 import { ClipboardWriter } from "@rimelight_ui/components/clipboard-writer.slint";
-import { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
+import { ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
 import { TabItem, TabStrip } from "@rimelight_ui/components/tabs.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
@@ -93,7 +93,7 @@ export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
 export { MenuItem } from "@rimelight_design/generated/structs.slint";
 export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 export { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
-export { ToastEntry, ToastTone } from "@rimelight_ui/components/toast.slint";
+export { ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
 export { SelectItem } from "@rimelight_design/generated/structs.slint";
 export { AvatarItem } from "@rimelight_design/generated/structs.slint";
 export { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
@@ -536,7 +536,7 @@ export component AppWindow inherits Window {
     callback palette-closed();
 
     // Toasts, newest first. Rust owns the queue and its countdown (rimelight_ui_kit::toast).
-    in property <[ToastEntry]> toasts: [];
+    in property <[ToastItem]> toasts: [];
     callback toast-action(int);
     callback toast-close(int);
     callback toast-exit(int);

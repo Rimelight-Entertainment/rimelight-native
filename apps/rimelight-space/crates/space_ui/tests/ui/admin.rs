@@ -412,8 +412,8 @@ pub fn admin_org_tabs_create_and_the_delete_conflict() {
     );
 
     // The Teams tab: a team needs a department.
-    state.set_tab(1);
-    state.invoke_tab_changed(1);
+    state.set_tab("teams".into());
+    state.invoke_tab_changed("teams".into());
     assert_eq!(state.get_rows().row_count(), 1);
     assert_eq!(state.get_form_title(), "New team");
     state.set_name("Platform".into());
@@ -436,8 +436,8 @@ pub fn admin_org_position_form() {
     app.admin_org
         .deliver(app.admin_org.generation(), Ok(Some(reference())));
 
-    state.set_tab(2);
-    state.invoke_tab_changed(2);
+    state.set_tab("positions".into());
+    state.invoke_tab_changed("positions".into());
     assert_eq!(state.get_rows().row_count(), 1);
     assert_eq!(
         state.get_rows().row_data(0).expect("position").detail,
@@ -587,8 +587,8 @@ pub fn admin_org_seats_and_budgets() {
 
     // Seats: the list shows the seat's position title with its team, level, state and vacancy. A new seat needs a team, then a
     // position; it has no title field of its own.
-    state.set_tab(3);
-    state.invoke_tab_changed(3);
+    state.set_tab("seats".into());
+    state.invoke_tab_changed("seats".into());
     assert_eq!(state.get_rows().row_count(), 1);
     assert_eq!(state.get_rows().row_data(0).expect("seat").title, "Lead");
     assert_eq!(
@@ -659,8 +659,8 @@ pub fn admin_org_seats_and_budgets() {
     );
 
     // Budgets: each team's cap, used and remaining in the row; picking it fills the cap.
-    state.set_tab(4);
-    state.invoke_tab_changed(4);
+    state.set_tab("budgets".into());
+    state.invoke_tab_changed("budgets".into());
     assert_eq!(state.get_rows().row_count(), 1);
     assert_eq!(
         state.get_rows().row_data(0).expect("budget").detail,

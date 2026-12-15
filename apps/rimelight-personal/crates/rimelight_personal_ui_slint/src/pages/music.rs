@@ -174,7 +174,7 @@ fn show_view(ui: &AppWindow, view: &MusicView) {
     state.set_save_label(save_label.into());
     state.set_save_kind(save_kind);
     state.set_tab(view.tab.index());
-    state.set_tab_strip(view.tab_strip);
+    state.set_tab_key(view.tab_key.clone().into());
     state.set_studio(studio_index(view.studio));
     state.set_piece_count(view.piece_count as i32);
 
@@ -381,7 +381,7 @@ fn wire(
     let state = ui.global::<MusicState>();
 
     let c = controller.clone();
-    state.on_music_tab_requested(move |index| c.select_tab_strip(index));
+    state.on_music_tab_requested(move |key| c.select_tab_key(key.as_str()));
 
     let c = controller.clone();
     state.on_music_dismiss_notice_requested(move || c.dismiss_notice());
@@ -672,7 +672,8 @@ pub(crate) mod tests {
         assert_eq!(ui.global::<MusicState>().get_exercises().row_count(), 2);
 
         // Exercises is the first tab. Adding an exercise saves and shows the new row.
-        ui.global::<MusicState>().invoke_music_tab_requested(0);
+        ui.global::<MusicState>()
+            .invoke_music_tab_requested("0".into());
         show_view(&ui, &music.controller().view());
         ui.global::<MusicState>()
             .invoke_music_exercise_add_requested();
@@ -696,7 +697,8 @@ pub(crate) mod tests {
         assert_eq!(music.controller().view().exercises[0].name, "Scale draft");
 
         // Metronome: Start runs the tick timer, and the page shows the running state.
-        ui.global::<MusicState>().invoke_music_tab_requested(3);
+        ui.global::<MusicState>()
+            .invoke_music_tab_requested("3".into());
         show_view(&ui, &music.controller().view());
         ui.global::<MusicState>()
             .invoke_music_metronome_toggle_requested();
@@ -709,7 +711,8 @@ pub(crate) mod tests {
         assert_eq!(ui.global::<MusicState>().get_metronome_beats(), 4);
 
         // Daily routine: the three blocks sit in two columns; the odd third block leaves its row's right cell empty.
-        ui.global::<MusicState>().invoke_music_tab_requested(2);
+        ui.global::<MusicState>()
+            .invoke_music_tab_requested("2".into());
         show_view(&ui, &music.controller().view());
         let pairs = ui.global::<MusicState>().get_block_pairs();
         assert_eq!(pairs.row_count(), 2);
@@ -725,7 +728,8 @@ pub(crate) mod tests {
         );
 
         // Repertoire: a dropped file goes to the open piece. No piece is open yet, so the drop shows the notice.
-        ui.global::<MusicState>().invoke_music_tab_requested(1);
+        ui.global::<MusicState>()
+            .invoke_music_tab_requested("1".into());
         show_view(&ui, &music.controller().view());
         let file = std::env::temp_dir().join("rimelight-personal-music-test-take-one.mp3");
         std::fs::write(&file, [1u8, 2, 3]).expect("write the dropped file");

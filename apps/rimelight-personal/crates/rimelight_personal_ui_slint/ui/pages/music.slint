@@ -27,7 +27,7 @@ export global MusicState {
     in property <int> metronome-total;
     in-out property <int> tab;
     in property <int> studio;
-    in property <int> tab-strip;
+    in property <string> tab-key;
     in property <bool> countdown;
     in property <string> remaining-text;
     in-out property <string> search;
@@ -36,7 +36,7 @@ export global MusicState {
     // The last list version the glue built the lists for. Rust-only: the glue rebuilds the lists when it changes.
     in-out property <int> version: 0;
 
-    callback music-tab-requested(int);
+    callback music-tab-requested(string);
     callback music-dismiss-notice-requested();
     callback music-exercise-add-requested();
     callback music-exercise-move-requested(string, bool);
@@ -102,14 +102,14 @@ export component MusicRoute inherits VerticalLayout {
         metronome-total: MusicState.metronome-total;
         tab <=> MusicState.tab;
         studio: MusicState.studio;
-        tab-strip: MusicState.tab-strip;
+        tab-key: MusicState.tab-key;
         countdown: MusicState.countdown;
         remaining-text: MusicState.remaining-text;
         search <=> MusicState.search;
         status-filter <=> MusicState.status-filter;
         drag-hovering: MusicState.drag-hovering;
 
-        music-tab-requested(index) => { MusicState.music-tab-requested(index); }
+        music-tab-requested(key) => { MusicState.music-tab-requested(key); }
         music-dismiss-notice-requested => { MusicState.music-dismiss-notice-requested(); }
         music-exercise-add-requested => { MusicState.music-exercise-add-requested(); }
         music-exercise-move-requested(id, up) => { MusicState.music-exercise-move-requested(id, up); }

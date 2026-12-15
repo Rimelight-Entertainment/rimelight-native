@@ -808,8 +808,8 @@ pub struct MusicView {
     pub metronome: MetronomeView,
     /// The studio on screen: its tabs and its data follow it.
     pub studio: Studio,
-    /// The active tab's index in the strip the studio shows (see [`Tab::strip_index`]).
-    pub tab_strip: i32,
+    /// The value key of the active tab in the strip the studio shows (see [`Tab::strip_index`]).
+    pub tab_key: String,
 }
 
 #[derive(Default)]
@@ -1046,7 +1046,7 @@ impl State {
             pieces,
             piece_count: self.repertoire().len(),
             studio: self.studio,
-            tab_strip: self.tab().strip_index(self.studio),
+            tab_key: self.tab().strip_index(self.studio).to_string(),
             stages: self.stages(),
             search: self.search.clone(),
             status_filter: self.status_filter.clone(),
@@ -1140,11 +1140,13 @@ impl MusicController {
     }
 
     /// Shows a tab. Leaving the metronome resets it, as Solid does.
-    /// Shows the tab at `index` in the strip the studio shows (the strip is shorter for DJ, which has no repertoire).
-    pub fn select_tab_strip(&self, index: i32) {
+    /// Shows the tab whose value key is `key` in the strip the studio shows (the strip is shorter for DJ, which has no repertoire).
+    pub fn select_tab_key(&self, key: &str) {
         let tab = {
             let s = self.lock();
-            Tab::from_strip_index(index, s.studio)
+            key.parse::<i32>()
+                .ok()
+                .and_then(|index| Tab::from_strip_index(index, s.studio))
         };
         if let Some(tab) = tab {
             self.select_tab(tab);

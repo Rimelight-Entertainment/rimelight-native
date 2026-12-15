@@ -1,19 +1,19 @@
 // Test markup for tests/ui/tier2_b2.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
-import { Tabs, ContentTab } from "@rimelight_ui/components/content-tabs.slint";
+import { Tabs, TabItem } from "@rimelight_ui/components/content-tabs.slint";
 import { Accordion, AccordionEntry } from "@rimelight_ui/components/accordion.slint";
 import { Stepper, StepItem } from "@rimelight_ui/components/stepper.slint";
 import { Pagination } from "@rimelight_ui/components/pagination.slint";
 export { Ui, Router, UiState, UiEnv, BoxStyle, UiTextStyle, CursorKind } from "@rimelight_ui/ui.slint";
 export { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
-export { ContentTab, StepItem, AccordionEntry }
+export { TabItem, StepItem, AccordionEntry }
 
 export component T2Form inherits Window {
     width: 420px;
     height: 900px;
 
-    in-out property <int> tab-active: 0;
-    in property <[ContentTab]> tab-list;
-    callback tab-picked(int);
+    in-out property <string> tab-value: "0";
+    in property <[TabItem]> tab-list;
+    callback tab-picked(string);
 
     in property <int> step-current: 1;
     in property <[StepItem]> step-list;
@@ -67,9 +67,9 @@ export component T2Form inherits Window {
         tabbar := Tabs {
             width: 360px;
             accessible-name: "Project views";
-            tabs: root.tab-list;
-            active <=> root.tab-active;
-            activated(index) => { root.tab-picked(index); }
+            items: root.tab-list;
+            value <=> root.tab-value;
+            update-value(v) => { root.tab-picked(v); }
         }
         stepper := Stepper {
             width: 420px;

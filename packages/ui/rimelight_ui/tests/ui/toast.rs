@@ -21,7 +21,7 @@ const TICK_MS: u32 = 100;
 struct Harness {
     ui: ToastForm,
     queue: Rc<RefCell<ToastQueue>>,
-    model: Rc<VecModel<ToastEntry>>,
+    model: Rc<VecModel<ToastItem>>,
 }
 
 impl Harness {
@@ -84,15 +84,15 @@ fn move_pointer(ui: &ToastForm, at: LogicalPosition) {
 
 /// Copies the queue's visible toasts (newest first) into the window's model. The queue is not borrowed while the timers
 /// run: an exit timer that fires calls back into the queue.
-fn sync(queue: &RefCell<ToastQueue>, model: &VecModel<ToastEntry>) {
-    let rows: Vec<ToastEntry> = queue.borrow().visible().into_iter().map(entry_of).collect();
+fn sync(queue: &RefCell<ToastQueue>, model: &VecModel<ToastItem>) {
+    let rows: Vec<ToastItem> = queue.borrow().visible().into_iter().map(entry_of).collect();
     rimelight_ui_kit::toast::sync_model(model, &rows, |row| row.id);
     // Timers started by a change made outside an event start on the next pass.
     slint::platform::update_timers_and_animations();
 }
 
-fn entry_of(record: &Record) -> ToastEntry {
-    ToastEntry {
+fn entry_of(record: &Record) -> ToastItem {
+    ToastItem {
         id: record.id,
         tone: match record.tone {
             Tone::Neutral => ToastTone::Neutral,
@@ -117,7 +117,7 @@ pub fn toast_show_focus_actions_timers_and_keyboard() {
 
     let queue = Rc::new(RefCell::new(ToastQueue::new()));
     // The model is shared with the window; the wiring below re-syncs it after each callback.
-    let model: Rc<VecModel<ToastEntry>> = Rc::new(VecModel::default());
+    let model: Rc<VecModel<ToastItem>> = Rc::new(VecModel::default());
     ui.set_toasts(ModelRc::from(model.clone()));
     {
         let (q, m) = (queue.clone(), model.clone());

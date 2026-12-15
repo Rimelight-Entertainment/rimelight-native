@@ -186,9 +186,9 @@ export component MusicPage inherits VerticalLayout {
     // The tab shown, and the text the fields hold (kept here so Rust can read them when an action runs).
     in-out property <int> tab;
     // The studio: 0 piano, 1 guitar, 2 DJ. Its title and tab strip follow it. The DJ strip has no repertoire tab, so
-    // `tab-strip` is the index in the strip shown, and `tab` stays the index in the full list.
+    // `tab-key` is the value key of the item shown in the strip, and `tab` stays the index in the full list.
     in property <int> studio;
-    in property <int> tab-strip;
+    in-out property <string> tab-key;
     // The metronome's 5-minute countdown: whether it is on, and the time left while it runs ("mm:ss").
     in property <bool> countdown;
     in property <string> remaining-text;
@@ -198,7 +198,7 @@ export component MusicPage inherits VerticalLayout {
     in property <bool> drag-hovering;
 
     // Actions out.
-    callback music-tab-requested(int);
+    callback music-tab-requested(string);
     callback music-dismiss-notice-requested();
     callback music-exercise-add-requested();
     callback music-exercise-move-requested(string, bool);
@@ -301,11 +301,11 @@ export component MusicPage inherits VerticalLayout {
 
             Tabs {
                 accessible-name: @tr("Music sections");
-                tabs: root.studio == 2
-                    ? [{ label: @tr("Exercises") }, { label: @tr("Daily Routine") }, { label: @tr("Metronome") }]
-                    : [{ label: @tr("Exercises") }, { label: @tr("Repertoire") }, { label: @tr("Daily Routine") }, { label: @tr("Metronome") }];
-                active: root.tab-strip;
-                activated(index) => { root.music-tab-requested(index); }
+                items: root.studio == 2
+                    ? [{ value: "0", label: @tr("Exercises"), icon: "", badge: "", content: "", disabled: false }, { value: "1", label: @tr("Daily Routine"), icon: "", badge: "", content: "", disabled: false }, { value: "2", label: @tr("Metronome"), icon: "", badge: "", content: "", disabled: false }]
+                    : [{ value: "0", label: @tr("Exercises"), icon: "", badge: "", content: "", disabled: false }, { value: "1", label: @tr("Repertoire"), icon: "", badge: "", content: "", disabled: false }, { value: "2", label: @tr("Daily Routine"), icon: "", badge: "", content: "", disabled: false }, { value: "3", label: @tr("Metronome"), icon: "", badge: "", content: "", disabled: false }];
+                value <=> root.tab-key;
+                update-value(v) => { root.music-tab-requested(v); }
             }
 
             // Practice exercises: a checklist of drills with their current and target BPM.

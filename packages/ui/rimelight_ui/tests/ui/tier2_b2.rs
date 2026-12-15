@@ -27,12 +27,15 @@ fn press_n(ui: &T2Form, key: Key, n: usize) {
     }
 }
 
-fn tab_model(labels: &[&str]) -> ModelRc<ContentTab> {
+fn tab_model(labels: &[&str]) -> ModelRc<TabItem> {
     ModelRc::new(VecModel::from(
         labels
             .iter()
-            .map(|s| ContentTab {
+            .enumerate()
+            .map(|(i, s)| TabItem {
+                value: SharedString::from(i.to_string()),
                 label: SharedString::from(*s),
+                ..Default::default()
             })
             .collect::<Vec<_>>(),
     ))
@@ -73,13 +76,13 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
     ]));
     ui.show().expect("show the form");
 
-    let tab_log = Rc::new(RefCell::new(Vec::<i32>::new()));
+    let tab_log = Rc::new(RefCell::new(Vec::<String>::new()));
     let step_log = Rc::new(RefCell::new(Vec::<i32>::new()));
     let page_log = Rc::new(RefCell::new(Vec::<i32>::new()));
     let toggle_log = Rc::new(RefCell::new(Vec::<(i32, bool)>::new()));
     {
         let log = tab_log.clone();
-        ui.on_tab_picked(move |i: i32| log.borrow_mut().push(i));
+        ui.on_tab_picked(move |v: SharedString| log.borrow_mut().push(v.to_string()));
     }
     {
         let log = step_log.clone();
@@ -115,38 +118,46 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
     // Tabs, keyboard. Tab reaches the list; arrows move the focus only; Enter and Space activate.
     press(&ui, Key::Tab);
     press(&ui, Key::RightArrow);
-    assert_eq!(ui.get_tab_active(), 0, "an arrow does not activate");
+    assert_eq!(
+        ui.get_tab_value().as_str(),
+        "0",
+        "an arrow does not activate"
+    );
     assert!(
         tab_log.borrow().is_empty(),
         "an arrow does not fire activated"
     );
     press(&ui, Key::Return);
-    assert_eq!(ui.get_tab_active(), 1, "Enter activates the focused tab");
-    assert_eq!(*tab_log.borrow(), vec![1]);
+    assert_eq!(
+        ui.get_tab_value().as_str(),
+        "1",
+        "Enter activates the focused tab"
+    );
+    assert_eq!(*tab_log.borrow(), vec!["1"]);
     press(&ui, Key::End);
     press(&ui, Key::Space);
     assert_eq!(
-        ui.get_tab_active(),
-        2,
+        ui.get_tab_value().as_str(),
+        "2",
         "End then Space activates the last tab"
     );
     press(&ui, Key::Home);
     press(&ui, Key::LeftArrow);
     press(&ui, Key::Return);
     assert_eq!(
-        ui.get_tab_active(),
-        2,
+        ui.get_tab_value().as_str(),
+        "2",
         "Left from the first tab wraps to the last"
     );
-    assert_eq!(*tab_log.borrow(), vec![1, 2, 2]);
+    assert_eq!(*tab_log.borrow(), vec!["1", "2", "2"]);
     press(&ui, Key::Home);
     press(&ui, Key::Return);
     assert_eq!(
-        ui.get_tab_active(),
-        0,
+        ui.get_tab_value().as_str(),
+        "0",
         "Home then Enter activates the first tab"
     );
-    assert_eq!(*tab_log.borrow(), vec![1, 2, 2, 0]);
+    assert_eq!(*tab_log.borrow(), vec!["1", "2", "2", "0"]);
 
     // Stepper, keyboard: the done step is the first Tab stop after the list. Enter and Space activate it.
     press(&ui, Key::Tab);
@@ -188,8 +199,12 @@ pub fn tier2_batch2_components_keys_and_callbacks() {
 
     // Pointer, tabs: a click activates the tab once.
     ui.invoke_test_tab_click(1);
-    assert_eq!(ui.get_tab_active(), 1, "a click activates the tab");
-    assert_eq!(tab_log.borrow().last().copied(), Some(1));
+    assert_eq!(
+        ui.get_tab_value().as_str(),
+        "1",
+        "a click activates the tab"
+    );
+    assert_eq!(tab_log.borrow().last().map(String::as_str), Some("1"));
 
     // Pointer, stepper: a click on a done step activates it; a click on the current step does nothing.
     ui.invoke_test_step_click(0);

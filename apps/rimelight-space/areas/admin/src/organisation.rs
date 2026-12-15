@@ -1,5 +1,5 @@
 //! Admin > Organisation (SP.3e): departments, teams and positions at `/admin/organisation`, on the page data pattern
-//! (`space_page_kit::page_data`). The tab is the window's `tab` (0 Departments, 1 Teams, 2 Positions, 3 Seats, 4 Budgets). A row
+//! (`space_page_kit::page_data`). The tab is the window's `tab` key ("departments", "teams", "positions", "seats", "budgets"). A row
 //! fills the form in a modal dialog over the page; "New" clears it. Saving creates the item, or updates the selected one, and a
 //! successful save or delete closes the dialog (`form-open`). Delete removes it, and the server's refusal (409, with a message
 //! such as "Move its 3 people first.") shows in the dialog. The page's markup is `ui/organisation.slint`.
@@ -150,8 +150,8 @@ pub struct OrgOptions {
 
 /// The window side of the organisation page. `wire_admin!` implements it for the generated window.
 pub trait OrganisationWindow: AdminCompany + slint::ComponentHandle + 'static {
-    /// The tab the window shows: 0 Departments, 1 Teams, 2 Positions, 3 Seats, 4 Budgets.
-    fn tab(&self) -> i32;
+    /// The tab key the window shows: "departments", "teams", "positions", "seats" or "budgets".
+    fn tab(&self) -> String;
     fn show_state(&self, state: LoadState);
     fn show_denied(&self, denied: bool);
     fn show_error(&self, text: &str);
@@ -167,7 +167,7 @@ pub trait OrganisationWindow: AdminCompany + slint::ComponentHandle + 'static {
     fn show_form_open(&self, on: bool);
     fn on_opened(&self, f: impl Fn() + 'static);
     fn on_retry(&self, f: impl Fn() + 'static);
-    fn on_tab_changed(&self, f: impl Fn(i32) + 'static);
+    fn on_tab_changed(&self, f: impl Fn(String) + 'static);
     fn on_pick(&self, f: impl Fn(String) + 'static);
     fn on_new_item(&self, f: impl Fn() + 'static);
     fn on_save(&self, f: impl Fn() + 'static);
@@ -292,7 +292,7 @@ impl<W: OrganisationWindow> Page<W> {
     pub fn deliver_save(&self, write: u64, result: Result<Saved, ClientError>) {
         if let Some(ui) = self.ui.upgrade() {
             let tab = ui.tab();
-            apply_save(&ui, &self.hub(), write, tab, result);
+            apply_save(&ui, &self.hub(), write, &tab, result);
         }
     }
 
@@ -301,7 +301,7 @@ impl<W: OrganisationWindow> Page<W> {
         if let Some(ui) = self.ui.upgrade() {
             let tab = ui.tab();
             let id = self.selected();
-            apply_delete(&ui, &self.hub(), write, tab, &id, result);
+            apply_delete(&ui, &self.hub(), write, &tab, &id, result);
         }
     }
 
@@ -316,14 +316,14 @@ impl<W: OrganisationWindow> Page<W> {
         let mut s = lock(&self.shared);
         let tab = ui.tab();
         let r = &s.reference;
-        let fields = match tab {
-            1 => r.teams.iter().find(|t| t.id == id).map(|t| Fields {
+        let fields = match tab.as_str() {
+            "teams" => r.teams.iter().find(|t| t.id == id).map(|t| Fields {
                 name: t.name.clone(),
                 parent: t.department_id.clone(),
                 person: t.lead_id.clone().unwrap_or_default(),
                 ..Fields::default()
             }),
-            2 => r.positions.iter().find(|p| p.id == id).map(|p| Fields {
+            "positions" => r.positions.iter().find(|p| p.id == id).map(|p| Fields {
                 name: p.title.clone(),
                 level: p.level.clone(),
                 description: p.description.clone(),
@@ -332,7 +332,7 @@ impl<W: OrganisationWindow> Page<W> {
                 currency: p.currency.clone().unwrap_or_default(),
                 ..Fields::default()
             }),
-            3 => r.seats.iter().find(|s| s.id == id).map(|s| Fields {
+            "seats" => r.seats.iter().find(|s| s.id == id).map(|s| Fields {
                 parent: s.team_id.clone(),
                 position: s.job_profile_id.clone().unwrap_or_default(),
                 person: s.person_id.clone().unwrap_or_default(),
@@ -340,7 +340,7 @@ impl<W: OrganisationWindow> Page<W> {
                 seat_state: s.state.clone(),
                 ..Fields::default()
             }),
-            4 => r.budgets.iter().find(|b| b.team_id == id).map(|b| Fields {
+            "budgets" => r.budgets.iter().find(|b| b.team_id == id).map(|b| Fields {
                 name: b.team_name.clone(),
                 cap: b.cap.clone().unwrap_or_default(),
                 currency: b.currency.clone().unwrap_or_default(),
@@ -364,7 +364,7 @@ impl<W: OrganisationWindow> Page<W> {
         let Some(ui) = self.ui.upgrade() else { return };
         let mut s = lock(&self.shared);
         s.selected = String::new();
-        let fields = if ui.tab() == 3 {
+        let fields = if ui.tab() == "seats" {
             Fields {
                 seat_state: SEAT_OPEN.to_string(),
                 ..Fields::default()
@@ -398,30 +398,32 @@ impl<W: OrganisationWindow> Page<W> {
             let s = lock(&self.shared);
             (!s.selected.is_empty()).then(|| s.selected.clone())
         };
-        let item = match tab {
-            3 if parent.is_empty() => return ui.show_form_error("Choose a team."),
-            3 if position.is_empty() => return ui.show_form_error("Choose a position."),
-            3 => Item::Seat(SeatInput {
+        let item = match tab.as_str() {
+            "seats" if parent.is_empty() => return ui.show_form_error("Choose a team."),
+            "seats" if position.is_empty() => return ui.show_form_error("Choose a position."),
+            "seats" => Item::Seat(SeatInput {
                 team_id: Some(parent),
                 job_profile_id: Some(position),
                 state: Some(seat_state),
                 person_id: Some(person),
                 reports_to_seat_id: Some(reports),
             }),
-            4 if id.is_none() => return ui.show_form_error("Pick a team to set its budget."),
-            4 => Item::Budget(TeamBudgetInput {
+            "budgets" if id.is_none() => {
+                return ui.show_form_error("Pick a team to set its budget.");
+            }
+            "budgets" => Item::Budget(TeamBudgetInput {
                 cap: Some(cap),
                 currency: Some(currency),
             }),
-            1 if name.is_empty() => return ui.show_form_error("Enter a name."),
-            1 if parent.is_empty() => return ui.show_form_error("Choose a department."),
-            1 => Item::Team(TeamInput {
+            "teams" if name.is_empty() => return ui.show_form_error("Enter a name."),
+            "teams" if parent.is_empty() => return ui.show_form_error("Choose a department."),
+            "teams" => Item::Team(TeamInput {
                 name: Some(name),
                 department_id: Some(parent),
                 lead_id: Some(person),
             }),
-            2 if name.is_empty() => return ui.show_form_error("Enter a title."),
-            2 => Item::Position(PositionInput {
+            "positions" if name.is_empty() => return ui.show_form_error("Enter a title."),
+            "positions" => Item::Position(PositionInput {
                 title: Some(name),
                 level: Some(level),
                 description: Some(description),
@@ -446,7 +448,7 @@ impl<W: OrganisationWindow> Page<W> {
         source.fetch(
             &hub.ui,
             move |api, token| async move { save_item(&api, &token, item, id).await },
-            move |ui, result| apply_save(ui, &done, write, tab, result),
+            move |ui, result| apply_save(ui, &done, write, &tab, result),
         );
     }
 
@@ -458,7 +460,7 @@ impl<W: OrganisationWindow> Page<W> {
         if id.is_empty() {
             return;
         }
-        if tab == 4 {
+        if tab == "budgets" {
             return ui.show_form_error("Clear the cap and save to remove a team's budget.");
         }
         ui.show_form_error("");
@@ -469,10 +471,11 @@ impl<W: OrganisationWindow> Page<W> {
         };
         let done = hub.clone();
         let work_id = id.clone();
+        let work_tab = tab.clone();
         source.fetch(
             &hub.ui,
-            move |api, token| async move { delete_item(&api, &token, tab, &work_id).await },
-            move |ui, result| apply_delete(ui, &done, write, tab, &id, result),
+            move |api, token| async move { delete_item(&api, &token, &work_tab, &work_id).await },
+            move |ui, result| apply_delete(ui, &done, write, &tab, &id, result),
         );
     }
 }
@@ -539,12 +542,12 @@ async fn save_item(
     }
 }
 
-/// Deletes an item of the tab (0 departments, 1 teams, 2 positions). Runs on a worker.
-async fn delete_item(api: &ApiClient, token: &str, tab: i32, id: &str) -> Result<(), ClientError> {
+/// Deletes an item of the tab ("departments", "teams", "positions", "seats"). Runs on a worker.
+async fn delete_item(api: &ApiClient, token: &str, tab: &str, id: &str) -> Result<(), ClientError> {
     match tab {
-        0 => api.delete_department(token, id).await,
-        1 => api.delete_team(token, id).await,
-        3 => api.delete_seat(token, id).await,
+        "departments" => api.delete_department(token, id).await,
+        "teams" => api.delete_team(token, id).await,
+        "seats" => api.delete_seat(token, id).await,
         _ => api.delete_position(token, id).await,
     }
 }
@@ -587,13 +590,13 @@ fn apply_load<W: OrganisationWindow>(
     show(ui, &s);
 }
 
-/// The word a tab's item goes by in its toast ("Team saved"). Tab 4, the budgets, is a budget.
-fn kind_word(tab: i32) -> &'static str {
+/// The word a tab's item goes by in its toast ("Team saved"). The budgets tab is a budget.
+fn kind_word(tab: &str) -> &'static str {
     match tab {
-        1 => "Team",
-        2 => "Position",
-        3 => "Seat",
-        4 => "Budget",
+        "teams" => "Team",
+        "positions" => "Position",
+        "seats" => "Seat",
+        "budgets" => "Budget",
         _ => "Department",
     }
 }
@@ -617,11 +620,11 @@ fn put_row(r: &mut Reference, row: Row) {
 }
 
 /// Takes a row with `id` out of the list of `tab`, for a delete. A seat or a position also leaves the lists that show it.
-fn drop_row(r: &mut Reference, tab: i32, id: &str) {
+fn drop_row(r: &mut Reference, tab: &str, id: &str) {
     match tab {
-        1 => r.teams.retain(|t| t.id != id),
-        2 => r.positions.retain(|p| p.id != id),
-        3 => r.seats.retain(|s| s.id != id),
+        "teams" => r.teams.retain(|t| t.id != id),
+        "positions" => r.positions.retain(|p| p.id != id),
+        "seats" => r.seats.retain(|s| s.id != id),
         _ => r.departments.retain(|d| d.id != id),
     }
 }
@@ -632,7 +635,7 @@ fn apply_save<W: OrganisationWindow>(
     ui: &W,
     hub: &Hub<W>,
     write: u64,
-    tab: i32,
+    tab: &str,
     result: Result<Saved, ClientError>,
 ) {
     let mut s = lock(&hub.shared);
@@ -665,7 +668,7 @@ fn apply_delete<W: OrganisationWindow>(
     ui: &W,
     hub: &Hub<W>,
     write: u64,
-    tab: i32,
+    tab: &str,
     id: &str,
     result: Result<(), ClientError>,
 ) {
@@ -779,7 +782,7 @@ fn show<W: OrganisationWindow>(ui: &W, s: &Shared) {
         LoadState::Loading
     } else if s.error.is_some() {
         LoadState::Error
-    } else if tab_is_empty(&s.reference, tab) {
+    } else if tab_is_empty(&s.reference, tab.as_str()) {
         LoadState::Empty
     } else {
         LoadState::Loaded
@@ -787,13 +790,13 @@ fn show<W: OrganisationWindow>(ui: &W, s: &Shared) {
     ui.show_state(page_state);
     ui.show_error(s.error.as_deref().unwrap_or_default());
 
-    ui.show_rows(rows_of(&s.reference, tab, &s.selected));
-    ui.show_table(table_of(&s.reference, tab, &s.selected));
+    ui.show_rows(rows_of(&s.reference, tab.as_str(), &s.selected));
+    ui.show_table(table_of(&s.reference, tab.as_str(), &s.selected));
 
     let r = &s.reference;
     // Departments may have no parent; a team needs a department.
     ui.show_options(OrgOptions {
-        parent: department_choices(&r.departments, tab != 1),
+        parent: department_choices(&r.departments, tab != "teams"),
         person: person_choices(&r.people, true),
         level: level_choices(),
         team: team_choices(&r.teams),
@@ -802,11 +805,11 @@ fn show<W: OrganisationWindow>(ui: &W, s: &Shared) {
         state: state_choices(),
     });
 
-    let kind = match tab {
-        1 => "team",
-        2 => "position",
-        3 => "seat",
-        4 => "budget",
+    let kind = match tab.as_str() {
+        "teams" => "team",
+        "positions" => "position",
+        "seats" => "seat",
+        "budgets" => "budget",
         _ => "department",
     };
     ui.show_form_title(&if s.selected.is_empty() {
@@ -817,18 +820,18 @@ fn show<W: OrganisationWindow>(ui: &W, s: &Shared) {
 }
 
 /// True when the current tab has nothing to list.
-fn tab_is_empty(r: &Reference, tab: i32) -> bool {
+fn tab_is_empty(r: &Reference, tab: &str) -> bool {
     match tab {
-        1 => r.teams.is_empty(),
-        2 => r.positions.is_empty(),
-        3 => r.seats.is_empty(),
-        4 => r.budgets.is_empty(),
+        "teams" => r.teams.is_empty(),
+        "positions" => r.positions.is_empty(),
+        "seats" => r.seats.is_empty(),
+        "budgets" => r.budgets.is_empty(),
         _ => r.departments.is_empty(),
     }
 }
 
 /// The rows of the current tab, each with its detail line. The selected one is marked.
-fn rows_of(r: &Reference, tab: i32, selected: &str) -> Vec<RowView> {
+fn rows_of(r: &Reference, tab: &str, selected: &str) -> Vec<RowView> {
     let dept_name = |id: &str| {
         r.departments
             .iter()
@@ -837,7 +840,7 @@ fn rows_of(r: &Reference, tab: i32, selected: &str) -> Vec<RowView> {
             .unwrap_or_default()
     };
     match tab {
-        3 => r
+        "seats" => r
             .seats
             .iter()
             .map(|s| RowView {
@@ -857,7 +860,7 @@ fn rows_of(r: &Reference, tab: i32, selected: &str) -> Vec<RowView> {
                 selected: s.id == selected,
             })
             .collect(),
-        4 => r
+        "budgets" => r
             .budgets
             .iter()
             .map(|b| RowView {
@@ -867,7 +870,7 @@ fn rows_of(r: &Reference, tab: i32, selected: &str) -> Vec<RowView> {
                 selected: b.team_id == selected,
             })
             .collect(),
-        1 => r
+        "teams" => r
             .teams
             .iter()
             .map(|t| RowView {
@@ -885,7 +888,7 @@ fn rows_of(r: &Reference, tab: i32, selected: &str) -> Vec<RowView> {
                 selected: t.id == selected,
             })
             .collect(),
-        2 => r
+        "positions" => r
             .positions
             .iter()
             .map(|p| RowView {
@@ -916,7 +919,7 @@ fn rows_of(r: &Reference, tab: i32, selected: &str) -> Vec<RowView> {
 /// The table of the current tab: its columns, and one row per item in the order of [`rows_of`], so a pick by row index
 /// maps to the same id. The selected item is marked. Positions carry no salary, so their salary range is the range of
 /// their seats, and their seat counts are the seats that hold them.
-fn table_of(r: &Reference, tab: i32, selected: &str) -> TableView {
+fn table_of(r: &Reference, tab: &str, selected: &str) -> TableView {
     let dept = |id: Option<&str>| -> String {
         id.and_then(|id| r.departments.iter().find(|d| d.id == id))
             .map_or_else(|| "None".to_string(), |d| d.name.clone())
@@ -932,7 +935,7 @@ fn table_of(r: &Reference, tab: i32, selected: &str) -> TableView {
     let budget_of =
         |team_id: &str| -> Option<&TeamBudget> { r.budgets.iter().find(|b| b.team_id == team_id) };
     match tab {
-        3 => TableView {
+        "seats" => TableView {
             columns: vec![
                 ("Position", 200.0),
                 ("Team", 180.0),
@@ -960,7 +963,7 @@ fn table_of(r: &Reference, tab: i32, selected: &str) -> TableView {
                 })
                 .collect(),
         },
-        4 => TableView {
+        "budgets" => TableView {
             columns: vec![
                 ("Team", 220.0),
                 ("Budget used / cap", 260.0),
@@ -982,7 +985,7 @@ fn table_of(r: &Reference, tab: i32, selected: &str) -> TableView {
                 })
                 .collect(),
         },
-        1 => TableView {
+        "teams" => TableView {
             columns: vec![
                 ("Name", 220.0),
                 ("Department", 180.0),
@@ -1008,7 +1011,7 @@ fn table_of(r: &Reference, tab: i32, selected: &str) -> TableView {
                 })
                 .collect(),
         },
-        2 => TableView {
+        "positions" => TableView {
             columns: vec![
                 ("Title", 220.0),
                 ("Level", 130.0),
@@ -1166,19 +1169,27 @@ mod tests {
             }],
             ..Reference::default()
         };
-        let table = table_of(&r, 0, "d1");
+        let table = table_of(&r, "departments", "d1");
         let titles: Vec<&str> = table.columns.iter().map(|c| c.0).collect();
         assert_eq!(titles, ["Name", "Parent", "Head", "Members"]);
         assert_eq!(table.rows.len(), 1);
         assert!(table.rows[0].1);
         assert_eq!(table.rows[0].2, ["Art", "None", "None", "2"]);
-        assert_eq!(table_of(&r, 1, "").columns.len(), 5, "teams: five columns");
         assert_eq!(
-            table_of(&r, 2, "").columns.len(),
+            table_of(&r, "teams", "").columns.len(),
+            5,
+            "teams: five columns"
+        );
+        assert_eq!(
+            table_of(&r, "positions", "").columns.len(),
             4,
             "positions: four columns"
         );
-        assert_eq!(table_of(&r, 3, "").columns.len(), 5, "seats: five columns");
+        assert_eq!(
+            table_of(&r, "seats", "").columns.len(),
+            5,
+            "seats: five columns"
+        );
     }
 
     #[test]
@@ -1254,25 +1265,25 @@ mod tests {
                 remaining: Some("140000.00".into()),
             }],
         };
-        let seats = rows_of(&r, 3, "");
+        let seats = rows_of(&r, "seats", "");
         assert_eq!(seats[0].title, "Artist", "a seat's title is its position's");
         assert_eq!(seats[0].detail, "Gameplay · No level · open · vacant");
         assert_eq!(
-            rows_of(&r, 4, "t1")[0].detail,
+            rows_of(&r, "budgets", "t1")[0].detail,
             "GBP 200000.00 cap · 60000.00 used · 140000.00 left"
         );
-        assert!(rows_of(&r, 4, "t1")[0].selected);
-        assert!(!tab_is_empty(&r, 3));
-        let teams = rows_of(&r, 1, "t1");
+        assert!(rows_of(&r, "budgets", "t1")[0].selected);
+        assert!(!tab_is_empty(&r, "seats"));
+        let teams = rows_of(&r, "teams", "t1");
         assert_eq!(
             teams[0].detail,
             "Art · 3 people · GBP 200000.00 cap · 60000.00 used · 140000.00 left"
         );
         assert!(teams[0].selected);
-        let positions = rows_of(&r, 2, "");
+        let positions = rows_of(&r, "positions", "");
         assert_eq!(positions[0].title, "Artist");
         assert_eq!(positions[0].detail, "No level · 1 filled · 1 open");
-        assert_eq!(rows_of(&r, 0, "")[0].title, "Art");
-        assert!(tab_is_empty(&Reference::default(), 0));
+        assert_eq!(rows_of(&r, "departments", "")[0].title, "Art");
+        assert!(tab_is_empty(&Reference::default(), "departments"));
     }
 }

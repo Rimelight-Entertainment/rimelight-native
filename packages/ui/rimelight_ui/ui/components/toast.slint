@@ -32,7 +32,7 @@ export enum ToastTone { neutral, success, warning, danger, info }
 
 // One toast. `action-label` "" means no action. `aria-label` is the accessible name of the close control (caller strings; "" uses UiStrings.toast-close).
 // `icon` replaces the tone's icon when it is set; an empty image (width 0) keeps the tone icon.
-export struct ToastEntry {
+export struct ToastItem {
     id: int,
     tone: ToastTone,
     title: string,
@@ -44,8 +44,8 @@ export struct ToastEntry {
     closing: bool,
 }
 
-component ToastItem inherits Rectangle {
-    in property <ToastEntry> entry;
+export component Toast inherits Rectangle {
+    in property <ToastItem> entry;
     // True for the newest toast (the first in the stack).
     in property <bool> newest: false;
     // Incremented by the stack on focus-newest; the newest toast moves focus to its first button.
@@ -219,7 +219,7 @@ component ToastItem inherits Rectangle {
 
 export component ToastStack inherits Rectangle {
     // The entries to show, newest first. The caller passes at most five.
-    in property <[ToastEntry]> toasts;
+    in property <[ToastItem]> toasts;
     // The window's width. The stack is capped to it with a 16 px gutter on each side. Defaults to TooltipBounds.width, which
     // the window root MUST set (tooltips and all overlays use it). Pass host-width to override it.
     in property <length> host-width: TooltipBounds.width;
@@ -258,7 +258,7 @@ export component ToastStack inherits Rectangle {
         width: parent.width;
         spacing: Tokens.space-2;
 
-        for entry[index] in root.toasts : ToastItem {
+        for entry[index] in root.toasts : Toast {
             entry: entry;
             newest: index == 0;
             focus-tick: root.focus-tick;

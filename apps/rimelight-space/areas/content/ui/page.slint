@@ -40,7 +40,7 @@ export global ContentPageState {
     in-out property <string> summary;
     // Sidebar: open, and the tab (0 Page, 1 Block, 2 Comments).
     in-out property <bool> panel-open: true;
-    in-out property <int> panel-tab: 0;
+    in-out property <string> panel-tab: "0";
     // The Move choices (scopes this page can move to), shown under Location while open.
     in-out property <bool> move-open: false;
     in-out property <[string]> move-labels;
@@ -278,7 +278,7 @@ export component ContentPageView inherits Rectangle {
                         size: Size.sm;
                         click => {
                             ContentPageState.panel-open = true;
-                            ContentPageState.panel-tab = 2;
+                            ContentPageState.panel-tab = "2";
                         }}
                     Button {
                         cross-axis-self-alignment: center;
@@ -386,11 +386,10 @@ export component ContentPageView inherits Rectangle {
                                 padding-left: 12px;
                                 padding-right: 12px;
                                 Tabs {
-                                    y: (parent.height - self.height) / 2;
-                                    tabs: [{ label: "Page" }, { label: "Block" }, { label: "Comments" }];
-                                    active: ContentPageState.panel-tab;
+                                    items: [{ value: "0", label: "Page", icon: "", badge: "", content: "", disabled: false }, { value: "1", label: "Block", icon: "", badge: "", content: "", disabled: false }, { value: "2", label: "Comments", icon: "", badge: "", content: "", disabled: false }];
+                                    value <=> ContentPageState.panel-tab;
                                     accessible-name: "Settings panel";
-                                    activated(index) => { ContentPageState.panel-tab = index; }
+                                    update-value(v) => { ContentPageState.panel-tab = v; }
                                 }
                             }
                             Rectangle {
@@ -401,7 +400,7 @@ export component ContentPageView inherits Rectangle {
                         }
 
                         // Page settings.
-                        if ContentPageState.panel-tab == 0 : ScrollArea {
+                        if ContentPageState.panel-tab == "0" : ScrollArea {
                             vertical-stretch: 1;
                             aria-label: "Page settings";
                             VerticalLayout {
@@ -591,7 +590,7 @@ export component ContentPageView inherits Rectangle {
                         }
 
                         // Block settings: the selected block's fields.
-                        if ContentPageState.panel-tab == 1 : Rectangle {
+                        if ContentPageState.panel-tab == "1" : Rectangle {
                             vertical-stretch: 1;
                             if EditorBridge.inspector-fields.length == 0 : Text {
                                 x: 16px;
@@ -615,7 +614,7 @@ export component ContentPageView inherits Rectangle {
                             }
                         }
 
-                        if ContentPageState.panel-tab == 2 : CommentPanel {
+                        if ContentPageState.panel-tab == "2" : CommentPanel {
                             vertical-stretch: 1;
                             comments: EditorBridge.comments;
                             scope: EditorBridge.comment-scope;
@@ -625,7 +624,7 @@ export component ContentPageView inherits Rectangle {
                             reopen(id) => { EditorBridge.comment-reopen(id); }
                             jump(block-id) => { EditorBridge.comment-jump(block-id); }
                             scope-changed(scope) => { EditorBridge.comment-scope-changed(scope); }
-                            closed => { ContentPageState.panel-tab = 0; }
+                            closed => { ContentPageState.panel-tab = "0"; }
                         }
                     }
                 }

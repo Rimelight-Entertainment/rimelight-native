@@ -45,7 +45,7 @@ use crate::CanvasListState;
 use crate::generated::{
     AppWindow, BreadcrumbItem, CheckState, FocusState, Icons, MenuItem, MenuItemKind, MenuNav,
     NotebookRouteState, NotificationRow, OverviewState, PaletteRow, QuickCategory, QuickItem,
-    RailItem, Session, SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastEntry,
+    RailItem, Session, SidebarItem, SidebarKind, TabItem, TileGroup, TileHandle, ToastItem,
     ToastTone, TodosState, TrayAction, UiPalette,
 };
 use crate::pages::{
@@ -938,7 +938,7 @@ impl Tabs {
 #[derive(Clone)]
 struct LinkCopier {
     queue: Rc<RefCell<ToastQueue>>,
-    toasts: Rc<VecModel<ToastEntry>>,
+    toasts: Rc<VecModel<ToastItem>>,
 }
 
 impl LinkCopier {
@@ -1320,11 +1320,15 @@ impl Shell {
         match item {
             "email" => self.inbox.compose_new(),
             "note" => {
-                self.ui.global::<NotebookRouteState>().set_tab(0);
+                self.ui
+                    .global::<NotebookRouteState>()
+                    .set_tab("notes".into());
                 self.notes.open_quick();
             }
             "notebook" => {
-                self.ui.global::<NotebookRouteState>().set_tab(1);
+                self.ui
+                    .global::<NotebookRouteState>()
+                    .set_tab("topics".into());
                 self.notebooks.open_create();
             }
             "transaction" => self.finances.open_form("expense"),
@@ -1756,13 +1760,13 @@ fn drive_hits_arrived(weak: slint::Weak<AppWindow>, asked: String, hits: Vec<Sea
 }
 
 /// Brings the toast model in line with the queue's visible toasts, newest first.
-fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastEntry>) {
-    let rows: Vec<ToastEntry> = queue.visible().into_iter().map(toast_entry).collect();
+fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastItem>) {
+    let rows: Vec<ToastItem> = queue.visible().into_iter().map(toast_entry).collect();
     sync_model(model, &rows, |row| row.id);
 }
 
-fn toast_entry(record: &Record) -> ToastEntry {
-    ToastEntry {
+fn toast_entry(record: &Record) -> ToastItem {
+    ToastItem {
         id: record.id,
         tone: toast_tone(record.tone),
         title: record.title.as_str().into(),
@@ -2353,7 +2357,7 @@ pub fn run(
     // The toasts: one queue and one model. Pages announce through rimelight_ui_kit::toast::announce; the timer below moves
     // them into the queue and counts them down.
     let queue = Rc::new(RefCell::new(ToastQueue::new()));
-    let toasts = Rc::new(VecModel::<ToastEntry>::default());
+    let toasts = Rc::new(VecModel::<ToastItem>::default());
     ui.set_toasts(ModelRc::new(toasts.clone()));
     let toast_timer = Timer::default();
     {

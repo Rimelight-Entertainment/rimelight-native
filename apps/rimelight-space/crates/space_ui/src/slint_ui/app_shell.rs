@@ -37,7 +37,7 @@ use crate::slint_ui::webviews::WebHost;
 use crate::slint_ui::workspace::{MemoryStore, Saver, Store, Workspaces, startup};
 use crate::slint_ui::{
     AppWindow, BreadcrumbItem, CheckState, HomeState, Icons, MenuItem, MenuItemKind, PaletteRow,
-    ProjectChoice, QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastEntry,
+    ProjectChoice, QuickCategory, QuickItem, RailItem, TabItem, TileGroup, TileHandle, ToastItem,
     ToastTone, TrayAction, UiPalette,
 };
 use crate::theme::ThemeMode;
@@ -1373,7 +1373,7 @@ pub fn build_with_store(
 
     let mode = Rc::new(Cell::new(mode));
     let queue = Rc::new(RefCell::new(ToastQueue::new()));
-    let toasts = Rc::new(VecModel::<ToastEntry>::default());
+    let toasts = Rc::new(VecModel::<ToastItem>::default());
     ui.set_toasts(ModelRc::new(toasts.clone()));
 
     let copier = LinkCopier {
@@ -1767,7 +1767,7 @@ fn show_active(ui: &AppWindow, tabs: &Tabs) {
 #[derive(Clone)]
 pub(crate) struct LinkCopier {
     queue: Rc<RefCell<ToastQueue>>,
-    toasts: Rc<VecModel<ToastEntry>>,
+    toasts: Rc<VecModel<ToastItem>>,
 }
 
 impl LinkCopier {
@@ -3205,7 +3205,7 @@ fn wire_theme(ui: &AppWindow, mode: Rc<Cell<ThemeMode>>) {
 
 /// The toast stack: the close control, the action and the exit animation drive the queue, and hover or focus pauses a
 /// toast's countdown.
-fn wire_toasts(ui: &AppWindow, queue: Rc<RefCell<ToastQueue>>, toasts: Rc<VecModel<ToastEntry>>) {
+fn wire_toasts(ui: &AppWindow, queue: Rc<RefCell<ToastQueue>>, toasts: Rc<VecModel<ToastItem>>) {
     let (q, m) = (queue.clone(), toasts.clone());
     ui.on_toast_action(move |id| {
         q.borrow_mut().action(id);
@@ -3231,13 +3231,13 @@ fn wire_toasts(ui: &AppWindow, queue: Rc<RefCell<ToastQueue>>, toasts: Rc<VecMod
 }
 
 /// Brings the toast model in line with the queue's visible toasts, newest first.
-fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastEntry>) {
-    let rows: Vec<ToastEntry> = queue.visible().into_iter().map(toast_entry).collect();
+fn sync_toasts(queue: &ToastQueue, model: &VecModel<ToastItem>) {
+    let rows: Vec<ToastItem> = queue.visible().into_iter().map(toast_entry).collect();
     sync_model(model, &rows, |row| row.id);
 }
 
-fn toast_entry(record: &Record) -> ToastEntry {
-    ToastEntry {
+fn toast_entry(record: &Record) -> ToastItem {
+    ToastItem {
         id: record.id,
         tone: tone(record.tone),
         title: record.title.as_str().into(),
@@ -3663,7 +3663,8 @@ fn notebook_route_opened(note: Option<String>) {
         notes.activate();
         if let Some(id) = note {
             if let Some(ui) = slot.ui.upgrade() {
-                ui.global::<space_ui_slint::NotebookRouteState>().set_tab(0);
+                ui.global::<space_ui_slint::NotebookRouteState>()
+                    .set_tab("notes".into());
             }
             notes.controller().open_when_loaded(&id);
         }
@@ -3680,7 +3681,8 @@ pub fn notebook_quick_note() {
         let (Some(ui), Some(notes)) = (slot.ui.upgrade(), slot.notes.as_ref()) else {
             return;
         };
-        ui.global::<space_ui_slint::NotebookRouteState>().set_tab(0);
+        ui.global::<space_ui_slint::NotebookRouteState>()
+            .set_tab("notes".into());
         notes.open_quick();
     });
 }

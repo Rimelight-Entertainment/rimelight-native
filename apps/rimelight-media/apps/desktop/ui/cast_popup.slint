@@ -40,25 +40,11 @@ export component CastPanel inherits VerticalLayout {
             wrap: word-wrap;
         }
 
-        for name[i] in Cast.devices: Rectangle {
-            height: 36px;
-            border-radius: Tokens.radius-control;
-            background: row.has-hover ? Tokens.surface-hover : transparent;
-            HorizontalLayout {
-                padding-left: Tokens.space-2;
-                padding-right: Tokens.space-2;
-                Text {
-                    text: name;
-                    color: Tokens.text-primary;
-                    font-size: Type.body.size;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-            }
-            row := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { Cast.pick(i); }
-            }
+        for name[i] in Cast.devices: Button {
+            label: name;
+            variant: ButtonVariant.ghost;
+            block: true;
+            click => { Cast.pick(i); }
         }
 
         if !Cast.searching && Cast.searched && Cast.devices.length == 0: Button { variant: ButtonVariant.outline;

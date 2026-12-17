@@ -55,7 +55,11 @@ export component FieldGroup inherits Rectangle {
     border-bottom-left-radius: root-style.radius-bottom-left;
     border-bottom-right-radius: root-style.radius-bottom-right;
     clip: true;
-    horizontal-stretch: root-style.fill-width ? 1 : 0;
+    // Hugs its content, as a group in a toolbar or a column should. The theme root carries `w-full`, which would stretch the
+    // group across the row and leave the controls at one end. `fill` (true) takes the full width instead.
+    in property <bool> fill: false;
+    horizontal-stretch: root.fill ? 1 : 0;
+    max-width: root.fill ? 100000px : row.preferred-width;
     min-height: row.preferred-height;
     max-height: row.preferred-height;
 

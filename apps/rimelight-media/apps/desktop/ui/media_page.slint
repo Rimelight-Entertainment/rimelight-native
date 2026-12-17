@@ -6,10 +6,12 @@ import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/gene
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Choice, MediaStatusBar } from "widgets.slint";
+import { MediaStatusBar } from "widgets.slint";
+import { Popover, PopoverSide } from "@rimelight_ui/components/popover.slint";
+import { Menu } from "@rimelight_ui/components/menu.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
+import { Tooltip, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider } from "@rimelight_ui/components/toolbar.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
@@ -17,168 +19,61 @@ import { ActionRow } from "@rimelight_ui/components/action-row.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { Player, Shell } from "state.slint";
 
-// One row of a track or subtitle list: a check for the chosen one, the name, and an optional detail line.
-component TrackRow inherits Rectangle {
-    in property <string> label;
-    in property <string> detail;
-    in property <bool> selected;
-    callback clicked();
-
-    min-width: 260px;
-    height: root.detail == "" ? 32px : 44px;
-    border-radius: Tokens.radius-control;
-    background: row-ta.has-hover ? Tokens.surface-hover : transparent;
+// The subtitle settings panel, in a shared Popover: the delay and the size of the subtitles. The track list is the subtitle
+// Menu (media_page's sub-menu); this panel only adjusts, so it stays open while the user does.
+component SubtitleSettings inherits VerticalLayout {
+    spacing: Tokens.space-2;
     HorizontalLayout {
-        padding-left: Tokens.space-2;
-        padding-right: Tokens.space-3;
-        spacing: Tokens.space-2;
-        Rectangle {
-            width: Tokens.icon-small;
-            if root.selected: Image { source: Icons.check; width: Tokens.icon-small; height: Tokens.icon-small; colorize: Tokens.accent-text; }
-        }
-        VerticalLayout {
-            alignment: center;
-            Text { text: root.label; color: Tokens.text-primary; font-size: Type.body.size; overflow: elide; }
-            if root.detail != "": Text { text: root.detail; color: Tokens.text-muted; font-size: Type.caption.size; overflow: elide; }
-        }
+        spacing: Tokens.space-1;
+        Text { text: "Delay"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
+        Button { label: "−"; click => { Player.sub-delay(-100); }}
+        Text { text: Player.sub-delay-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
+        Button { label: "+"; click => { Player.sub-delay(100); }}
+        Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-delay(0); }}
     }
-    row-ta := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        spacing: Tokens.space-1;
+        Text { text: "Size"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
+        Button { label: "−"; click => { Player.sub-size(-1); }}
+        Text { text: round(Player.sub-scale * 100) + "%"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
+        Button { label: "+"; click => { Player.sub-size(1); }}
+        Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-size(0); }}
+    }
+    Text { text: "Keys: G / H delay, Shift+G / Shift+H size, V on/off"; color: Tokens.text-faint; font-size: Type.caption.size; wrap: word-wrap; }
 }
 
-// The audio track list. The title lines up with the rows' check column; the whole panel has Tokens.space-3 padding.
-component TrackPopup inherits PopupWindow {
-    in property <string> heading;
-    in property <[Choice]> choices;
-    callback picked(int);
-    close-policy: close-on-click-outside;
-
-    Rectangle {
-        background: Tokens.surface-overlay;
-        border-radius: Tokens.radius-r8;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #00000060;
-        VerticalLayout {
-            padding: Tokens.space-3;
-            spacing: Tokens.space-1;
-            HorizontalLayout {
-                padding-left: Tokens.space-2;
-                height: 26px;
-                Text { text: root.heading; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-            }
-            for c[i] in root.choices: TrackRow {
-                label: c.label;
-                detail: c.detail;
-                selected: c.selected;
-                clicked => { root.picked(i); }
-            }
-        }
+// The speed panel, in a shared Popover: the value, a slider from 0.25x to 3x (Rust rounds it to steps of 0.05), and the nine
+// presets. The slider only displays the speed; it changes the speed on change, so it never fights its own binding.
+component SpeedPanel inherits VerticalLayout {
+    spacing: Tokens.space-3;
+    HorizontalLayout {
+        Text { text: "Playback speed"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: Player.speed-text; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; vertical-alignment: center; }
     }
-}
-
-// Subtitle panel: tracks, then delay and size. Stays open while adjusting.
-component SubtitlePopup inherits PopupWindow {
-    in property <[Choice]> choices;
-    close-policy: close-on-click-outside;
-
-    Rectangle {
-        background: Tokens.surface-overlay;
-        border-radius: Tokens.radius-r8;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #00000060;
-        VerticalLayout {
-            padding: Tokens.space-3;
-            spacing: Tokens.space-1;
-            HorizontalLayout {
-                padding-left: Tokens.space-2;
-                height: 26px;
-                Text { text: "Subtitles"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-            }
-            for c[i] in root.choices: TrackRow {
-                label: c.label;
-                detail: c.detail;
-                selected: c.selected;
-                clicked => { Player.pick-subtitle(i); }
-            }
-            Rectangle { height: 1px; background: Tokens.border-subtle; }
-            HorizontalLayout {
-                padding: Tokens.space-2;
-                spacing: Tokens.space-1;
-                Text { text: "Delay"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
-                Button { label: "−"; click => { Player.sub-delay(-100); }}
-                Text { text: Player.sub-delay-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
-                Button { label: "+"; click => { Player.sub-delay(100); }}
-                Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-delay(0); }}
-            }
-            HorizontalLayout {
-                padding: Tokens.space-2;
-                padding-top: 0;
-                spacing: Tokens.space-1;
-                Text { text: "Size"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; width: 52px; }
-                Button { label: "−"; click => { Player.sub-size(-1); }}
-                Text { text: round(Player.sub-scale * 100) + "%"; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; horizontal-alignment: center; min-width: 76px; }
-                Button { label: "+"; click => { Player.sub-size(1); }}
-                Button { label: "Reset"; variant: ButtonVariant.ghost; click => { Player.sub-size(0); }}
-            }
-            HorizontalLayout {
-                padding-left: Tokens.space-2;
-                height: 22px;
-                Text { text: "Keys: G / H delay, Shift+G / Shift+H size, V on/off"; color: Tokens.text-faint; font-size: Type.caption.size; vertical-alignment: center; }
-            }
+    Slider {
+        controlled: true;
+        max: 1;
+        step: 0;
+        height: Tokens.size-control-md;
+        value: (Player.speed-value - 0.25) / 2.75;
+        update-value(v) => { Player.set-speed(0.25 + v * 2.75); }
+        value-commit(v) => { Player.set-speed(0.25 + v * 2.75); }
+    }
+    // The speed presets: one segmented control of Buttons, the current speed selected.
+    FieldGroup {
+        for s in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]: Button {
+            label: s + "";
+            variant: ButtonVariant.ghost;
+            color: UiPalette.neutral;
+            active: abs(Player.speed-value - s) < 0.001;
+            active-variant: ButtonActiveVariant.subtle;
+            active-color: UiPalette.neutral;
+            size: Size.sm;
+            block: true;
+            click => { Player.set-speed(s); }
         }
     }
 }
-
-// The speed flyout: the value, a slider from 0.25x to 3x (Rust rounds it to steps of 0.05), and the nine presets. The
-// slider only displays the speed; it changes the speed on change, so it never fights its own binding.
-component SpeedPopup inherits PopupWindow {
-    close-policy: close-on-click-outside;
-
-    Rectangle {
-        width: 380px;
-        background: Tokens.surface-overlay;
-        border-radius: Tokens.radius-r8;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #00000060;
-        VerticalLayout {
-            padding: Tokens.space-3;
-            spacing: Tokens.space-3;
-            HorizontalLayout {
-                Text { text: "Playback speed"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; horizontal-stretch: 1; }
-                Text { text: Player.speed-text; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; vertical-alignment: center; }
-            }
-            Slider {
-                controlled: true;
-                max: 1;
-                step: 0;
-                height: Tokens.size-control-md;
-                value: (Player.speed-value - 0.25) / 2.75;
-                update-value(v) => { Player.set-speed(0.25 + v * 2.75); }
-                value-commit(v) => { Player.set-speed(0.25 + v * 2.75); }
-            }
-            // The speed presets: one segmented control of Buttons, the current speed selected.
-            FieldGroup {
-                for s in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]: Button {
-                    label: s + "";
-                    variant: ButtonVariant.ghost;
-                    color: UiPalette.neutral;
-                    active: abs(Player.speed-value - s) < 0.001;
-                    active-variant: ButtonActiveVariant.subtle;
-                    active-color: UiPalette.neutral;
-                    size: Size.sm;
-                    block: true;
-                    click => { Player.set-speed(s); }
-                }
-            }
-        }
-    }
-}
-
 // A trim marker on the timeline. Drag it to move the start or end of the kept range.
 component TrimHandle inherits Rectangle {
     callback drag(length); // the pointer's x on the window
@@ -619,10 +514,9 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-left";
                                 tooltip: "Previous file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 disabled: !Player.has-prev;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.play-prev(); }
                             }
                         }
@@ -635,10 +529,9 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-right";
                                 tooltip: "Next file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 disabled: !Player.has-next;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.play-next(); }
                             }
                         }
@@ -651,9 +544,8 @@ export component MediaPage inherits Rectangle {
                                 icon: Player.playing ? "pause" : "play";
                                 tooltip: Player.playing ? "Pause (Space)" : "Play (Space)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.toggle-play(); }
                             }
                         }
@@ -666,9 +558,8 @@ export component MediaPage inherits Rectangle {
                                 icon: "undo-2";
                                 tooltip: "Back 10 s (Left)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.skip(-10); }
                             }
                         }
@@ -681,9 +572,8 @@ export component MediaPage inherits Rectangle {
                                 icon: "redo-2";
                                 tooltip: "Forward 10 s (Right)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.skip(10); }
                             }
                         }
@@ -697,9 +587,8 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-back";
                                 tooltip: "Previous frame (,)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.step-frame(false); }
                             }
                         }
@@ -712,9 +601,8 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-forward";
                                 tooltip: "Next frame (.)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.step-frame(true); }
                             }
                         }
@@ -747,9 +635,8 @@ export component MediaPage inherits Rectangle {
                                 icon: Player.muted || Player.volume == 0 ? "volume-x" : "volume-2";
                                 tooltip: "Mute (M)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.toggle-mute(); }
                             }
                         }
@@ -765,57 +652,99 @@ export component MediaPage inherits Rectangle {
                             value-commit(v) => { Player.set-volume(v); }
                         }
                         ToolDivider { }
-                        // Speed: the button opens the flyout (slider and presets).
-                        speed-btn := Rectangle {
+                        ToolDivider { }
+                        // Speed: a shared Popover; its trigger shows the speed and opens the slider and presets.
+                        Rectangle {
                             width: 64px;
                             height: Tokens.size-control-md;
-                            border-radius: Tokens.radius-control;
-                            background: speed-ta.pressed ? Tokens.extension-media-stage-control-hover : speed-ta.has-hover ? Tokens.extension-media-stage-control-hover : transparent;
-                            accessible-role: button;
-                            accessible-label: "Playback speed";
-                            Text {
-                                text: Player.speed-text;
-                                color: Player.speed-text == "1.00×" ? Tokens.extension-media-text-on-stage : #FFC14D;
-                                font-size: Type.body.size;
-                                font-weight: 600;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            speed-pop := Popover {
+                            width: 64px;
+                            height: Tokens.size-control-md;
+                            aria-label: "Playback speed";
+                            side: PopoverSide.top;
+                            panel-width: 380px;
+                            trigger << Button {
+                                width: parent.width;
+                                height: parent.height;
+                                label: Player.speed-text;
+                                aria-label: "Playback speed";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                             }
-                            speed-ta := TouchArea { mouse-cursor: pointer; clicked => { speed-popup.show(); } }
+                            SpeedPanel { width: 100%; }
+                        }
                         }
                         ToolDivider { }
-                        audio-btn := Tooltip {
-                            body: "Audio track";
-                            placement: TooltipPlacement.bottom;
+                        // Audio track: the shared Menu, the current track checked.
+                        Rectangle {
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
+                        audio-menu := Menu {
+                            accessible-name: "Audio track";
+                            menu-width: 220px;
+                            menu-max-width: 360px;
+                            align-end: true;
+                            bottom-limit: TooltipBounds.height;
+                            items: Player.audio-tracks;
                             trigger << Button {
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
                                 icon: "languages";
                                 tooltip: "Audio track";
+                                aria-label: "Audio track";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 disabled: !(Player.audio-tracks.length > 0);
-                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
-                                click => { audio-popup.show(); }
                             }
+                            selected(id) => { audio-menu.close(); Player.pick-audio(id); }
                         }
-                        sub-btn := Tooltip {
-                            body: "Subtitles";
-                            placement: TooltipPlacement.bottom;
+                        }
+                        // Subtitles: the shared Menu of the tracks, and a Popover for the delay and size.
+                        Rectangle {
                             width: Tokens.size-control-md;
                             height: Tokens.size-control-md;
+                        sub-menu := Menu {
+                            accessible-name: "Subtitles";
+                            menu-width: 220px;
+                            menu-max-width: 360px;
+                            align-end: true;
+                            bottom-limit: TooltipBounds.height;
+                            items: Player.subtitle-tracks;
                             trigger << Button {
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
                                 icon: "captions";
                                 tooltip: "Subtitles";
+                                aria-label: "Subtitles";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 active: Player.subtitle != "";
                                 disabled: !Player.has-video;
-                                class: Player.subtitle != "" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
-                                click => { sub-popup.show(); }
                             }
+                            selected(id) => { sub-menu.close(); Player.pick-subtitle(id); }
+                        }
+                        }
+                        Rectangle {
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                        sub-settings := Popover {
+                            width: Tokens.size-control-md;
+                            height: Tokens.size-control-md;
+                            aria-label: "Subtitle delay and size";
+                            side: PopoverSide.top;
+                            panel-width: 300px;
+                            trigger << Button {
+                                width: Tokens.size-control-md;
+                                height: Tokens.size-control-md;
+                                icon: "lucide:settings";
+                                tooltip: "Subtitle delay and size";
+                                aria-label: "Subtitle delay and size";
+                                variant: ButtonVariant.ghost;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                disabled: !Player.has-video;
+                            }
+                            SubtitleSettings { width: 100%; }
+                        }
                         }
                         ToolDivider { }
                         Rectangle {
@@ -830,10 +759,9 @@ export component MediaPage inherits Rectangle {
                                     icon: "repeat";
                                     tooltip: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
                                     variant: ButtonVariant.ghost;
-                                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                     active: Player.loop-mode > 0;
-                                    class: Player.loop-mode > 0 ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                    ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                     click => { Player.toggle-loop(); }
                                 }
                             }
@@ -848,11 +776,10 @@ export component MediaPage inherits Rectangle {
                                 icon: "skip-forward";
                                 tooltip: "Continue to the next file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 active: Player.auto-next;
                                 disabled: !(Player.playlist.length > 1);
-                                class: Player.auto-next ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.toggle-auto-next(); }
                             }
                         }
@@ -865,11 +792,10 @@ export component MediaPage inherits Rectangle {
                                 icon: "audio-lines";
                                 tooltip: "Show the waveform";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 active: Player.wave-seek;
                                 disabled: !Player.has-wave;
-                                class: Player.wave-seek ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
-                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                                ui: { root: "", label: "", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.wave-seek = !Player.wave-seek; }
                             }
                         }
@@ -885,13 +811,13 @@ export component MediaPage inherits Rectangle {
                     HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
                         icon: "layers";
                         aria-label: "Playlist"; tooltip: "Playlist";
                         active: Player.playlist-on;
                         disabled: !(Player.playlist.length > 1);
                         click => { Player.toggle-playlist(); }}
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
                         icon: "info";
                         aria-label: "Details (I)"; tooltip: "Details (I)";
                         active: Player.show-info;
@@ -907,23 +833,6 @@ export component MediaPage inherits Rectangle {
                     }
                 }
             }
-        }
-
-        audio-popup := TrackPopup {
-            x: audio-btn.absolute-position.x - bar.absolute-position.x - 120px;
-            y: -self.preferred-height + 8px;
-            heading: "Audio track";
-            choices: Player.audio-tracks;
-            picked(i) => { Player.pick-audio(i); }
-        }
-        sub-popup := SubtitlePopup {
-            x: sub-btn.absolute-position.x - bar.absolute-position.x - 120px;
-            y: -self.preferred-height + 8px;
-            choices: Player.subtitle-tracks;
-        }
-        speed-popup := SpeedPopup {
-            x: speed-btn.absolute-position.x - bar.absolute-position.x - 170px;
-            y: -self.preferred-height + 8px;
         }
     }
 }

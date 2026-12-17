@@ -1,5 +1,6 @@
 // The state Rust drives, as globals so every page reads it without passing properties down.
 import { Choice } from "widgets.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { RecentItem } from "@rimelight_ui/components/recent-list.slint";
@@ -297,8 +298,8 @@ export global Player {
     // Repeat: 0 off, 1 once more, 2 forever.
     in property <int> loop-mode;
     in property <string> subtitle;
-    in property <[Choice]> audio-tracks;
-    in property <[Choice]> subtitle-tracks;
+    in property <[MenuItem]> audio-tracks;
+    in property <[MenuItem]> subtitle-tracks;
     in property <string> media-title;
     in property <string> media-detail;
     // Details panel (Audio and Video tabs): the file name, then the facts as lines of "Label: value".
@@ -366,8 +367,8 @@ export global Player {
     callback set-volume(float);
     callback toggle-mute();
     callback toggle-loop();
-    callback pick-audio(int);
-    callback pick-subtitle(int);
+    callback pick-audio(string);
+    callback pick-subtitle(string);
     callback load-subtitle-file();
     callback snapshot();
     callback trim-set(bool); // true: start

@@ -191,8 +191,22 @@ pub fn wire(app: &Rc<App>) {
     p.on_toggle_mute(|| with_app(toggle_mute));
     p.on_toggle_info(|| with_app(toggle_info));
     p.on_toggle_loop(|| with_app(cycle_loop));
-    p.on_pick_audio(|i| with_app(move |a| pick_audio(a, i as usize)));
-    p.on_pick_subtitle(|i| with_app(move |a| pick_subtitle(a, i as usize)));
+    p.on_pick_audio(|id| {
+        let id = id.to_string();
+        with_app(move |a| {
+            if let Ok(i) = id.parse::<usize>() {
+                pick_audio(a, i);
+            }
+        })
+    });
+    p.on_pick_subtitle(|id| {
+        let id = id.to_string();
+        with_app(move |a| {
+            if let Ok(i) = id.parse::<usize>() {
+                pick_subtitle(a, i);
+            }
+        })
+    });
     p.on_load_subtitle_file(|| with_app(load_subtitle_file));
     p.on_snapshot(|| with_app(snapshot));
     p.on_trim_set(|start| with_app(move |a| trim_set(a, start)));
@@ -756,54 +770,61 @@ fn change_volume(app: &Rc<App>, delta: f32) {
     toast(Tone::Info, format!("Volume {}%", (v * 100.0).round()), "");
 }
 
+/// One track row of a shared Menu: its position in the list is its id, the current track is checked.
+fn track_item(id: usize, label: String, detail: String, checked: bool) -> ui::MenuItem {
+    ui::MenuItem {
+        id: id.to_string().into(),
+        kind: ui::MenuItemKind::Action,
+        label: label.into(),
+        icon: Default::default(),
+        mark: ui::UiPalette::None,
+        shortcut: Default::default(),
+        kbds: Default::default(),
+        value: Default::default(),
+        group: Default::default(),
+        description: detail.into(),
+        open: false,
+        color: ui::UiPalette::None,
+        checked: if checked { ui::CheckState::Checked } else { ui::CheckState::Unchecked },
+        disabled: false,
+        slot: Default::default(),
+        parent: Default::default(),
+        href: Default::default(),
+        target: Default::default(),
+    }
+}
+
 fn refresh_tracks(app: &Rc<App>) {
     let m = app.media.borrow();
     let Some(info) = m.info.as_ref() else { return };
-    let audio: Vec<ui::Choice> = info
+    let audio: Vec<ui::MenuItem> = info
         .audio
         .iter()
-        .map(|t| ui::Choice {
-            label: t.label.clone().into(),
-            detail: t.detail.clone().into(),
-            selected: m.audio_track == Some(t.index),
-        })
+        .enumerate()
+        .map(|(i, t)| track_item(i, t.label.clone(), t.detail.clone(), m.audio_track == Some(t.index)))
         .collect();
-    let mut subs_list = vec![ui::Choice {
-        label: "Off".into(),
-        detail: SharedString::new(),
-        selected: m.sub == SubChoice::Off,
-    }];
+    // (label, detail, selected) of every subtitle row, in list order; the position is the row's id.
+    let mut subs: Vec<(String, String, bool)> = vec![("Off".into(), String::new(), m.sub == SubChoice::Off)];
     for t in &info.subtitles {
-        subs_list.push(ui::Choice {
-            label: t.label.clone().into(),
-            detail: t.detail.clone().into(),
-            selected: m.sub == SubChoice::Stream(t.index),
-        });
+        subs.push((t.label.clone(), t.detail.clone(), m.sub == SubChoice::Stream(t.index)));
     }
     for f in &m.sub_files {
-        subs_list.push(ui::Choice {
-            label: files::file_name(f).into(),
-            detail: "File beside the video".into(),
-            selected: m.sub == SubChoice::File(f.clone()),
-        });
+        subs.push((files::file_name(f), "File beside the video".into(), m.sub == SubChoice::File(f.clone())));
     }
     if let SubChoice::File(f) = &m.sub
         && !m.sub_files.contains(f)
     {
-        subs_list.push(ui::Choice {
-            label: files::file_name(f).into(),
-            detail: "Subtitle file".into(),
-            selected: true,
-        });
+        subs.push((files::file_name(f), "Subtitle file".into(), true));
     }
-    subs_list.push(ui::Choice {
-        label: "Add a subtitle file…".into(),
-        detail: "SRT, VTT, ASS or SSA".into(),
-        selected: false,
-    });
+    subs.push(("Add a subtitle file…".into(), "SRT, VTT, ASS or SSA".into(), false));
+    let subs: Vec<ui::MenuItem> = subs
+        .into_iter()
+        .enumerate()
+        .map(|(i, (label, detail, selected))| track_item(i, label, detail, selected))
+        .collect();
     let p = player_ui(app);
     p.set_audio_tracks(ModelRc::new(VecModel::from(audio)));
-    p.set_subtitle_tracks(ModelRc::new(VecModel::from(subs_list)));
+    p.set_subtitle_tracks(ModelRc::new(VecModel::from(subs)));
 }
 
 fn pick_audio(app: &Rc<App>, i: usize) {

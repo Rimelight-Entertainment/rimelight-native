@@ -12,7 +12,7 @@ import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
 import { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, RecentItem, Mark, MdBlock, MdCell, JsonRow, Cast } from "state.slint";
-import { CastPopup } from "cast_popup.slint";
+import { CastPanel } from "cast_popup.slint";
 import { MediaShortcuts } from "shortcuts.slint";
 import { ToastItem, ToastStack } from "@rimelight_ui/components/toast.slint";
 import { HomePage } from "home.slint";
@@ -28,6 +28,7 @@ import { AboutModal, CreditEntry, FeedbackDialog, ReportDialog } from "@rimeligh
 import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
 
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
 
 export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast, ShortcutsCtl }
 export { Files, FileRow, SideItem, TableDataRow, TableColumn, BarState }
@@ -378,10 +379,6 @@ export component AppWindow inherits Window {
     forward-focus: keys;
 
     // Under the cast button (its right edge lines up with the button's).
-    cast-popup := CastPopup {
-        x: root.width - 300px - 132px;
-        y: Tokens.component-toolbar-height + 4px;
-    }
     keys := FocusScope {
         key-pressed(e) => {
             // Every key goes to Rust, which answers it from the keymap (app.rs `on_key`): the window's keys, the page's, and
@@ -423,7 +420,16 @@ export component AppWindow inherits Window {
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "camera"; aria-label: "Camera"; tooltip: "Camera"; active: Shell.page == "camera"; click => { Shell.go("camera"); } }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "brush"; aria-label: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; tooltip: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; click => { Shell.new-canvas(1, "", "", false); } }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "file-plus"; aria-label: "New text file"; tooltip: "New text file"; click => { TextDoc.new-doc(); } }
-                    cast-btn := Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "cast"; aria-label: "Cast to a TV or speaker"; tooltip: "Cast to a TV or speaker"; click => { Shell.cast(); cast-popup.show(); } }
+                    cast-pop := Popover {
+                        width: Tokens.size-control-md;
+                        height: Tokens.size-control-md;
+                        aria-label: "Cast to a TV or speaker";
+                        align: PopoverAlign.end;
+                        panel-width: 300px;
+                        opened => { Shell.cast(); }
+                        trigger << Button { width: parent.width; height: parent.height; variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "cast"; aria-label: "Cast to a TV or speaker"; tooltip: "Cast to a TV or speaker"; }
+                        CastPanel { width: 100%; }
+                    }
                     Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-open"; aria-label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; click => { Shell.open-file(); } }
                     // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
                     // The menu owns the hamburger button (the trigger).

@@ -77,16 +77,23 @@ export component BreadcrumbSegment inherits HorizontalLayout {
 
     // The label: a Link (with the link rules) unless the segment is active, then text.
     slot item-label << item-label-default := HorizontalLayout {
-        // The Link keeps its own height, so it is centred in the row like the other parts.
-        if !root.active : Link {
-            label: root.label;
-            href: root.href;
-            disabled: root.disabled;
-            aria-label: root.aria-label;
-            class: root.class;
-            click => {
-                if (root.href == "") {
-                    root.picked();
+        height: parent.height;
+        // The link is centred in the row, as the active text is: a layout places its children at the top, so the link sits in a
+        // wrapper that is the row's full height, and the link is centred in it.
+        if !root.active : Rectangle {
+            height: parent.height;
+            width: link.width;
+            link := Link {
+                y: (parent.height - self.height) / 2;
+                label: root.label;
+                href: root.href;
+                disabled: root.disabled;
+                aria-label: root.aria-label;
+                class: root.class;
+                click => {
+                    if (root.href == "") {
+                        root.picked();
+                    }
                 }
             }
         }
@@ -111,7 +118,7 @@ export component BreadcrumbSegment inherits HorizontalLayout {
 
     spacing: Tokens.space-0;
     alignment: start;
-    height: Tokens.size-control-md;
+    height: Tokens.size-control-sm;
 
     separator {}
 
@@ -188,7 +195,7 @@ export component Breadcrumb inherits HorizontalLayout {
         return root.collapsed;
     }
 
-    // A fixed row height: the segments centre inside it, and nothing here sizes itself from its parent.
+    // A fixed row height (28px, the web trail's line box): the segments centre inside it, and nothing here sizes itself from its parent.
     // The whole trail. A caller replaces it with its own loop of `BreadcrumbSegment`.
     slot item << item-default := HorizontalLayout {
         spacing: Tokens.space-0;
@@ -214,7 +221,7 @@ export component Breadcrumb inherits HorizontalLayout {
         }
     }
 
-    height: Tokens.size-control-md;
+    height: Tokens.size-control-sm;
     spacing: Tokens.space-0;
     alignment: start;
     accessible-role: none;

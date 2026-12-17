@@ -457,6 +457,11 @@ fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
                 parent_row,
                 node: index as i32,
                 key: text(row.folder.as_deref().unwrap_or("")),
+                kind: Default::default(),
+                selected: false,
+                action: false,
+                tile_kind: Default::default(),
+                current: false,
             }
         })
         .collect()

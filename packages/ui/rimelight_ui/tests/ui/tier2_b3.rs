@@ -56,6 +56,11 @@ fn rows_model(nodes: &[FlatNode]) -> ModelRc<TreeRow> {
             parent_row: row.parent_row.map_or(-1, |p| p as i32),
             node: row.node as i32,
             key: Default::default(),
+            kind: Default::default(),
+            selected: false,
+            action: false,
+            tile_kind: Default::default(),
+            current: false,
         })
         .collect();
     ModelRc::new(VecModel::from(rows))

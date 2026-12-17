@@ -603,7 +603,7 @@ fn recycle_rows() -> Vec<Row> {
 }
 
 /// One sidebar row with its path (None for headers, hints and the Recycle Bin) and its kind for the page's icon.
-type SideEntry = (ui::SideItem, Option<PathBuf>, &'static str);
+type SideEntry = (ui::TreeRow, Option<PathBuf>, &'static str);
 
 /// The sidebar, top to bottom: Drives (every drive with its folders, cloud folders, the Recycle Bin), Quick access
 /// (the user's standard folders), and Pinned (folders the user pinned). Headers and hints have no path.
@@ -705,16 +705,24 @@ fn side_item(
     current: bool,
     selected: bool,
     unpinnable: bool,
-) -> ui::SideItem {
-    ui::SideItem {
+) -> ui::TreeRow {
+    let tile = kind != "header" && kind != "hint";
+    // A header or a hint is a text row of the Tree; any other kind is a node with its file-type tile.
+    let text_row = kind == "header" || kind == "hint";
+    ui::TreeRow {
         label: label.into(),
-        kind: kind.into(),
+        icon: Default::default(),
         depth,
         expanded,
         has_children,
-        current,
+        parent_row: -1,
+        node: 0,
+        key: Default::default(),
+        kind: if text_row { kind.into() } else { Default::default() },
         selected,
-        unpinnable,
+        action: unpinnable,
+        tile_kind: if text_row { Default::default() } else { kind.into() },
+        current,
     }
 }
 
@@ -861,11 +869,19 @@ fn add_tree_node(
 /// Splits the sidebar rows into what the page shows, and the paths and kinds the controller keeps for each row.
 fn split_entries(
     entries: Vec<SideEntry>,
-) -> (Vec<ui::SideItem>, Vec<Option<PathBuf>>, Vec<&'static str>) {
+) -> (Vec<ui::TreeRow>, Vec<Option<PathBuf>>, Vec<&'static str>) {
     let mut rows = Vec::with_capacity(entries.len());
     let mut paths = Vec::with_capacity(entries.len());
     let mut kinds = Vec::with_capacity(entries.len());
-    for (item, path, kind) in entries {
+    // The Tree's node is the row's position, and its parent is the nearest earlier row one level up.
+    let mut open: Vec<(i32, i32)> = Vec::new();
+    for (index, (mut item, path, kind)) in entries.into_iter().enumerate() {
+        while open.last().is_some_and(|&(depth, _)| depth >= item.depth) {
+            open.pop();
+        }
+        item.parent_row = open.last().map_or(-1, |&(_, row)| row);
+        item.node = index as i32;
+        open.push((item.depth, index as i32));
         rows.push(item);
         paths.push(path);
         kinds.push(kind);

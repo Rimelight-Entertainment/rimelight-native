@@ -1259,6 +1259,11 @@ fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
                 parent_row,
                 node: index as i32,
                 key: row.folder.clone().unwrap_or_default().into(),
+                kind: Default::default(),
+                selected: false,
+                action: false,
+                tile_kind: Default::default(),
+                current: false,
             }
         })
         .collect()

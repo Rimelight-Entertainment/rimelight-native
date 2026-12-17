@@ -26,6 +26,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ScrollView } from "scroll-area.slint";
+import { FileKindTile, FileKinds } from "tile.slint";
 
 export struct TreeRow {
     label: string,
@@ -40,6 +41,17 @@ export struct TreeRow {
     node: int,
     // The caller's own key for the node (a folder id, say). Not used by the Tree.
     key: string,
+    // "" (default) is a node: it can be chosen. "header" is a section title and "hint" a note under an empty section;
+    // neither takes a press, and neither has a chevron.
+    kind: string,
+    // Drawn as chosen. The caller keeps it in step with its own selection when `multiple` is set.
+    selected: bool,
+    // Shows a trailing action (a remove or unpin, say). Its press fires `action(node)`.
+    action: bool,
+    // A file-type tile drawn before the label, for the kind (see FileKinds); "" draws none. It takes the place of `icon`.
+    tile-kind: string,
+    // Drawn as the current location (a hover-like fill), apart from `selected`.
+    current: bool,
 }
 
 export component Tree inherits Rectangle {
@@ -56,8 +68,15 @@ export component Tree inherits Rectangle {
     in property <int> forced-state: 0;
     // True while the tree holds keyboard focus.
     out property <bool> has-focus: fs.has-focus;
+    // Multiple selection. Off (default): a press chooses the row (`selected`). On: a press reports the node and the
+    // modifiers, and the caller decides what is chosen (Shift and Ctrl extend the selection, as in a file list).
+    in property <bool> multiple: false;
     callback selected(int);
     callback toggled(int, bool);
+    // Multiple selection only: a press on a node row, with its modifiers (node index, shift, ctrl).
+    callback picked(int, bool, bool);
+    // A press on a row's trailing action (node index).
+    callback action(int);
 
     property <int> count: root.rows.length;
     property <bool> ring-on: fs.has-focus || root.forced-state == 2;
@@ -90,10 +109,14 @@ export component Tree inherits Rectangle {
     }
 
     function select(i: int) {
-        if (i >= 0 && i < root.count) {
+        if (i >= 0 && i < root.count && root.rows[i].kind == "") {
             root.focus-row = i;
-            root.selected-node = root.rows[i].node;
-            root.selected(root.rows[i].node);
+            if (root.multiple) {
+                root.picked(root.rows[i].node, false, false);
+            } else {
+                root.selected-node = root.rows[i].node;
+                root.selected(root.rows[i].node);
+            }
         }
     }
 
@@ -157,12 +180,40 @@ export component Tree inherits Rectangle {
                 y: i * root.row-height;
                 width: parent.width;
                 height: root.row-height;
-                background: i == root.drop-row || entry.node == root.selected-node ? Tokens.selection : transparent;
+                background: entry.kind != "" ? transparent
+                    : entry.current ? Tokens.surface-hover
+                    : i == root.drop-row || entry.selected || (!root.multiple && entry.node == root.selected-node) ? Tokens.selection
+                    : transparent;
                 border-radius: Tokens.radius-control;
-                border-width: root.ring-on && root.focus-row == i ? 2px : 0px;
+                border-width: root.ring-on && root.focus-row == i && entry.kind == "" ? 2px : 0px;
                 border-color: Tokens.focus-ring;
 
-                if entry.has-children : Image {
+                // A section title, or the hint under an empty section: text only.
+                if entry.kind == "header" : Text {
+                    x: Tokens.space-2;
+                    width: parent.width - 2 * Tokens.space-2;
+                    height: parent.height;
+                    text: entry.label;
+                    color: Tokens.text-muted;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    font-weight: 600;
+                    vertical-alignment: bottom;
+                    overflow: elide;
+                }
+                if entry.kind == "hint" : Text {
+                    x: Tokens.space-2;
+                    width: parent.width - 2 * Tokens.space-2;
+                    height: parent.height;
+                    text: entry.label;
+                    color: Tokens.text-faint;
+                    font-family: Type.body.family;
+                    font-size: Type.body.size;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if entry.has-children && entry.kind == "" : Image {
                     x: root.indent * entry.depth + Tokens.space-1;
                     y: (parent.height - self.height) / 2;
                     width: Tokens.icon-small;
@@ -171,6 +222,15 @@ export component Tree inherits Rectangle {
                     colorize: Tokens.text-muted;
                 }
 
+                if entry.tile-kind != "" : FileKindTile {
+                    x: root.indent * entry.depth + Tokens.space-6;
+                    y: (parent.height - self.height) / 2;
+                    tile-size: Tokens.icon-small;
+                    kind: entry.tile-kind;
+                    top-colour: FileKinds.top(entry.tile-kind);
+                    bottom-colour: FileKinds.bottom(entry.tile-kind);
+                    glyph: FileKinds.glyph(entry.tile-kind);
+                }
                 if entry.icon.width > 0 : Image {
                     x: root.indent * entry.depth + Tokens.space-6;
                     y: (parent.height - self.height) / 2;
@@ -181,7 +241,8 @@ export component Tree inherits Rectangle {
                 }
 
                 Text {
-                    x: root.indent * entry.depth + Tokens.space-6 + (entry.icon.width > 0 ? Tokens.icon-small + Tokens.space-1 : 0px);
+                    visible: entry.kind == "";
+                    x: root.indent * entry.depth + Tokens.space-6 + (entry.icon.width > 0 ? Tokens.icon-small + Tokens.space-1 : (entry.tile-kind != "" ? Tokens.icon-small + Tokens.space-2 : 0px));
                     width: parent.width - self.x - Tokens.space-2;
                     height: parent.height;
                     text: entry.label;
@@ -193,13 +254,45 @@ export component Tree inherits Rectangle {
                     overflow: elide;
                 }
 
+                // A node row takes presses. With `multiple` the press reports its modifiers (Shift and Ctrl) to `picked`.
                 row-ta := TouchArea {
+                    enabled: entry.kind == "";
                     accessible-role: button;
                     accessible-label: entry.label;
-                    clicked => { root.select(i); }
+                    clicked => {
+                        if (!root.multiple) {
+                            root.select(i);
+                        }
+                    }
+                    pointer-event(e) => {
+                        if (root.multiple && e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                            root.focus-row = i;
+                            root.picked(entry.node, e.modifiers.shift, e.modifiers.control);
+                        }
+                    }
                 }
 
-                if entry.has-children : TouchArea {
+                // The trailing action, at the row's right edge: its press fires `action`.
+                if entry.action : Rectangle {
+                    x: parent.width - Tokens.size-control-sm;
+                    width: Tokens.size-control-sm;
+                    height: parent.height;
+                    Image {
+                        width: Tokens.icon-small;
+                        height: Tokens.icon-small;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: Icons.x;
+                        colorize: Tokens.text-muted;
+                    }
+                    action-ta := TouchArea {
+                        accessible-role: button;
+                        accessible-label: "Remove \{entry.label}";
+                        clicked => { root.action(entry.node); }
+                    }
+                }
+
+                if entry.has-children && entry.kind == "" : TouchArea {
                     x: root.indent * entry.depth;
                     width: Tokens.space-6;
                     height: parent.height;

@@ -14,12 +14,13 @@ import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
-import { FileKindTile } from "@rimelight_ui/components/tile.slint";
+import { FileKindTile, FileKinds } from "@rimelight_ui/components/tile.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { MediaStatusBar } from "widgets.slint";
 import { Confirm, Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
 export struct FileRow {
@@ -31,24 +32,11 @@ export struct FileRow {
 }
 
 // One row of the folder tree, already indented (`depth` 0 for drives). `selected` is the multi-selection of folders.
-export struct SideItem {
-    label: string,
-    // "header", "hint", "Drive", "Cloud", "Recycle", "Desktop", "Documents", "Downloads", "Picture", "Audio", "Video",
-    // or "Folder" (a folder inside a drive or cloud folder, or a pinned folder).
-    kind: string,
-    depth: int,
-    expanded: bool,
-    has-children: bool,
-    current: bool,
-    selected: bool,
-    // True for a pinned folder: its x removes the pin.
-    unpinnable: bool,
-}
 
 export global Files {
     in property <[FileRow]> rows;
     // The sidebar: Drives, Quick access and Pinned, top to bottom.
-    in property <[SideItem]> side-rows;
+    in property <[TreeRow]> side-rows;
     // The Pin button: pins the one selected folder, or unpins it when it is pinned.
     in property <bool> can-pin: false;
     in property <bool> pin-active: false;
@@ -121,56 +109,6 @@ export global Files {
     callback extract-to();
 }
 
-// The file-type tile colours and glyphs for a row kind, as Explorer shows them: a coloured square with a white glyph
-// (FileKindTile takes them). Folders are yellow, archives orange, drives grey, and any other kind gets the neutral tile.
-global FileKinds {
-    public pure function top(kind: string) -> color {
-        if (kind == "Folder") { return #FDE047; }
-        if (kind == "Cloud") { return #BAE6FD; }
-        if (kind == "Desktop") { return #C7D2FE; }
-        if (kind == "Documents") { return #BFDBFE; }
-        if (kind == "Downloads") { return #A7F3D0; }
-        if (kind == "Drive" || kind == "Encrypted") { return #CBD5E1; }
-        if (kind == "Archive") { return #FDBA74; }
-        if (kind == "Picture") { return Tokens.extension-file-kind-picture; }
-        if (kind == "Video") { return Tokens.extension-file-kind-video; }
-        if (kind == "Audio") { return Tokens.extension-file-kind-music; }
-        if (kind == "Text") { return Tokens.extension-file-kind-text; }
-        return #E2E8F0;
-    }
-
-    public pure function bottom(kind: string) -> color {
-        if (kind == "Folder") { return #CA8A04; }
-        if (kind == "Cloud" || kind == "Picture") { return #0284C7; }
-        if (kind == "Recycle" || kind == "Encrypted") { return #64748B; }
-        if (kind == "Desktop") { return #4F46E5; }
-        if (kind == "Documents") { return #2563EB; }
-        if (kind == "Downloads") { return #059669; }
-        if (kind == "Drive") { return #475569; }
-        if (kind == "Archive") { return #EA580C; }
-        if (kind == "Video") { return #7C3AED; }
-        if (kind == "Audio") { return #E11D48; }
-        if (kind == "Text") { return #16A34A; }
-        return #64748B;
-    }
-
-    public pure function glyph(kind: string) -> image {
-        if (kind == "Folder") { return Icons.folder; }
-        if (kind == "Cloud") { return Icons.cloud; }
-        if (kind == "Recycle") { return Icons.trash; }
-        if (kind == "Desktop") { return Icons.app-window; }
-        if (kind == "Documents") { return Icons.file-text; }
-        if (kind == "Downloads") { return Icons.download; }
-        if (kind == "Drive") { return Icons.monitor; }
-        if (kind == "Archive") { return Icons.package; }
-        if (kind == "Encrypted") { return Icons.lock; }
-        if (kind == "Picture") { return Icons.image; }
-        if (kind == "Video") { return Icons.video; }
-        if (kind == "Audio") { return Icons.music; }
-        if (kind == "Text") { return Icons.file-code; }
-        return Icons.file-text;
-    }
-}
 
 // A column title of the list. A click sorts by the column; the arrow shows the direction.
 component ColumnTitle inherits Rectangle {
@@ -332,108 +270,17 @@ export component FilesPage inherits Rectangle {
             Rectangle {
                 width: 240px;
                 background: Tokens.surface-raised;
-                ScrollView {
+                // The folder tree: drives, quick access and pinned folders. Shift and Ctrl extend the selection; a pinned
+                // folder's X unpins it; the chevron opens and closes a folder.
+                Tree {
                     width: parent.width;
                     height: parent.height;
-                    VerticalLayout {
-                        for node[i] in Files.side-rows: Rectangle {
-                            height: node.kind == "header" ? 30px : 26px;
-                            background: node.kind == "header" || node.kind == "hint" ? transparent
-                                : node.selected ? Tokens.surface-pressed
-                                : node.current ? Tokens.surface-hover
-                                : transparent;
-                            // A section title, or the hint under an empty section.
-                            if node.kind == "header": Text {
-                                x: Tokens.space-2;
-                                y: 0px;
-                                width: parent.width - 2 * Tokens.space-2;
-                                height: parent.height - 2px;
-                                text: node.label;
-                                color: Tokens.text-muted;
-                                font-size: Type.body.size;
-                                font-weight: 600;
-                                vertical-alignment: bottom;
-                            }
-                            if node.kind == "hint": Text {
-                                x: Tokens.space-2;
-                                width: parent.width - 2 * Tokens.space-2;
-                                height: parent.height;
-                                text: node.label;
-                                color: Tokens.text-faint;
-                                font-size: Type.body.size;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            if node.kind != "header" && node.kind != "hint": row-ta := TouchArea {
-                                pointer-event(e) => {
-                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
-                                        Files.side-clicked(i, e.modifiers.shift, e.modifiers.control);
-                                    }
-                                }
-                            }
-                            if node.kind != "header" && node.kind != "hint": HorizontalLayout {
-                                x: 0px;
-                                width: parent.width;
-                                height: parent.height;
-                                padding-left: 4px + node.depth * 16px;
-                                padding-right: 4px;
-                                spacing: 4px;
-                                alignment: start;
-                                Rectangle {
-                                    width: 16px;
-                                    if node.has-children: Image {
-                                        source: node.expanded ? Icons.chevron-down : Icons.chevron-right;
-                                        width: 12px;
-                                        height: 12px;
-                                        x: 2px;
-                                        y: (parent.height - self.height) / 2;
-                                        colorize: Tokens.text-muted;
-                                    }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    width: 18px;
-                                    FileKindTile {
-                                        kind: node.kind;
-                                        tile-size: 18px;
-                                        top-colour: FileKinds.top(node.kind);
-                                        bottom-colour: FileKinds.bottom(node.kind);
-                                        glyph: FileKinds.glyph(node.kind);
-                                    }
-                                }
-                                Text {
-                                    horizontal-stretch: 1;
-                                    text: node.label;
-                                    color: Tokens.text-primary;
-                                    font-size: Type.body.size;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                            }
-                            if node.unpinnable: Rectangle {
-                                x: parent.width - 24px;
-                                width: 24px;
-                                height: parent.height;
-                                Image {
-                                    width: 12px;
-                                    height: 12px;
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    source: Icons.x;
-                                    colorize: Tokens.text-muted;
-                                }
-                                unpin-ta := TouchArea {
-                                    clicked => { Files.side-unpin(i); }
-                                }
-                            }
-                            if node.has-children: arrow-ta := TouchArea {
-                                x: 4px + node.depth * 16px;
-                                width: 16px;
-                                height: parent.height;
-                                clicked => { Files.side-toggled(i); }
-                            }
-                        }
-                    }
+                    accessible-name: "Folders";
+                    rows: Files.side-rows;
+                    multiple: true;
+                    picked(node, shift, ctrl) => { Files.side-clicked(node, shift, ctrl); }
+                    toggled(node, open) => { Files.side-toggled(node); }
+                    action(node) => { Files.side-unpin(node); }
                 }
             }
             Rectangle { width: 1px; background: Tokens.border-subtle; }

@@ -11,7 +11,9 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 
-import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
+import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Menu } from "@rimelight_ui/components/menu.slint";
+import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 
@@ -130,88 +132,22 @@ export component StatusZoom inherits HorizontalLayout {
     }
 }
 
-// One language choice of the Language menu: a row with its word and a check on the current one.
-component LanguageRow inherits Rectangle {
-    in property <string> label;
-    in property <bool> checked;
-
-    callback picked();
-
-    height: Tokens.size-menu-row-height;
-    horizontal-stretch: 1;
-    background: ta.has-hover ? Tokens.surface-sunken : transparent;
-    border-radius: Tokens.radius-r4;
-
-    // The row fills the menu's width: without it the layout sizes to its minimum and the label elides to "...".
-    HorizontalLayout {
-        width: parent.width;
-        height: parent.height;
-        padding-left: Tokens.space-2;
-        padding-right: Tokens.space-2;
-        spacing: Tokens.space-2;
-
-        Text {
-            text: root.label;
-            color: Tokens.text-primary;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-
-        if root.checked : Image {
-            width: Tokens.icon-small * Tokens.text-factor;
-            height: Tokens.icon-small * Tokens.text-factor;
-            y: (parent.height - self.height) / 2;
-            source: Icons.check;
-            colorize: Tokens.text-primary;
-        }
-    }
-
-    ta := TouchArea {
-        accessible-role: button;
-        accessible-label: root.label;
-        accessible-checkable: true;
-        accessible-checked: root.checked;
-        clicked => { root.picked(); }
-    }
-}
-
-// The Language menu: one row per supported locale, the current one checked. Drawn in the Language popover.
-component LanguageMenu inherits VerticalLayout {
-    in property <[string]> names;
-    in property <int> current;
-
-    callback picked(int);
-
-    spacing: Tokens.space-1;
-    // The inset comes from the Popover (content-padding); the menu adds none of its own.
-    padding: 0px;
-
-    for name[index] in root.names : LanguageRow {
-        label: name;
-        checked: index == root.current;
-        picked => { root.picked(index); }
-    }
-}
-
-// The Language button and its menu. `language-index` is the checked locale; the app says what a pick does
-// (`language-picked`). The menu opens upward from the button, right-aligned under it.
+// The Language button and its menu: one action row per supported locale, the current one checked. It is the shared Menu,
+// the same component as the app menu (AppMenu): a trigger, a panel with check marks and keyboard navigation. The app says
+// what a pick does (`language-picked`). `language-index` is the checked locale. The menu opens upward from the button.
 export component StatusLanguage inherits Rectangle {
     in property <[string]> names: ["English", "Português"];
     in-out property <int> language-index: 0;
     callback language-picked(int);
 
     // True while the menu is open.
-    out property <bool> is-open: lang.open;
+    out property <bool> is-open: lang.menu-open;
 
     width: Tokens.size-control-sm;
     height: Tokens.size-control-sm;
 
     public function close() {
-        lang.hide();
+        lang.close();
     }
 
     // Test hook: a click on the button, as its press opens the menu.
@@ -219,33 +155,26 @@ export component StatusLanguage inherits Rectangle {
         lang.toggle();
     }
 
-    // The popover owns the Language button (the trigger); the panel is right-aligned to it.
-    lang := Popover {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        aria-label: "Language";
-        align: PopoverAlign.end;
-        panel-width: 180px;
+    lang := Menu {
+        accessible-name: "Language";
+        menu-width: 180px;
+        menu-max-width: 180px;
+        align-end: true;
         bottom-limit: TooltipBounds.height;
-
         trigger << StatusButton {
-            width: parent.width;
-            height: parent.height;
+            width: Tokens.size-control-sm;
+            height: Tokens.size-control-sm;
             icon: "lucide:languages";
             aria-label: "Language";
             tooltip: "Language";
         }
-
-        LanguageMenu {
-            width: 100%;
-            names: root.names;
-            current: root.language-index;
-            picked(index) => {
-                lang.hide();
-                root.language-picked(index);
-            }
+        items: [
+            { id: "0", kind: MenuItemKind.action, label: root.names[0], icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.language-index == 0 ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+            { id: "1", kind: MenuItemKind.action, label: root.names[1], icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: root.language-index == 1 ? CheckState.checked : CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+        ];
+        selected(id) => {
+            lang.close();
+            root.language-picked(id == "1" ? 1 : 0);
         }
     }
 }

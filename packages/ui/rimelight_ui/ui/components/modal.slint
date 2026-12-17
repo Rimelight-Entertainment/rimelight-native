@@ -397,7 +397,7 @@ export component Modal inherits Rectangle {
     }
 }
 
-// Confirm: a Modal with a title, a description and two buttons, Cancel and Confirm. Confirm fires `confirm` once and
+// Confirm: a Modal with a title, a description and its buttons: Cancel, an optional secondary action, and Confirm. Confirm fires `confirm` once and
 // closes. Cancel, the close control, Escape and a scrim press fire `cancel` once and close. The text is fixed anatomy, so
 // Confirm has no children: a custom body is a Modal composed from the parts.
 export component Confirm {
@@ -405,6 +405,9 @@ export component Confirm {
     in property <string> description;
     in property <string> action-label: "Confirm";
     in property <string> cancel-label: "Cancel";
+    // An optional middle action (for example "Don't save"). Empty hides it. Its colour is `secondary-color`.
+    in property <string> secondary-label: "";
+    in property <UiPalette> secondary-color: UiPalette.primary;
     // The colour of the confirm button. Use UiPalette.error for a destructive action.
     in property <UiPalette> color: UiPalette.primary;
     in property <Size> size: Size.md;
@@ -414,6 +417,7 @@ export component Confirm {
     in property <length> host-height: TooltipBounds.height;
 
     callback confirm();
+    callback secondary();
     callback cancel();
 
     // True while the dialog is shown.
@@ -431,18 +435,20 @@ export component Confirm {
         dlg.close();
     }
 
-    // Decides the dialog: 0 is Cancel, 1 is Confirm. Closes it and fires the event once.
+    // Decides the dialog: 0 is Cancel, 1 is Confirm, 2 is the secondary action. Closes it and fires the event once.
     function decide(index: int) {
         root.decided = true;
         dlg.close();
-        if (index == 0) {
+        if (index == 2) {
+            root.secondary();
+        } else if (index == 0) {
             root.cancel();
         } else {
             root.confirm();
         }
     }
 
-    // Test hook: a choice of footer action `index` (0 Cancel, 1 Confirm), as its Button decides it.
+    // Test hook: a choice of footer action `index` (0 Cancel, 1 Confirm, 2 secondary), as its Button decides it.
     public function test-choose(index: int) {
         root.decide(index);
     }
@@ -469,6 +475,13 @@ export component Confirm {
                 variant: ButtonVariant.outline;
                 click => {
                     root.decide(0);
+                }}
+
+            if root.secondary-label != "": Button {
+                label: root.secondary-label;
+                color: root.secondary-color;
+                click => {
+                    root.decide(2);
                 }}
 
             Button {

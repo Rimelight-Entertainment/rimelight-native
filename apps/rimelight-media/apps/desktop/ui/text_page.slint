@@ -325,26 +325,28 @@ export component TextPage inherits Rectangle {
             // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control's
             // selection is TextDoc.view itself (two-way), so Rust's changes (a new file, a kind change) show too.
             if TextDoc.markdown: FieldGroup {
+                horizontal-stretch: 0;
                 for seg[i] in root.md-views : Button {
                     icon: seg.icon;
                     tooltip: seg.tooltip;
                     aria-label: seg.label;
                     variant: ButtonVariant.ghost;
                     active: TextDoc.view == i;
-                    active-variant: ButtonActiveVariant.soft; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !TextDoc.has-doc;
                     click => { TextDoc.view = i; }
                 }
             }
             // JSON views, as the Markdown ones: the text editor, or the collapsible tree.
             if TextDoc.json: FieldGroup {
+                horizontal-stretch: 0;
                 for seg[i] in root.json-views : Button {
                     icon: seg.icon;
                     tooltip: seg.tooltip;
                     aria-label: seg.label;
                     variant: ButtonVariant.ghost;
                     active: TextDoc.view == i;
-                    active-variant: ButtonActiveVariant.soft; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !TextDoc.has-doc;
                     click => { TextDoc.view = i; }
                 }
@@ -352,13 +354,14 @@ export component TextPage inherits Rectangle {
             if TextDoc.markdown || TextDoc.json: ToolDivider { }
             // The font of plain text (hidden for a code file, which is always mono). Saved as the font preference by set-text-font.
             if !TextDoc.code-file: FieldGroup {
+                horizontal-stretch: 0;
                 for seg[i] in root.text-fonts : Button {
                     icon: seg.icon;
                     tooltip: seg.tooltip;
                     aria-label: seg.label;
                     variant: ButtonVariant.ghost;
                     active: TextDoc.text-font == i;
-                    active-variant: ButtonActiveVariant.soft; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !TextDoc.has-doc;
                     click => { TextDoc.set-text-font(i); }
                 }

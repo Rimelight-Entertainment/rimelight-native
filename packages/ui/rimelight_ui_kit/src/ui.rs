@@ -1977,24 +1977,24 @@ fn pick(pair: Pair, dark: bool) -> Color {
 // Debug logging of skipped classes
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// In debug builds, logs a class the resolver skipped (web-only or unknown), once per process.
+/// In debug builds, logs a class the resolver skipped because it is outside the shared subset, once per process.
+/// Web-only classes (animations, `select-none`, `left-1/2`) are part of the shared specs on purpose: the web applies
+/// them and native has no use for them, so they are dropped without a log line.
 #[cfg(debug_assertions)]
 fn note_skipped(token: &str, web: bool) {
     use std::collections::HashSet;
     use std::sync::{Mutex, OnceLock};
 
+    if web {
+        return;
+    }
     static SEEN: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     let seen = SEEN.get_or_init(|| Mutex::new(HashSet::new()));
     let Ok(mut set) = seen.lock() else {
         return;
     };
     if set.insert(token.to_owned()) {
-        let why = if web {
-            "web-only"
-        } else {
-            "outside the shared subset"
-        };
-        eprintln!("rimelight ui: skipped `{token}` ({why})");
+        eprintln!("rimelight ui: skipped `{token}` (outside the shared subset)");
     }
 }
 

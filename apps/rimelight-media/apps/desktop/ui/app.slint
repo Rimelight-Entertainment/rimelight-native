@@ -6,7 +6,7 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Choice, MediaStatusBar, EmptyState, ShortcutsCtl, BarState } from "widgets.slint";
-import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
+import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { Tooltip, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
@@ -518,32 +518,19 @@ export component AppWindow inherits Window {
         // The unsaved-changes question (over everything, including the top bar). Escape, the close control and a scrim press
         // are Cancel (answer 2). Once a button answers, Rust clears confirm-open before the popup closes, so `closed` only
         // reports a dismissal.
-        if Shell.confirm-open: unsaved := Modal {
+        // The unsaved-changes question: the shared Confirm (Cancel, the discarding answer in error colour, then the primary
+        // answer). Its dismissal (close, Escape, scrim) is Cancel.
+        if Shell.confirm-open: unsaved := Confirm {
             size: Size.sm;
+            title: Shell.confirm-title;
+            description: Shell.confirm-name + "\n" + Shell.confirm-detail;
+            action-label: Shell.confirm-primary;
+            secondary-label: Shell.confirm-secondary;
+            secondary-color: UiPalette.error;
             init => { unsaved.open(); }
-            closed => {
-                if (Shell.confirm-open) {
-                    Shell.confirm-answer(2);
-                }
-            }
-
-            ModalHeader {
-                title: Shell.confirm-title;
-            }
-
-            ModalBody {
-                VerticalLayout {
-                    spacing: Tokens.space-2;
-                    Text { text: Shell.confirm-name; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; overflow: elide; }
-                    Text { text: Shell.confirm-detail; color: Tokens.text-muted; font-size: Type.body.size; wrap: word-wrap; }
-                }
-            }
-
-            ModalFooter {
-                Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Shell.confirm-answer(2); }}
-                if Shell.confirm-secondary != "": Button { label: Shell.confirm-secondary; variant: ButtonVariant.outline; color: UiPalette.neutral; click => { Shell.confirm-answer(1); }}
-                Button { label: Shell.confirm-primary;  click => { Shell.confirm-answer(0); }}
-            }
+            confirm => { Shell.confirm-answer(0); }
+            secondary => { Shell.confirm-answer(1); }
+            cancel => { Shell.confirm-answer(2); }
         }
 
         // The Ctrl+? shortcut list for the current tab (ui/shortcuts.slint). Its rows come from the keymap (keymap.rs).

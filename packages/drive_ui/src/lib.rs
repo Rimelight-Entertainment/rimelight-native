@@ -933,7 +933,25 @@ pub struct FileRow {
     pub selected: bool,
 }
 
-/// One row of the folder tree beside the browser, top to bottom. The first row is the drive root (`folder` is `None`).
+/// One folder of the tree beside the browser, nested: the drive root is the top node, and a node's listed folders are its
+/// children. A node's children are present only while it is expanded. The shared Tree takes rows, so the native apps
+/// flatten this with [`flatten_folder_tree`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct FolderTreeNode {
+    /// The folder, or `None` for the drive root.
+    pub folder: Option<String>,
+    pub name: String,
+    pub expanded: bool,
+    /// False when the folder holds no folders: its listed children, or the server's `child_folder_count` before they load.
+    pub has_children: bool,
+    /// The open folder.
+    pub selected: bool,
+    /// The folders under this one, in the listing's order. Empty while the node is collapsed.
+    pub children: Vec<FolderTreeNode>,
+}
+
+/// One row of the folder tree beside the browser, top to bottom, as the Tree draws it (see [`flatten_folder_tree`]).
+/// The first row is the drive root (`folder` is `None`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FolderTreeRow {
     /// The folder, or `None` for the drive root.
@@ -992,8 +1010,8 @@ pub struct DriveView {
     /// The references of the file last passed to `refs`.
     pub refs: Vec<DriveRef>,
     pub refs_for: Option<String>,
-    /// The folder tree beside the browser, flattened to the rows that are visible.
-    pub tree: Vec<FolderTreeRow>,
+    /// The folder tree beside the browser: the drive root, with the folders listed under it.
+    pub tree: FolderTreeNode,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -3151,48 +3169,67 @@ fn move_parents(s: &State, items: &[ItemRef], to: &Option<String>) -> Vec<Option
     parents
 }
 
-/// The visible rows of the folder tree: the drive root, then each listed folder under it, and under each expanded one.
-fn tree_rows(s: &State) -> Vec<FolderTreeRow> {
-    let mut rows = vec![FolderTreeRow {
+/// The folder tree: the drive root, with the listed folders under it and, under each expanded one, its own.
+fn tree_root(s: &State) -> FolderTreeNode {
+    FolderTreeNode {
         folder: None,
         name: s.title.clone(),
-        depth: 0,
         expanded: true,
         has_children: false,
         selected: s.folder.is_none(),
-    }];
-    push_tree_children(s, None, 1, &mut rows);
-    rows
+        children: tree_children(s, None),
+    }
 }
 
-fn push_tree_children(
-    s: &State,
-    parent: Option<&str>,
-    depth: usize,
-    rows: &mut Vec<FolderTreeRow>,
-) {
+/// The folders listed under `parent` (`None` is the drive root). Only an expanded folder has children in the tree.
+fn tree_children(s: &State, parent: Option<&str>) -> Vec<FolderTreeNode> {
     let Some(children) = s.tree_children.get(&parent.map(str::to_owned)) else {
-        return;
+        return Vec::new();
     };
-    for folder in children {
-        let expanded = s.tree_expanded.contains(&folder.id);
-        // Once the folder's children are listed, the listing is the truth; before that, the server's count decides.
-        let has_children = match s.tree_children.get(&Some(folder.id.clone())) {
-            Some(listed) => !listed.is_empty(),
-            None => folder.child_folder_count > 0,
-        };
+    children
+        .iter()
+        .map(|folder| {
+            let expanded = s.tree_expanded.contains(&folder.id);
+            // Once the folder's children are listed, the listing is the truth; before that, the server's count decides.
+            let has_children = match s.tree_children.get(&Some(folder.id.clone())) {
+                Some(listed) => !listed.is_empty(),
+                None => folder.child_folder_count > 0,
+            };
+            FolderTreeNode {
+                folder: Some(folder.id.clone()),
+                name: folder.name.clone(),
+                expanded,
+                has_children,
+                selected: s.folder.as_deref() == Some(folder.id.as_str()),
+                children: if expanded {
+                    tree_children(s, Some(folder.id.as_str()))
+                } else {
+                    Vec::new()
+                },
+            }
+        })
+        .collect()
+}
+
+/// The rows of a nested folder tree, top to bottom, for the Tree: a row's depth is its distance from the root, and a
+/// node's children follow it. Only the nodes present in `root` are rows, so a collapsed folder shows no children.
+pub fn flatten_folder_tree(root: &FolderTreeNode) -> Vec<FolderTreeRow> {
+    fn push(node: &FolderTreeNode, depth: usize, rows: &mut Vec<FolderTreeRow>) {
         rows.push(FolderTreeRow {
-            folder: Some(folder.id.clone()),
-            name: folder.name.clone(),
+            folder: node.folder.clone(),
+            name: node.name.clone(),
             depth,
-            expanded,
-            has_children,
-            selected: s.folder.as_deref() == Some(folder.id.as_str()),
+            expanded: node.expanded,
+            has_children: node.has_children,
+            selected: node.selected,
         });
-        if expanded {
-            push_tree_children(s, Some(folder.id.as_str()), depth + 1, rows);
+        for child in &node.children {
+            push(child, depth + 1, rows);
         }
     }
+    let mut rows = Vec::new();
+    push(root, 0, &mut rows);
+    rows
 }
 
 fn build_view(s: &State) -> DriveView {
@@ -3252,7 +3289,7 @@ fn build_view(s: &State) -> DriveView {
         inspector_tags,
         refs: s.refs.clone(),
         refs_for: s.refs_for.clone(),
-        tree: tree_rows(s),
+        tree: tree_root(s),
     }
 }
 
@@ -3633,6 +3670,46 @@ impl ThumbQueue {
 mod tests {
     use super::*;
     use std::collections::VecDeque;
+
+    fn tree_node(folder: &str, expanded: bool, children: Vec<FolderTreeNode>) -> FolderTreeNode {
+        FolderTreeNode {
+            folder: Some(folder.to_owned()),
+            name: folder.to_owned(),
+            expanded,
+            has_children: true,
+            selected: false,
+            children,
+        }
+    }
+
+    #[test]
+    fn flatten_folder_tree_gives_depth_in_order_and_skips_collapsed_children() {
+        let root = FolderTreeNode {
+            folder: None,
+            name: "Drive".to_owned(),
+            expanded: true,
+            has_children: false,
+            selected: false,
+            children: vec![
+                tree_node("a", true, vec![tree_node("a1", false, Vec::new())]),
+                tree_node("b", false, Vec::new()),
+            ],
+        };
+        let rows = flatten_folder_tree(&root);
+        let shape: Vec<(Option<&str>, usize, bool)> = rows
+            .iter()
+            .map(|row| (row.folder.as_deref(), row.depth, row.expanded))
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (None, 0, true),
+                (Some("a"), 1, true),
+                (Some("a1"), 2, false),
+                (Some("b"), 1, false),
+            ]
+        );
+    }
 
     /// A canned answer for one method and path. Each answer is used once, except the last, which repeats.
     struct Rule {

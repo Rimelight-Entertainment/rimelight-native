@@ -1243,7 +1243,7 @@ fn folder_item(folder: &drive_ui::DriveFolder, selected: bool) -> DriveFolderIte
 fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
     let folder_icon = icons.get_folder();
     let mut stack: Vec<i32> = Vec::new();
-    view.tree
+    drive_ui::flatten_folder_tree(&view.tree)
         .iter()
         .enumerate()
         .map(|(index, row)| {
@@ -1271,7 +1271,7 @@ fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
 
 /// The index of the open folder's row in [`tree_rows`], or -1 when no row is open.
 fn tree_selected(view: &DriveView) -> i32 {
-    view.tree
+    drive_ui::flatten_folder_tree(&view.tree)
         .iter()
         .position(|row| row.selected)
         .map_or(-1, |index| index as i32)

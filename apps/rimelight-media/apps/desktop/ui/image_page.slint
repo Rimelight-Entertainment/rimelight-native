@@ -234,11 +234,11 @@ export component ImagePage inherits Rectangle {
                 active: Viewer.resize-keep;
                 click => { Viewer.resize-keep = !Viewer.resize-keep; }}
             ToolDivider { }
-            Button { label: "25%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.25) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.25) + ""; } }
-            Button { label: "50%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.5) + ""; } }
-            Button { label: "75%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.75) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.75) + ""; } }
-            Button { label: "150%"; click => { Viewer.resize-w = round(Viewer.pic-w * 1.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 1.5) + ""; } }
-            Button { label: "200%"; click => { Viewer.resize-w = round(Viewer.pic-w * 2) + ""; Viewer.resize-h = round(Viewer.pic-h * 2) + ""; } }
+            Button { variant: ButtonVariant.ghost; label: "25%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.25) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.25) + ""; } }
+            Button { variant: ButtonVariant.ghost; label: "50%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.5) + ""; } }
+            Button { variant: ButtonVariant.ghost; label: "75%"; click => { Viewer.resize-w = round(Viewer.pic-w * 0.75) + ""; Viewer.resize-h = round(Viewer.pic-h * 0.75) + ""; } }
+            Button { variant: ButtonVariant.ghost; label: "150%"; click => { Viewer.resize-w = round(Viewer.pic-w * 1.5) + ""; Viewer.resize-h = round(Viewer.pic-h * 1.5) + ""; } }
+            Button { variant: ButtonVariant.ghost; label: "200%"; click => { Viewer.resize-w = round(Viewer.pic-w * 2) + ""; Viewer.resize-h = round(Viewer.pic-h * 2) + ""; } }
         }
 
         if Viewer.mode == "markup" && !Shell.full-screen: ActionRow {
@@ -332,10 +332,10 @@ export component ImagePage inherits Rectangle {
                 }
                 Button { label: "Use"; click => { Viewer.pick-hex(root.hex-text); }}
                 if Viewer.has-sel: ToolDivider { }
-                if Viewer.has-sel: Button { label: "Copy"; click => { Viewer.copy(); }}
-                if Viewer.has-sel: Button { label: "Cut"; click => { Viewer.cut-selection(); }}
-                if Viewer.has-sel: Button { label: "Crop to selection"; click => { Viewer.crop-selection(); }}
-                if Viewer.has-sel: Button { label: "Delete"; click => { Viewer.delete-selection(); }}
+                if Viewer.has-sel: Button { variant: ButtonVariant.outline; label: "Copy"; click => { Viewer.copy(); }}
+                if Viewer.has-sel: Button { variant: ButtonVariant.outline; label: "Cut"; click => { Viewer.cut-selection(); }}
+                if Viewer.has-sel: Button { variant: ButtonVariant.outline; label: "Crop to selection"; click => { Viewer.crop-selection(); }}
+                if Viewer.has-sel: Button { variant: ButtonVariant.outline; label: "Delete"; click => { Viewer.delete-selection(); }}
                 Rectangle { horizontal-stretch: 1; }
             }
         }
@@ -878,7 +878,7 @@ export component ImagePage inherits Rectangle {
                         source: img;
                         image-fit: contain;
                     }
-                    if !Shell.full-screen: Button {
+                    if !Shell.full-screen: Button { variant: ButtonVariant.outline;
                         x: Tokens.space-3;
                         width: parent.width - 2 * Tokens.space-3;
                         y: parent.height - self.height - Tokens.space-3;

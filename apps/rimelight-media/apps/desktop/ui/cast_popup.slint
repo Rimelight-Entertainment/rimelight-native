@@ -3,6 +3,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Cast } from "state.slint";
 
 // The cast panel, in a shared Popover under the cast button: the devices on the network (src/cast.rs), the cast in progress,
@@ -21,7 +22,7 @@ export component CastPanel inherits VerticalLayout {
         spacing: Tokens.space-2;
         alignment: start;
         Button { label: Cast.playing ? "Pause" : "Play"; click => { Cast.pause(); }}
-        Button { label: "Stop"; click => { Cast.stop(); }}
+        Button { variant: ButtonVariant.outline; label: "Stop"; click => { Cast.stop(); }}
     }
 
     if Cast.casting-to == "": VerticalLayout {
@@ -60,10 +61,10 @@ export component CastPanel inherits VerticalLayout {
             }
         }
 
-        if !Cast.searching && Cast.searched && Cast.devices.length == 0: Button {
+        if !Cast.searching && Cast.searched && Cast.devices.length == 0: Button { variant: ButtonVariant.outline;
             label: "Windows Cast (Win+K)";
             click => { Cast.system-cast(); }}
-        Button {
+        Button { variant: ButtonVariant.outline;
             label: "Refresh";
             disabled: !(!Cast.searching);
             click => { Cast.refresh(); }}

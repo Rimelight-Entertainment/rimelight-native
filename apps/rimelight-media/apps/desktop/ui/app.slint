@@ -26,6 +26,7 @@ import { SettingsModal } from "settings_page.slint";
 import { TextPage } from "text_page.slint";
 import { AboutModal, CreditEntry, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { AppMenu } from "@rimelight_shell/components/account-menu.slint";
+import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
@@ -43,69 +44,6 @@ export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } f
 export { TrayAction } from "@rimelight_shell/components/tray.slint";
 export { SetupWindow } from "setup.slint";
 
-component NavButton inherits Rectangle {
-    in property <image> icon;
-    in property <string> label;
-    in property <bool> active;
-    // Show the icon in its own colours (the app logo).
-    in property <bool> full-colour;
-    // A file kind ("picture", "video", "music" or "text"): shows that kind's Explorer tile instead of `icon`.
-    in property <string> kind;
-    callback clicked();
-    height: Tokens.size-control-md;
-    width: row.preferred-width + Tokens.space-4;
-    border-radius: Tokens.radius-control;
-    background: active ? Tokens.surface-pressed : ta.has-hover ? Tokens.surface-hover : transparent;
-    accessible-role: tab;
-    accessible-label: label;
-    row := HorizontalLayout {
-        alignment: center;
-        spacing: Tokens.space-2;
-        // Each icon is centred vertically in the row (the row stretches its children to its full height).
-        if root.kind == "folder": Rectangle {
-            width: 18px;
-            Rectangle {
-                width: 18px;
-                height: 18px;
-                border-radius: 4px;
-                background: #FACC15;
-                y: (parent.height - self.height) / 2;
-                Image {
-                    x: 3px;
-                    y: 3px;
-                    width: 12px;
-                    height: 12px;
-                    source: Icons.folder;
-                    colorize: Tokens.ramp-neutral-0;
-                }
-            }
-        }
-        if root.kind != "" && root.kind != "folder": Rectangle {
-            width: 18px;
-            FileKindTile {
-                kind: root.kind;
-                tile-size: 18px;
-                top-colour: root.kind == "picture" ? Tokens.extension-file-kind-picture : root.kind == "video" ? Tokens.extension-file-kind-video : root.kind == "music" ? Tokens.extension-file-kind-music : Tokens.extension-file-kind-text;
-                bottom-colour: root.kind == "picture" ? #0284C7 : root.kind == "video" ? #7C3AED : root.kind == "music" ? #E11D48 : #16A34A;
-                glyph: root.kind == "picture" ? Icons.image : root.kind == "video" ? Icons.video : root.kind == "music" ? Icons.music : Icons.type;
-                y: (parent.height - self.height) / 2;
-            }
-        }
-        if !root.full-colour && root.kind == "": Rectangle {
-            width: Tokens.icon-small;
-            Image { source: root.icon; width: Tokens.icon-small; height: Tokens.icon-small; y: (parent.height - self.height) / 2; colorize: root.active ? Tokens.accent-text : Tokens.text-muted; }
-        }
-        if root.full-colour: Rectangle {
-            width: 18px;
-            Image { source: root.icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; }
-        }
-        Text { text: root.label; color: root.active ? Tokens.text-primary : Tokens.text-muted; font-size: Type.body.size; vertical-alignment: center; }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
 
 // The Audio and Video tabs, the same shell as the others: a toolbar, the player or the empty state, and a StatusBar.
 // The player shows when what's loaded is this tab's kind. Video's empty state offers a screen recording; Audio's
@@ -399,12 +337,20 @@ export component AppWindow inherits Window {
                     padding-top: 6px;
                     padding-bottom: 6px;
                     spacing: Tokens.space-1;
-                    NavButton { icon: Brand.app-icon; full-colour: true; label: "Home"; active: Shell.page == "home"; clicked => { Shell.go("home"); } }
-                    NavButton { kind: "folder"; label: "Files"; active: Shell.page == "files"; clicked => { Shell.go("files"); } }
-                    NavButton { kind: "picture"; label: "Image"; active: Shell.page == "image"; clicked => { Shell.go("image"); } }
-                    NavButton { kind: "music"; label: "Audio"; active: Shell.page == "audio"; clicked => { Shell.go("audio"); } }
-                    NavButton { kind: "video"; label: "Video"; active: Shell.page == "video"; clicked => { Shell.go("video"); } }
-                    NavButton { kind: "text"; label: "Text"; active: Shell.page == "text"; clicked => { Shell.go("text"); } }
+                    Tabs {
+                        items: [
+                            { value: "home", label: "Home", icon: "house", badge: "", content: "", disabled: false },
+                            { value: "files", label: "Files", icon: "folder", badge: "", content: "", disabled: false },
+                            { value: "image", label: "Image", icon: "image", badge: "", content: "", disabled: false },
+                            { value: "audio", label: "Audio", icon: "music", badge: "", content: "", disabled: false },
+                            { value: "video", label: "Video", icon: "video", badge: "", content: "", disabled: false },
+                            { value: "text", label: "Text", icon: "file-text", badge: "", content: "", disabled: false },
+                        ];
+                        value: Shell.page;
+                        panels: false;
+                        accessible-name: "Pages";
+                        update-value(v) => { Shell.go(v); }
+                    }
                 }
                 right-group := HorizontalLayout {
                     x: parent.width - self.width - Tokens.space-2;
@@ -578,7 +524,7 @@ export component AppWindow inherits Window {
                     check-clicked => { Settings.check-updates(); }
                     open-link(url) => { Settings.open-link(url); }
                     // Media's own install action: Windows' Default apps page for Rimelight Media.
-                    Button { label: "Set as default app"; leading-icon: "external-link"; click => { Settings.open-default-settings(); }}
+                    Button { variant: ButtonVariant.outline; label: "Set as default app"; leading-icon: "external-link"; click => { Settings.open-default-settings(); }}
                 }
                 // Give Feedback and Report Issue: forms that open a GitHub issue in the browser (Rust builds the link).
                 feedback-dlg := FeedbackDialog {

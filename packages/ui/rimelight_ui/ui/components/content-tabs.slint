@@ -73,17 +73,29 @@ component TabsCell inherits Rectangle {
     background: root.variant == TabsVariant.solid && root.is-active ? Tokens.surface-raised : transparent;
     opacity: root.entry.disabled ? 0.5 : 1;
 
+    // The icon is one step under the label's size (the web's text-sm with its icon), so the two read as one line.
+    property <Size> icon-size: root.size == Size.xs || root.size == Size.sm ? Size.xs : Size.sm;
+
     content := HorizontalLayout {
+        height: parent.height;
         padding-left: Tokens.space-3;
         padding-right: Tokens.space-3;
-        spacing: Tokens.space-1;
+        // The web's gap-1.5 between the icon, the label and the badge.
+        spacing: Tokens.space-1 * 1.5;
         alignment: center;
 
-        if root.entry.icon != "" : Icon {
-            name: root.entry.icon;
-            size: root.size;
+        // The layout aligns children to their top edge, so the icon is centred in a wrapper that fills the cell's height.
+        if root.entry.icon != "" : Rectangle {
+            width: icon.width;
+            height: parent.height;
+            icon := Icon {
+                name: root.entry.icon;
+                size: root.icon-size;
+                y: (parent.height - self.height) / 2;
+            }
         }
         Text {
+            vertical-stretch: 1;
             text: root.entry.label;
             color: root.is-active ? Tokens.text-primary : Tokens.text-muted;
             font-family: Type.body.family;
@@ -93,6 +105,7 @@ component TabsCell inherits Rectangle {
             accessible-role: none;
         }
         if root.entry.badge != "" : Text {
+            vertical-stretch: 1;
             text: root.entry.badge;
             color: Tokens.text-muted;
             font-family: Type.body.family;

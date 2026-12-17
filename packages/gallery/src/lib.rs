@@ -298,14 +298,9 @@ pub fn run(args: &[String], default_stories: Option<&Path>) -> ExitCode {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn main_with(default_stories: Option<&Path>) -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    // The headless modes compile the whole gallery markup on this thread, which needs more than the 1 MB main stack of a
-    // Windows debug build. They open no window, so they can run on a thread of their own; the window modes stay on main.
-    let headless = args
-        .iter()
-        .any(|a| a == "--screenshot" || a == "--capture-all");
-    if !headless {
-        return run(&args, default_stories);
-    }
+    // The gallery compiles its whole markup on the thread that runs it, which needs more than the 1 MB main stack of a
+    // Windows debug build (the window opened on main overflowed). Every mode, windowed or headless, runs on a thread with
+    // the larger stack.
     std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
             .name("gallery-capture".into())

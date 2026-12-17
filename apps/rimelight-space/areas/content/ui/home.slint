@@ -14,6 +14,8 @@ import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.s
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { MenuItem, SelectItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
@@ -88,6 +90,9 @@ export global ContentHomeState {
 // The scope home page.
 export component ContentHomePage inherits Rectangle {
     background: Tokens.surface-base;
+    // The window the page's menus are kept inside. The app passes its size.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
     in property <string> route;
     callback opened(string);
     init => { root.opened(root.route); }
@@ -379,9 +384,12 @@ export component ContentHomePage inherits Rectangle {
                 y: 0px;
                 width: 0px;
                 height: 0px;
-                accessible-name: "Page actions";
+                bounds-width: root.host-width;
+                bounds-height: root.host-height;
+                aria-label: "Page actions";
+                trigger << PopoverTrigger { }
                 items: root.menu-items;
-                selected(id) => { root.menu-action(id); }
+                select(id) => { root.menu-action(id); }
             }
 
             if ContentHomeState.rows.length > 0 : Table {

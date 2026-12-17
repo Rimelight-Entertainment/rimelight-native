@@ -14,7 +14,7 @@ import { Chip } from "@rimelight_ui/components/chip.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
 import { Kbd } from "@rimelight_ui/components/kbd.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
-import { Popover } from "@rimelight_ui/components/popover.slint";
+import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Menu, ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
@@ -1213,6 +1213,9 @@ export component MenuStory inherits VerticalLayout {
 component ContextMenuDemo inherits Rectangle {
     in property <bool> pt: false;
     in property <int> open-tick: 0;
+    // The window the menu is kept inside (its size, as the other demos' host-width).
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     property <[MenuItem]> items: [
         { id: "cut", kind: MenuItemKind.action, label: "Cut", icon: "", mark: UiPalette.none, shortcut: "Ctrl+X", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
@@ -1234,11 +1237,15 @@ component ContextMenuDemo inherits Rectangle {
     cm := ContextMenu {
         width: parent.width;
         height: parent.height;
-        accessible-name: root.pt ? "Arquivo" : "File";
+        bounds-width: root.host-width;
+        bounds-height: root.host-height;
+        aria-label: root.pt ? "Arquivo" : "File";
         menu-width: 220px;
         items: root.items;
 
-        Rectangle {
+        trigger << PopoverTrigger {
+            width: parent.width;
+            height: parent.height;
             background: Tokens.surface-raised;
             border-color: Tokens.border-subtle;
             border-width: 1px;
@@ -2731,7 +2738,7 @@ export component DatePickerStory inherits VerticalLayout {
             width: 240px;
             text: root.pt ? "18 nov 2026" : "18 Nov 2026";
             aria-label: root.pt ? "Data" : "Date";
-            disabled: true;
+            enabled: false;
             days: CalendarSample.picked;
             weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
             title: root.pt ? "Novembro 2026" : "November 2026";
@@ -2774,7 +2781,7 @@ export component DateRangePickerStory inherits VerticalLayout {
             width: 320px;
             text: root.pt ? "10 nov 2026 a 20 nov 2026" : "10 Nov 2026 to 20 Nov 2026";
             aria-label: root.pt ? "Periodo" : "Range";
-            disabled: true;
+            enabled: false;
             range-complete: true;
             days: CalendarSample.ranged;
             weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -2963,8 +2970,8 @@ export component ViewSwitcherStory inherits VerticalLayout {
             width: 180px;
             accessible-name: root.pt ? "Visao" : "View";
             options: [
-                { label: root.pt ? "Tabela" : "Table", icon: Icons.table-properties },
-                { label: root.pt ? "Quadro" : "Board", icon: Icons.kanban },
+                { label: root.pt ? "Tabela" : "Table", icon: "table-properties" },
+                { label: root.pt ? "Quadro" : "Board", icon: "kanban" },
             ];
         }
     }
@@ -2974,8 +2981,8 @@ export component ViewSwitcherStory inherits VerticalLayout {
             active: 1;
             accessible-name: root.pt ? "Visao" : "View";
             options: [
-                { label: root.pt ? "Tabela" : "Table", icon: Icons.table-properties },
-                { label: root.pt ? "Quadro" : "Board", icon: Icons.kanban },
+                { label: root.pt ? "Tabela" : "Table", icon: "table-properties" },
+                { label: root.pt ? "Quadro" : "Board", icon: "kanban" },
             ];
         }
     }
@@ -2985,9 +2992,9 @@ export component ViewSwitcherStory inherits VerticalLayout {
             active: 2;
             accessible-name: root.pt ? "Visao" : "View";
             options: [
-                { label: root.pt ? "Tabela" : "Table", icon: Icons.table-properties },
-                { label: root.pt ? "Quadro" : "Board", icon: Icons.kanban },
-                { label: root.pt ? "Calendario" : "Calendar", icon: Icons.calendar },
+                { label: root.pt ? "Tabela" : "Table", icon: "table-properties" },
+                { label: root.pt ? "Quadro" : "Board", icon: "kanban" },
+                { label: root.pt ? "Calendario" : "Calendar", icon: "calendar" },
             ];
         }
     }

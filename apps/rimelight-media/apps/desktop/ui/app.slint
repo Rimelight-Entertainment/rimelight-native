@@ -7,7 +7,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Choice, MediaStatusBar, EmptyState, ShortcutsCtl, BarState } from "widgets.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
-import { TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
+import { Tooltip, TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { FileKindTile } from "@rimelight_ui/components/tile.slint";
@@ -115,25 +115,190 @@ component MediaSlot inherits Rectangle {
         // Left: file actions (Open, Save, Save as, Share), then the trim edits (Undo, Redo, Discard). Right: Trim, and
         // the frame snapshot on video only. Buttons that need a file are disabled when nothing is open.
         if !Shell.full-screen: ToolbarRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;               icon: "folder-open";
-                aria-label: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)"; tooltip: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
-                click => { Shell.open-file(); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Tooltip {
+                body: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "folder-open";
+                    tooltip: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
+                    aria-label: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    click => { Shell.open-file(); }
+                }
+            }
+            Tooltip {
+                body: "Show in folder";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "folder-search";
+                    tooltip: "Show in folder";
+                    aria-label: "Show in folder";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !root.loaded;
+                    click => { Player.open-folder(); }
+                }
+            }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Tooltip {
+                body: "Save (replaces the file with the trim)";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "save";
+                    tooltip: "Save (replaces the file with the trim)";
+                    aria-label: "Save (replaces the file with the trim)";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !(root.loaded && Player.trim-dirty && !Player.exporting);
+                    click => { Player.save-in-place(); }
+                }
+            }
+            Tooltip {
+                body: "Save as (trimmed copy)";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "rimelight:save-as";
+                    tooltip: "Save as (trimmed copy)";
+                    aria-label: "Save as (trimmed copy)";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !(root.loaded && !Player.exporting);
+                    click => { Player.trim-save(); }
+                }
+            }
+            Tooltip {
+                body: "Share";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "share-2";
+                    tooltip: "Share";
+                    aria-label: "Share";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !root.loaded;
+                    click => { Player.share(); }
+                }
+            }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Tooltip {
+                body: "Undo trim";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "undo-2";
+                    tooltip: "Undo trim";
+                    aria-label: "Undo trim";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !(root.loaded && Player.can-undo);
+                    click => { Player.trim-undo(); }
+                }
+            }
+            Tooltip {
+                body: "Redo trim";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "redo-2";
+                    tooltip: "Redo trim";
+                    aria-label: "Redo trim";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !(root.loaded && Player.can-redo);
+                    click => { Player.trim-redo(); }
+                }
+            }
+            Tooltip {
+                body: "Discard trim (whole file)";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "x";
+                    tooltip: "Discard trim (whole file)";
+                    aria-label: "Discard trim (whole file)";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !(root.loaded && Player.trim-dirty);
+                    click => { Player.trim-discard(); }
+                }
+            }
             Rectangle { horizontal-stretch: 1; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            if Player.has-video: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Tooltip {
+                body: "Trim";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "scissors";
+                    tooltip: "Trim";
+                    aria-label: "Trim";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    active: Player.trim-mode;
+                    disabled: !root.loaded;
+                    click => { Player.trim-mode = !Player.trim-mode; }
+                }
+            }
+            if Player.has-video: Tooltip {
+                body: "Save this frame as a picture";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "camera";
+                    tooltip: "Save this frame as a picture";
+                    aria-label: "Save this frame as a picture";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !root.loaded;
+                    click => { Player.snapshot(); }
+                }
+            }
             if Shell.recording || (Player.media-title != "" && Player.has-video == root.want-video): ToolDivider { }
-            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            if Shell.recording: Tooltip {
+                body: "Stop recording";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "square-stop";
+                    tooltip: "Stop recording";
+                    aria-label: "Stop recording";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    click => { Shell.stop-recording(); }
+                }
+            }
             // Closes the open file and stops it (shown only while one is loaded on this tab).
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Tooltip {
+                body: "Close and stop";
+                placement: TooltipPlacement.bottom;
+                width: Tokens.size-control-md;
+                height: Tokens.size-control-md;
+                trigger << Button {
+                    icon: "x";
+                    tooltip: "Close and stop";
+                    aria-label: "Close and stop";
+                    variant: ButtonVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost;
+                    disabled: !root.loaded;
+                    click => { Shell.close-tab(); }
+                }
+            }
         }
 
         Rectangle {

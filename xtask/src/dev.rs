@@ -36,8 +36,14 @@ pub fn run(args: &[&str]) -> ExitCode {
 
     // Live preview: slint-build generates a thin wrapper that loads the .slint files through the interpreter at
     // runtime and reloads them on save, instead of compiling the generated Rust. A markup edit needs no rebuild.
+    // The interpreter reads the experimental features from the environment, not from slint-project.json, so the
+    // `interface` contexts in the design crate's slots.slint only compile when it is set here.
     let mut cmd = Command::new("cargo");
     cmd.env("SLINT_LIVE_PREVIEW", "1")
+        .env(
+            "SLINT_ENABLE_EXPERIMENTAL_FEATURES",
+            "named-slots,interfaces",
+        )
         .arg("run")
         .arg("-p")
         .arg(package)

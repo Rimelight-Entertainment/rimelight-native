@@ -14,6 +14,7 @@ import { Input } from "@rimelight_ui/components/input.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
@@ -256,9 +257,12 @@ export component CanvasListPage inherits Rectangle {
                 y: 0px;
                 width: 0px;
                 height: 0px;
-                accessible-name: "Canvas actions";
+                aria-label: "Canvas actions";
+                trigger << PopoverTrigger { }
+                bounds-width: root.host-width;
+                bounds-height: root.host-height;
                 items: root.row-menu-items;
-                selected(id) => {
+                select(id) => {
                     if (id == "open" || id == "rename" || id == "archive" || id == "unarchive" || id == "delete") {
                         CanvasListState.row-action(CanvasListState.selected-id, id);
                     } else {

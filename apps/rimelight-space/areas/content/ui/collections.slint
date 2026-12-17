@@ -18,7 +18,7 @@ import { Select } from "@rimelight_ui/components/select.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { Textarea } from "@rimelight_ui/components/textarea.slint";
 import { MultiSelect, MultiOption } from "@rimelight_ui/components/multiselect.slint";
-import { IconPicker } from "@rimelight_ui/components/popover.slint";
+import { IconPicker, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { ColorField, ColorMath, ColorHex } from "@rimelight_ui/components/color-picker.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
@@ -78,6 +78,9 @@ export global ContentCollectionsState {
 
 export component ContentCollectionsPage inherits Rectangle {
     background: Tokens.surface-base;
+    // The window the page's menus are kept inside. The app passes its size.
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
     in property <string> route;
     callback opened(string);
     init => { root.opened(root.route); }
@@ -198,9 +201,12 @@ export component ContentCollectionsPage inherits Rectangle {
                 y: 0px;
                 width: 0px;
                 height: 0px;
-                accessible-name: "Page type actions";
+                aria-label: "Page type actions";
+                trigger << PopoverTrigger { }
+                bounds-width: root.host-width;
+                bounds-height: root.host-height;
                 items: root.menu-items;
-                selected(id) => { root.menu-action(id); }
+                select(id) => { root.menu-action(id); }
             }
 
             if ContentCollectionsState.rows.length > 0 : Table {

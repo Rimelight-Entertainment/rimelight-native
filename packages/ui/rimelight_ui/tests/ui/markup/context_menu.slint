@@ -1,5 +1,6 @@
 // Test markup for tests/ui/context_menu.rs, compiled once by crates/rimelight_ui_test_slint (decision 0037, BT.4).
 import { ContextMenu, MenuNav } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -37,16 +38,23 @@ export component ContextForm inherits Window {
         y: 40px;
         width: 300px;
         height: 200px;
-        accessible-name: "File";
+        bounds-width: root.width;
+        bounds-height: root.height;
+        aria-label: "File";
         menu-width: 220px;
         items: root.items;
-        selected(id) => {
+        select(value) => {
             root.fired += 1;
-            root.last-id = id;
+            root.last-id = value;
         }
 
-        Rectangle {
-            background: #808080;
+        trigger << PopoverTrigger {
+            width: 300px;
+            height: 200px;
+
+            Rectangle {
+                background: #808080;
+            }
         }
     }
 }

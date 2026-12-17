@@ -29,6 +29,8 @@ import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
@@ -243,6 +245,9 @@ component DriveItemMenu inherits Rectangle {
     in property <bool> can-restore: false;
     in property <bool> can-purge: false;
     in property <bool> can-public-link: false;
+    // The window size the menu stays inside (TooltipBounds by default; the window sets it).
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // "open", "download", "rename", "move", "copy", "tags", "public-link", "trash", "restore" or "purge".
     callback action(string);
@@ -272,10 +277,18 @@ component DriveItemMenu inherits Rectangle {
         { id: "purge", kind: MenuItemKind.action, label: @tr("Delete permanently"), icon: "lucide:circle-x", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !root.can-purge, slot: "", parent: "", href: "", target: "" },
     ];
 
+    // Opened from code only (open-at): zero size, so it does not cover the rows under it.
     ctx := ContextMenu {
-        accessible-name: @tr("Item actions");
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        bounds-width: root.host-width;
+        bounds-height: root.host-height;
+        aria-label: @tr("Item actions");
+        trigger << PopoverTrigger { }
         items: root.trash-view ? root.trash-items : root.live-items;
-        selected(id) => { root.action(id); }
+        select(id) => { root.action(id); }
     }
 }
 
@@ -570,6 +583,9 @@ export component DriveGrid inherits VerticalLayout {
     in property <bool> can-public-link: false;
     in property <string> empty-title: @tr("This folder is empty");
     in property <string> empty-description: @tr("Upload files or create a folder to get started.");
+    // The window size the item menu stays inside (TooltipBounds by default; the window sets it).
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // kind ("folder" or "file"), id, ctrl, shift.
     callback item-clicked(string, string, bool, bool);
@@ -875,6 +891,8 @@ export component DriveGrid inherits VerticalLayout {
         can-restore: root.can-restore;
         can-purge: root.can-purge;
         can-public-link: root.can-public-link;
+        host-width: root.host-width;
+        host-height: root.host-height;
         action(id) => { root.item-action(id, root.menu-kind, root.menu-id); }
     }
 }
@@ -892,6 +910,9 @@ export component DriveList inherits VerticalLayout {
     in property <[TableDataRow]> rows;
     in property <[image]> row-icons;
     in property <[bool]> row-drop-targets;
+    // The window size the item menu stays inside (TooltipBounds by default; the window sets it).
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
     // The sort the Sort chips show: 0 Name, 1 Size, 2 Date, and whether it is descending.
     in property <int> sort-index: 0;
     in property <bool> sort-desc: false;
@@ -1015,6 +1036,8 @@ export component DriveList inherits VerticalLayout {
         can-restore: root.can-restore;
         can-purge: root.can-purge;
         can-public-link: root.can-public-link;
+        host-width: root.host-width;
+        host-height: root.host-height;
         action(id) => { root.item-action(id, root.menu-kind, root.menu-id); }
     }
 }

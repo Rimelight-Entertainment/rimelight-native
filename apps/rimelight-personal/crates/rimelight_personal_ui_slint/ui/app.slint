@@ -718,10 +718,13 @@ export component AppWindow inherits Window {
             y: 0px;
             width: 0px;
             height: 0px;
-            accessible-name: "Page tab";
+            aria-label: "Page tab";
+            trigger << PopoverTrigger { }
+            bounds-width: root.width;
+            bounds-height: root.height;
             menu-width: 240px;
             items: root.open-tab-menu;
-            selected(id) => { root.open-tab-menu-picked(root.tab-menu-target, id); }
+            select(id) => { root.open-tab-menu-picked(root.tab-menu-target, id); }
             closed => { root.refocus-tick += 1; }
         }
 
@@ -731,10 +734,13 @@ export component AppWindow inherits Window {
             y: 0px;
             width: 0px;
             height: 0px;
-            accessible-name: "Share";
+            aria-label: "Share";
+            trigger << PopoverTrigger { }
+            bounds-width: root.width;
+            bounds-height: root.height;
             menu-width: 260px;
             items: root.share-items;
-            selected(id) => { root.share-menu-picked(id); }
+            select(id) => { root.share-menu-picked(id); }
         }
 
         page-menu := ContextMenu {
@@ -742,10 +748,13 @@ export component AppWindow inherits Window {
             y: 0px;
             width: 0px;
             height: 0px;
-            accessible-name: "More page actions";
+            aria-label: "More page actions";
+            trigger << PopoverTrigger { }
+            bounds-width: root.width;
+            bounds-height: root.height;
             menu-width: 240px;
             items: root.page-menu-items;
-            selected(id) => { root.page-menu-picked(id); }
+            select(id) => { root.page-menu-picked(id); }
         }
 
         // The workspace menu: the same menu as the page tabs, with a Rename row. Filled by Rust.
@@ -754,10 +763,13 @@ export component AppWindow inherits Window {
             y: 0px;
             width: 0px;
             height: 0px;
-            accessible-name: "Workspace";
+            aria-label: "Workspace";
+            trigger << PopoverTrigger { }
+            bounds-width: root.width;
+            bounds-height: root.height;
             menu-width: 240px;
             items: root.open-workspace-menu;
-            selected(id) => { root.workspace-menu-picked(root.workspace-menu-target, id); }
+            select(id) => { root.workspace-menu-picked(root.workspace-menu-target, id); }
             closed => { root.refocus-tick += 1; }
         }
     }

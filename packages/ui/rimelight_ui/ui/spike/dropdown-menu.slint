@@ -327,6 +327,27 @@ export component DropdownMenuPanel inherits PopupWindow {
     out property <length> panel-height: rows-layout.preferred-height + root.style.padding-top + root.style.padding-bottom;
     // Room around the panel inside the popup, for the arrow. Zero without an arrow.
     out property <length> arrow-room: root.has-arrow ? 6px : 0px;
+    // The trigger's size and the gap to it, from the menu. The popup places itself: its top left, with the panel's top left
+    // `arrow-room` inside it on every side. (The menu cannot read the panel size, so the menu cannot place it.)
+    in property <length> trigger-width;
+    in property <length> trigger-height;
+    in property <length> side-offset: Tokens.space-1;
+    property <length> cross-x: root.align == DropdownMenuAlign.center
+        ? (root.trigger-width - root.panel-width) / 2
+        : (root.align == DropdownMenuAlign.end ? root.trigger-width - root.panel-width : 0px);
+    property <length> cross-y: root.align == DropdownMenuAlign.center
+        ? (root.trigger-height - root.panel-height) / 2
+        : (root.align == DropdownMenuAlign.end ? root.trigger-height - root.panel-height : 0px);
+    x: root.side == DropdownMenuSide.left
+        ? -(root.side-offset + root.panel-width) - root.arrow-room
+        : (root.side == DropdownMenuSide.right
+            ? root.trigger-width + root.side-offset - root.arrow-room
+            : root.cross-x - root.arrow-room);
+    y: root.side == DropdownMenuSide.top
+        ? -(root.side-offset + root.panel-height) - root.arrow-room
+        : (root.side == DropdownMenuSide.bottom
+            ? root.trigger-height + root.side-offset - root.arrow-room
+            : root.cross-y - root.arrow-room);
 
     // Distance from the panel's edge to the arrow's centre, along the edge (start 16px in, as the web `left-4`).
     property <bool> side-horizontal: root.side == DropdownMenuSide.left || root.side == DropdownMenuSide.right;
@@ -369,8 +390,6 @@ export component DropdownMenuPanel inherits PopupWindow {
         root.focus-request += 1;
     }
 
-    x: 0px;
-    y: 0px;
     width: root.panel-width + 2 * root.arrow-room;
     height: root.panel-height + 2 * root.arrow-room;
     close-policy: PopupClosePolicy.close-on-click-outside;
@@ -382,7 +401,7 @@ export component DropdownMenuPanel inherits PopupWindow {
         height: 8px;
         x: root.arrow-cx - 4px;
         y: root.arrow-cy - 4px;
-        rotation-angle: 45deg;
+        transform-rotation: 45deg;
         background: root.style.background;
         border-color: root.style.border-color;
         border-width: root.style.border-width;
@@ -544,26 +563,6 @@ export component DropdownMenu inherits Rectangle {
         }
     }
 
-    // Placement. The panel's offset from the trigger's top left, from the side and the alignment. Along the trigger's
-    // edge, `start` is the trigger's first edge, `end` its last, and `center` the middle.
-    property <length> cross-x: root.align == DropdownMenuAlign.center
-        ? (root.width - pop.panel-width) / 2
-        : (root.align == DropdownMenuAlign.end ? root.width - pop.panel-width : 0px);
-    property <length> cross-y: root.align == DropdownMenuAlign.center
-        ? (root.height - pop.panel-height) / 2
-        : (root.align == DropdownMenuAlign.end ? root.height - pop.panel-height : 0px);
-    // The popup's top left: the panel's top left is `arrow-room` inside it on every side.
-    property <length> popup-x: root.side == DropdownMenuSide.left
-        ? -(root.side-offset + pop.panel-width) - pop.arrow-room
-        : (root.side == DropdownMenuSide.right
-            ? root.width + root.side-offset - pop.arrow-room
-            : root.cross-x - pop.arrow-room);
-    property <length> popup-y: root.side == DropdownMenuSide.top
-        ? -(root.side-offset + pop.panel-height) - pop.arrow-room
-        : (root.side == DropdownMenuSide.bottom
-            ? root.height + root.side-offset - pop.arrow-room
-            : root.cross-y - pop.arrow-room);
-
     // The root sizes to the trigger; the panel hangs under it.
     width: trigger-line.preferred-width;
     height: trigger-line.preferred-height;
@@ -595,8 +594,9 @@ export component DropdownMenu inherits Rectangle {
     }
 
     pop := DropdownMenuPanel {
-        x: root.popup-x;
-        y: root.popup-y;
+        trigger-width: root.width;
+        trigger-height: root.height;
+        side-offset: root.side-offset;
         open: root.open;
         items: root.items;
         context: root.context;

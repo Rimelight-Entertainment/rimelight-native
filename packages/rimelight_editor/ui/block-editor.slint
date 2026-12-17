@@ -24,6 +24,8 @@ import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { EditorRowView } from "editor-row.slint";
@@ -174,6 +176,10 @@ export global EditorBridge {
 
 export component BlockEditor inherits Rectangle {
     background: Tokens.surface-base;
+
+    // The window size the block menu stays inside (TooltipBounds by default; the window sets it).
+    in property <length> host-width: TooltipBounds.width;
+    in property <length> host-height: TooltipBounds.height;
 
     // Where the open menu sits: under the row that opened it, in this component's coordinates.
     property <length> menu-y: 120px;
@@ -476,9 +482,12 @@ export component BlockEditor inherits Rectangle {
             y: 0px;
             width: 0px;
             height: 0px;
+            bounds-width: root.host-width;
+            bounds-height: root.host-height;
             items: root.block-menu-items;
-            accessible-name: "Block menu";
-            selected(id) => {
+            aria-label: "Block menu";
+            trigger << PopoverTrigger { }
+            select(id) => {
                 EditorBridge.block-menu-chosen(id);
             }
             closed => {

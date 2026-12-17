@@ -140,7 +140,6 @@ export component ContentCollectionsPage inherits Rectangle {
             Text { text: "Page types"; font-size: Type.heading.size; color: Tokens.text-primary; horizontal-stretch: 1; vertical-alignment: center; }
             new-btn := Button {
                 label: "New page type";
-                variant: ButtonVariant.solid;
                 click => {
                     new-btn.focus-me();
                     ContentCollectionsState.new-item();
@@ -338,7 +337,6 @@ export component ContentCollectionsPage inherits Rectangle {
                         if ContentCollectionsState.taxonomy-options.length > 0 : MultiSelect {
                             options: ContentCollectionsState.taxonomy-options;
                             summary: ContentCollectionsState.taxonomy-summary;
-                            placeholder: "None";
                             aria-label: "Taxonomies";
                             toggled(name) => { ContentCollectionsState.form-field(-1, "taxonomy", name); }
                         }
@@ -384,7 +382,6 @@ export component ContentCollectionsPage inherits Rectangle {
                                     update-value(v) => { ContentCollectionsState.form-field(i, "kind", v); }
                                 }
                                 Input {
-                                    horizontal-stretch: 1;
                                     height: Tokens.size-control-md;
                                     placeholder: "label";
                                     value: field.label;
@@ -434,7 +431,6 @@ export component ContentCollectionsPage inherits Rectangle {
 
             Button {
                 label: "Save";
-                variant: ButtonVariant.solid;
                 click => {
                     ContentCollectionsState.save();
                 }}

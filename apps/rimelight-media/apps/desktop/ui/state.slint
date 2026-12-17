@@ -1,5 +1,6 @@
 // The state Rust drives, as globals so every page reads it without passing properties down.
 import { Choice } from "widgets.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { RecentItem } from "@rimelight_ui/components/recent-list.slint";
 import { KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
@@ -403,7 +404,7 @@ export global Camera {
     // The open camera's frame size ("1280 x 720") and the folder photos and videos are saved to.
     in property <string> resolution;
     in property <string> save-folder;
-    in property <[string]> devices;
+    in property <[SelectItem]> devices;
     in-out property <int> device-index: 0;
     // True in video mode, false in photo mode.
     in-out property <bool> video-mode: false;
@@ -429,9 +430,9 @@ export global Voice {
     in property <[RecentItem]> takes;
     in property <string> folder;
     // The microphones (the first is the default one) and the file formats; the index of the one picked.
-    in property <[string]> mics;
+    in property <[SelectItem]> mics;
     in-out property <int> mic-index: 0;
-    in property <[string]> formats;
+    in property <[SelectItem]> formats;
     in-out property <int> format-index: 0;
     // Markers added during the recording, as "Marker 1 · 0:12".
     in property <[string]> markers;

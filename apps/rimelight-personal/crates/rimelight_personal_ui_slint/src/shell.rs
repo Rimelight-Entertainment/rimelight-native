@@ -1802,6 +1802,13 @@ pub(crate) mod menu_glue {
     );
 }
 
+/// The select glue: answers the `SelectNav` callbacks that every Select and InputMenu reads its label, keys and filter through.
+pub(crate) mod select_glue {
+    use crate::generated::{SelectItem, SelectNav};
+
+    rimelight_ui_kit::wire_select!(SelectItem, SelectNav);
+}
+
 /// Applies the interface language: `pt` is the Portuguese translation (translations/pt-BR), anything else English. The status bar's
 /// Language menu shows the choice (`language-index`: 0 English, 1 Português). The status bar and the Settings page both call it.
 pub fn apply_language(ui: &AppWindow, code: &str) {
@@ -2182,6 +2189,7 @@ pub fn run(
     ui.set_mac_keys(cfg!(target_os = "macos"));
     refresh_shortcuts(&ui);
     menu_glue::wire_nav(&ui.global::<MenuNav>());
+    select_glue::wire_nav(&ui.global::<crate::generated::SelectNav>());
     wire_about(&ui, about);
 
     // Sign-in first: the pages' API client carries the bearer token of the session.

@@ -161,12 +161,8 @@ component TooltipPart inherits Rectangle {
 
     // The parts `content` and `body` are the bubble box (the web has one box for each).
     content := Rectangle {
-        width: parent.width;
-        height: parent.height;
     }
     body := Rectangle {
-        width: parent.width;
-        height: parent.height;
     }
 
     row := HorizontalLayout {
@@ -289,7 +285,6 @@ export component Tooltip inherits Rectangle {
     visible: root-style.visible;
     width: row.preferred-width;
     height: row.preferred-height;
-    background: transparent;
 
     // The hover-shown bubble is drawn by the overlay; a controlled (open) one is drawn in place, below.
     function claim() {
@@ -348,8 +343,6 @@ export component Tooltip inherits Rectangle {
     // Behind the trigger: it reports presses to TooltipHub. Hover comes from the trigger's context, since the trigger
     // covers this area.
     hover := TouchArea {
-        width: parent.width;
-        height: parent.height;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 TooltipHub.pointer-down();
@@ -371,8 +364,6 @@ export component Tooltip inherits Rectangle {
 
     // The part `trigger` (`-part` names a slot that is also a Slint slot name): the box of the caller's trigger.
     trigger-part := Rectangle {
-        width: parent.width;
-        height: parent.height;
     }
 
     row := HorizontalLayout {

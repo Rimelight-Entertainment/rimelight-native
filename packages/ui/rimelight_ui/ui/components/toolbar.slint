@@ -87,7 +87,6 @@ export component Toolbar inherits Rectangle {
     height: Tokens.size-control-md;
     min-width: 120px;
     horizontal-stretch: 1;
-    background: transparent;
 
     HorizontalLayout {
         width: parent.width;
@@ -98,7 +97,6 @@ export component Toolbar inherits Rectangle {
         for entry[i] in root.items : Rectangle {
             width: entry.separator ? Tokens.space-2 : root.height;
             height: root.height;
-            background: transparent;
 
             if entry.separator : Rectangle {
                 x: (parent.width - 1px) / 2;
@@ -109,8 +107,6 @@ export component Toolbar inherits Rectangle {
             }
 
             if !entry.separator : Rectangle {
-                width: parent.width;
-                height: parent.height;
                 border-radius: Tokens.radius-control;
                 background: !entry.enabled ? transparent : (ta.pressed ? Tokens.button-ghost-bg-active : (ta.has-hover ? Tokens.button-ghost-bg-hover : transparent));
                 border-width: root.ring-on && root.focus-index == i ? 2px : 0px;
@@ -185,7 +181,6 @@ export component ToolbarRow inherits Rectangle {
         padding-top: (Tokens.component-toolbar-height - Tokens.size-control-md) / 2;
         padding-bottom: (Tokens.component-toolbar-height - Tokens.size-control-md) / 2;
         spacing: Tokens.space-1;
-        alignment: stretch;
         @children
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border-subtle; }

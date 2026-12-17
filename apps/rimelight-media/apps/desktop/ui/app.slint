@@ -31,7 +31,11 @@ import { Button } from "@rimelight_ui/components/button.slint";
 
 export { Shell, Viewer, Player, Voice, Camera, Settings, TextDoc, Tokens, ThemeChoice, RecentItem, Mark, MdBlock, MdCell, JsonRow, Choice, Cast, ShortcutsCtl }
 export { Files, FileRow, SideItem, TableDataRow, TableColumn, BarState }
-export { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
+export { BreadcrumbItem, SelectItem } from "@rimelight_design/generated/structs.slint";
+export { SelectNav } from "@rimelight_ui/components/select.slint";
+export { MenuRow, MenuNav } from "@rimelight_ui/components/menu.slint";
+export { MenuItem } from "@rimelight_design/generated/structs.slint";
+export { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 export { ToastItem, ToastTone } from "@rimelight_ui/components/toast.slint";
 export { SnipWindow, RecBar, Tray, WindowBox } from "capture.slint";
 export { KeyboardShortcutSection, KeyboardShortcutRow, KeyboardShortcutChord } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
@@ -125,7 +129,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
                     aria-label: root.want-video ? "Open a video (Ctrl+O)" : "Open a song (Ctrl+O)";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     click => { Shell.open-file(); }
                 }
             }
@@ -139,7 +143,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Show in folder";
                     aria-label: "Show in folder";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !root.loaded;
                     click => { Player.open-folder(); }
                 }
@@ -155,7 +159,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Save (replaces the file with the trim)";
                     aria-label: "Save (replaces the file with the trim)";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !(root.loaded && Player.trim-dirty && !Player.exporting);
                     click => { Player.save-in-place(); }
                 }
@@ -170,7 +174,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Save as (trimmed copy)";
                     aria-label: "Save as (trimmed copy)";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !(root.loaded && !Player.exporting);
                     click => { Player.trim-save(); }
                 }
@@ -185,7 +189,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Share";
                     aria-label: "Share";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !root.loaded;
                     click => { Player.share(); }
                 }
@@ -201,7 +205,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Undo trim";
                     aria-label: "Undo trim";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !(root.loaded && Player.can-undo);
                     click => { Player.trim-undo(); }
                 }
@@ -216,7 +220,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Redo trim";
                     aria-label: "Redo trim";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !(root.loaded && Player.can-redo);
                     click => { Player.trim-redo(); }
                 }
@@ -231,7 +235,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Discard trim (whole file)";
                     aria-label: "Discard trim (whole file)";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !(root.loaded && Player.trim-dirty);
                     click => { Player.trim-discard(); }
                 }
@@ -247,7 +251,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Trim";
                     aria-label: "Trim";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     active: Player.trim-mode;
                     disabled: !root.loaded;
                     click => { Player.trim-mode = !Player.trim-mode; }
@@ -263,7 +267,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Save this frame as a picture";
                     aria-label: "Save this frame as a picture";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !root.loaded;
                     click => { Player.snapshot(); }
                 }
@@ -279,7 +283,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Stop recording";
                     aria-label: "Stop recording";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     click => { Shell.stop-recording(); }
                 }
             }
@@ -294,7 +298,7 @@ component MediaSlot inherits Rectangle {
                     tooltip: "Close and stop";
                     aria-label: "Close and stop";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     disabled: !root.loaded;
                     click => { Shell.close-tab(); }
                 }
@@ -311,7 +315,6 @@ component MediaSlot inherits Rectangle {
                 icon-kind: root.want-video ? "video" : "music";
                 title: root.want-video ? "Open a video" : "Open a song";
                 formats: root.want-video ? ".3gp, .avi, .flv, .m2ts, .m4v, .mkv, .mov, .mp4, .mpeg, .mpg, .mts, .ogv, .webm, .wmv" : ".aac, .aif, .aiff, .flac, .m4a, .mp3, .oga, .ogg, .opus, .wav, .wma";
-                open-text: "Open a file";
                 new-text: "New recording";
                 new-icon: root.want-video ? "rimelight:record" : "lucide:mic";
                 recents: root.want-video ? Shell.recents-video : Shell.recents-audio;
@@ -360,6 +363,10 @@ export component AppWindow inherits Window {
     preferred-height: 780px;
     min-width: 640px;
     min-height: 420px;
+    // Explicit, because the layout derives a maximum from its children (the status bar and the scroll views are bounded),
+    // which would stop the window opening at its preferred size and growing.
+    max-width: 100000px;
+    max-height: 100000px;
     background: Tokens.surface-base;
     default-font-family: Type.body.family;
     default-font-size: Type.body.size;
@@ -408,27 +415,27 @@ export component AppWindow inherits Window {
                     padding-top: 6px;
                     padding-bottom: 6px;
                     spacing: Tokens.space-1;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;                       icon: "record";
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "scan"; aria-label: "Snip (Print Screen)"; tooltip: "Snip (Print Screen)"; click => { Shell.snip("region"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;                       icon: "record";
                         aria-label: Shell.recording ? "Stop recording" : "Record the screen"; tooltip: Shell.recording ? "Stop recording" : "Record the screen";
                         click => { if Shell.recording { Shell.stop-recording(); } else { Shell.record-screen("region"); } }}
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    cast-btn := Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                }
-                // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
-                // The menu owns the hamburger button (the trigger).
-                help-menu := AppMenu {
-                    about-clicked => { help-menu.close(); about-modal.open(); }
-                    submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
-                    report-issue-clicked => { help-menu.close(); report-dlg.open(); }
-                    settings-clicked => { help-menu.close(); settings-modal.open(); root.settings-opened(); }
-                    quit-clicked => { help-menu.close(); root.quit-clicked(); }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "mic"; aria-label: "Voice recorder"; tooltip: "Voice recorder"; active: Shell.page == "voice"; click => { Shell.go("voice"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "camera"; aria-label: "Camera"; tooltip: "Camera"; active: Shell.page == "camera"; click => { Shell.go("camera"); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "brush"; aria-label: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; tooltip: "Canvas (Ctrl+N): a new 1920 x 1080 white picture to draw on"; click => { Shell.new-canvas(1, "", "", false); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "file-plus"; aria-label: "New text file"; tooltip: "New text file"; click => { TextDoc.new-doc(); } }
+                    cast-btn := Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "cast"; aria-label: "Cast to a TV or speaker"; tooltip: "Cast to a TV or speaker"; click => { Shell.cast(); cast-popup.show(); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-open"; aria-label: "Open (Ctrl+O)"; tooltip: "Open (Ctrl+O)"; click => { Shell.open-file(); } }
+                    // The help menu (the hamburger): About, Give Feedback, Report Issue and Settings, as in the other apps.
+                    // The menu owns the hamburger button (the trigger).
+                    help-menu := AppMenu {
+                        about-clicked => { help-menu.close(); about-modal.open(); }
+                        submit-feedback-clicked => { help-menu.close(); feedback-dlg.open(); }
+                        report-issue-clicked => { help-menu.close(); report-dlg.open(); }
+                        settings-clicked => { help-menu.close(); settings-modal.open(); root.settings-opened(); }
+                        quit-clicked => { help-menu.close(); root.quit-clicked(); }
 
-                    trigger << Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                        trigger << Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "menu"; aria-label: "Menu"; tooltip: "Menu"; }
+                    }
                 }
                 // Centred on the window; only as wide as the space both groups leave free on each side.
                 // Click the file name to rename it: Enter renames the file, Escape or leaving the box cancels.
@@ -474,7 +481,6 @@ export component AppWindow inherits Window {
                             font-size: Type.caption.size;
                             horizontal-alignment: left;
                             vertical-alignment: center;
-                            single-line: true;
                             init => { self.focus(); self.set-selection-offsets(self.text.character-count, self.text.character-count); }
                             accepted => {
                                 root.renaming = false;
@@ -501,7 +507,7 @@ export component AppWindow inherits Window {
                 if Shell.page == "home": HomePage { }
                 if Shell.page == "files": FilesPage { }
                 if Shell.page == "image": ImagePage { }
-                if Shell.page == "audio": MediaSlot { want-video: false; }
+                if Shell.page == "audio": MediaSlot {  }
                 if Shell.page == "video": MediaSlot { want-video: true; }
                 if Shell.page == "text": TextPage { }
                 if Shell.page == "voice": VoicePage { }
@@ -536,7 +542,7 @@ export component AppWindow inherits Window {
             ModalFooter {
                 Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Shell.confirm-answer(2); }}
                 if Shell.confirm-secondary != "": Button { label: Shell.confirm-secondary; variant: ButtonVariant.outline; color: UiPalette.neutral; click => { Shell.confirm-answer(1); }}
-                Button { label: Shell.confirm-primary; variant: ButtonVariant.solid; click => { Shell.confirm-answer(0); }}
+                Button { label: Shell.confirm-primary;  click => { Shell.confirm-answer(0); }}
             }
         }
 

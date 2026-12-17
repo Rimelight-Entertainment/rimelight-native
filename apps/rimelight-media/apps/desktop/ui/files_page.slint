@@ -2,8 +2,10 @@
 // trail. Left: the folder tree. Middle: the list with file-type tiles. Right: details of the selection. The Rust side
 // (src/filesctl.rs) fills the `Files` global; every click and key comes back as a callback. Dialogs: 1 new folder,
 // 2 rename, 3 batch rename, 4 new archive, 5 archive password, 6 delete.
-import { LineEdit } from "std-widgets.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { InputType } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, ButtonJustify, Size } from "@rimelight_design/generated/enums.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -17,7 +19,7 @@ import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/descr
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { MediaStatusBar } from "widgets.slint";
-import { Confirm } from "@rimelight_ui/components/modal.slint";
+import { Confirm, Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
 export struct FileRow {
@@ -175,64 +177,63 @@ component ColumnTitle inherits Rectangle {
     in property <string> label;
     in property <int> column;
 
-    TouchArea {
-        clicked => { Files.sort-requested(root.column); }
-    }
-    Text {
+    Button {
         width: parent.width;
         height: parent.height;
-        text: root.label + (Files.sort-column == root.column ? (Files.sort-descending ? "  ↓" : "  ↑") : "");
-        color: Tokens.text-muted;
-        font-size: Type.body.size;
-        vertical-alignment: center;
-        overflow: elide;
+        variant: ButtonVariant.ghost;
+        size: Size.sm;
+        justify: ButtonJustify.start;
+        color: UiPalette.neutral;
+        label: root.label + (Files.sort-column == root.column ? (Files.sort-descending ? "  ↓" : "  ↑") : "");
+        click => { Files.sort-requested(root.column); }
     }
 }
 
-// A dialog over the page: a scrim, and a card with a title, the controls (children) and an error line.
+// A dialog over the page: the shared Modal with a title, the controls (children) and an error line. It opens when it is
+// created and reports a dismissal (Escape, the close control, a press on the scrim) as the dialog being cancelled.
 component FilesDialog inherits Rectangle {
     in property <string> title;
     in property <string> error;
     in property <length> card-width: 420px;
 
-    x: 0px;
-    y: 0px;
-    width: 100%;
-    height: 100%;
-    background: Tokens.scrim;
-    // Swallows the clicks that would reach the page behind.
-    TouchArea { }
+    width: 0px;
+    height: 0px;
 
-    Rectangle {
-        width: min(root.card-width, root.width - 2 * Tokens.space-6);
-        height: layout.preferred-height;
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        background: Tokens.surface-overlay;
-        border-radius: Tokens.radius-r8;
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #00000060;
+    init => { dlg.open(); }
 
-        layout := VerticalLayout {
-            padding: Tokens.space-5;
-            spacing: Tokens.space-2;
-            alignment: start;
-            Text { text: root.title; color: Tokens.text-primary; font-size: Type.heading.size; font-weight: 600; }
-            @children
-            if root.error != "": Text {
-                text: root.error;
-                color: Tokens.ramp-error-500;
-                font-size: Type.body.size;
-                wrap: word-wrap;
+    dlg := Modal {
+        size: root.card-width > 500px ? Size.lg : Size.md;
+        closed => {
+            if (Files.dialog != 0) {
+                Files.dialog-cancel();
+            }
+        }
+
+        ModalHeader {
+            title: root.title;
+        }
+
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                alignment: start;
+                @children
+                if root.error != "": Text {
+                    text: root.error;
+                    color: Tokens.status-danger;
+                    font-size: Type.body.size;
+                    wrap: word-wrap;
+                }
             }
         }
     }
 }
 
-export component FilesPage inherits Rectangle {
-    background: Tokens.surface-base;
+// The batch rename form. A component of its own: the fields read one another, and inside a popup that is only possible
+// from within the component that declares them.
+component BatchRenameBody inherits VerticalLayout {
+    spacing: Tokens.space-2;
+    alignment: start;
 
     // The batch rename table's columns (fixed).
     property <[TableColumn]> batch-columns: [
@@ -240,6 +241,77 @@ export component FilesPage inherits Rectangle {
         { title: "New name", width: 250px, sortable: false },
         { title: "Status", width: 110px, sortable: false },
     ];
+
+    // The first preview runs when the form opens.
+    init => {
+        Files.batch-preview(pattern-field.value, find-field.value, replace-field.value, start-field.value, pad-field.value);
+    }
+
+    Text {
+        text: "{name} is the name without its extension, {ext} the extension, {n} the number. Without {ext} the old extension stays.";
+        color: Tokens.text-muted;
+        font-size: Type.body.size;
+        wrap: word-wrap;
+    }
+    pattern-field := Input {
+        value: Files.dialog-text;
+        placeholder: "Pattern, for example Holiday-{n}.{ext}";
+        update-value(v) => { Files.batch-preview(pattern-field.value, find-field.value, replace-field.value, start-field.value, pad-field.value); }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        find-field := Input {
+            placeholder: "Find in the name";
+            update-value(v) => { Files.batch-preview(pattern-field.value, find-field.value, replace-field.value, start-field.value, pad-field.value); }
+        }
+        replace-field := Input {
+            placeholder: "Replace with";
+            update-value(v) => { Files.batch-preview(pattern-field.value, find-field.value, replace-field.value, start-field.value, pad-field.value); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        start-field := Input {
+            width: 120px;
+            value: "1";
+            placeholder: "Start";
+            update-value(v) => { Files.batch-preview(pattern-field.value, find-field.value, replace-field.value, start-field.value, pad-field.value); }
+        }
+        pad-field := Input {
+            width: 120px;
+            value: "0";
+            placeholder: "Digits";
+            update-value(v) => { Files.batch-preview(pattern-field.value, find-field.value, replace-field.value, start-field.value, pad-field.value); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Table {
+        height: 220px;
+        columns: batch-columns;
+        rows: Files.batch-rows;
+        accessible-name: "Preview of the new names";
+    }
+    Text {
+        text: Files.batch-summary;
+        color: Tokens.text-muted;
+        font-size: Type.body.size;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
+        Rectangle { horizontal-stretch: 1; }
+        Button {
+            label: "Rename";
+            disabled: !(Files.batch-ok);
+            click => {
+                Files.batch-apply(pattern-field.value, find-field.value, replace-field.value, start-field.value, pad-field.value);
+            }}
+    }
+}
+
+export component FilesPage inherits Rectangle {
+    background: Tokens.surface-base;
 
     // The list scrolls to the row the keyboard or a click picked.
     property <int> serial: Files.scroll-serial;
@@ -256,24 +328,24 @@ export component FilesPage inherits Rectangle {
     VerticalLayout {
         // The main toolbar, as on every tab (the same colour, height and hairline).
         ToolbarRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "arrow-up"; aria-label: "Up"; tooltip: "Up (Backspace)"; disabled: !(Files.crumbs.length > 1 || Files.recycle-view); click => { Files.up(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rotate-cw"; aria-label: "Refresh"; tooltip: "Refresh"; click => { Files.refresh(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-plus"; aria-label: "New folder"; tooltip: "New folder: makes a folder in the folder you are in"; disabled: !(!Files.read-only); click => { Files.new-folder-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "pencil"; aria-label: "Rename"; tooltip: "Rename the one selected item (F2)"; disabled: !(Files.single-selected && !Files.read-only); click => { Files.rename-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "pin"; aria-label: Files.pin-active ? "Unpin" : "Pin"; tooltip: Files.pin-active ? "Unpin this folder from the sidebar" : "Pin this folder to the sidebar"; disabled: !(Files.can-pin); click => { Files.pin-toggle(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "copy"; aria-label: "Copy"; tooltip: "Copy the selection (Ctrl+C)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.copy(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "scissors"; aria-label: "Cut"; tooltip: "Cut the selection, to move it on paste (Ctrl+X)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.cut(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "clipboard-check"; aria-label: "Paste"; tooltip: "Paste into this folder (Ctrl+V)"; disabled: !(Files.can-paste); click => { Files.paste(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "trash"; aria-label: "Delete"; tooltip: "Delete the selection to the Recycle Bin (Delete)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.delete-start(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "file-pen-line"; aria-label: "Batch rename"; tooltip: "Batch rename the selection with a pattern, with a preview"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.batch-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "package"; aria-label: "New archive"; tooltip: "New zip archive of the selection (optional password)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.archive-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "arrow-down"; aria-label: "Extract"; tooltip: "Extract next to the archive"; disabled: !(Files.in-archive || Files.has-selection); click => { Files.extract-here(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-open"; aria-label: "Extract to"; tooltip: "Extract to a folder you choose"; disabled: !(Files.in-archive || Files.has-selection); click => { Files.extract-to(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "undo-2"; aria-label: "Undo"; tooltip: "Undo the last rename, move or new folder (Ctrl+Z)"; disabled: !(Files.can-undo); click => { Files.undo(); } }
         }
 
         // The trail, under the toolbar.
@@ -419,14 +491,13 @@ export component FilesPage inherits Rectangle {
                         padding-right: Tokens.space-2;
                         spacing: Tokens.space-2;
                         Rectangle { width: 18px; }
-                        ColumnTitle { horizontal-stretch: 1; label: "Name"; column: 0; }
+                        ColumnTitle { horizontal-stretch: 1; label: "Name";  }
                         ColumnTitle { width: 120px; label: "Type"; column: 1; }
                         ColumnTitle { width: 96px; label: "Size"; column: 2; }
                         ColumnTitle { width: 150px; label: "Modified"; column: 3; }
                     }
                 }
                 rows-scroll := ScrollView {
-                    vertical-stretch: 1;
                     VerticalLayout {
                         for row[i] in Files.rows: Rectangle {
                             height: 28px;
@@ -557,16 +628,16 @@ export component FilesPage inherits Rectangle {
     if Files.dialog == 1: FilesDialog {
         title: "New folder";
         error: Files.dialog-error;
-        folder-name := LineEdit {
-            text: Files.dialog-text;
-            placeholder-text: "Folder name";
-            accepted => { Files.new-folder-submit(self.text); }
+        folder-name := Input {
+            value: Files.dialog-text;
+            placeholder: "Folder name";
+            submit(v) => { Files.new-folder-submit(v); }
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
             Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { label: "Create"; variant: ButtonVariant.solid; click => { Files.new-folder-submit(folder-name.text); }}
+            Button { label: "Create";  click => { Files.new-folder-submit(folder-name.value); }}
         }
     }
 
@@ -574,15 +645,15 @@ export component FilesPage inherits Rectangle {
     if Files.dialog == 2: FilesDialog {
         title: "Rename";
         error: Files.dialog-error;
-        rename-name := LineEdit {
-            text: Files.dialog-text;
-            accepted => { Files.rename-submit(self.text); }
+        rename-name := Input {
+            value: Files.dialog-text;
+            submit(v) => { Files.rename-submit(v); }
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
             Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { label: "Rename"; variant: ButtonVariant.solid; click => { Files.rename-submit(rename-name.text); }}
+            Button { label: "Rename";  click => { Files.rename-submit(rename-name.value); }}
         }
     }
 
@@ -590,93 +661,27 @@ export component FilesPage inherits Rectangle {
     if Files.dialog == 3: FilesDialog {
         title: "Batch rename";
         card-width: 680px;
-        init => {
-            Files.batch-preview(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text);
-        }
-        Text {
-            text: "{name} is the name without its extension, {ext} the extension, {n} the number. Without {ext} the old extension stays.";
-            color: Tokens.text-muted;
-            font-size: Type.body.size;
-            wrap: word-wrap;
-        }
-        pattern-field := LineEdit {
-            text: Files.dialog-text;
-            placeholder-text: "Pattern, for example Holiday-{n}.{ext}";
-            edited => { Files.batch-preview(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text); }
-        }
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-            find-field := LineEdit {
-                horizontal-stretch: 1;
-                placeholder-text: "Find in the name";
-                edited => { Files.batch-preview(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text); }
-            }
-            replace-field := LineEdit {
-                horizontal-stretch: 1;
-                placeholder-text: "Replace with";
-                edited => { Files.batch-preview(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text); }
-            }
-        }
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-            start-field := LineEdit {
-                width: 120px;
-                text: "1";
-                placeholder-text: "Start";
-                edited => { Files.batch-preview(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text); }
-            }
-            pad-field := LineEdit {
-                width: 120px;
-                text: "0";
-                placeholder-text: "Digits";
-                edited => { Files.batch-preview(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-        }
-        Table {
-            height: 220px;
-            columns: batch-columns;
-            rows: Files.batch-rows;
-            accessible-name: "Preview of the new names";
-        }
-        Text {
-            text: Files.batch-summary;
-            color: Tokens.text-muted;
-            font-size: Type.body.size;
-            wrap: word-wrap;
-        }
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
-            Rectangle { horizontal-stretch: 1; }
-            Button {
-                label: "Rename";
-                variant: ButtonVariant.solid;
-                disabled: !(Files.batch-ok);
-                click => {
-                    Files.batch-apply(pattern-field.text, find-field.text, replace-field.text, start-field.text, pad-field.text);
-                }}
-        }
+        BatchRenameBody { }
     }
 
     // New archive: a zip of the selection, with an optional password (AES-256).
     if Files.dialog == 4: FilesDialog {
         title: "New archive";
         error: Files.dialog-error;
-        archive-name := LineEdit {
-            text: Files.dialog-text;
-            placeholder-text: "Archive name";
+        archive-name := Input {
+            value: Files.dialog-text;
+            placeholder: "Archive name";
         }
-        archive-password := LineEdit {
-            input-type: password;
-            placeholder-text: "Password (optional, AES-256)";
-            accepted => { Files.archive-submit(archive-name.text, self.text); }
+        archive-password := Input {
+            type: InputType.password;
+            placeholder: "Password (optional, AES-256)";
+            submit(v) => { Files.archive-submit(archive-name.value, v); }
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
             Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { label: "Create"; variant: ButtonVariant.solid; click => { Files.archive-submit(archive-name.text, archive-password.text); }}
+            Button { label: "Create";  click => { Files.archive-submit(archive-name.value, archive-password.value); }}
         }
     }
 
@@ -684,16 +689,16 @@ export component FilesPage inherits Rectangle {
     if Files.dialog == 5: FilesDialog {
         title: "Password";
         error: Files.dialog-error;
-        open-password := LineEdit {
-            input-type: password;
-            placeholder-text: "Password";
-            accepted => { Files.password-submit(self.text); }
+        open-password := Input {
+            type: InputType.password;
+            placeholder: "Password";
+            submit(v) => { Files.password-submit(v); }
         }
         HorizontalLayout {
             spacing: Tokens.space-2;
             Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { label: "Continue"; variant: ButtonVariant.solid; click => { Files.password-submit(open-password.text); }}
+            Button { label: "Continue";  click => { Files.password-submit(open-password.value); }}
         }
     }
 
@@ -703,7 +708,6 @@ export component FilesPage inherits Rectangle {
         title: "Delete to the Recycle Bin?";
         description: Files.dialog-text;
         action-label: "Delete";
-        cancel-label: "Cancel";
         init => { delete-confirm.open(); }
         confirm => { Files.delete-submit(); }
         cancel => { Files.dialog-cancel(); }

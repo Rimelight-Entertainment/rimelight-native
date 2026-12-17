@@ -6,7 +6,7 @@
 // Alignment. Every item is the control height, and the row is inset by the same vertical padding, so all items are
 // vertically centred in the bar. Drawn from the Tokens global only.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -40,11 +40,11 @@ export component StatusBar inherits Rectangle {
 }
 
 // The button every bar control is built from: a ghost icon button, the bar's size.
-// The bar's icon is drawn beside the label: Button draws `icon` only when it has no label, so it goes in the leading slot.
+// Icon only: the name goes in `aria-label` (and `tooltip`), never in `label`, which Button draws as text.
 export component StatusButton inherits Button {
     variant: ButtonVariant.ghost;
     size: Size.sm;
-    leading-icon: root.icon;
+    color: UiPalette.neutral;
 }
 
 // The pin button: keeps the window on top of the others. It is a checkable button: while `pinned` it draws the selected look
@@ -55,8 +55,8 @@ export component StatusPin inherits StatusButton {
     callback toggled(bool);
 
     icon: "lucide:pin";
-    label: root.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
-    tooltip: root.label;
+    aria-label: root.pinned ? "Unpin window (F12)" : "Pin window on top (F12)";
+    tooltip: root.aria-label;
     active: root.pinned;
 
     click => {
@@ -82,14 +82,14 @@ export component StatusZoom inherits HorizontalLayout {
 
     StatusButton {
         icon: "lucide:zoom-out";
-        label: "Zoom out";
+        aria-label: "Zoom out";
         tooltip: "Zoom out";
         click => { root.set-zoom(round(root.zoom-percent) - 10); }
     }
 
     StatusButton {
         icon: "lucide:undo-2";
-        label: "Reset zoom to 100%";
+        aria-label: "Reset zoom to 100%";
         tooltip: "Reset zoom to 100%";
         click => { root.set-zoom(100); }
     }
@@ -124,7 +124,7 @@ export component StatusZoom inherits HorizontalLayout {
 
     StatusButton {
         icon: "lucide:zoom-in";
-        label: "Zoom in";
+        aria-label: "Zoom in";
         tooltip: "Zoom in";
         click => { root.set-zoom(round(root.zoom-percent) + 10); }
     }
@@ -234,7 +234,7 @@ export component StatusLanguage inherits Rectangle {
             width: parent.width;
             height: parent.height;
             icon: "lucide:languages";
-            label: "Language";
+            aria-label: "Language";
             tooltip: "Language";
         }
 
@@ -350,7 +350,7 @@ export component StatusJobs inherits Rectangle {
                 height: parent.height;
                 visible: root.jobs.length > 0;
                 icon: "lucide:activity";
-                label: "Background jobs";
+                aria-label: "Background jobs";
                 tooltip: "Background jobs";
                 click => { root.jobs-clicked(); }
             }

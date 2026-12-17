@@ -1,6 +1,7 @@
 // Capture windows: the full-screen snip overlay, the small recording bar and the tray icon.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { ButtonVariant, ButtonActiveVariant, TooltipPlacement } from "@rimelight_design/generated/enums.slint";
+import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ColourLoupe } from "widgets.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Tooltip } from "@rimelight_ui/components/tooltip.slint";
@@ -133,10 +134,6 @@ export component SnipWindow inherits Window {
 
     // Freeform outline.
     if root.mode == "free" && root.free-path != "": Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0;
-        viewbox-y: 0;
         viewbox-width: 10000;
         viewbox-height: 10000;
         commands: root.free-path;
@@ -244,9 +241,10 @@ export component SnipWindow inherits Window {
                     icon: "scan";
                     tooltip: "Rectangle";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     active: root.mode == "region";
-                    class: root.mode == "region" ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    class: root.mode == "region" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                     click => { root.set-mode("region"); }
                 }
             }
@@ -259,9 +257,10 @@ export component SnipWindow inherits Window {
                     icon: "lasso";
                     tooltip: "Freeform";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     active: root.mode == "free";
-                    class: root.mode == "free" ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    class: root.mode == "free" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                     click => { root.set-mode("free"); }
                 }
             }
@@ -274,9 +273,10 @@ export component SnipWindow inherits Window {
                     icon: "app-window";
                     tooltip: "Window";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     active: root.mode == "window";
-                    class: root.mode == "window" ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    class: root.mode == "window" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                     click => { root.set-mode("window"); }
                 }
             }
@@ -289,9 +289,10 @@ export component SnipWindow inherits Window {
                     icon: "monitor";
                     tooltip: "Whole screen";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     active: root.mode == "screen";
-                    class: root.mode == "screen" ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    class: root.mode == "screen" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                     click => { root.set-mode("screen"); }
                 }
             }
@@ -305,9 +306,10 @@ export component SnipWindow inherits Window {
                     icon: "pipette";
                     tooltip: "Colour picker";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     active: root.mode == "color";
-                    class: root.mode == "color" ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    class: root.mode == "color" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                     click => { root.set-mode("color"); }
                 }
             }
@@ -320,9 +322,10 @@ export component SnipWindow inherits Window {
                     icon: "rimelight:text-scan";
                     tooltip: "Copy text (text extractor)";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                     active: root.mode == "text";
-                    class: root.mode == "text" ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    class: root.mode == "text" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                     click => { root.set-mode("text"); }
                 }
             }
@@ -350,8 +353,9 @@ export component SnipWindow inherits Window {
                     icon: "x";
                     tooltip: "Cancel (Esc)";
                     variant: ButtonVariant.ghost;
-                    active-variant: ButtonActiveVariant.ghost;
-                    class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                    class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                     click => { root.cancel(); }
                 }
             }
@@ -376,7 +380,6 @@ export component RecBar inherits Window {
     property <bool> blink;
     Timer {
         interval: 600ms;
-        running: true;
         triggered => { root.blink = !root.blink; }
     }
 
@@ -418,8 +421,9 @@ export component RecBar inherits Window {
                 icon: "trash";
                 tooltip: "Discard";
                 variant: ButtonVariant.ghost;
-                active-variant: ButtonActiveVariant.ghost;
-                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                 click => { root.discard(); }
             }
         }

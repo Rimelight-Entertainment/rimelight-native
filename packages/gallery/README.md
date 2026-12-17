@@ -121,7 +121,7 @@ A Tier 1 component's story is not written here. Its spec file in the design repo
 
 `cargo xtask gallery-wasm [--out <dir>]` builds the gallery for `wasm32-unknown-unknown` and writes the wasm-bindgen output
 (`rimelight_gallery.js`, `rimelight_gallery_bg.wasm`) and `slint-frame.js` into the web gallery's static folder. The default
-is `../rimelight-parity/apps/gallery/public/slint`. It needs the target and `wasm-bindgen-cli` 0.2.130.
+is `../rimelight/apps/gallery/public/slint`. It also writes `index.html`, the page the Parity view frames; the frame reads the web gallery's query keys (`story`, `variant`, `theme`, `locale`, `viewport`, `scale`, `motion`, `chrome`) on start. It needs the target and `wasm-bindgen-cli` 0.2.130.
 
 The web build has no file system. `build.rs` bundles the `.slint` sources of `ui/` and of the three libraries (`rimelight_ui`,
 `rimelight_shell`, `rimelight_design`), and the file loader reads them from that table. The edition and experimental features come

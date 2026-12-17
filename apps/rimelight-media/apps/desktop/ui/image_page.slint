@@ -1,7 +1,8 @@
 // The picture viewer and editor: zoom and pan, folder browsing, crop, rotate, flip, resize and markup.
-import { LineEdit } from "std-widgets.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { InputType } from "@rimelight_design/generated/enums.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
-import { ButtonVariant, ButtonActiveVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -74,11 +75,11 @@ component PickerField inherits Rectangle {
         font-size: Type.caption.size;
         vertical-alignment: center;
     }
-    LineEdit {
+    Input {
         x: 18px;
         width: parent.width - 18px;
-        text <=> root.value;
-        edited => { root.edited(); }
+        value <=> root.value;
+        update-value(v) => { root.edited(); }
     }
 }
 
@@ -129,19 +130,19 @@ export component ImagePage inherits Rectangle {
         // Main toolbar, the same on every tab: file actions on the left, edit tools on the right. Nothing is hidden
         // when no picture is open; the buttons that need one are disabled. Hidden in full screen.
         if !Shell.full-screen: ToolbarRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-open"; aria-label: "Open a file (Ctrl+O)"; tooltip: "Open a file (Ctrl+O)"; click => { Shell.open-file(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-search"; aria-label: "Show in folder"; tooltip: "Show in folder"; disabled: !(Viewer.can-share); click => { Viewer.open-folder(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "save"; aria-label: "Save (Ctrl+S)"; tooltip: "Save (Ctrl+S)"; disabled: !(root.has-pic && (Viewer.dirty || Viewer.canvas)); click => { Viewer.save(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rimelight:save-as"; aria-label: "Save as (Ctrl+Shift+S)"; tooltip: "Save as (Ctrl+Shift+S)"; disabled: !(root.has-pic); click => { Viewer.save-as(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "copy"; aria-label: "Copy (Ctrl+C)"; tooltip: "Copy (Ctrl+C)"; disabled: !(root.has-pic); click => { Viewer.copy(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "printer"; aria-label: "Print (Ctrl+P)"; tooltip: "Print (Ctrl+P)"; disabled: !(root.has-pic && !Viewer.canvas); click => { Viewer.print(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "share-2"; aria-label: "Share"; tooltip: "Share"; disabled: !(Viewer.can-share); click => { Viewer.share(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "undo-2"; aria-label: "Undo (Ctrl+Z)"; tooltip: "Undo (Ctrl+Z)"; disabled: !(Viewer.can-undo); click => { Viewer.undo(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "redo-2"; aria-label: "Redo (Ctrl+Y)"; tooltip: "Redo (Ctrl+Y)"; disabled: !(Viewer.can-redo); click => { Viewer.redo(); } }
             // On a canvas the X closes it back to the empty tab (after the in-app question when it has changes).
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "x"; aria-label: Viewer.canvas ? "Close canvas (discard)" : "Discard changes"; tooltip: Viewer.canvas ? "Close canvas (discard)" : "Discard changes"; disabled: !(Viewer.dirty || Viewer.canvas); click => { Viewer.revert(); } }
             Rectangle { horizontal-stretch: 1; }
             // The canvas size: "1920 × 1080" opens the size flyout (below the bar).
             if Viewer.canvas: Rectangle {
@@ -167,18 +168,18 @@ export component ImagePage inherits Rectangle {
                     }
                 }
             }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rotate-cw"; aria-label: "Rotate (R)"; tooltip: "Rotate (R)"; disabled: !(root.has-pic && !Viewer.comparing); click => { Viewer.rotate(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "flip-horizontal-2"; aria-label: "Flip left-right"; tooltip: "Flip left-right"; disabled: !(root.has-pic && !Viewer.comparing); click => { Viewer.flip(true); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "flip-vertical-2"; aria-label: "Flip upside down"; tooltip: "Flip upside down"; disabled: !(root.has-pic && !Viewer.comparing); click => { Viewer.flip(false); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "crop"; aria-label: "Crop (C)"; tooltip: "Crop (C)"; active: Viewer.mode == "crop"; disabled: !(root.has-pic && !Viewer.comparing); click => { Viewer.set-mode(Viewer.mode == "crop" ? "" : "crop"); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "pencil"; aria-label: "Draw (M)"; tooltip: "Draw (M)"; active: Viewer.mode == "markup"; disabled: !(root.has-pic && !Viewer.comparing); click => { Viewer.set-mode(Viewer.mode == "markup" ? "" : "markup"); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rimelight:resize"; aria-label: "Resize"; tooltip: "Resize"; active: Viewer.mode == "resize"; disabled: !(root.has-pic && !Viewer.comparing); click => { Viewer.set-mode(Viewer.mode == "resize" ? "" : "resize"); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "trash"; aria-label: "Delete (Del)"; tooltip: "Delete (Del)"; disabled: !(root.has-pic && !Viewer.canvas); click => { Viewer.delete-current(); } }
             if Shell.recording || Viewer.info-name != "": ToolDivider { }
-            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "square-stop"; aria-label: "Stop recording"; tooltip: "Stop recording"; click => { Shell.stop-recording(); } }
             // Closes the picture back to the empty tab (shown only when one is open).
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "x"; aria-label: "Close the picture"; tooltip: "Close the picture"; disabled: !(Viewer.info-name != ""); click => { Shell.close-tab(); } }
         }
 
         // The edit in progress (crop, draw, resize), under the toolbar. Markup takes two rows: the tools and the
@@ -186,7 +187,6 @@ export component ImagePage inherits Rectangle {
         if Viewer.mode == "crop" && !Shell.full-screen: ActionRow {
             show-confirm: true;
             confirm-text: "Apply crop";
-            confirm-enabled: true;
             cancel => { Viewer.set-mode(""); }
             confirm => { Viewer.apply-crop(); }
             Text { text: "Crop"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; vertical-alignment: center; }
@@ -209,28 +209,27 @@ export component ImagePage inherits Rectangle {
 
         if Viewer.mode == "resize" && !Shell.full-screen: ActionRow {
             show-confirm: true;
-            confirm-text: "Apply";
             cancel => { Viewer.set-mode(""); }
             confirm => { Viewer.apply-resize(); }
             Text { text: "Resize"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; vertical-alignment: center; }
             Text { text: "W"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-            LineEdit {
+            Input {
                 width: 84px;
-                text <=> Viewer.resize-w;
-                input-type: number;
-                edited => { Viewer.resize-edited(true); }
+                value <=> Viewer.resize-w;
+                type: InputType.number;
+                update-value(v) => { Viewer.resize-edited(true); }
             }
             Text { text: "×"; color: Tokens.text-muted; vertical-alignment: center; }
             Text { text: "H"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-            LineEdit {
+            Input {
                 width: 84px;
-                text <=> Viewer.resize-h;
-                input-type: number;
-                edited => { Viewer.resize-edited(false); }
+                value <=> Viewer.resize-h;
+                type: InputType.number;
+                update-value(v) => { Viewer.resize-edited(false); }
             }
             Text { text: "px"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
             // The proportions lock: when on, typing one side sets the other.
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;               icon: "lock";
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;               icon: "lock";
                 aria-label: Viewer.resize-keep ? "Proportions locked" : "Proportions free"; tooltip: Viewer.resize-keep ? "Proportions locked" : "Proportions free";
                 active: Viewer.resize-keep;
                 click => { Viewer.resize-keep = !Viewer.resize-keep; }}
@@ -248,35 +247,33 @@ export component ImagePage inherits Rectangle {
             cancel => { Viewer.set-mode(""); }
             confirm => { Viewer.apply-marks(); }
             // The hand pans the view (drag with the left button; the middle button pans in every tool).
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"hand"; aria-label: "Hand (H): drag to pan the view"; tooltip: "Hand (H): drag to pan the view"; active: Viewer.tool == 11; click => { Viewer.set-tool(11); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"hand"; aria-label: "Hand (H): drag to pan the view"; tooltip: "Hand (H): drag to pan the view"; active: Viewer.tool == 11; click => { Viewer.set-tool(11); }}
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"pencil"; aria-label: "Pen (P)"; tooltip: "Pen (P)"; active: Viewer.tool == 0; click => { Viewer.set-tool(0); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"highlighter"; aria-label: "Highlighter (Y)"; tooltip: "Highlighter (Y)"; active: Viewer.tool == 1; click => { Viewer.set-tool(1); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"move-up-right"; aria-label: "Arrow (A)"; tooltip: "Arrow (A)"; active: Viewer.tool == 2; click => { Viewer.set-tool(2); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"square"; aria-label: "Box (R)"; tooltip: "Box (R)"; active: Viewer.tool == 3; click => { Viewer.set-tool(3); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"circle"; aria-label: "Ellipse (O)"; tooltip: "Ellipse (O)"; active: Viewer.tool == 6; click => { Viewer.set-tool(6); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"minus"; aria-label: "Line (L)"; tooltip: "Line (L)"; active: Viewer.tool == 7; click => { Viewer.set-tool(7); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"type"; aria-label: "Text (T)"; tooltip: "Text (T)"; active: Viewer.tool == 4; click => { Viewer.set-tool(4); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"eraser"; aria-label: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; active: Viewer.tool == 5; click => { Viewer.set-tool(5); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"pencil"; aria-label: "Pen (P)"; tooltip: "Pen (P)"; active: Viewer.tool == 0; click => { Viewer.set-tool(0); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"highlighter"; aria-label: "Highlighter (Y)"; tooltip: "Highlighter (Y)"; active: Viewer.tool == 1; click => { Viewer.set-tool(1); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"move-up-right"; aria-label: "Arrow (A)"; tooltip: "Arrow (A)"; active: Viewer.tool == 2; click => { Viewer.set-tool(2); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"square"; aria-label: "Box (R)"; tooltip: "Box (R)"; active: Viewer.tool == 3; click => { Viewer.set-tool(3); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"circle"; aria-label: "Ellipse (O)"; tooltip: "Ellipse (O)"; active: Viewer.tool == 6; click => { Viewer.set-tool(6); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"minus"; aria-label: "Line (L)"; tooltip: "Line (L)"; active: Viewer.tool == 7; click => { Viewer.set-tool(7); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"type"; aria-label: "Text (T)"; tooltip: "Text (T)"; active: Viewer.tool == 4; click => { Viewer.set-tool(4); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"eraser"; aria-label: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; tooltip: Viewer.pixel-eraser ? "Pixel eraser (E): paints out markup ink only" : "Object eraser (E): click a mark to remove it"; active: Viewer.tool == 5; click => { Viewer.set-tool(5); }}
             // The eraser's mode: whole marks, or a pixel eraser that paints out only the ink.
             if Viewer.tool == 5: Button { label: "Object"; variant: Viewer.pixel-eraser ? ButtonVariant.ghost : ButtonVariant.outline;  color: Viewer.pixel-eraser ? UiPalette.primary : UiPalette.neutral; click => { Viewer.pixel-eraser = false; }}
             if Viewer.tool == 5: Button { label: "Pixel"; variant: Viewer.pixel-eraser ? ButtonVariant.outline : ButtonVariant.ghost;  color: Viewer.pixel-eraser ? UiPalette.neutral : UiPalette.primary; click => { Viewer.pixel-eraser = true; }}
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"brush"; aria-label: "Fill the box or ellipse with the colour (F)"; tooltip: "Fill the box or ellipse with the colour (F)"; active: Viewer.fill-shape; disabled: !(Viewer.tool == 3 || Viewer.tool == 6); click => { Viewer.fill-shape = !Viewer.fill-shape; }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"brush"; aria-label: "Fill the box or ellipse with the colour (F)"; tooltip: "Fill the box or ellipse with the colour (F)"; active: Viewer.fill-shape; disabled: !(Viewer.tool == 3 || Viewer.tool == 6); click => { Viewer.fill-shape = !Viewer.fill-shape; }}
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"pipette"; aria-label: "Eyedropper (I): take a colour from the picture"; tooltip: "Eyedropper (I): take a colour from the picture"; active: Viewer.tool == 8; click => { Viewer.set-tool(8); }}
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"paint-bucket"; aria-label: "Paint bucket (G): fill an area"; tooltip: "Paint bucket (G): fill an area"; active: Viewer.tool == 9; click => { Viewer.set-tool(9); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"pipette"; aria-label: "Eyedropper (I): take a colour from the picture"; tooltip: "Eyedropper (I): take a colour from the picture"; active: Viewer.tool == 8; click => { Viewer.set-tool(8); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"paint-bucket"; aria-label: "Paint bucket (G): fill an area"; tooltip: "Paint bucket (G): fill an area"; active: Viewer.tool == 9; click => { Viewer.set-tool(9); }}
             // The select tool also picks a mark and drags it (what the Move tool did), so moves stay here.
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon:"square-dashed"; aria-label: "Select (V): drag out a selection, or drag a mark"; tooltip: "Select (V): drag out a selection, or drag a mark"; active: Viewer.tool == 10; click => { Viewer.set-tool(10); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon:"square-dashed"; aria-label: "Select (V): drag out a selection, or drag a mark"; tooltip: "Select (V): drag out a selection, or drag a mark"; active: Viewer.tool == 10; click => { Viewer.set-tool(10); }}
             ToolDivider { }
             // Thickness, 1 to 40 px: the slider and its label centred on the row, the label hugging its text.
             Rectangle {
                 width: 120px;
                 height: Tokens.size-control-md;
                 Slider {
-                    on-stage: false;
                     controlled: true;
-                    min: 0;
                     max: 1;
                     step: 0;
                     width: parent.width;
@@ -288,7 +285,7 @@ export component ImagePage inherits Rectangle {
             }
             Text { text: round(Viewer.ink-width) + " px"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "trash"; aria-label: "Clear all marks"; tooltip: "Clear all marks"; disabled: !(Viewer.marks.length > 0); click => { Viewer.clear-marks(); } }
         }
         // The second markup row: the colours, the custom colour, and the selection actions.
         if Viewer.mode == "markup" && !Shell.full-screen: Rectangle {
@@ -327,11 +324,11 @@ export component ImagePage inherits Rectangle {
                         }
                     }
                 }
-                LineEdit {
+                Input {
                     width: 110px;
-                    placeholder-text: "#RRGGBB";
-                    text <=> root.hex-text;
-                    accepted => { Viewer.pick-hex(root.hex-text); }
+                    placeholder: "#RRGGBB";
+                    value <=> root.hex-text;
+                    submit(v) => { Viewer.pick-hex(root.hex-text); }
                 }
                 Button { label: "Use"; click => { Viewer.pick-hex(root.hex-text); }}
                 if Viewer.has-sel: ToolDivider { }
@@ -467,8 +464,6 @@ export component ImagePage inherits Rectangle {
                         if m.kind != 4 && m.kind != 5: Path {
                             width: stage.pw;
                             height: stage.ph;
-                            viewbox-x: 0;
-                            viewbox-y: 0;
                             viewbox-width: Viewer.pic-w;
                             viewbox-height: Viewer.pic-h;
                             commands: m.commands;
@@ -487,7 +482,6 @@ export component ImagePage inherits Rectangle {
                             Text {
                                 x: 0px;
                                 y: 0px;
-                                wrap: no-wrap;
                                 text: m.text;
                                 color: m.colour;
                                 font-size: max(1px, m.width * stage.s * 1px);
@@ -535,14 +529,11 @@ export component ImagePage inherits Rectangle {
                     Path {
                         width: stage.pw;
                         height: stage.ph;
-                        viewbox-x: 0;
-                        viewbox-y: 0;
                         viewbox-width: Viewer.pic-w;
                         viewbox-height: Viewer.pic-h;
                         commands: Viewer.box-commands;
                         stroke: Tokens.accent-default;
                         stroke-width: 1px;
-                        fill: transparent;
                     }
                     for h in Viewer.box-handles: Rectangle {
                         x: h.x * stage.s * 1px - (h.rotate ? 7px : 4px);
@@ -668,7 +659,6 @@ export component ImagePage inherits Rectangle {
                         color: Viewer.ink;
                         font-size: max(12px, Viewer.ink-width * 4 * stage.s * 1px);
                         font-weight: 600;
-                        single-line: true;
                         text <=> Viewer.pending-text;
                         init => { self.focus(); }
                         accepted => { Viewer.commit-text(); pick.focus(); }
@@ -851,9 +841,9 @@ export component ImagePage inherits Rectangle {
                         icon: "chevron-left";
                         tooltip: "Previous (Left)";
                         variant: ButtonVariant.ghost;
-                        active-variant: ButtonActiveVariant.ghost;
-                        ui: { root: "", label: "", leading-icon: "w-[24px]", leading-avatar: "", trailing-icon: "", external-hint: "" };
-                        class: "h-[44px] w-[44px] bg-stage-scrim text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                        active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                        ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "w-[24px]", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                        class: "h-[44px] w-[44px] bg-stage-scrim hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
                         click => { Viewer.prev(); }
                     }
                 }
@@ -868,9 +858,9 @@ export component ImagePage inherits Rectangle {
                         icon: "chevron-right";
                         tooltip: "Next (Right)";
                         variant: ButtonVariant.ghost;
-                        active-variant: ButtonActiveVariant.ghost;
-                        ui: { root: "", label: "", leading-icon: "w-[24px]", leading-avatar: "", trailing-icon: "", external-hint: "" };
-                        class: "h-[44px] w-[44px] bg-stage-scrim text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                        active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                        ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "w-[24px]", leading-avatar: "", trailing-icon: "", external-hint: "" };
+                        class: "h-[44px] w-[44px] bg-stage-scrim hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
                         click => { Viewer.next(); }
                     }
                 }
@@ -904,7 +894,6 @@ export component ImagePage inherits Rectangle {
                     icon-kind: "picture";
                     title: "Open a picture";
                     formats: ".3fr, .arw, .avif, .bmp, .cr2, .cr3, .dng, .erf, .gif, .heic, .heif, .hif, .ico, .iiq, .jfif, .jpeg, .jpg, .kdc, .mrw, .nef, .nrw, .orf, .pef, .png, .raf, .rw2, .rwl, .sr2, .srf, .srw, .svg, .webp, .x3f";
-                    open-text: "Open a file";
                     new-text: "New canvas";
                     new-icon: "lucide:brush";
                     recents: Shell.recents-image;
@@ -993,9 +982,9 @@ export component ImagePage inherits Rectangle {
                 if root.has-pic: HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "info"; aria-label: "Details (I)"; tooltip: "Details (I)"; active: Viewer.show-info; disabled: !(!Viewer.canvas); size: Size.sm; click => { Viewer.toggle-info(); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "film"; aria-label: "Filmstrip"; tooltip: "Filmstrip"; active: Viewer.filmstrip; disabled: !(!Viewer.canvas); size: Size.sm; click => { Viewer.toggle-filmstrip(); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: Viewer.slideshow-on ? "pause" : "play"; aria-label: "Slideshow (S)"; tooltip: "Slideshow (S)"; active: Viewer.slideshow-on; disabled: !(root.has-pic && !Viewer.canvas); size: Size.sm; click => { Viewer.toggle-slideshow(); } }
                 }
                 Text { horizontal-stretch: 1; text: root.has-pic ? Viewer.facts-text : ""; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; overflow: elide; }
                 if Viewer.position != "": Text { text: Viewer.position; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
@@ -1003,28 +992,26 @@ export component ImagePage inherits Rectangle {
                 if Viewer.animated: HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "chevron-left"; aria-label: "Previous frame (,)"; tooltip: "Previous frame (,)"; size: Size.sm; click => { Viewer.anim-step(-1); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: Viewer.anim-playing ? "pause" : "play"; aria-label: Viewer.anim-playing ? "Pause (Space)" : "Play (Space)"; tooltip: Viewer.anim-playing ? "Pause (Space)" : "Play (Space)"; size: Size.sm; click => { Viewer.anim-toggle(); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "chevron-right"; aria-label: "Next frame (.)"; tooltip: "Next frame (.)"; size: Size.sm; click => { Viewer.anim-step(1); } }
                 }
                 if Viewer.animated: Text { text: Viewer.frame-text; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-                if Viewer.animated: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                if Viewer.animated: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "camera"; aria-label: "Save this frame as PNG"; tooltip: "Save this frame as PNG"; size: Size.sm; click => { Viewer.save-frame(); } }
                 if Viewer.animated: ToolDivider { }
                 if root.has-pic: HorizontalLayout {
                     height: 28px;
                     // Tighter than the bar's own spacing, so the zoom controls read as one group.
                     spacing: Tokens.space-1;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rimelight:fit"; aria-label: "Fit to window (0)"; tooltip: "Fit to window (0)"; active: Viewer.fit; size: Size.sm; click => { Viewer.fit = true; Viewer.pan-x = 0; Viewer.pan-y = 0; } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "zoom-out"; aria-label: "Zoom out (-)"; tooltip: "Zoom out (-)"; size: Size.sm; click => { root.zoom-to(root.cur-scale / 1.25); } }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "zoom-in"; aria-label: "Zoom in (+)"; tooltip: "Zoom in (+)"; size: Size.sm; click => { root.zoom-to(root.cur-scale * 1.25); } }
                     Rectangle {
                         width: 120px;
                         horizontal-stretch: 0;
                         height: 28px;
                         Slider {
-                            on-stage: false;
                             controlled: true;
-                            min: 0;
                             max: 1;
                             step: 0;
                             width: parent.width;
@@ -1044,7 +1031,7 @@ export component ImagePage inherits Rectangle {
                         min-width: 44px;
                         horizontal-stretch: 0;
                     }
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; }
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "fullscreen"; aria-label: "Full screen (F11)"; tooltip: "Full screen (F11)"; size: Size.sm; click => { Shell.toggle-full-screen(); } }
                 }
             }
         }
@@ -1055,8 +1042,6 @@ export component ImagePage inherits Rectangle {
     if picker-open && Viewer.mode == "markup": TouchArea {
         x: 0;
         y: 0;
-        width: root.width;
-        height: root.height;
         clicked => { root.picker-open = false; }
     }
     if picker-open && Viewer.mode == "markup": Rectangle {
@@ -1070,7 +1055,7 @@ export component ImagePage inherits Rectangle {
         border-color: Tokens.border-subtle;
         border-radius: Tokens.radius-control;
         // Covers the panel so clicks on it don't close the picker.
-        TouchArea { width: parent.width; height: parent.height; }
+        TouchArea {  }
         picker-layout := VerticalLayout {
             padding: Tokens.space-3;
             spacing: Tokens.space-3;
@@ -1083,8 +1068,6 @@ export component ImagePage inherits Rectangle {
                     // A horizontal white-to-hue gradient, with a transparent-to-black one over it.
                     background: @linear-gradient(90deg, Tokens.ramp-neutral-0 0%, Viewer.picker-hue 100%);
                     Rectangle {
-                        width: parent.width;
-                        height: parent.height;
                         background: @linear-gradient(180deg, #00000000 0%, Tokens.ramp-neutral-1000 100%);
                     }
                     Rectangle {
@@ -1097,8 +1080,6 @@ export component ImagePage inherits Rectangle {
                         border-color: Tokens.ramp-neutral-0;
                     }
                     TouchArea {
-                        width: parent.width;
-                        height: parent.height;
                         mouse-cursor: crosshair;
                         pointer-event(e) => {
                             if e.kind == PointerEventKind.down {
@@ -1132,8 +1113,6 @@ export component ImagePage inherits Rectangle {
                         border-color: Tokens.ramp-neutral-0;
                     }
                     TouchArea {
-                        width: parent.width;
-                        height: parent.height;
                         mouse-cursor: pointer;
                         pointer-event(e) => {
                             if e.kind == PointerEventKind.down {
@@ -1191,11 +1170,10 @@ export component ImagePage inherits Rectangle {
                     border-color: Tokens.border-subtle;
                     background: Viewer.picker-rgb;
                 }
-                LineEdit {
-                    horizontal-stretch: 1;
-                    placeholder-text: "#RRGGBB";
-                    text <=> Viewer.picker-hex;
-                    accepted => { Viewer.pick-hex(Viewer.picker-hex); }
+                Input {
+                    placeholder: "#RRGGBB";
+                    value <=> Viewer.picker-hex;
+                    submit(v) => { Viewer.pick-hex(Viewer.picker-hex); }
                 }
             }
             // Row 5: Close and Use, flush right.
@@ -1203,7 +1181,7 @@ export component ImagePage inherits Rectangle {
                 spacing: Tokens.space-2;
                 Rectangle { horizontal-stretch: 1; }
                 Button { label: "Close"; tooltip: "Close"; icon: "x"; variant: ButtonVariant.ghost; click => { root.picker-open = false; }}
-                Button { label: "Use"; variant: ButtonVariant.solid; click => { Viewer.picker-use(); }}
+                Button { label: "Use";  click => { Viewer.picker-use(); }}
             }
         }
     }
@@ -1212,8 +1190,6 @@ export component ImagePage inherits Rectangle {
     if root.canvas-flyout && Viewer.canvas: TouchArea {
         x: 0;
         y: 0;
-        width: root.width;
-        height: root.height;
         clicked => { root.canvas-flyout = false; }
     }
     if root.canvas-flyout && Viewer.canvas: Rectangle {
@@ -1228,7 +1204,7 @@ export component ImagePage inherits Rectangle {
         drop-shadow-blur: 16px;
         drop-shadow-color: #00000060;
         // Covers the panel so clicks on it don't close the flyout.
-        TouchArea { width: parent.width; height: parent.height; }
+        TouchArea {  }
         flyout-layout := VerticalLayout {
             padding: Tokens.space-3;
             spacing: Tokens.space-2;
@@ -1237,10 +1213,10 @@ export component ImagePage inherits Rectangle {
             HorizontalLayout {
                 spacing: Tokens.space-2;
                 Text { text: "W"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-                LineEdit { width: 96px; text <=> root.cw-text; input-type: number; accepted => { Viewer.canvas-resize(root.cw-text, root.ch-text, Viewer.canvas-transparent); } }
+                Input { width: 96px; value <=> root.cw-text; type: InputType.number; submit(v) => { Viewer.canvas-resize(root.cw-text, root.ch-text, Viewer.canvas-transparent); } }
                 Text { text: "×"; color: Tokens.text-muted; vertical-alignment: center; }
                 Text { text: "H"; color: Tokens.text-muted; font-size: Type.caption.size; vertical-alignment: center; }
-                LineEdit { width: 96px; text <=> root.ch-text; input-type: number; accepted => { Viewer.canvas-resize(root.cw-text, root.ch-text, Viewer.canvas-transparent); } }
+                Input { width: 96px; value <=> root.ch-text; type: InputType.number; submit(v) => { Viewer.canvas-resize(root.cw-text, root.ch-text, Viewer.canvas-transparent); } }
             }
             HorizontalLayout {
                 spacing: Tokens.space-1;

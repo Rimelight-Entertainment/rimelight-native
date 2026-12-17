@@ -25,7 +25,8 @@ usage: cargo xtask gallery-wasm [--out <dir>]
   Builds rimelight_gallery for wasm32-unknown-unknown (release), runs wasm-bindgen --target web into <dir>, and writes
   slint-frame.js there: the page script that starts the gallery in a canvas (id slint-gallery) and speaks the rl-gallery
   postMessage protocol (packages/gallery/README.md).
-  The default <dir> is ../rimelight-parity/apps/gallery/public/slint, next to this checkout.
+  The default <dir> is ../rimelight/apps/gallery/public/slint, next to this checkout. Also writes index.html, the page the web
+  gallery's Parity view frames (it reads the gallery state from the query string, as the web gallery's URLs do).
   Needs the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130 (cargo install wasm-bindgen-cli --version 0.2.130).";
 
 /// The page script the bundle needs. It is written next to the generated JS, so the two always match.
@@ -70,6 +71,29 @@ function apply(message) {
   if ("width" in message && "height" in message) set_viewport(message.width, message.height);
 }
 
+const VIEWPORTS = { phone: [390, 844], tablet: [834, 1112] };
+
+function applyQuery(query) {
+  const message = {};
+  if (query.has("story")) message.story = query.get("story");
+  if (query.has("variant")) message.variant = query.get("variant");
+  if (query.has("theme")) message.theme = query.get("theme");
+  if (query.has("locale")) message.locale = query.get("locale");
+  if (query.has("scale")) message.textScale = Number.parseInt(query.get("scale"), 10);
+  if (query.has("motion")) message.reducedMotion = query.get("motion") === "reduced";
+  if (query.has("chrome")) message.chrome = query.get("chrome") !== "off";
+  const size = VIEWPORTS[query.get("viewport")];
+  if (size) {
+    message.width = size[0];
+    message.height = size[1];
+  }
+  try {
+    apply(message);
+  } catch (error) {
+    reply("error", { message: String(error) });
+  }
+}
+
 async function boot() {
   try {
     await init();
@@ -86,6 +110,9 @@ async function boot() {
         reply("error", { message: String(error) });
       }
     });
+    // The page's own query string is the first state (the web gallery's URL keys): ?story=…&variant=…&theme=…&locale=…
+    // &viewport=…&scale=…&motion=…&chrome=…. A message from the parent changes it afterwards.
+    applyQuery(new URLSearchParams(window.location.search));
     reply("ready", state());
   } catch (error) {
     reply("error", { message: String(error) });
@@ -95,10 +122,28 @@ async function boot() {
 boot();
 "##;
 
+/// The page the Parity view frames: one full-window canvas and the frame script.
+const INDEX_HTML: &str = r##"<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Rimelight Slint gallery</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      canvas { display: block; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+    <canvas id="slint-gallery"></canvas>
+    <script type="module" src="./slint-frame.js"></script>
+  </body>
+</html>
+"##;
+
 fn gallery_wasm(args: &[&str]) -> ExitCode {
     let root = crate::ffmpeg::workspace_root();
     let out = match args {
-        [] => root.join("../rimelight-parity/apps/gallery/public/slint"),
+        [] => root.join("../rimelight/apps/gallery/public/slint"),
         ["--out", dir] => PathBuf::from(dir),
         _ => {
             eprintln!("{GALLERY_WASM_USAGE}");
@@ -156,9 +201,10 @@ fn gallery_wasm(args: &[&str]) -> ExitCode {
     }
 
     let frame = out.join("slint-frame.js");
-    match std::fs::write(&frame, FRAME_JS) {
+    let index = out.join("index.html");
+    match std::fs::write(&frame, FRAME_JS).and_then(|()| std::fs::write(&index, INDEX_HTML)) {
         Ok(()) => {
-            println!("==> wrote {}", frame.display());
+            println!("==> wrote {} and {}", frame.display(), index.display());
             ExitCode::SUCCESS
         }
         Err(err) => {

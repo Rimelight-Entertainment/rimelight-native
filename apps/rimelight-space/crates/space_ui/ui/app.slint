@@ -2173,7 +2173,7 @@ export component AppWindow inherits Window {
 
             bar-record := StatusButton {
                 icon: "lucide:video";
-                label: "Record";
+                aria-label: "Record";
                 tooltip: "Record";
                 click => { root.record-clicked(); }
             }
@@ -2185,14 +2185,14 @@ export component AppWindow inherits Window {
 
             bar-fullscreen := StatusButton {
                 icon: "lucide:maximize";
-                label: "Full screen";
+                aria-label: "Full screen";
                 tooltip: "Fullscreen (F11)";
                 click => { root.fullscreen-clicked(); }
             }
 
             bar-shortcuts := StatusButton {
                 icon: "lucide:keyboard";
-                label: "Shortcuts";
+                aria-label: "Shortcuts";
                 tooltip: "Shortcuts";
                 click => {
                     // Focus the button first, so the shortcuts dialog gives focus back to it when it closes.
@@ -2208,7 +2208,7 @@ export component AppWindow inherits Window {
 
             StatusButton {
                 icon: root.theme-icon;
-                label: root.theme-label;
+                aria-label: root.theme-label;
                 tooltip: root.theme-label;
                 click => { root.theme-clicked(); }
             }
@@ -2382,7 +2382,6 @@ export component AppWindow inherits Window {
                 }}
             Button {
                 label: "Save";
-                variant: ButtonVariant.solid;
                 click => {
                     root.workspace-renamed(root.rename-index, root.rename-text);
                     rename-dialog.close();
@@ -2435,7 +2434,6 @@ export component AppWindow inherits Window {
 
             Button {
                 label: "New workspace";
-                variant: ButtonVariant.solid;
                 disabled: !(root.workspace-can-add);
                 click => {
                     root.new-workspace-requested();

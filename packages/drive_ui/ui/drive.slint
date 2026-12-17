@@ -360,7 +360,6 @@ export component DriveToolbar inherits VerticalLayout {
         spacing: Tokens.space-2;
 
         Input {
-            horizontal-stretch: 1;
             leading-icon: "search";
             clearable: true;
             value <=> root.query;
@@ -381,7 +380,6 @@ export component DriveToolbar inherits VerticalLayout {
         Button {
             label: @tr("Upload");
             leading-icon: "upload";
-            variant: ButtonVariant.solid;
             disabled: !(root.can-upload);
             click => { root.upload-requested(); }}
     }
@@ -668,7 +666,6 @@ export component DriveGrid inherits VerticalLayout {
     }
 
     sa := ScrollView {
-        vertical-stretch: 1;
         content-height: column.preferred-height;
 
         column := VerticalLayout {
@@ -1108,7 +1105,6 @@ export component DriveInspector inherits HorizontalLayout {
             }
 
             if root.kind != "" : ScrollArea {
-                vertical-stretch: 1;
                 aria-label: @tr("Details");
 
                 VerticalLayout {
@@ -1182,7 +1178,6 @@ export component DriveInspector inherits HorizontalLayout {
                         Button {
                             label: @tr("Move to trash");
                             leading-icon: "trash";
-                            variant: ButtonVariant.solid;
                             color: UiPalette.error;
                             size: Size.sm;
                             disabled: !(!root.busy && root.can-trash);
@@ -1305,8 +1300,6 @@ export component DriveUsageBar inherits HorizontalLayout {
     }
     Meter {
         horizontal-stretch: 1;
-        min: 0;
-        max: 1;
         value: root.limit > 0 ? root.usage / root.limit : 0;
         color: root.limit > 0 && root.usage / root.limit >= 0.9 ? UiPalette.warning : UiPalette.primary;
         aria-label: root.label;
@@ -1542,7 +1535,6 @@ export component DriveDialogs inherits Rectangle {
                 click => { root.dismissed(); }}
             Button {
                 label: root.pending == DrivePendingKind.rename ? @tr("Save") : @tr("Create");
-                variant: ButtonVariant.solid;
                 click => { root.submit-requested(root.name-draft); }}
         }
     }
@@ -1583,7 +1575,6 @@ export component DriveDialogs inherits Rectangle {
                 click => { root.dismissed(); }}
             Button {
                 label: @tr("Use this name");
-                variant: ButtonVariant.solid;
                 click => { root.submit-requested(root.name-draft); }}
         }
     }
@@ -1631,7 +1622,6 @@ export component DriveDialogs inherits Rectangle {
                 click => { root.dismissed(); }}
             Button {
                 label: @tr("Move to trash anyway");
-                variant: ButtonVariant.solid;
                 click => { root.confirm-requested(); }}
         }
     }
@@ -1710,7 +1700,6 @@ export component DriveDialogs inherits Rectangle {
                 click => { root.dismissed(); }}
             Button {
                 label: @tr("Move here");
-                variant: ButtonVariant.solid;
                 click => { root.move-here-requested(); }}
         }
     }

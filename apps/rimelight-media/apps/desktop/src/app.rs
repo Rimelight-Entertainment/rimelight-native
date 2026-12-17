@@ -77,6 +77,8 @@ pub fn build(background: bool) -> Result<Rc<App>, slint::PlatformError> {
     let ui = ui::AppWindow::new()?;
     // Media has no routes, so `Router.navigate` is a no-op. It logs once, so a markup link that reaches it is visible.
     ui::style::install_ui_strings(&ui, false);
+    ui::select::wire_nav(&ui.global::<ui::SelectNav>());
+    ui::menu::wire_nav(&ui.global::<ui::MenuNav>());
     ui::style::install_ui(&ui, |href| {
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| {

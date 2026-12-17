@@ -1,8 +1,11 @@
 // The start-up update window, shared by the Rimelight desktop apps (Space and Personal). It is shown while the app checks for,
 // downloads and applies an update before it opens (REL.3). The app sets `heading` and `app-icon` (see rimelight_update's
-// update_window_gate!). It uses the system palette of the Slint style, not the app's design tokens: it runs before the app shell
-// exists, so the design tokens are not available yet.
-import { Button, Palette, ProgressIndicator } from "std-widgets.slint";
+// update_window_gate!). The frame is the shared design system's (tokens, Button, Progress); the body is this app-neutral status.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Progress } from "@rimelight_ui/components/progress.slint";
 
 export component UpdateWindow inherits Window {
     in property <image> app-icon;
@@ -14,52 +17,51 @@ export component UpdateWindow inherits Window {
     callback retry();
     callback quit();
 
-    // This window runs before the design tokens exist, so the failed-state colour is named here. It is the only raw colour.
-    property <color> failed-color: #d14343;
-
     icon: root.app-icon;
     title: root.heading;
     preferred-width: 440px;
     preferred-height: 220px;
     min-width: 440px;
     min-height: 220px;
-    background: Palette.background;
+    background: Tokens.surface-base;
+    default-font-family: Type.body.family;
 
     VerticalLayout {
-        padding: 28px;
-        spacing: 14px;
+        padding: Tokens.space-6;
+        spacing: Tokens.space-4;
         alignment: center;
 
         Text {
             text: root.heading;
-            font-size: 20px;
+            font-size: Type.heading.size;
             font-weight: 600;
-            color: Palette.foreground;
+            color: Tokens.text-primary;
         }
 
         Text {
             text: root.status;
             wrap: word-wrap;
-            font-size: 14px;
-            color: root.failed ? root.failed-color : Palette.foreground;
+            font-size: Type.body.size;
+            color: root.failed ? Tokens.status-danger : Tokens.text-primary;
         }
 
-        if !root.failed: ProgressIndicator {
-            progress: max(root.progress, 0);
+        if !root.failed: Progress {
+            value: max(root.progress, 0) * 100;
             indeterminate: root.progress < 0;
+            aria-label: root.status;
         }
 
         if root.failed: HorizontalLayout {
-            spacing: 10px;
+            spacing: Tokens.space-3;
             alignment: end;
             Button {
-                text: "Quit";
-                clicked => { root.quit(); }
+                label: "Quit";
+                variant: ButtonVariant.ghost;
+                click => { root.quit(); }
             }
             Button {
-                text: "Try again";
-                primary: true;
-                clicked => { root.retry(); }
+                label: "Try again";
+                click => { root.retry(); }
             }
         }
     }

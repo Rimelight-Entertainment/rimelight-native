@@ -39,7 +39,6 @@ export component ContentReviewsPage inherits Rectangle {
         if ContentReviewsState.state == PageLoadState.empty: Text { text: "Nothing is waiting for your review."; color: Tokens.text-muted; }
 
         ScrollArea {
-            vertical-stretch: 1;
             VerticalLayout {
                 spacing: Tokens.space-2;
                 for row[i] in ContentReviewsState.rows: VerticalLayout {
@@ -51,8 +50,8 @@ export component ContentReviewsPage inherits Rectangle {
                         spacing: Tokens.space-2;
                         reason-input := Input { placeholder: "Reason, if you reject"; aria-label: "Reason"; }
                         Button { label: "Open"; variant: ButtonVariant.ghost; click => { ContentReviewsState.open(i); }}
-                        Button { label: "Approve"; variant: ButtonVariant.solid; click => { ContentReviewsState.approve(i); }}
-                        Button { label: "Reject"; variant: ButtonVariant.solid;  color: UiPalette.error; click => { ContentReviewsState.reject(i, reason-input.value); }}
+                        Button { label: "Approve";  click => { ContentReviewsState.approve(i); }}
+                        Button { label: "Reject";  color: UiPalette.error; click => { ContentReviewsState.reject(i, reason-input.value); }}
                     }
                 }
             }

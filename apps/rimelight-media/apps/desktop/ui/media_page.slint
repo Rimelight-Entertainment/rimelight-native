@@ -152,9 +152,7 @@ component SpeedPopup inherits PopupWindow {
                 Text { text: Player.speed-text; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; vertical-alignment: center; }
             }
             Slider {
-                on-stage: false;
                 controlled: true;
-                min: 0;
                 max: 1;
                 step: 0;
                 height: Tokens.size-control-md;
@@ -363,7 +361,6 @@ export component MediaPage inherits Rectangle {
                             color: Tokens.text-primary;
                             font-size: Type.body.size;
                             font-weight: item.current ? 600 : 400;
-                            wrap: no-wrap;
                             overflow: elide;
                             vertical-alignment: center;
                         }
@@ -432,7 +429,6 @@ export component MediaPage inherits Rectangle {
     if Player.trim-mode && !Shell.full-screen: ActionRow {
         y: 0;
         show-confirm: true;
-        cancel-text: "Cancel";
         confirm-text: Player.exporting ? "Saving…" : "Save trimmed copy";
         confirm-enabled: !Player.exporting;
         cancel => { Player.trim-mode = false; }
@@ -530,7 +526,6 @@ export component MediaPage inherits Rectangle {
                         Slider {
                             on-stage: true;
                             controlled: true;
-                            min: 0;
                             max: 1;
                             step: 0;
                             range-colour: #FFC14D80;
@@ -623,9 +618,10 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-left";
                                 tooltip: "Previous file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 disabled: !Player.has-prev;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.play-prev(); }
                             }
                         }
@@ -638,9 +634,10 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-right";
                                 tooltip: "Next file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 disabled: !Player.has-next;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.play-next(); }
                             }
                         }
@@ -653,8 +650,9 @@ export component MediaPage inherits Rectangle {
                                 icon: Player.playing ? "pause" : "play";
                                 tooltip: Player.playing ? "Pause (Space)" : "Play (Space)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.toggle-play(); }
                             }
                         }
@@ -667,8 +665,9 @@ export component MediaPage inherits Rectangle {
                                 icon: "undo-2";
                                 tooltip: "Back 10 s (Left)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.skip(-10); }
                             }
                         }
@@ -681,8 +680,9 @@ export component MediaPage inherits Rectangle {
                                 icon: "redo-2";
                                 tooltip: "Forward 10 s (Right)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.skip(10); }
                             }
                         }
@@ -696,8 +696,9 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-back";
                                 tooltip: "Previous frame (,)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.step-frame(false); }
                             }
                         }
@@ -710,8 +711,9 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-forward";
                                 tooltip: "Next frame (.)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.step-frame(true); }
                             }
                         }
@@ -744,15 +746,15 @@ export component MediaPage inherits Rectangle {
                                 icon: Player.muted || Player.volume == 0 ? "volume-x" : "volume-2";
                                 tooltip: "Mute (M)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.toggle-mute(); }
                             }
                         }
                         Slider {
                             on-stage: true;
                             controlled: true;
-                            min: 0;
                             max: 1;
                             step: 0;
                             width: 96px;
@@ -790,9 +792,10 @@ export component MediaPage inherits Rectangle {
                                 icon: "languages";
                                 tooltip: "Audio track";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 disabled: !(Player.audio-tracks.length > 0);
-                                class: "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                class: "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { audio-popup.show(); }
                             }
                         }
@@ -805,10 +808,11 @@ export component MediaPage inherits Rectangle {
                                 icon: "captions";
                                 tooltip: "Subtitles";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 active: Player.subtitle != "";
                                 disabled: !Player.has-video;
-                                class: Player.subtitle != "" ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                class: Player.subtitle != "" ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { sub-popup.show(); }
                             }
                         }
@@ -825,9 +829,10 @@ export component MediaPage inherits Rectangle {
                                     icon: "repeat";
                                     tooltip: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
                                     variant: ButtonVariant.ghost;
-                                    active-variant: ButtonActiveVariant.ghost;
+                                    active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                     active: Player.loop-mode > 0;
-                                    class: Player.loop-mode > 0 ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                    class: Player.loop-mode > 0 ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                    ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                     click => { Player.toggle-loop(); }
                                 }
                             }
@@ -842,10 +847,11 @@ export component MediaPage inherits Rectangle {
                                 icon: "skip-forward";
                                 tooltip: "Continue to the next file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 active: Player.auto-next;
                                 disabled: !(Player.playlist.length > 1);
-                                class: Player.auto-next ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                class: Player.auto-next ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.toggle-auto-next(); }
                             }
                         }
@@ -858,10 +864,11 @@ export component MediaPage inherits Rectangle {
                                 icon: "audio-lines";
                                 tooltip: "Show the waveform";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.ghost;
+                                active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;
                                 active: Player.wave-seek;
                                 disabled: !Player.has-wave;
-                                class: Player.wave-seek ? "text-stage-ink disabled:text-faint bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "text-stage-ink disabled:text-faint hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                class: Player.wave-seek ? "bg-stage-active hover:bg-stage-active active:bg-stage-active disabled:bg-transparent" : "hover:bg-stage-hover active:bg-stage-pressed disabled:bg-transparent";
+                                ui: { root: "", label: "text-stage-ink disabled:text-faint", leading-icon: "", leading-avatar: "", trailing-icon: "", external-hint: "" };
                                 click => { Player.wave-seek = !Player.wave-seek; }
                             }
                         }
@@ -877,13 +884,13 @@ export component MediaPage inherits Rectangle {
                     HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;                       size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
                         icon: "layers";
                         aria-label: "Playlist"; tooltip: "Playlist";
                         active: Player.playlist-on;
                         disabled: !(Player.playlist.length > 1);
                         click => { Player.toggle-playlist(); }}
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost;                       size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
                         icon: "info";
                         aria-label: "Details (I)"; tooltip: "Details (I)";
                         active: Player.show-info;

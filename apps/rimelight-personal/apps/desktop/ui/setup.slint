@@ -1,7 +1,18 @@
-// The set-up window: shown once, on a copy that is not set up yet. It uses the system palette, like the update window, because
-// it runs before the app shell exists. Rust (src/setup_window.rs) runs the sign-in and the set-up in a worker thread and
+// The set-up window: shown once, on a copy that is not set up yet. The frame is the shared design system's (tokens, Input,
+// Select, Switch, Progress, Button); Rust (src/setup_window.rs) runs the sign-in and the set-up in a worker thread and
 // writes the progress into the properties below.
-import { Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator } from "std-widgets.slint";
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Input } from "@rimelight_ui/components/input.slint";
+import { Select, SelectNav } from "@rimelight_ui/components/select.slint";
+import { Switch } from "@rimelight_ui/components/switch.slint";
+import { Progress } from "@rimelight_ui/components/progress.slint";
+
+export { SelectItem, SelectNav }
+
 
 export component SetupWindow inherits Window {
     icon: @image-url("../../../assets/logo/logo_color.svg");
@@ -16,91 +27,100 @@ export component SetupWindow inherits Window {
     callback start();
     callback quit();
 
+    property <[SelectItem]> sending-options: [
+        { value: "0", label: "Keep current setting (off on a new install)" },
+        { value: "1", label: "On: my account is on Workers Paid" },
+        { value: "2", label: "Off" },
+    ];
+
     title: "Rimelight Personal setup";
     preferred-width: 560px;
-    preferred-height: 430px;
+    preferred-height: 450px;
     min-width: 560px;
-    min-height: 430px;
-    background: Palette.background;
+    min-height: 450px;
+    background: Tokens.surface-base;
+    default-font-family: Type.body.family;
 
     VerticalLayout {
-        padding: 24px;
-        spacing: 14px;
+        padding: Tokens.space-6;
+        spacing: Tokens.space-4;
 
         Text {
             text: "Set up Rimelight Personal";
-            font-size: 18px;
+            font-size: Type.heading.size;
             font-weight: 600;
-            color: Palette.foreground;
+            color: Tokens.text-primary;
         }
 
         Text {
             text: root.status;
             wrap: word-wrap;
-            font-size: 13px;
-            color: root.failed ? #d14343 : Palette.foreground;
+            font-size: Type.body.size;
+            color: root.failed ? Tokens.status-danger : Tokens.text-primary;
         }
 
         VerticalLayout {
-            spacing: 6px;
+            spacing: Tokens.space-1;
 
             Text {
                 text: "Mail domains (optional; empty keeps the current domains, separated by commas)";
-                font-size: 13px;
-                color: Palette.foreground;
+                font-size: Type.body.size;
+                color: Tokens.text-muted;
+                wrap: word-wrap;
             }
-            LineEdit {
-                text <=> root.mail-domain;
-                enabled: !root.busy;
-                height: 30px;
+            Input {
+                value <=> root.mail-domain;
+                disabled: root.busy;
+                aria-label: "Mail domains";
             }
         }
 
         VerticalLayout {
-            spacing: 6px;
+            spacing: Tokens.space-1;
 
             Text {
                 text: "Sending mail (needs a Workers Paid account; receiving is free)";
-                font-size: 13px;
-                color: Palette.foreground;
+                font-size: Type.body.size;
+                color: Tokens.text-muted;
+                wrap: word-wrap;
             }
-            ComboBox {
-                model: ["Keep current setting (off on a new install)", "On: my account is on Workers Paid", "Off"];
-                current-index <=> root.sending-choice;
-                enabled: !root.busy;
-                height: 30px;
+            Select {
+                items: root.sending-options;
+                value: root.sending-choice == 1 ? "1" : root.sending-choice == 2 ? "2" : "0";
+                disabled: root.busy;
+                aria-label: "Sending mail";
+                update-value(v) => { root.sending-choice = v == "1" ? 1 : v == "2" ? 2 : 0; }
             }
         }
 
-        CheckBox {
-            text: "Turn off mail domains (clears the app's domain list; Email Routing in Cloudflare is not disabled)";
-            checked <=> root.turn-off-domains;
-            enabled: !root.busy;
+        Switch {
+            label: "Turn off mail domains";
+            description: "Clears the app's domain list. Email Routing in Cloudflare is not disabled.";
+            checked: root.turn-off-domains;
+            disabled: root.busy;
+            update-checked(on) => { root.turn-off-domains = on; }
         }
 
         // A thin line while busy, and no space at all otherwise.
-        ProgressIndicator {
-            height: root.busy ? 4px : 0px;
+        if root.busy: Progress {
             indeterminate: true;
-            visible: root.busy;
+            aria-label: root.status;
         }
 
         HorizontalLayout {
-            spacing: 8px;
+            spacing: Tokens.space-2;
             alignment: end;
 
             Button {
-                text: "Quit";
-                enabled: !root.busy;
-                height: 30px;
-                clicked => { root.quit(); }
+                label: "Quit";
+                variant: ButtonVariant.ghost;
+                disabled: root.busy;
+                click => { root.quit(); }
             }
             Button {
-                text: "Sign in and set up";
-                primary: true;
-                enabled: !root.busy;
-                height: 30px;
-                clicked => { root.start(); }
+                label: "Sign in and set up";
+                disabled: root.busy;
+                click => { root.start(); }
             }
         }
     }

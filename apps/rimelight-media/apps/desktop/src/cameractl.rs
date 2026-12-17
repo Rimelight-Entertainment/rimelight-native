@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use slint::{ComponentHandle as _, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use slint::{ComponentHandle as _, Rgba8Pixel, SharedPixelBuffer};
 
 use crate::app::{App, go, open_path, post, remember, toast, with_app};
 use crate::capture::{camera, recorder};
@@ -73,11 +73,7 @@ pub fn wire(app: &Rc<App>) {
 pub fn enter(app: &Rc<App>) {
     let names = camera::devices();
     let cam = app.ui.global::<ui::Camera>();
-    let items: Vec<SharedString> = names
-        .iter()
-        .map(|n| SharedString::from(n.as_str()))
-        .collect();
-    cam.set_devices(ModelRc::new(VecModel::from(items)));
+    cam.set_devices(ui::select::from_names(names.iter()));
     cam.set_save_folder(camera_roll().display().to_string().into());
     let has_open = app.camera.borrow().cam.is_some();
     if !has_open {

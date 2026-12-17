@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 fn main() {
     let gallery = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let roots = [
-        ("gallery", gallery.join("ui")),
+        ("gallery", gallery.clone()),
         ("rimelight_ui", PathBuf::from(rimelight_ui::UI_DIR)),
         ("rimelight_shell", PathBuf::from(rimelight_shell::UI_DIR)),
         ("rimelight_design", PathBuf::from(rimelight_design::UI_DIR)),
@@ -21,7 +21,14 @@ fn main() {
 
     let mut files: Vec<(String, PathBuf)> = Vec::new();
     for (name, dir) in &roots {
-        collect(name, dir, dir, &mut files);
+        // The gallery's key is relative to the crate (`gallery/ui/dev.slint`, as slint-project.json names its main); only its
+        // `ui` folder holds markup.
+        let start = if *name == "gallery" {
+            dir.join("ui")
+        } else {
+            dir.clone()
+        };
+        collect(name, dir, &start, &mut files);
     }
     let project = gallery.join("slint-project.json");
     println!("cargo:rerun-if-changed={}", project.display());

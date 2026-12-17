@@ -19,7 +19,7 @@ import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/descr
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { MediaStatusBar } from "widgets.slint";
-import { Confirm, Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
+import { Confirm, Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 
 // One row of the list. `kind` is "Folder", "Drive", "Picture", "Video", "Audio", "Archive", "Encrypted", "Text" or "File".
 export struct FileRow {
@@ -189,48 +189,6 @@ component ColumnTitle inherits Rectangle {
     }
 }
 
-// A dialog over the page: the shared Modal with a title, the controls (children) and an error line. It opens when it is
-// created and reports a dismissal (Escape, the close control, a press on the scrim) as the dialog being cancelled.
-component FilesDialog inherits Rectangle {
-    in property <string> title;
-    in property <string> error;
-    in property <length> card-width: 420px;
-
-    width: 0px;
-    height: 0px;
-
-    init => { dlg.open(); }
-
-    dlg := Modal {
-        size: root.card-width > 500px ? Size.lg : Size.md;
-        closed => {
-            if (Files.dialog != 0) {
-                Files.dialog-cancel();
-            }
-        }
-
-        ModalHeader {
-            title: root.title;
-        }
-
-        ModalBody {
-            VerticalLayout {
-                spacing: Tokens.space-2;
-                alignment: start;
-                @children
-                if root.error != "": Text {
-                    text: root.error;
-                    color: Tokens.status-danger;
-                    font-size: Type.body.size;
-                    wrap: word-wrap;
-                }
-            }
-        }
-    }
-}
-
-// The batch rename form. A component of its own: the fields read one another, and inside a popup that is only possible
-// from within the component that declares them.
 component BatchRenameBody inherits VerticalLayout {
     spacing: Tokens.space-2;
     alignment: start;
@@ -625,80 +583,106 @@ export component FilesPage inherits Rectangle {
     }
 
     // New folder.
-    if Files.dialog == 1: FilesDialog {
-        title: "New folder";
-        error: Files.dialog-error;
-        folder-name := Input {
-            value: Files.dialog-text;
-            placeholder: "Folder name";
-            submit(v) => { Files.new-folder-submit(v); }
+    if Files.dialog == 1: new-folder-dlg := Modal {
+        size: Size.md;
+        init => { new-folder-dlg.open(); }
+        closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
+        ModalHeader { title: "New folder"; }
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                folder-name := Input {
+                    value: Files.dialog-text;
+                    placeholder: "Folder name";
+                    submit(v) => { Files.new-folder-submit(v); }
+                }
+                if Files.dialog-error != "": Text { text: Files.dialog-error; color: Tokens.status-danger; font-size: Type.body.size; wrap: word-wrap; }
+            }
         }
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
-            Rectangle { horizontal-stretch: 1; }
-            Button { label: "Create";  click => { Files.new-folder-submit(folder-name.value); }}
+        ModalFooter {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            Button { label: "Create"; click => { Files.new-folder-submit(folder-name.value); }}
         }
     }
 
     // Rename.
-    if Files.dialog == 2: FilesDialog {
-        title: "Rename";
-        error: Files.dialog-error;
-        rename-name := Input {
-            value: Files.dialog-text;
-            submit(v) => { Files.rename-submit(v); }
+    if Files.dialog == 2: rename-dlg := Modal {
+        size: Size.md;
+        init => { rename-dlg.open(); }
+        closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
+        ModalHeader { title: "Rename"; }
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                rename-name := Input {
+                    value: Files.dialog-text;
+                    submit(v) => { Files.rename-submit(v); }
+                }
+                if Files.dialog-error != "": Text { text: Files.dialog-error; color: Tokens.status-danger; font-size: Type.body.size; wrap: word-wrap; }
+            }
         }
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
-            Rectangle { horizontal-stretch: 1; }
-            Button { label: "Rename";  click => { Files.rename-submit(rename-name.value); }}
+        ModalFooter {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            Button { label: "Rename"; click => { Files.rename-submit(rename-name.value); }}
         }
     }
 
     // Batch rename: the pattern and find and replace, with a live preview of every new name.
-    if Files.dialog == 3: FilesDialog {
-        title: "Batch rename";
-        card-width: 680px;
-        BatchRenameBody { }
+    if Files.dialog == 3: batch-dlg := Modal {
+        size: Size.lg;
+        init => { batch-dlg.open(); }
+        closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
+        ModalHeader { title: "Batch rename"; }
+        ModalBody { BatchRenameBody { } }
     }
 
     // New archive: a zip of the selection, with an optional password (AES-256).
-    if Files.dialog == 4: FilesDialog {
-        title: "New archive";
-        error: Files.dialog-error;
-        archive-name := Input {
-            value: Files.dialog-text;
-            placeholder: "Archive name";
+    if Files.dialog == 4: archive-dlg := Modal {
+        size: Size.md;
+        init => { archive-dlg.open(); }
+        closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
+        ModalHeader { title: "New archive"; }
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                archive-name := Input {
+                    value: Files.dialog-text;
+                    placeholder: "Archive name";
+                }
+                archive-password := Input {
+                    type: InputType.password;
+                    placeholder: "Password (optional, AES-256)";
+                    submit(v) => { Files.archive-submit(archive-name.value, v); }
+                }
+                if Files.dialog-error != "": Text { text: Files.dialog-error; color: Tokens.status-danger; font-size: Type.body.size; wrap: word-wrap; }
+            }
         }
-        archive-password := Input {
-            type: InputType.password;
-            placeholder: "Password (optional, AES-256)";
-            submit(v) => { Files.archive-submit(archive-name.value, v); }
-        }
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
-            Rectangle { horizontal-stretch: 1; }
-            Button { label: "Create";  click => { Files.archive-submit(archive-name.value, archive-password.value); }}
+        ModalFooter {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            Button { label: "Create"; click => { Files.archive-submit(archive-name.value, archive-password.value); }}
         }
     }
 
     // The archive's password.
-    if Files.dialog == 5: FilesDialog {
-        title: "Password";
-        error: Files.dialog-error;
-        open-password := Input {
-            type: InputType.password;
-            placeholder: "Password";
-            submit(v) => { Files.password-submit(v); }
+    if Files.dialog == 5: password-dlg := Modal {
+        size: Size.md;
+        init => { password-dlg.open(); }
+        closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
+        ModalHeader { title: "Password"; }
+        ModalBody {
+            VerticalLayout {
+                spacing: Tokens.space-2;
+                open-password := Input {
+                    type: InputType.password;
+                    placeholder: "Password";
+                    submit(v) => { Files.password-submit(v); }
+                }
+                if Files.dialog-error != "": Text { text: Files.dialog-error; color: Tokens.status-danger; font-size: Type.body.size; wrap: word-wrap; }
+            }
         }
-        HorizontalLayout {
-            spacing: Tokens.space-2;
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { Files.dialog-cancel(); }}
-            Rectangle { horizontal-stretch: 1; }
-            Button { label: "Continue";  click => { Files.password-submit(open-password.value); }}
+        ModalFooter {
+            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            Button { label: "Continue"; click => { Files.password-submit(open-password.value); }}
         }
     }
 

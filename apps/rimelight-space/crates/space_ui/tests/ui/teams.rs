@@ -112,7 +112,7 @@ fn cells(rows: &slint::ModelRc<space_ui::slint_ui::TableDataRow>, i: usize) -> V
 fn org_names(ui: &space_ui::slint_ui::AppWindow) -> Vec<String> {
     let rows = ui.get_teams_org_rows();
     (0..rows.row_count())
-        .map(|i| rows.row_data(i).expect("row").name.to_string())
+        .map(|i| rows.row_data(i).expect("row").label.to_string())
         .collect()
 }
 
@@ -204,8 +204,8 @@ pub fn org_chart_arrows_and_find_person() {
     );
     let ben = ui.get_teams_org_rows().row_data(2).expect("Ben");
     assert_eq!(ben.depth, 2);
-    assert_eq!(ben.reports, 1);
-    assert!(ben.expandable && !ben.expanded);
+    assert!(ben.detail.ends_with("1 report"));
+    assert!(ben.has_children && !ben.expanded);
 
     // The arrow opens Ben: Cat appears one level deeper. Pressing it again closes him.
     ui.invoke_teams_toggle(format!("seat-{BEN}").into());
@@ -239,8 +239,8 @@ pub fn org_chart_arrows_and_find_person() {
     let rows = ui.get_teams_org_rows();
     let highlighted: Vec<String> = (0..rows.row_count())
         .filter_map(|i| rows.row_data(i))
-        .filter(|row| row.highlighted)
-        .map(|row| row.name.to_string())
+        .filter(|row| row.selected)
+        .map(|row| row.label.to_string())
         .collect();
     assert_eq!(highlighted, vec!["Dana Doe"]);
     assert_eq!(ui.get_teams_find_note(), "Showing Dana Doe");
@@ -251,7 +251,7 @@ pub fn org_chart_arrows_and_find_person() {
     assert!(
         (0..ui.get_teams_org_rows().row_count())
             .filter_map(|i| ui.get_teams_org_rows().row_data(i))
-            .all(|row| !row.highlighted)
+            .all(|row| !row.selected)
     );
     ui.invoke_teams_find("".into());
     assert_eq!(ui.get_teams_find_note(), "");

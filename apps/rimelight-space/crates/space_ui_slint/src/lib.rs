@@ -24,7 +24,7 @@ space_area_company::wire_company!(
     EmployeesTable,
     EmployeeRow,
     TeamsTable,
-    OrgRow,
+    TreeRow,
     TeamRow,
     TeamView,
     DeptsTable,

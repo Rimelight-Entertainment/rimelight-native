@@ -27,6 +27,8 @@ import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { ScrollView } from "scroll-area.slint";
 import { FileKindTile, FileKinds } from "tile.slint";
+import { Avatar } from "avatar.slint";
+import { Size } from "@rimelight_design/generated/enums.slint";
 
 export struct TreeRow {
     label: string,
@@ -52,6 +54,12 @@ export struct TreeRow {
     tile-kind: string,
     // Drawn as the current location (a hover-like fill), apart from `selected`.
     current: bool,
+    // Draws an Avatar before the label (after the icon or tile). Its initials and picture are `avatar-text` and `avatar-src`.
+    avatar: bool,
+    avatar-text: string,
+    avatar-src: image,
+    // A muted note at the row's right edge (a count, say). "" draws none.
+    detail: string,
 }
 
 export component Tree inherits Rectangle {
@@ -82,6 +90,8 @@ export component Tree inherits Rectangle {
     property <bool> ring-on: fs.has-focus || root.forced-state == 2;
     property <length> indent: Tokens.space-4;
     property <length> row-height: Tokens.size-tree-row-height;
+    // The width of a row's `detail` note.
+    property <length> detail-width: 120px;
 
     // The row under the window point y, or -1. Rows are row-height tall and start at the top of the list.
     public pure function row-at(y: length) -> int {
@@ -240,10 +250,33 @@ export component Tree inherits Rectangle {
                     colorize: Tokens.text-muted;
                 }
 
+                if entry.avatar && entry.kind == "" : Avatar {
+                    x: root.indent * entry.depth + Tokens.space-6;
+                    y: (parent.height - self.height) / 2;
+                    size: Size.sm;
+                    alt: entry.label;
+                    text: entry.avatar-text;
+                    src: entry.avatar-src;
+                }
+
+                if entry.detail != "" && entry.kind == "" : Text {
+                    x: parent.width - root.detail-width - Tokens.space-2;
+                    width: root.detail-width;
+                    height: parent.height;
+                    text: entry.detail;
+                    color: Tokens.text-muted;
+                    font-family: Type.caption.family;
+                    font-size: Type.caption.size;
+                    font-weight: Type.caption.weight;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
                 Text {
                     visible: entry.kind == "";
-                    x: root.indent * entry.depth + Tokens.space-6 + (entry.icon.width > 0 ? Tokens.icon-small + Tokens.space-1 : (entry.tile-kind != "" ? Tokens.icon-small + Tokens.space-2 : 0px));
-                    width: parent.width - self.x - Tokens.space-2;
+                    x: root.indent * entry.depth + Tokens.space-6 + (entry.icon.width > 0 ? Tokens.icon-small + Tokens.space-1 : (entry.tile-kind != "" ? Tokens.icon-small + Tokens.space-2 : (entry.avatar ? Tokens.size-control-sm + Tokens.space-2 : 0px)));
+                    width: parent.width - self.x - Tokens.space-2 - (entry.detail != "" ? root.detail-width + Tokens.space-2 : 0px);
                     height: parent.height;
                     text: entry.label;
                     color: Tokens.text-primary;

@@ -723,6 +723,10 @@ fn side_item(
         action: unpinnable,
         tile_kind: if text_row { Default::default() } else { kind.into() },
         current,
+        avatar: false,
+        avatar_text: Default::default(),
+        avatar_src: Default::default(),
+        detail: Default::default(),
     }
 }
 

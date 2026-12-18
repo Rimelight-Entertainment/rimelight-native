@@ -1264,6 +1264,10 @@ fn tree_rows(view: &DriveView, icons: &Icons<'_>) -> Vec<TreeRow> {
                 action: false,
                 tile_kind: Default::default(),
                 current: false,
+                avatar: false,
+                avatar_text: Default::default(),
+                avatar_src: Default::default(),
+                detail: Default::default(),
             }
         })
         .collect()

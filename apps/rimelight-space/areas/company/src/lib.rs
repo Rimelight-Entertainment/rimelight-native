@@ -27,13 +27,13 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// window, and the `company_glue` module of table, load-state and picker helpers they use.
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `TableColumn`, `TableDataRow`,
-/// `SelectNav`, `SelectItem`, `EmployeesTable`, `EmployeeRow`, `TeamsTable`, `OrgRow`, `TeamRow`, `TeamView`, `DeptsTable`,
+/// `SelectNav`, `SelectItem`, `EmployeesTable`, `EmployeeRow`, `TeamsTable`, `TreeRow`, `TeamRow`, `TeamView`, `DeptsTable`,
 /// `DeptView`, `LocationsState`, `ProfileView`, `ProfileDraft` and `PersonLink`.
 #[macro_export]
 macro_rules! wire_company {
     (
         $AppWindow:ident, $PageLoadState:ident, $TableColumn:ident, $TableDataRow:ident, $SelectNav:ident,
-        $SelectItem:ident, $EmployeesTable:ident, $EmployeeRow:ident, $TeamsTable:ident, $OrgRow:ident,
+        $SelectItem:ident, $EmployeesTable:ident, $EmployeeRow:ident, $TeamsTable:ident, $TreeRow:ident,
         $TeamRow:ident, $TeamView:ident, $DeptsTable:ident, $DeptView:ident, $LocationsState:ident,
         $ProfileView:ident, $ProfileDraft:ident, $PersonLink:ident $(,)?
     ) => {
@@ -87,20 +87,55 @@ macro_rules! wire_company {
                 ))
             }
 
-            pub fn org_row(n: $crate::teams::OrgNode) -> $OrgRow {
-                $OrgRow {
-                    id: n.id.into(),
-                    name: n.name.into(),
-                    title: n.title.into(),
-                    initials: n.initials.into(),
-                    avatar: n.avatar,
-                    placeholder: n.placeholder,
-                    person_id: n.person_id.into(),
-                    depth: n.depth,
-                    reports: n.reports,
-                    expandable: n.expandable,
-                    expanded: n.expanded,
-                    highlighted: n.highlighted,
+            /// The org chart as the shared Tree's rows (in order, with each row's parent row) and the person each row opens
+            /// (empty for a seat with nobody in it). A row's key is its seat id, which the toggle uses.
+            pub fn org_rows(nodes: Vec<$crate::teams::OrgNode>) -> (Vec<$TreeRow>, Vec<SharedString>) {
+                let mut stack: Vec<i32> = Vec::new();
+                let mut rows = Vec::with_capacity(nodes.len());
+                let mut persons = Vec::with_capacity(nodes.len());
+                for (index, n) in nodes.into_iter().enumerate() {
+                    stack.truncate(n.depth.max(0) as usize);
+                    let parent_row = stack.last().copied().unwrap_or(-1);
+                    stack.push(index as i32);
+                    rows.push($TreeRow {
+                        label: n.name.clone().into(),
+                        icon: Default::default(),
+                        depth: n.depth,
+                        expanded: n.expanded,
+                        has_children: n.expandable,
+                        parent_row,
+                        node: index as i32,
+                        key: n.id.clone().into(),
+                        kind: Default::default(),
+                        selected: n.highlighted,
+                        action: false,
+                        tile_kind: Default::default(),
+                        current: false,
+                        avatar: !n.placeholder,
+                        avatar_text: n.initials.clone().into(),
+                        avatar_src: n.avatar.clone(),
+                        detail: org_detail(&n).into(),
+                    });
+                    persons.push(if n.placeholder {
+                        SharedString::new()
+                    } else {
+                        n.person_id.into()
+                    });
+                }
+                (rows, persons)
+            }
+
+            /// The line at a row's right edge: the title (when it has one) and the direct-report count.
+            fn org_detail(n: &$crate::teams::OrgNode) -> String {
+                let reports = match n.reports {
+                    0 => "No reports".to_string(),
+                    1 => "1 report".to_string(),
+                    count => format!("{count} reports"),
+                };
+                if n.title.is_empty() {
+                    reports
+                } else {
+                    format!("{} · {reports}", n.title)
                 }
             }
 
@@ -184,9 +219,12 @@ macro_rules! wire_company {
                 state.set_ids(table.ids);
             }
             fn show_org_rows(&self, rows: Vec<$crate::teams::OrgNode>) {
-                let rows: Vec<$OrgRow> = rows.into_iter().map(company_glue::org_row).collect();
+                let (rows, persons) = company_glue::org_rows(rows);
                 self.set_teams_org_rows($crate::space_page_kit::__slint::ModelRc::new(
                     $crate::space_page_kit::__slint::VecModel::from(rows),
+                ));
+                self.set_teams_org_persons($crate::space_page_kit::__slint::ModelRc::new(
+                    $crate::space_page_kit::__slint::VecModel::from(persons),
                 ));
             }
             fn on_opened(&self, f: impl Fn() + 'static) {

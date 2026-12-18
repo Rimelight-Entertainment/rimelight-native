@@ -61,6 +61,10 @@ fn rows_model(nodes: &[FlatNode]) -> ModelRc<TreeRow> {
             action: false,
             tile_kind: Default::default(),
             current: false,
+            avatar: false,
+            avatar_text: Default::default(),
+            avatar_src: Default::default(),
+            detail: Default::default(),
         })
         .collect();
     ModelRc::new(VecModel::from(rows))

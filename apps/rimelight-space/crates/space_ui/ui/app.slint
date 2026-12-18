@@ -64,7 +64,8 @@ import { CreateProjectDialog } from "@space_area_projects/create-project.slint";
 import { IssueDetailPage, IssueDetailView, IssueRef, LinkRow, CommentRow, WorkRow, AttachmentRow } from "@space_area_projects/issue.slint";
 
 import { ProfilePage, ProfileView, ProfileDraft } from "@space_area_company/profile.slint";
-import { TeamsPage, OrgRow } from "@space_area_company/teams.slint";
+import { TeamsPage } from "@space_area_company/teams.slint";
+import { TreeRow } from "@rimelight_ui/components/tree.slint";
 import { TeamPage, TeamView } from "@space_area_company/team.slint";
 import { DepartmentsPage, DeptView } from "@space_area_company/departments.slint";
 import { LocationsPage } from "@space_area_company/locations.slint";
@@ -494,7 +495,8 @@ export component AppWindow inherits Window {
     // Company > Teams (SP.3d): the team list and the org chart, set by crates/areas/company/src/teams.rs. Its events come back as the callbacks.
     in-out property <PageLoadState> teams-state: PageLoadState.loading;
     in-out property <string> teams-error;
-    in-out property <[OrgRow]> teams-org-rows;
+    in-out property <[TreeRow]> teams-org-rows;
+    in-out property <[string]> teams-org-persons;
     in-out property <string> teams-find-note;
     callback teams-opened();
     callback teams-retry();
@@ -1559,8 +1561,8 @@ export component AppWindow inherits Window {
                                             title: root.empty-title;
                                             // A short group keeps the icon and the title only, so the card never overruns the group.
                                             // The header takes about 180px above the body, so a group under about 380px gets the short card:
-                                            // a tighter class, and no description.
-                                            class: (tile.h * 1px - Tokens.size-control-md) < 380px ? "p-2 gap-2" : "";
+                                            // the small size, and no description.
+                                            size: (tile.h * 1px - Tokens.size-control-md) < 380px ? Size.sm : Size.md;
                                             description: (tile.h * 1px - Tokens.size-control-md) < 380px ? "" : root.empty-description;
                                         }
 
@@ -1847,6 +1849,7 @@ export component AppWindow inherits Window {
                                             state: root.teams-state;
                                             error: root.teams-error;
                                             org-rows: root.teams-org-rows;
+                                            org-persons: root.teams-org-persons;
                                             find-note: root.teams-find-note;
                                             opened => {
                                                 root.teams-opened();

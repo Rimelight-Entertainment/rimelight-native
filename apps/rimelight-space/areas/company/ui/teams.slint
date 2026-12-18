@@ -8,12 +8,10 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
-import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { Tree, TreeRow } from "@rimelight_ui/components/tree.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
@@ -36,27 +34,12 @@ export struct TeamRow {
     members: int,
 }
 
-// One seat in the org chart (a person, or an open or planned seat with `placeholder` set). `depth` is 0 for a root, `reports` the direct-report count, `expandable` whether the row has
-// reports, `expanded` whether its reports are listed, `highlighted` whether the find box picked this person.
-export struct OrgRow {
-    id: string,
-    name: string,
-    title: string,
-    initials: string,
-    avatar: image,
-    placeholder: bool,
-    person-id: string,
-    depth: int,
-    reports: int,
-    expandable: bool,
-    expanded: bool,
-    highlighted: bool,
-}
-
 export component TeamsPage inherits Rectangle {
     in property <PageLoadState> state: PageLoadState.loading;
     in property <string> error;
-    in property <[OrgRow]> org-rows;
+    // The org chart rows (the shared Tree), and the person each opens (empty for a seat with nobody in it).
+    in property <[TreeRow]> org-rows;
+    in property <[string]> org-persons;
     in property <string> find-note;
 
     callback opened();
@@ -146,104 +129,20 @@ export component TeamsPage inherits Rectangle {
                 font-weight: Type.caption.weight;
             }
 
-            ScrollArea {
-                aria-label: "Org chart";
+            // The org chart is the shared Tree: each seat is a row (its key is the seat id, and its avatar the person). A
+            // press opens the person, if the seat has one; the chevron reports the seat for toggle.
+            Tree {
+                vertical-stretch: 1;
+                accessible-name: "Org chart";
+                rows: root.org-rows;
 
-                VerticalLayout {
-                    spacing: Tokens.space-1;
-                    alignment: start;
-
-                    for row in root.org-rows : Rectangle {
-                        height: 56px;
-                        border-radius: Tokens.radius-r6;
-                        background: row.highlighted ? Tokens.status-info-surface : (person-row-touch.has-hover ? Tokens.surface-raised : transparent);
-
-                        person-row-touch := TouchArea {
-                            accessible-role: button;
-                            accessible-label: row.name;
-                        }
-
-                        HorizontalLayout {
-                            padding-left: Tokens.space-3;
-                            padding-right: Tokens.space-3;
-                            spacing: Tokens.space-2;
-                            alignment: start;
-
-                            // Each level indents by 24px. The arrow is 24px wide whether or not the row has reports.
-                            Rectangle {
-                                width: row.depth * 24px;
-                            }
-                            Rectangle {
-                                width: 24px;
-                                height: 24px;
-                                border-radius: Tokens.radius-r4;
-                                background: chevron-touch.has-hover && row.expandable ? Tokens.surface-sunken : transparent;
-
-                                chevron-touch := TouchArea {
-                                    enabled: row.expandable;
-                                    accessible-role: button;
-                                    accessible-label: row.expanded ? "Collapse " + row.name : "Expand " + row.name;
-                                    clicked => {
-                                        root.toggle(row.id);
-                                    }
-                                }
-                                if row.expandable : Image {
-                                    source: row.expanded ? Icons.chevron-down : Icons.chevron-right;
-                                    width: 16px;
-                                    height: 16px;
-                                    x: 4px;
-                                    y: 4px;
-                                    colorize: Tokens.text-muted;
-                                }
-                            }
-                            if !row.placeholder : Avatar {
-                                alt: row.name;
-                                text: row.initials;
-                                src: row.avatar;
-                            }
-                            Rectangle {
-                                horizontal-stretch: 1;
-
-                                name-touch := TouchArea {
-                                    accessible-role: button;
-                                    accessible-label: "Open " + row.name;
-                                    clicked => {
-                                        root.open-person(row.person-id);
-                                    }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: Tokens.space-1;
-
-                                    Text {
-                                        text: row.name;
-                                        color: row.placeholder ? Tokens.text-muted : Tokens.text-primary;
-                                        font-italic: row.placeholder;
-                                        overflow: elide;
-                                        font-family: Type.body-strong.family;
-                                        font-size: Type.body-strong.size;
-                                        font-weight: Type.body-strong.weight;
-                                    }
-                                    Text {
-                                        text: row.title != "" ? row.title : "No title";
-                                        color: Tokens.text-muted;
-                                        overflow: elide;
-                                        font-family: Type.caption.family;
-                                        font-size: Type.caption.size;
-                                        font-weight: Type.caption.weight;
-                                    }
-                                }
-                            }
-                            Text {
-                                text: row.reports == 0 ? "No reports" : "\{row.reports} reports";
-                                color: Tokens.text-muted;
-                                vertical-alignment: center;
-                                font-family: Type.caption.family;
-                                font-size: Type.caption.size;
-                                font-weight: Type.caption.weight;
-                            }
-                        }
+                selected(node) => {
+                    if (root.org-persons[node] != "") {
+                        root.open-person(root.org-persons[node]);
                     }
+                }
+                toggled(node, expanded) => {
+                    root.toggle(root.org-rows[node].key);
                 }
             }
         }

@@ -117,9 +117,14 @@ export component ModalBody inherits VerticalLayout {
     @children
 }
 
-// The footer: the caller's buttons, right-aligned in order, under a top border.
+// The footer, under a top border. Cancel is the standard first action: it sits at the bottom-left edge, in the error colour,
+// when `cancel-label` is set (empty draws none). The caller's buttons (children) are right-aligned in order, after it.
+// Every modal gets this one pattern from here, so a caller never places Cancel itself.
 export component ModalFooter inherits Rectangle {
     property <BoxStyle> footer-style: Ui.box("modal", "footer", "", "", { }, { }, Ui.env);
+    in property <string> cancel-label;
+    in property <bool> cancel-disabled: false;
+    callback cancel-clicked();
 
     height: row.preferred-height;
     background: root.footer-style.background;
@@ -133,7 +138,17 @@ export component ModalFooter inherits Rectangle {
         padding-top: root.footer-style.padding-top;
         padding-bottom: root.footer-style.padding-bottom;
         spacing: root.footer-style.spacing;
-        alignment: end;
+        alignment: start;
+
+        if root.cancel-label != "" : Button {
+            label: root.cancel-label;
+            variant: ButtonVariant.outline;
+            color: UiPalette.error;
+            disabled: root.cancel-disabled;
+            click => { root.cancel-clicked(); }}
+        Rectangle {
+            horizontal-stretch: 1;
+        }
 
         @children
     }
@@ -470,12 +485,10 @@ export component Confirm {
         }
 
         ModalFooter {
-            Button {
-                label: root.cancel-label;
-                variant: ButtonVariant.outline;
-                click => {
-                    root.decide(0);
-                }}
+            cancel-label: root.cancel-label;
+            cancel-clicked => {
+                root.decide(0);
+            }
 
             if root.secondary-label != "": Button {
                 label: root.secondary-label;

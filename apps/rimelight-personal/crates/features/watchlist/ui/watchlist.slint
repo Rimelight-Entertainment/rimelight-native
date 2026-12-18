@@ -519,12 +519,13 @@ export component WatchlistPage inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: @tr("Cancel");
-                aria-label: @tr("Cancel");
-                click => { form-dlg.close(); }}
+            cancel-label: @tr("Cancel");
+            cancel-clicked => {
+                form-dlg.close();
+            }
             Button {
                 label: root.form-save-label;
+                color: UiPalette.primary;
                 aria-label: root.form-save-label;
                 disabled: !(root.form-can-save && root.draft-title != "");
                 click => { root.form-submit-requested(); }}

@@ -248,6 +248,7 @@ export component TodosPage inherits VerticalLayout {
         }
         Button {
             label: @tr("New Task");
+            color: UiPalette.primary;
             leading-icon: "plus";
             click => { root.new-task-requested(); }}
     }
@@ -537,12 +538,13 @@ export component QuickTodoModal inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: @tr("Cancel");
-                variant: ButtonVariant.outline;
-                click => { root.cancel-requested(); }}
+            cancel-label: @tr("Cancel");
+            cancel-clicked => {
+                root.cancel-requested();
+            }
             Button {
                 label: root.busy ? @tr("Creating...") : @tr("Create Task");
+                color: UiPalette.primary;
                 click => { root.save-requested(root.title, root.category, root.priority, root.due, root.recurring, root.interval); }}
         }
     }

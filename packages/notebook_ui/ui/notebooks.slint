@@ -133,6 +133,7 @@ export component NotebooksPage inherits Rectangle {
             }
             Button {
                 label: @tr("New Topic");
+                color: UiPalette.primary;
                 leading-icon: "plus";
                 click => { root.new-requested(); }}
         }
@@ -463,6 +464,7 @@ export component NotebooksPage inherits Rectangle {
 
                                 Button {
                                     label: @tr("Save");
+                                    color: UiPalette.primary;
                                     size: Size.sm;
                                     click => { root.edit-save-requested(root.edit-text); }}
                                 Button {
@@ -530,13 +532,13 @@ export component NotebooksPage inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: @tr("Cancel");
-                variant: ButtonVariant.outline;
-                color: UiPalette.error;
-                click => { root.create-cancel-requested(); }}
+            cancel-label: @tr("Cancel");
+            cancel-clicked => {
+                root.create-cancel-requested();
+            }
             Button {
                 label: root.creating ? @tr("Creating...") : @tr("Create Topic");
+                color: UiPalette.primary;
                 disabled: !(!root.creating);
                 click => { root.create-requested(); }}
         }

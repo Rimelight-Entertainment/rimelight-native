@@ -1,0 +1,51 @@
+// Heatmap. A grid of small day cells, one row per week (or per line of a calendar): a cell is filled when its day is done, and a
+// press on it reports the day's `date` (the caller toggles the day). Each cell's accessible name is its date and whether it is
+// done. The look comes from the Tokens global (a done cell fills with the accent, an open one with the sunken surface), so the
+// grid has no size, colour or font of its own to set.
+//
+// Layout. The rows fill the width they are given and the cells keep their size; the grid's height is its rows.
+//
+// Keyboard: the cells are pointer targets with accessible labels; they are not Tab stops (as the habit grid was before).
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+// One day cell. `date` is YYYY-MM-DD and is the cell's accessible name; `label` is the day of the month; `done` fills the cell.
+export struct HeatmapDay {
+    date: string,
+    label: string,
+    done: bool,
+}
+
+// One row of day cells: one line of a calendar, or one week of a grid.
+export struct HeatmapWeek {
+    days: [HeatmapDay],
+}
+
+export component Heatmap inherits VerticalLayout {
+    // The rows, top to bottom.
+    in property <[HeatmapWeek]> weeks;
+    // A press on a cell: the cell's date.
+    callback picked(string);
+
+    spacing: Tokens.space-1;
+    alignment: start;
+
+    for week in root.weeks : HorizontalLayout {
+        spacing: Tokens.space-1;
+        alignment: start;
+
+        for day in week.days : Rectangle {
+            width: Tokens.size-badge-dot;
+            height: Tokens.size-badge-dot;
+            border-radius: Tokens.radius-r4;
+            background: day.done ? Tokens.accent-default : Tokens.surface-sunken;
+            border-width: 1px;
+            border-color: Tokens.border-subtle;
+
+            TouchArea {
+                accessible-role: button;
+                accessible-label: day.date + ": " + (day.done ? @tr("Completed") : @tr("Not completed"));
+                clicked => { root.picked(day.date); }
+            }
+        }
+    }
+}

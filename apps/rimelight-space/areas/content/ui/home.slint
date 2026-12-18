@@ -266,6 +266,7 @@ export component ContentHomePage inherits Rectangle {
             }
             Button {
                 label: "New page";
+                color: UiPalette.primary;
                 click => {
                     root.new-template = "";
                     ContentHomeState.open-new();
@@ -473,7 +474,10 @@ export component ContentHomePage inherits Rectangle {
         }
 
         ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.move-page = ""; }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                ContentHomeState.move-page = "";
+            }
         }
     }
 
@@ -500,7 +504,10 @@ export component ContentHomePage inherits Rectangle {
         }
 
         ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.move-under-page = ""; }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                ContentHomeState.move-under-page = "";
+            }
         }
     }
 
@@ -520,7 +527,7 @@ export component ContentHomePage inherits Rectangle {
         ModalBody {
         VerticalLayout {
             spacing: 8px;
-            Text { text: "Type"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
+            Text { text: "Type"; font-family: Type.label.family; font-size: Type.label.size; font-weight: Type.label.weight; color: Tokens.text-muted; }
             Select {
                 aria-label: "Page type";
                 value: ContentHomeState.new-picked;
@@ -536,7 +543,7 @@ export component ContentHomePage inherits Rectangle {
 
         if ContentHomeState.new-templates.length > 0 : VerticalLayout {
             spacing: 8px;
-            Text { text: "Start from"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
+            Text { text: "Start from"; font-family: Type.label.family; font-size: Type.label.size; font-weight: Type.label.weight; color: Tokens.text-muted; }
             Select {
                 aria-label: "Start from";
                 value: root.new-template;
@@ -548,12 +555,12 @@ export component ContentHomePage inherits Rectangle {
 
         VerticalLayout {
             spacing: 8px;
-            Text { text: "Title"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
+            Text { text: "Title"; font-family: Type.label.family; font-size: Type.label.size; font-weight: Type.label.weight; color: Tokens.text-muted; }
             new-title := Input { placeholder: "Page title"; aria-label: "Title"; }
         }
         VerticalLayout {
             spacing: 8px;
-            Text { text: "Address"; font-family: Type.label.family; font-size: Type.label.size; font-weight: 600; color: Tokens.text-muted; }
+            Text { text: "Address"; font-family: Type.label.family; font-size: Type.label.size; font-weight: Type.label.weight; color: Tokens.text-muted; }
             new-slug := Input { placeholder: "Made from the title when left empty"; aria-label: "Address"; }
         }
 
@@ -561,9 +568,13 @@ export component ContentHomePage inherits Rectangle {
         }
 
         ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.ghost; click => { ContentHomeState.new-cancel(); }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                ContentHomeState.new-cancel();
+            }
             Button {
                 label: "Create page";
+                color: UiPalette.primary;
                 click => {
                     ContentHomeState.new-create(ContentHomeState.new-picked, new-title.value, new-slug.value, root.new-template);
                 }}

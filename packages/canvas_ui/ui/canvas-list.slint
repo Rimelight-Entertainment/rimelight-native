@@ -212,6 +212,7 @@ export component CanvasListPage inherits Rectangle {
                     }}
                 if CanvasListState.can-create && !CanvasListState.show-archived : Button {
                     label: "New canvas";
+                    color: UiPalette.primary;
                     aria-label: "New canvas";
                     leading-icon: "plus";
                     disabled: !(!CanvasListState.creating);
@@ -343,16 +344,15 @@ export component CanvasListPage inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                variant: ButtonVariant.outline;
-                click => {
-                    CanvasListState.create-open = false;
-                    create-dlg.close();
-                }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                CanvasListState.create-open = false;
+                create-dlg.close();
+            }
 
             Button {
                 label: "Create";
+                color: UiPalette.primary;
                 disabled: CanvasListState.creating;
                 click => {
                     CanvasListState.create-named(CanvasListState.new-title);
@@ -398,13 +398,11 @@ export component CanvasListPage inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                variant: ButtonVariant.outline;
-                click => {
-                    CanvasListState.rename-open = false;
-                    rename-dlg.close();
-                }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                CanvasListState.rename-open = false;
+                rename-dlg.close();
+            }
 
             Button {
                 label: "Rename";
@@ -433,16 +431,15 @@ export component CanvasListPage inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                variant: ButtonVariant.outline;
-                click => {
-                    CanvasListState.delete-open = false;
-                    delete-dlg.close();
-                }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                CanvasListState.delete-open = false;
+                delete-dlg.close();
+            }
 
             Button {
                 label: "Delete";
+                color: UiPalette.error;
                 click => {
                     CanvasListState.delete-confirmed(CanvasListState.delete-id);
                     CanvasListState.delete-open = false;
@@ -634,13 +631,11 @@ export component CanvasSharingDialogs inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                variant: ButtonVariant.outline;
-                click => {
-                    CanvasListState.move-open = false;
-                    move-dlg.close();
-                }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                CanvasListState.move-open = false;
+                move-dlg.close();
+            }
 
             Button {
                 label: "Move";

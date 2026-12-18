@@ -1,6 +1,6 @@
 // New sprint dialog. Opened by the Issues page's New sprint button (src/pages/projects/new_sprint.rs), which fills the
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 // date pickers' grids and answers the callbacks. The markup holds no logic. Create and Cancel are the footer.
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -138,14 +138,14 @@ export component NewSprintDialog inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                disabled: !(!root.creating);
-                click => {
-                    dlg.close();
-                }}
+            cancel-label: "Cancel";
+            cancel-disabled: !(!root.creating);
+            cancel-clicked => {
+                dlg.close();
+            }
             Button {
                 label: "Create";
+                color: UiPalette.primary;
                 disabled: !(!root.creating);
                 loading: root.creating;
                 click => {

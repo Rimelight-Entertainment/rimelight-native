@@ -359,6 +359,7 @@ export component NotesPage inherits VerticalLayout {
         }
         Button {
             label: @tr("New Note");
+            color: UiPalette.primary;
             leading-icon: "plus";
             click => { root.new-note-requested(); }}
     }
@@ -434,6 +435,7 @@ export component NotesPage inherits VerticalLayout {
             click => { root.archive-selected-requested(); }}
         if root.tab == 0 : Button {
             label: @tr("Move to Trash");
+            color: UiPalette.error;
             size: Size.sm;
             click => { root.trash-selected-requested(); }}
         if root.tab == 1 : Button {
@@ -442,6 +444,7 @@ export component NotesPage inherits VerticalLayout {
             click => { root.restore-selected-requested(); }}
         if root.tab == 1 : Button {
             label: @tr("Move to Trash");
+            color: UiPalette.error;
             size: Size.sm;
             click => { root.trash-selected-requested(); }}
         if root.tab == 2 : Button {
@@ -841,13 +844,13 @@ export component NotesPage inherits VerticalLayout {
         }
 
         ModalFooter {
-            Button {
-                label: @tr("Cancel");
-                variant: ButtonVariant.outline;
-                color: UiPalette.error;
-                click => { root.quick-cancel-requested(); }}
+            cancel-label: @tr("Cancel");
+            cancel-clicked => {
+                root.quick-cancel-requested();
+            }
             Button {
                 label: root.quick-creating ? @tr("Creating...") : @tr("Create Note");
+                color: UiPalette.primary;
                 disabled: !(!root.quick-creating);
                 click => { root.quick-submit-requested(root.quick-title, root.quick-content, root.quick-tags); }}
         }

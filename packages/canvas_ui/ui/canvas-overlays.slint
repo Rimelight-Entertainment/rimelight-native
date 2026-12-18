@@ -1,6 +1,6 @@
 // Canvas overlays (CV.7 to CV.13). Each component reads CanvasState and is placed by the canvas page. The layers without input
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 // (grid, peers, crop) draw only; the hierarchy, slideshow and dialogs take their own input and call CanvasState. The presence
 // avatars are the shared AvatarGroup, placed by canvas.slint.
 import { Tokens } from "@rimelight_design/tokens.slint";
@@ -574,6 +574,7 @@ export component CanvasAssetsDialog inherits Rectangle {
         ModalFooter {
             Button {
                 label: "Delete unused images";
+                color: UiPalette.error;
                 disabled: !(!CanvasState.assets-busy);
                 click => {
                     CanvasState.assets-delete-unused();
@@ -665,11 +666,10 @@ export component CanvasWindowPicker inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                click => {
-                    CanvasState.windows-close();
-                }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                CanvasState.windows-close();
+            }
         }
     }
 }

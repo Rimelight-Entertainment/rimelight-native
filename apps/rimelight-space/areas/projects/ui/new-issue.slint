@@ -1,6 +1,6 @@
 // New issue dialog (S1.5c). YouTrack-style: a large summary, a description and attachments on the left; the field panel
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 // on the right (Project, Type, State, Priority, Assignee, Sprint, Due date, Area). The markup holds no logic: Rust
 // (src/pages/projects/new_issue.rs) fills the properties, answers the callbacks and sends the create.
 //
@@ -306,14 +306,14 @@ export component NewIssueDialog inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                disabled: !(!root.creating);
-                click => {
-                    dlg.close();
-                }}
+            cancel-label: "Cancel";
+            cancel-disabled: !(!root.creating);
+            cancel-clicked => {
+                dlg.close();
+            }
             Button {
                 label: root.edit-mode ? "Save" : "Create";
+                color: UiPalette.primary;
                 disabled: !(root.can-create);
                 loading: root.creating;
                 click => {

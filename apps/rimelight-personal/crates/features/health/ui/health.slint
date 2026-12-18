@@ -258,6 +258,7 @@ export component HealthPage inherits VerticalLayout {
 
             if !root.has-active : Button {
                 label: @tr("Start Fast");
+                color: UiPalette.primary;
                 aria-label: @tr("Start Fast");
                 click => { root.start-fast-requested(); }}
 
@@ -353,20 +354,12 @@ export component HealthPage inherits VerticalLayout {
                     vertical-alignment: center;
                     min-width: Tokens.size-control-lg;
                 }
-                Rectangle {
-                    height: Tokens.size-control-lg;
+                // The web scales the bars to 28 hours, never below 10 percent. The tone picks the palette colour.
+                Progress {
                     horizontal-stretch: 1;
-                    background: Tokens.surface-sunken;
-                    border-radius: Tokens.radius-control;
-                    Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        height: parent.height;
-                        // The web scales the bars to 28 hours, never below 10 percent.
-                        width: parent.width * min(1, max(0.1, bar.hours / 28));
-                        border-radius: Tokens.radius-control;
-                        background: bar.tone == 3 ? Tokens.status-info : (bar.tone == 2 ? Tokens.status-success : (bar.tone == 1 ? Tokens.accent-fill : Tokens.status-warning));
-                    }
+                    value: min(100, max(10, bar.hours / 28 * 100));
+                    color: bar.tone == 3 ? UiPalette.info : (bar.tone == 2 ? UiPalette.success : (bar.tone == 1 ? UiPalette.primary : UiPalette.warning));
+                    aria-label: bar.label;
                 }
                 Text {
                     text: @tr("{} h", round(bar.hours));
@@ -634,6 +627,7 @@ export component HealthPage inherits VerticalLayout {
                         Rectangle { horizontal-stretch: 1; }
                         Button {
                             label: @tr("Start Routine");
+                            color: UiPalette.primary;
                             aria-label: @tr("Start routine {}", routine.name);
                             size: Size.sm;
                             click => { root.start-routine-requested(routine.id); }}
@@ -744,16 +738,17 @@ export component HealthPage inherits VerticalLayout {
                 }
 
                 ModalFooter {
+                    cancel-label: @tr("Cancel");
+                    cancel-clicked => {
+                        goals-dialog.close();
+                    }
                     Button {
                         label: @tr("Save Goals");
+                        color: UiPalette.primary;
                         click => {
                             root.goals-requested(root.goal-unit, root.goal-current-weight, root.goal-target-weight, root.goal-current-body-fat, root.goal-target-body-fat);
                             goals-dialog.close();
                         }
-                    }
-                    Button {
-                        label: @tr("Cancel");
-                        click => { goals-dialog.close(); }
                     }
                 }
             }

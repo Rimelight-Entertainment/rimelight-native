@@ -311,16 +311,16 @@ export component TextPage inherits Rectangle {
         // find and wrap switches on the right, and the file type last.
         // Always shown, as on every tab: with no document the file buttons are disabled.
         ToolbarRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-open"; aria-label: "Open a file"; tooltip: "Open a file"; click => { Shell.open-file(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-search"; aria-label: "Show in folder"; tooltip: "Show in folder"; disabled: !(TextDoc.has-doc && TextDoc.file-name != ""); click => { TextDoc.open-folder(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Open a file"; tooltip: "Open a file"; click => { Shell.open-file(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-search"; aria-label: "Show in folder"; tooltip: "Show in folder"; disabled: !(TextDoc.has-doc && TextDoc.file-name != ""); click => { TextDoc.open-folder(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "save"; aria-label: "Save (Ctrl+S)"; tooltip: "Save (Ctrl+S)"; disabled: !(TextDoc.has-doc && (TextDoc.dirty || TextDoc.file-name == "")); click => { TextDoc.save(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rimelight:save-as"; aria-label: "Save as (Ctrl+Shift+S)"; tooltip: "Save as (Ctrl+Shift+S)"; disabled: !(TextDoc.has-doc); click => { TextDoc.save-as(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "share-2"; aria-label: "Share"; tooltip: "Share"; disabled: !(TextDoc.has-doc && TextDoc.file-name != ""); click => { TextDoc.share(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "save"; aria-label: "Save (Ctrl+S)"; tooltip: "Save (Ctrl+S)"; disabled: !(TextDoc.has-doc && (TextDoc.dirty || TextDoc.file-name == "")); click => { TextDoc.save(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rimelight:save-as"; aria-label: "Save as (Ctrl+Shift+S)"; tooltip: "Save as (Ctrl+Shift+S)"; disabled: !(TextDoc.has-doc); click => { TextDoc.save-as(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "share-2"; aria-label: "Share"; tooltip: "Share"; disabled: !(TextDoc.has-doc && TextDoc.file-name != ""); click => { TextDoc.share(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "undo-2"; aria-label: "Undo (Ctrl+Z)"; tooltip: "Undo (Ctrl+Z)"; disabled: !(TextDoc.has-doc && TextDoc.can-undo); click => { TextDoc.undo(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "redo-2"; aria-label: "Redo (Ctrl+Y)"; tooltip: "Redo (Ctrl+Y)"; disabled: !(TextDoc.has-doc && TextDoc.can-redo); click => { TextDoc.redo(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "x"; aria-label: "Discard changes"; tooltip: "Discard changes"; disabled: !(TextDoc.has-doc && TextDoc.dirty); click => { TextDoc.revert(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "undo-2"; aria-label: "Undo (Ctrl+Z)"; tooltip: "Undo (Ctrl+Z)"; disabled: !(TextDoc.has-doc && TextDoc.can-undo); click => { TextDoc.undo(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "redo-2"; aria-label: "Redo (Ctrl+Y)"; tooltip: "Redo (Ctrl+Y)"; disabled: !(TextDoc.has-doc && TextDoc.can-redo); click => { TextDoc.redo(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Discard changes"; tooltip: "Discard changes"; disabled: !(TextDoc.has-doc && TextDoc.dirty); click => { TextDoc.revert(); } }
             Rectangle { horizontal-stretch: 1; }
             // Markdown views, as JetBrains' editor and preview switch: editor only, split, preview only. The control's
             // selection is TextDoc.view itself (two-way), so Rust's changes (a new file, a kind change) show too.
@@ -331,8 +331,7 @@ export component TextPage inherits Rectangle {
                     aria-label: seg.label;
                     variant: ButtonVariant.ghost;
                     active: TextDoc.view == i;
-                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                    disabled: !TextDoc.has-doc;
+                    active-variant: ButtonActiveVariant.subtle;                     disabled: !TextDoc.has-doc;
                     click => { TextDoc.view = i; }
                 }
             }
@@ -344,8 +343,7 @@ export component TextPage inherits Rectangle {
                     aria-label: seg.label;
                     variant: ButtonVariant.ghost;
                     active: TextDoc.view == i;
-                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                    disabled: !TextDoc.has-doc;
+                    active-variant: ButtonActiveVariant.subtle;                     disabled: !TextDoc.has-doc;
                     click => { TextDoc.view = i; }
                 }
             }
@@ -358,14 +356,13 @@ export component TextPage inherits Rectangle {
                     aria-label: seg.label;
                     variant: ButtonVariant.ghost;
                     active: TextDoc.text-font == i;
-                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                    disabled: !TextDoc.has-doc;
+                    active-variant: ButtonActiveVariant.subtle;                     disabled: !TextDoc.has-doc;
                     click => { TextDoc.set-text-font(i); }
                 }
             }
             if !TextDoc.code-file: ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "text-wrap"; aria-label: "Word wrap"; tooltip: "Word wrap"; active: TextDoc.word-wrap; disabled: !(TextDoc.has-doc); click => { TextDoc.word-wrap = !TextDoc.word-wrap; } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "search"; aria-label: "Find (Ctrl+F)"; tooltip: "Find (Ctrl+F)"; active: TextDoc.find-open; disabled: !(TextDoc.has-doc); click => { TextDoc.find-open = !TextDoc.find-open; } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "text-wrap"; aria-label: "Word wrap"; tooltip: "Word wrap"; active: TextDoc.word-wrap; disabled: !(TextDoc.has-doc); click => { TextDoc.word-wrap = !TextDoc.word-wrap; } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "search"; aria-label: "Find (Ctrl+F)"; tooltip: "Find (Ctrl+F)"; active: TextDoc.find-open; disabled: !(TextDoc.has-doc); click => { TextDoc.find-open = !TextDoc.find-open; } }
             ToolDivider { }
             // The file type: sets the mode now; Save as uses its extension by default. Changing it never renames a file.
             Select {
@@ -377,19 +374,19 @@ export component TextPage inherits Rectangle {
                 update-value(v) => { TextDoc.set-kind(round(v.to-float())); }
             }
             if Shell.recording || TextDoc.has-doc: ToolDivider { }
-            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "square-stop"; aria-label: "Stop recording"; tooltip: "Stop recording"; click => { Shell.stop-recording(); } }
+            if Shell.recording: Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "square-stop"; aria-label: "Stop recording"; tooltip: "Stop recording"; click => { Shell.stop-recording(); } }
             // Closes the text back to the empty tab (shown only when a document is open).
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "x"; aria-label: "Close the text"; tooltip: "Close the text"; disabled: !(TextDoc.has-doc); click => { Shell.close-tab(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Close the text"; tooltip: "Close the text"; disabled: !(TextDoc.has-doc); click => { Shell.close-tab(); } }
         }
 
         // JSON tools, as an edit row under the toolbar: icons only, each with a tooltip that says what it does, and the
         // tool's message.
         if TextDoc.has-doc && TextDoc.json: ActionRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "indent-increase"; aria-label: "Format with 2-space indent"; tooltip: "Format with 2-space indent"; click => { TextDoc.format-json(2); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rimelight:list-indent"; aria-label: "Format with 4-space indent"; tooltip: "Format with 4-space indent"; click => { TextDoc.format-json(4); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "minimize-2"; aria-label: "Minify: remove all spaces and line breaks"; tooltip: "Minify: remove all spaces and line breaks"; click => { TextDoc.minify-json(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "check"; aria-label: "Validate: check the JSON and show where it fails"; tooltip: "Validate: check the JSON and show where it fails"; click => { TextDoc.validate-json(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "arrow-down-a-z"; aria-label: "Sort keys A to Z at every level"; tooltip: "Sort keys A to Z at every level"; click => { TextDoc.sort-json(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "indent-increase"; aria-label: "Format with 2-space indent"; tooltip: "Format with 2-space indent"; click => { TextDoc.format-json(2); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rimelight:list-indent"; aria-label: "Format with 4-space indent"; tooltip: "Format with 4-space indent"; click => { TextDoc.format-json(4); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "minimize-2"; aria-label: "Minify: remove all spaces and line breaks"; tooltip: "Minify: remove all spaces and line breaks"; click => { TextDoc.minify-json(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "check"; aria-label: "Validate: check the JSON and show where it fails"; tooltip: "Validate: check the JSON and show where it fails"; click => { TextDoc.validate-json(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "arrow-down-a-z"; aria-label: "Sort keys A to Z at every level"; tooltip: "Sort keys A to Z at every level"; click => { TextDoc.sort-json(); } }
             if TextDoc.message != "": ToolDivider { }
             Text {
                 text: TextDoc.message;
@@ -426,12 +423,12 @@ export component TextPage inherits Rectangle {
                 min-width: 72px;
                 overflow: elide;
             }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "chevron-up"; aria-label: "Previous match"; tooltip: "Previous match"; click => { TextDoc.find-prev(root.find-text); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "chevron-down"; aria-label: "Next match"; tooltip: "Next match"; click => { TextDoc.find-next(root.find-text); } }
-            Button { label: "Replace"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { TextDoc.replace-one(root.find-text, root.repl-text); }}
-            Button { label: "Replace all"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { TextDoc.replace-all(root.find-text, root.repl-text); }}
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "chevron-up"; aria-label: "Previous match"; tooltip: "Previous match"; click => { TextDoc.find-prev(root.find-text); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "chevron-down"; aria-label: "Next match"; tooltip: "Next match"; click => { TextDoc.find-next(root.find-text); } }
+            Button { label: "Replace"; variant: ButtonVariant.outline;  click => { TextDoc.replace-one(root.find-text, root.repl-text); }}
+            Button { label: "Replace all"; variant: ButtonVariant.outline;  click => { TextDoc.replace-all(root.find-text, root.repl-text); }}
             Rectangle { horizontal-stretch: 1; }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "x"; aria-label: "Close the find bar"; tooltip: "Close the find bar"; click => { TextDoc.find-open = false; } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "x"; aria-label: "Close the find bar"; tooltip: "Close the find bar"; click => { TextDoc.find-open = false; } }
         }
 
         // The body: the editor, and the preview or tree beside it (or the preview alone).
@@ -490,7 +487,7 @@ export component TextPage inherits Rectangle {
             if TextDoc.has-doc: HorizontalLayout {
                 height: 28px;
                 padding-right: 6px;
-                Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "info"; aria-label: "Details"; tooltip: "Details"; active: TextDoc.show-info; size: Size.sm; click => { TextDoc.toggle-info(); } }
+                Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "info"; aria-label: "Details"; tooltip: "Details"; active: TextDoc.show-info; size: Size.sm; click => { TextDoc.toggle-info(); } }
             }
             if TextDoc.has-doc: Rectangle {
                 // As wide as the longest label, so the bar never shifts when the state changes.

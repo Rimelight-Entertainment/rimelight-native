@@ -1,6 +1,6 @@
 // Create project dialog. A small Modal with the Key, Name and Description fields and Cancel / Create project. The markup
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 // holds no logic: the shell shows it through `show`, and Rust (src/pages/projects/create_project.rs) checks the values and
 // sends the create when `save` fires. The values are passed with `save`, so Rust does not read the properties back.
 //
@@ -78,7 +78,7 @@ export component CreateProjectDialog inherits Rectangle {
                     color: Tokens.text-primary;
                     font-family: Type.body-strong.family;
                     font-size: Type.body.size;
-                    font-weight: 600;
+                    font-weight: Type.body-strong.weight;
                 }
                 HorizontalLayout {
                     spacing: Tokens.space-2;
@@ -141,14 +141,14 @@ export component CreateProjectDialog inherits Rectangle {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                disabled: !(!root.creating);
-                click => {
-                    root.cancel();
-                }}
+            cancel-label: "Cancel";
+            cancel-disabled: !(!root.creating);
+            cancel-clicked => {
+                root.cancel();
+            }
             Button {
                 label: "Create project";
+                color: UiPalette.primary;
                 disabled: !(!root.creating);
                 loading: root.creating;
                 click => {

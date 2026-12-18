@@ -7,7 +7,8 @@
 // The page reports `opened` from its `init` and when its route changes. Selects and the field panel's inputs report through
 // `field(name, value)`, where the name is the API's field name; text blocks report through their own callbacks with the text.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, CardVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Card } from "@rimelight_ui/components/card.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -790,6 +791,7 @@ export component IssueDetailPage inherits Rectangle {
                                             }}
                                         Button {
                                             label: "Save";
+                                            color: UiPalette.primary;
                                             disabled: !(root.comment-edit-draft != "");
                                             click => {
                                                 root.comment-edit-save(comment.id, root.comment-edit-draft);
@@ -892,6 +894,7 @@ export component IssueDetailPage inherits Rectangle {
                                 }
                                 Button {
                                     label: "Add time";
+                                    color: UiPalette.primary;
                                     size: Size.sm;
                                     disabled: !(root.work-minutes != "");
                                     click => {
@@ -935,6 +938,7 @@ export component IssueDetailPage inherits Rectangle {
                                 alignment: end;
                                 Button {
                                     label: "Comment";
+                                    color: UiPalette.primary;
                                     disabled: !(root.comment-draft != "");
                                     click => {
                                         root.comment-add(root.comment-draft);
@@ -954,19 +958,15 @@ export component IssueDetailPage inherits Rectangle {
                     }
 
                     // The field panel: a card. Each value opens its edit control.
-                    Rectangle {
+                    Card {
                         row: root.narrow ? 1 : 0;
                         col: root.narrow ? 0 : 1;
                         horizontal-stretch: 0;
                         min-width: 240px;
                         max-width: root.narrow ? 4000px : 320px;
-                        background: Tokens.surface-raised;
-                        border-radius: Tokens.radius-surface;
-                        border-width: 1px;
-                        border-color: Tokens.border-subtle;
+                        variant: CardVariant.outline;
 
                         VerticalLayout {
-                            padding: Tokens.space-4;
                             spacing: Tokens.space-3;
                             alignment: start;
 

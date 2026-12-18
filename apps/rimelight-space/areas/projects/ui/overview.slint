@@ -11,6 +11,7 @@
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
+import { Progress } from "@rimelight_ui/components/progress.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
@@ -55,18 +56,9 @@ component CountBars inherits VerticalLayout {
                 font-weight: Type.body-strong.weight;
             }
         }
-        Rectangle {
-            height: 6px;
-            border-radius: 3px;
-            background: Tokens.surface-sunken;
-            Rectangle {
-                x: 0;
-                y: 0;
-                width: parent.width * row.fraction;
-                height: parent.height;
-                border-radius: 3px;
-                background: Tokens.accent-fill;
-            }
+        Progress {
+            value: row.fraction * 100;
+            aria-label: row.label;
         }
     }
 }

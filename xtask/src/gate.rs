@@ -3,7 +3,14 @@
 //! Host and wasm32 run whenever their rustup target is present. Android runs through cargo-ndk only when both
 //! cargo-ndk and the aarch64 Android target are installed. Anything missing is skipped with a message, so the
 //! gate never silently passes a target it did not check.
+//!
+//! `cargo xtask gate slint`: compiles every app's Slint and fails on any diagnostic the compiler reports. The build
+//! script only prints errors and warnings, so the compiler's info-level lints (a binding set to its default value, for
+//! one) never reached a build; `slint-viewer` prints all of them, so it is the check. Each app's library paths come from
+//! its build.rs, so the check reads the same map the build uses.
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use crate::run_step;
@@ -11,19 +18,30 @@ use crate::run_step;
 const WASM_TARGET: &str = "wasm32-unknown-unknown";
 const ANDROID_TARGET: &str = "aarch64-linux-android";
 
+/// The apps whose Slint the gate compiles: the directory with the build.rs and slint-project.json of each.
+const SLINT_APPS: [&str; 3] = [
+    "apps/rimelight-space/crates/space_ui_slint",
+    "apps/rimelight-personal/crates/rimelight_personal_ui_slint",
+    "apps/rimelight-media/apps/desktop",
+];
+
 pub fn run(args: &[&str]) -> ExitCode {
     match args {
         ["quick"] => quick(),
         ["test"] => test(),
         ["targets"] => targets(),
+        ["slint"] => slint(),
         _ => {
-            eprintln!("usage: cargo xtask gate <quick|test|targets>");
+            eprintln!("usage: cargo xtask gate <quick|test|targets|slint>");
             ExitCode::from(2)
         }
     }
 }
 
 fn quick() -> ExitCode {
+    if slint() != ExitCode::SUCCESS {
+        return ExitCode::FAILURE;
+    }
     let steps: [(&str, &str, &[&str]); 2] = [
         (
             "cargo fmt --all --check",
@@ -190,4 +208,190 @@ fn list_or_none(items: &[&str]) -> String {
     } else {
         items.join(", ")
     }
+}
+
+/// Compiles every app's Slint with `slint-viewer` and fails on any diagnostic other than the experimental-features notice.
+/// A diagnostic is any line that starts with `info:`, `warning:` or `error:`. The viewer's own stop after compiling (it
+/// cannot display a system tray icon) is not a diagnostic, so its exit status is not read.
+fn slint() -> ExitCode {
+    let root = match std::env::current_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            eprintln!("slint: no working directory: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let crates = match crate_dirs(&root) {
+        Ok(map) => map,
+        Err(err) => {
+            eprintln!("slint: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let png = std::env::temp_dir().join("rimelight-slint-check.png");
+    let mut failed = false;
+    for app in SLINT_APPS {
+        let dir = root.join(app);
+        let build = match std::fs::read_to_string(dir.join("build.rs")) {
+            Ok(text) => text,
+            Err(err) => {
+                eprintln!("slint: {app}: no build.rs: {err}");
+                failed = true;
+                continue;
+            }
+        };
+        let libs = library_paths(&strip_comments(&build), &crates, &dir);
+        let mut args: Vec<String> = Vec::new();
+        for (name, path) in &libs {
+            args.push("-L".into());
+            args.push(format!("{name}={}", path.display()));
+        }
+        println!("==> slint: {app} ({} libraries)", libs.len());
+        let output = Command::new("slint-viewer")
+            .arg(dir.join("slint-project.json"))
+            .args(&args)
+            .arg("--screenshot")
+            .arg(&png)
+            .args(["--size", "1280x800"])
+            .output();
+        let output = match output {
+            Ok(out) => out,
+            Err(err) => {
+                eprintln!(
+                    "slint: cannot run slint-viewer (install it with `cargo install slint-viewer`): {err}"
+                );
+                return ExitCode::FAILURE;
+            }
+        };
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let diagnostics: Vec<&str> = stderr
+            .lines()
+            .map(str::trim_end)
+            .filter(|line| {
+                (line.starts_with("info:")
+                    || line.starts_with("warning:")
+                    || line.starts_with("error:"))
+                    && !line.contains("experimental features")
+            })
+            .collect();
+        // Location lines (`  --> file:line:col`) follow their diagnostic, so print the whole stderr for a failing app.
+        if !diagnostics.is_empty() {
+            failed = true;
+            eprintln!("{stderr}");
+            eprintln!(
+                "slint: {app}: {} diagnostic(s), see above",
+                diagnostics.len()
+            );
+        }
+    }
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Every crate in the dependency graph, by its name with `-` as `_`, mapped to its directory (`cargo metadata`).
+fn crate_dirs(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
+    let output = Command::new("cargo")
+        .args(["metadata", "--format-version", "1"])
+        .current_dir(root)
+        .output()
+        .map_err(|err| format!("cannot run cargo metadata: {err}"))?;
+    if !output.status.success() {
+        return Err("cargo metadata failed".into());
+    }
+    let meta: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|err| format!("cargo metadata output: {err}"))?;
+    let mut map = BTreeMap::new();
+    for pkg in meta["packages"].as_array().into_iter().flatten() {
+        let (Some(name), Some(manifest)) = (pkg["name"].as_str(), pkg["manifest_path"].as_str())
+        else {
+            continue;
+        };
+        if let Some(dir) = Path::new(manifest).parent() {
+            map.insert(name.replace('-', "_"), dir.to_path_buf());
+        }
+    }
+    Ok(map)
+}
+
+/// The text with `//` comments removed, so a commented-out library never counts.
+fn strip_comments(text: &str) -> String {
+    text.lines()
+        .map(|line| line.split("//").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The library map of an app's build.rs, as `(library name, directory)`. Three shapes are read: a crate's `UI_DIR` with
+/// its name (`"name".to_owned(), PathBuf::from(crate::UI_DIR)`, or the tuple `("name", crate::UI_DIR)`), and a path under
+/// the app's manifest (`"name".to_owned(), PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("rel")`). Personal's feature
+/// pages are registered as `rimelight_personal_feature_<page>`, so that prefix is added to them here.
+fn library_paths(
+    build: &str,
+    crates: &BTreeMap<String, PathBuf>,
+    app_dir: &Path,
+) -> BTreeMap<String, PathBuf> {
+    let mut libs = BTreeMap::new();
+    // Every `"literal"` in order, with its byte position, so the name before a path is the nearest one.
+    let literals: Vec<(usize, &str)> = {
+        let mut out = Vec::new();
+        let mut rest = build;
+        let mut offset = 0;
+        while let Some(open) = rest.find('"') {
+            let after = &rest[open + 1..];
+            let Some(close) = after.find('"') else { break };
+            out.push((offset + open, &after[..close]));
+            let consumed = open + 1 + close + 1;
+            offset += consumed;
+            rest = &rest[consumed..];
+        }
+        out
+    };
+    // The name is the nearest literal before `at`, skipping the `"CARGO_MANIFEST_DIR"` literal itself.
+    let nearest = |at: usize| {
+        literals
+            .iter()
+            .rev()
+            .find(|(pos, text)| *pos < at && *text != "CARGO_MANIFEST_DIR")
+            .map(|(_, text)| *text)
+    };
+
+    for (at, _) in build.match_indices("::UI_DIR") {
+        // The identifier before `::UI_DIR` is the crate, read backwards and then put back in order.
+        let mut reversed: Vec<char> = build[..at]
+            .chars()
+            .rev()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        reversed.reverse();
+        let crate_name: String = reversed.into_iter().collect();
+        let Some(dir) = crates.get(&crate_name) else {
+            continue;
+        };
+        let start = at - crate_name.len();
+        let Some(name) = nearest(start) else { continue };
+        // Personal's feature pages are registered by their page name (`("focus", ...)`), and build.rs adds the prefix.
+        let name = if crate_name.starts_with("rimelight_personal_feature_")
+            && !name.starts_with("rimelight_personal_feature_")
+        {
+            format!("rimelight_personal_feature_{name}")
+        } else {
+            name.to_string()
+        };
+        libs.insert(name, dir.join("ui"));
+    }
+
+    for (at, _) in build.match_indices("CARGO_MANIFEST_DIR") {
+        let Some(name) = nearest(at) else { continue };
+        let after = &build[at..];
+        let Some(join) = after.find(".join(\"") else {
+            continue;
+        };
+        let rest = &after[join + ".join(\"".len()..];
+        let Some(end) = rest.find('"') else { continue };
+        libs.insert(name.to_string(), app_dir.join(&rest[..end]));
+    }
+    libs
 }

@@ -13,6 +13,8 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
+import { Banner } from "@rimelight_ui/components/banner.slint";
+import { ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -103,14 +105,7 @@ export component ContentPageView inherits Rectangle {
             visible: ContentPageState.state == PageLoadState.loaded;
             vertical-stretch: 1;
             // ---- Toolbar ----
-            Rectangle {
-                height: 48px;
-                background: Tokens.surface-raised;
-
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 12px;
-                    spacing: 6px;
+            ToolbarRow {
 
                     Button {
                         cross-axis-self-alignment: center;
@@ -258,7 +253,7 @@ export component ContentPageView inherits Rectangle {
                             text: person.initial;
                             font-family: Type.caption.family;
                             font-size: Type.caption.size;
-                            font-weight: 700;
+                            font-weight: Type.caption.weight;
                             color: Tokens.text-on-accent;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -304,15 +299,9 @@ export component ContentPageView inherits Rectangle {
                     if root.editing : Button {
                         cross-axis-self-alignment: center;
                         label: "Publish";
+                        color: UiPalette.primary;
                         size: Size.sm;
                         click => { ContentPageState.publish(ContentPageState.summary); }}
-                }
-
-                Rectangle {
-                    y: parent.height - 1px;
-                    height: 1px;
-                    background: Tokens.border-subtle;
-                }
             }
 
             // ---- Notices ----
@@ -336,17 +325,9 @@ export component ContentPageView inherits Rectangle {
                         click => { ContentPageState.catch-up(); }}
                 }
             }
-            if ContentPageState.notice != "" : Rectangle {
-                height: 32px;
-                background: Tokens.surface-sunken;
-                Text {
-                    x: 16px;
-                    text: ContentPageState.notice;
-                    vertical-alignment: center;
-                    font-family: Type.caption.family;
-                    font-size: Type.caption.size;
-                    color: Tokens.text-muted;
-                }
+            if ContentPageState.notice != "" : Banner {
+                title: ContentPageState.notice;
+                color: UiPalette.neutral;
             }
 
             // ---- Document and sidebar ----

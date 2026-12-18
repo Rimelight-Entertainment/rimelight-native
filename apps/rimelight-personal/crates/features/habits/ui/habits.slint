@@ -16,6 +16,7 @@ import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size } from "@rimelight_design/generated/enums.slint";
 import { Confirm } from "@rimelight_ui/components/modal.slint";
+import { Heatmap, HeatmapWeek } from "@rimelight_ui/components/heatmap.slint";
 
 // One year tab. `label` is the year as text.
 export struct HabitYearTab {
@@ -24,30 +25,22 @@ export struct HabitYearTab {
     selected: bool,
 }
 
-// One day cell. `date` is YYYY-MM-DD and is the cell's accessible name; `label` is the day of the month.
-export struct HabitDay {
-    date: string,
-    label: string,
-    done: bool,
-}
-
-// A row of day cells: one line of the calendar, or one line of the 52-week grid.
-export struct HabitWeek {
-    days: [HabitDay],
-}
+// The day cell and the week row are the shared heatmap's structs. The names the Rust glue (src/pages/habits.rs) builds are
+// kept as aliases below.
+export { HeatmapDay as HabitDay, HeatmapWeek as HabitWeek } from "@rimelight_ui/components/heatmap.slint";
 
 // One habit. The calendar line shows the streak badge (when current-streak > 0) and month-percent; the streaks view
 // shows the year figures, the two streaks and the year grid (`year-weeks`).
 export struct HabitRow {
     id: string,
     name: string,
-    weeks: [HabitWeek],
+    weeks: [HeatmapWeek],
     current-streak: int,
     best-streak: int,
     month-percent: int,
     year-completed: int,
     year-percent: int,
-    year-weeks: [HabitWeek],
+    year-weeks: [HeatmapWeek],
 }
 
 export struct HabitCategoryRow {
@@ -307,28 +300,9 @@ export component HabitsPage inherits VerticalLayout {
                                 font-weight: Type.body-strong.weight;
                             }
                         }
-                        VerticalLayout {
-                            spacing: Tokens.space-1;
-
-                            for week in habit.year-weeks : HorizontalLayout {
-                                spacing: Tokens.space-1;
-                                alignment: start;
-
-                                for day in week.days : Rectangle {
-                                    width: Tokens.size-badge-dot;
-                                    height: Tokens.size-badge-dot;
-                                    border-radius: Tokens.radius-r4;
-                                    background: day.done ? Tokens.accent-default : Tokens.surface-sunken;
-                                    border-width: 1px;
-                                    border-color: Tokens.border-subtle;
-
-                                    TouchArea {
-                                        accessible-role: button;
-                                        accessible-label: @tr("{}: {}", day.date, day.done ? @tr("Completed") : @tr("Not completed"));
-                                        clicked => { root.toggle-day-requested(cat.id, habit.id, day.date); }
-                                    }
-                                }
-                            }
+                        Heatmap {
+                            weeks: habit.year-weeks;
+                            picked(date) => { root.toggle-day-requested(cat.id, habit.id, date); }
                         }
                     }
                 }
@@ -343,6 +317,7 @@ export component HabitsPage inherits VerticalLayout {
                     }
                     Button {
                         label: @tr("Add habit");
+                        color: UiPalette.primary;
                         // The draft is cleared on any non-blank click. The controller refuses a whitespace-only name.
                         click => {
                             if (habit-draft != "") {
@@ -363,6 +338,7 @@ export component HabitsPage inherits VerticalLayout {
                 }
                 Button {
                     label: @tr("Add category");
+                    color: UiPalette.primary;
                     click => { root.add-category-requested(root.new-category); }}
             }
         }

@@ -121,8 +121,7 @@ component ColumnTitle inherits Rectangle {
         variant: ButtonVariant.ghost;
         size: Size.sm;
         justify: ButtonJustify.start;
-        color: UiPalette.neutral;
-        label: root.label + (Files.sort-column == root.column ? (Files.sort-descending ? "  ↓" : "  ↑") : "");
+                label: root.label + (Files.sort-column == root.column ? (Files.sort-descending ? "  ↓" : "  ↑") : "");
         click => { Files.sort-requested(root.column); }
     }
 }
@@ -224,24 +223,24 @@ export component FilesPage inherits Rectangle {
     VerticalLayout {
         // The main toolbar, as on every tab (the same colour, height and hairline).
         ToolbarRow {
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "arrow-up"; aria-label: "Up"; tooltip: "Up (Backspace)"; disabled: !(Files.crumbs.length > 1 || Files.recycle-view); click => { Files.up(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "rotate-cw"; aria-label: "Refresh"; tooltip: "Refresh"; click => { Files.refresh(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "arrow-up"; aria-label: "Up"; tooltip: "Up (Backspace)"; disabled: !(Files.crumbs.length > 1 || Files.recycle-view); click => { Files.up(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "rotate-cw"; aria-label: "Refresh"; tooltip: "Refresh"; click => { Files.refresh(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-plus"; aria-label: "New folder"; tooltip: "New folder: makes a folder in the folder you are in"; disabled: !(!Files.read-only); click => { Files.new-folder-start(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "pencil"; aria-label: "Rename"; tooltip: "Rename the one selected item (F2)"; disabled: !(Files.single-selected && !Files.read-only); click => { Files.rename-start(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "pin"; aria-label: Files.pin-active ? "Unpin" : "Pin"; tooltip: Files.pin-active ? "Unpin this folder from the sidebar" : "Pin this folder to the sidebar"; disabled: !(Files.can-pin); click => { Files.pin-toggle(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-plus"; aria-label: "New folder"; tooltip: "New folder: makes a folder in the folder you are in"; disabled: !(!Files.read-only); click => { Files.new-folder-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "pencil"; aria-label: "Rename"; tooltip: "Rename the one selected item (F2)"; disabled: !(Files.single-selected && !Files.read-only); click => { Files.rename-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "pin"; aria-label: Files.pin-active ? "Unpin" : "Pin"; tooltip: Files.pin-active ? "Unpin this folder from the sidebar" : "Pin this folder to the sidebar"; disabled: !(Files.can-pin); click => { Files.pin-toggle(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "copy"; aria-label: "Copy"; tooltip: "Copy the selection (Ctrl+C)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.copy(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "scissors"; aria-label: "Cut"; tooltip: "Cut the selection, to move it on paste (Ctrl+X)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.cut(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "clipboard-check"; aria-label: "Paste"; tooltip: "Paste into this folder (Ctrl+V)"; disabled: !(Files.can-paste); click => { Files.paste(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "trash"; aria-label: "Delete"; tooltip: "Delete the selection to the Recycle Bin (Delete)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.delete-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "copy"; aria-label: "Copy"; tooltip: "Copy the selection (Ctrl+C)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.copy(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "scissors"; aria-label: "Cut"; tooltip: "Cut the selection, to move it on paste (Ctrl+X)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.cut(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "clipboard-check"; aria-label: "Paste"; tooltip: "Paste into this folder (Ctrl+V)"; disabled: !(Files.can-paste); click => { Files.paste(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "trash"; aria-label: "Delete"; tooltip: "Delete the selection to the Recycle Bin (Delete)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.delete-start(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "file-pen-line"; aria-label: "Batch rename"; tooltip: "Batch rename the selection with a pattern, with a preview"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.batch-start(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "package"; aria-label: "New archive"; tooltip: "New zip archive of the selection (optional password)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.archive-start(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "arrow-down"; aria-label: "Extract"; tooltip: "Extract next to the archive"; disabled: !(Files.in-archive || Files.has-selection); click => { Files.extract-here(); } }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "folder-open"; aria-label: "Extract to"; tooltip: "Extract to a folder you choose"; disabled: !(Files.in-archive || Files.has-selection); click => { Files.extract-to(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "file-pen-line"; aria-label: "Batch rename"; tooltip: "Batch rename the selection with a pattern, with a preview"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.batch-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "package"; aria-label: "New archive"; tooltip: "New zip archive of the selection (optional password)"; disabled: !(Files.has-selection && !Files.read-only); click => { Files.archive-start(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "arrow-down"; aria-label: "Extract"; tooltip: "Extract next to the archive"; disabled: !(Files.in-archive || Files.has-selection); click => { Files.extract-here(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "folder-open"; aria-label: "Extract to"; tooltip: "Extract to a folder you choose"; disabled: !(Files.in-archive || Files.has-selection); click => { Files.extract-to(); } }
             ToolDivider { }
-            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; color: UiPalette.neutral; active-color: UiPalette.neutral; icon: "undo-2"; aria-label: "Undo"; tooltip: "Undo the last rename, move or new folder (Ctrl+Z)"; disabled: !(Files.can-undo); click => { Files.undo(); } }
+            Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.ghost; icon: "undo-2"; aria-label: "Undo"; tooltip: "Undo the last rename, move or new folder (Ctrl+Z)"; disabled: !(Files.can-undo); click => { Files.undo(); } }
         }
 
         // The trail, under the toolbar.
@@ -431,7 +430,6 @@ export component FilesPage inherits Rectangle {
 
     // New folder.
     if Files.dialog == 1: new-folder-dlg := Modal {
-        size: Size.md;
         init => { new-folder-dlg.open(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "New folder"; }
@@ -447,14 +445,16 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                Files.dialog-cancel();
+            }
             Button { label: "Create"; click => { Files.new-folder-submit(folder-name.value); }}
         }
     }
 
     // Rename.
     if Files.dialog == 2: rename-dlg := Modal {
-        size: Size.md;
         init => { rename-dlg.open(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "Rename"; }
@@ -469,7 +469,10 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                Files.dialog-cancel();
+            }
             Button { label: "Rename"; click => { Files.rename-submit(rename-name.value); }}
         }
     }
@@ -485,7 +488,6 @@ export component FilesPage inherits Rectangle {
 
     // New archive: a zip of the selection, with an optional password (AES-256).
     if Files.dialog == 4: archive-dlg := Modal {
-        size: Size.md;
         init => { archive-dlg.open(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "New archive"; }
@@ -505,14 +507,16 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                Files.dialog-cancel();
+            }
             Button { label: "Create"; click => { Files.archive-submit(archive-name.value, archive-password.value); }}
         }
     }
 
     // The archive's password.
     if Files.dialog == 5: password-dlg := Modal {
-        size: Size.md;
         init => { password-dlg.open(); }
         closed => { if Files.dialog != 0 { Files.dialog-cancel(); } }
         ModalHeader { title: "Password"; }
@@ -528,7 +532,10 @@ export component FilesPage inherits Rectangle {
             }
         }
         ModalFooter {
-            Button { label: "Cancel"; variant: ButtonVariant.outline; click => { Files.dialog-cancel(); }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                Files.dialog-cancel();
+            }
             Button { label: "Continue"; click => { Files.password-submit(open-password.value); }}
         }
     }

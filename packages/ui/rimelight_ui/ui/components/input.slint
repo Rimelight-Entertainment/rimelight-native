@@ -318,8 +318,14 @@ export component Input inherits Rectangle {
                 }
             }
 
-            // Custom content after the text. The default is the trailing icon.
-            trailing {}
+            // Custom content after the text. The default is the trailing icon. A row top-aligns its children, so the slot sits in
+            // a column that centres it vertically: a caller's Text or Kbd lines up with the text, not the top of the field.
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    trailing {}
+                }
+            }
 
             // Layouts position their children, so the vertical centre comes from the height and alignment, not from `y`.
             if root.can-clear : InputAction {

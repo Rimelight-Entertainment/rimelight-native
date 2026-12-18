@@ -65,11 +65,9 @@ component SpeedPanel inherits VerticalLayout {
         for s in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]: Button {
             label: s + "";
             variant: ButtonVariant.ghost;
-            color: UiPalette.neutral;
-            active: abs(Player.speed-value - s) < 0.001;
+                        active: abs(Player.speed-value - s) < 0.001;
             active-variant: ButtonActiveVariant.subtle;
-            active-color: UiPalette.neutral;
-            size: Size.sm;
+                        size: Size.sm;
             block: true;
             click => { Player.set-speed(s); }
         }
@@ -343,8 +341,8 @@ export component MediaPage inherits Rectangle {
                 }
             }
             Text { text: Player.trim-text; color: Tokens.text-primary; font-size: Type.body.size; vertical-alignment: center; }
-            Button { label: "Start here"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { Player.trim-set(true); }}
-            Button { label: "End here"; variant: ButtonVariant.outline;  color: UiPalette.neutral; click => { Player.trim-set(false); }}
+            Button { label: "Start here"; variant: ButtonVariant.outline;  click => { Player.trim-set(true); }}
+            Button { label: "End here"; variant: ButtonVariant.outline;  click => { Player.trim-set(false); }}
         }
     }
 
@@ -515,8 +513,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-left";
                                 tooltip: "Previous file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                disabled: !Player.has-prev;
+                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !Player.has-prev;
                                 click => { Player.play-prev(); }
                             }
                         }
@@ -529,8 +526,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "chevron-right";
                                 tooltip: "Next file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                disabled: !Player.has-next;
+                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !Player.has-next;
                                 click => { Player.play-next(); }
                             }
                         }
@@ -543,8 +539,7 @@ export component MediaPage inherits Rectangle {
                                 icon: Player.playing ? "pause" : "play";
                                 tooltip: Player.playing ? "Pause (Space)" : "Play (Space)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                click => { Player.toggle-play(); }
+                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.toggle-play(); }
                             }
                         }
                         Tooltip {
@@ -556,8 +551,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "undo-2";
                                 tooltip: "Back 10 s (Left)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                click => { Player.skip(-10); }
+                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.skip(-10); }
                             }
                         }
                         Tooltip {
@@ -569,8 +563,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "redo-2";
                                 tooltip: "Forward 10 s (Right)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                click => { Player.skip(10); }
+                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.skip(10); }
                             }
                         }
                         // Frame steps (video only): pause and move one frame.
@@ -583,8 +576,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-back";
                                 tooltip: "Previous frame (,)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                click => { Player.step-frame(false); }
+                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.step-frame(false); }
                             }
                         }
                         if Player.has-video: Tooltip {
@@ -596,8 +588,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "step-forward";
                                 tooltip: "Next frame (.)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                click => { Player.step-frame(true); }
+                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.step-frame(true); }
                             }
                         }
                     }
@@ -629,8 +620,7 @@ export component MediaPage inherits Rectangle {
                                 icon: Player.muted || Player.volume == 0 ? "volume-x" : "volume-2";
                                 tooltip: "Mute (M)";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                click => { Player.toggle-mute(); }
+                                active-variant: ButtonActiveVariant.subtle;                                 click => { Player.toggle-mute(); }
                             }
                         }
                         Slider {
@@ -662,8 +652,7 @@ export component MediaPage inherits Rectangle {
                                 label: Player.speed-text;
                                 aria-label: "Playback speed";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                            }
+                                active-variant: ButtonActiveVariant.subtle;                             }
                             SpeedPanel { width: 100%; }
                         }
                         }
@@ -674,8 +663,6 @@ export component MediaPage inherits Rectangle {
                             height: Tokens.size-control-md;
                         audio-menu := Menu {
                             accessible-name: "Audio track";
-                            menu-width: 220px;
-                            menu-max-width: 360px;
                             align-end: true;
                             bottom-limit: TooltipBounds.height;
                             items: Player.audio-tracks;
@@ -686,8 +673,7 @@ export component MediaPage inherits Rectangle {
                                 tooltip: "Audio track";
                                 aria-label: "Audio track";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                disabled: !(Player.audio-tracks.length > 0);
+                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !(Player.audio-tracks.length > 0);
                             }
                             selected(id) => { audio-menu.close(); Player.pick-audio(id); }
                         }
@@ -698,8 +684,6 @@ export component MediaPage inherits Rectangle {
                             height: Tokens.size-control-md;
                         sub-menu := Menu {
                             accessible-name: "Subtitles";
-                            menu-width: 220px;
-                            menu-max-width: 360px;
                             align-end: true;
                             bottom-limit: TooltipBounds.height;
                             items: Player.subtitle-tracks;
@@ -710,8 +694,7 @@ export component MediaPage inherits Rectangle {
                                 tooltip: "Subtitles";
                                 aria-label: "Subtitles";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                active: Player.subtitle != "";
+                                active-variant: ButtonActiveVariant.subtle;                                 active: Player.subtitle != "";
                                 disabled: !Player.has-video;
                             }
                             selected(id) => { sub-menu.close(); Player.pick-subtitle(id); }
@@ -733,8 +716,7 @@ export component MediaPage inherits Rectangle {
                                 tooltip: "Subtitle delay and size";
                                 aria-label: "Subtitle delay and size";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                disabled: !Player.has-video;
+                                active-variant: ButtonActiveVariant.subtle;                                 disabled: !Player.has-video;
                             }
                             SubtitleSettings { width: 100%; }
                         }
@@ -752,8 +734,7 @@ export component MediaPage inherits Rectangle {
                                     icon: "repeat";
                                     tooltip: Player.loop-mode == 0 ? "Repeat: off" : Player.loop-mode == 1 ? "Repeat: once" : "Repeat: forever";
                                     variant: ButtonVariant.ghost;
-                                    active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                    active: Player.loop-mode > 0;
+                                    active-variant: ButtonActiveVariant.subtle;                                     active: Player.loop-mode > 0;
                                     click => { Player.toggle-loop(); }
                                 }
                             }
@@ -768,8 +749,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "skip-forward";
                                 tooltip: "Continue to the next file";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                active: Player.auto-next;
+                                active-variant: ButtonActiveVariant.subtle;                                 active: Player.auto-next;
                                 disabled: !(Player.playlist.length > 1);
                                 click => { Player.toggle-auto-next(); }
                             }
@@ -783,8 +763,7 @@ export component MediaPage inherits Rectangle {
                                 icon: "audio-lines";
                                 tooltip: "Show the waveform";
                                 variant: ButtonVariant.ghost;
-                                active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;
-                                active: Player.wave-seek;
+                                active-variant: ButtonActiveVariant.subtle;                                 active: Player.wave-seek;
                                 disabled: !Player.has-wave;
                                 click => { Player.wave-seek = !Player.wave-seek; }
                             }
@@ -801,13 +780,13 @@ export component MediaPage inherits Rectangle {
                     HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; size: Size.sm;
                         icon: "layers";
                         aria-label: "Playlist"; tooltip: "Playlist";
                         active: Player.playlist-on;
                         disabled: !(Player.playlist.length > 1);
                         click => { Player.toggle-playlist(); }}
-                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; color: UiPalette.neutral; active-color: UiPalette.neutral;                       size: Size.sm;
+                    Button { variant: ButtonVariant.ghost; active-variant: ButtonActiveVariant.subtle; size: Size.sm;
                         icon: "info";
                         aria-label: "Details (I)"; tooltip: "Details (I)";
                         active: Player.show-info;

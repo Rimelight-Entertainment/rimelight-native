@@ -190,6 +190,7 @@ export component AdminUsersPage inherits Rectangle {
             }
             Button {
                 label: "Add user";
+                color: UiPalette.primary;
                 aria-label: "Add user";
                 leading-icon: "user-plus";
                 click => {
@@ -218,38 +219,14 @@ export component AdminUsersPage inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: Tokens.space-2;
 
-                // The people as a table, drawn by this page: a header row and one row per person. A row click opens the
-                // person's edit modal. The shared Table component is not used.
+                // The people, one row each, in the shared Table (its own header row names the columns). A press selects the
+                // person (the detail panel opens).
                 Rectangle {
                     vertical-stretch: 1;
 
                     VerticalLayout {
                         spacing: Tokens.space-1;
 
-                        Rectangle {
-                            height: 32px;
-                            background: Tokens.surface-raised;
-                            border-radius: Tokens.radius-r6;
-
-                            HorizontalLayout {
-                                padding-left: Tokens.space-3;
-                                padding-right: Tokens.space-3;
-                                spacing: Tokens.space-3;
-
-                                for heading[index] in ["Name", "Email", "Position", "Department", "Team", "Status", "Roles"] : Text {
-                                    text: heading;
-                                    horizontal-stretch: index < 2 ? 2 : 1;
-                                    color: Tokens.text-muted;
-                                    overflow: elide;
-                                    vertical-alignment: center;
-                                    font-family: Type.label.family;
-                                    font-size: Type.label.size;
-                                    font-weight: Type.label.weight;
-                                }
-                            }
-                        }
-
-                        // The people, one row each. A press selects the person (the detail panel opens).
                         Table {
                             accessible-name: "People";
                             columns: AdminUsersState.table-columns;
@@ -377,6 +354,7 @@ export component AdminUsersPage inherits Rectangle {
                 alignment: start;
                 Button {
                     label: "Add user";
+                    color: UiPalette.primary;
                     aria-label: "Save new user";
                     click => {
                         AdminUsersState.add-submit();
@@ -537,6 +515,7 @@ export component AdminUsersPage inherits Rectangle {
                 alignment: start;
                 Button {
                     label: "Save changes";
+                    color: UiPalette.primary;
                     aria-label: "Save changes";
                     click => {
                         AdminUsersState.save();

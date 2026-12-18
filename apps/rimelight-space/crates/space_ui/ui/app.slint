@@ -815,10 +815,6 @@ export component AppWindow inherits Window {
     changed settings-open => { if (root.settings-open) { settings-modal.open(); } else { settings-modal.close(); } }
     // Settings: the app's own settings sheet. Appearance is the one control so far: the theme, as in the status bar.
     settings-modal := Modal {
-        x: 0px;
-        y: 0px;
-        width: 0px;
-        height: 0px;
         size: Size.lg;
         aria-label: "Close Settings";
         closed => { root.settings-open = false; }
@@ -833,13 +829,13 @@ export component AppWindow inherits Window {
         VerticalLayout {
             padding-right: Tokens.space-4;
             spacing: Tokens.space-2;
-            Text { text: "Appearance"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
-            Text { text: "Theme"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: 600; }
+            Text { text: "Appearance"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: Type.subheading.weight; }
+            Text { text: "Theme"; color: Tokens.text-primary; font-size: Type.body.size; font-weight: Type.body-strong.weight; }
             HorizontalLayout {
                 alignment: start;
                 Button { label: root.theme-label; leading-icon: root.theme-icon; variant: ButtonVariant.ghost; click => { root.theme-clicked(); }}
             }
-            Text { text: "Keyboard shortcuts"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: 600; }
+            Text { text: "Keyboard shortcuts"; color: Tokens.text-primary; font-size: Type.subheading.size; font-weight: Type.subheading.weight; }
             KeyboardShortcutsSettings {
                 sections: root.keyboard-sections;
                 any-changed: root.keyboard-any-changed;
@@ -1033,7 +1029,7 @@ export component AppWindow inherits Window {
     out property <bool> quick-button-shown: shell.quick-visible;
     // Presence hooks (real drawn state, forwarded from the owning element or the element that holds it).
     // Decision 0034 (c): state the connection and departments tests read instead of an element lookup.
-    out property <bool> test-lost-overlay-drawn: lost-overlay.visible && lost-overlay.width > 0;
+    out property <bool> test-lost-overlay-drawn: lost-overlay.is-open;
     in-out property <length> test-dept-body-height;
     out property <bool> test-has-notifications: shell.has-notifications;
     out property <bool> test-has-avatar: shell.has-avatar;
@@ -2401,14 +2397,13 @@ export component AppWindow inherits Window {
         }
 
         ModalFooter {
-            Button {
-                label: "Cancel";
-                variant: ButtonVariant.outline;
-                click => {
-                    rename-dialog.close();
-                }}
+            cancel-label: "Cancel";
+            cancel-clicked => {
+                rename-dialog.close();
+            }
             Button {
                 label: "Save";
+                color: UiPalette.primary;
                 click => {
                     root.workspace-renamed(root.rename-index, root.rename-text);
                     rename-dialog.close();
@@ -2461,6 +2456,7 @@ export component AppWindow inherits Window {
 
             Button {
                 label: "New workspace";
+                color: UiPalette.primary;
                 disabled: !(root.workspace-can-add);
                 click => {
                     root.new-workspace-requested();
@@ -2496,39 +2492,21 @@ export component AppWindow inherits Window {
     // Connection lost (SA.9, owner decision 2026-11-15): while signed in and the server cannot be reached, one full-window
     // overlay blocks the whole app. The scrim takes every pointer press, and its focus scope takes focus and every key, so
     // nothing underneath can send a request. The open tabs stay underneath and reappear unchanged when the connection returns.
-    // Last child, so it covers the shell, the status bar and the tabs.
-    lost-overlay := Rectangle {
-        x: 0px;
-        y: 0px;
-        visible: root.connection-lost-shown;
-        background: Tokens.scrim;
-
-        // Swallows every pointer press, move and wheel over the window.
-        lost-pointer := TouchArea {
-            x: 0px;
-            y: 0px;
+    // The shared Modal with no dismiss: its scrim takes every press and its focus trap takes the keyboard.
+    changed connection-lost-shown => {
+        if (root.connection-lost-shown) {
+            lost-overlay.open();
+        } else {
+            lost-overlay.close();
         }
+    }
 
-        // Takes the keyboard while shown (see `changed connection-lost-shown` below) and accepts every key.
-        lost-keys := FocusScope {
-            x: 0px;
-            y: 0px;
-            key-pressed(event) => { return accept; }
-            key-released(event) => { return accept; }
-        }
+    lost-overlay := Modal {
+        dismissible: false;
+        aria-label: "Connection lost";
 
-        lost-card := Rectangle {
-            width: min(parent.width - Tokens.space-8, 360px);
-            height: lost-layout.preferred-height;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: Tokens.surface-raised;
-            border-radius: Tokens.radius-r4;
-            border-width: 1px;
-            border-color: Tokens.border-subtle;
-
-            lost-layout := VerticalLayout {
-                padding: Tokens.space-6;
+        ModalBody {
+            VerticalLayout {
                 spacing: Tokens.space-4;
                 alignment: center;
 
@@ -2559,12 +2537,6 @@ export component AppWindow inherits Window {
                     accessible-label: "Reconnecting…";
                     accessible-live-region: polite;
                 }
-            }
-        }
-
-        changed visible => {
-            if (self.visible) {
-                lost-keys.focus();
             }
         }
     }

@@ -2,7 +2,7 @@
 // Select, Switch, Progress, Button); Rust (src/setup_window.rs) runs the sign-in and the set-up in a worker thread and
 // writes the progress into the properties below.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
@@ -48,7 +48,7 @@ export component SetupWindow inherits Window {
         Text {
             text: "Set up Rimelight Personal";
             font-size: Type.heading.size;
-            font-weight: 600;
+            font-weight: Type.heading.weight;
             color: Tokens.text-primary;
         }
 
@@ -119,6 +119,7 @@ export component SetupWindow inherits Window {
             }
             Button {
                 label: "Sign in and set up";
+                color: UiPalette.primary;
                 disabled: root.busy;
                 click => { root.start(); }
             }

@@ -153,12 +153,17 @@ pub fn admin_users_states_and_the_admin_gate() {
     );
     assert!(!state.get_denied());
     assert_eq!(state.get_state(), PageLoadState::Loaded);
-    let rows = state.get_rows();
+    let rows = state.get_table_rows();
     assert_eq!(rows.row_count(), 2);
-    let ben = rows.row_data(1).expect("Ben");
-    assert_eq!(ben.status, "Deactivated");
-    assert_eq!(ben.roles, "HR");
-    assert!(!ben.active);
+    // The cells, in column order: Name, Email, Title, Department, Team, Status, Roles.
+    let ben: Vec<String> = {
+        let row = rows.row_data(1).expect("Ben");
+        (0..row.cells.row_count())
+            .map(|c| row.cells.row_data(c).expect("cell").to_string())
+            .collect()
+    };
+    assert_eq!(ben[5], "Deactivated");
+    assert_eq!(ben[6], "HR");
     assert_eq!(
         state.get_position_options().row_count(),
         2,

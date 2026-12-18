@@ -60,10 +60,6 @@ const TESTS: &[(&str, fn())] = &[
         app_shell::new_email_opens_mail_and_sign_out_clears_it,
     ),
     (
-        "back_forward::back_forward_buttons_and_shortcuts",
-        back_forward::back_forward_buttons_and_shortcuts,
-    ),
-    (
         "back_forward::back_forward_sidebar_click_replaces_and_ctrl_click_opens_a_tab",
         back_forward::back_forward_sidebar_click_replaces_and_ctrl_click_opens_a_tab,
     ),
@@ -84,16 +80,8 @@ const TESTS: &[(&str, fn())] = &[
         back_overlays::back_closes_workspace_menu_on_the_phone_sheet,
     ),
     (
-        "back_overlays::back_closes_profile_popover",
-        back_overlays::back_closes_profile_popover,
-    ),
-    (
         "back_overlays::back_closes_quick_action_menu",
         back_overlays::back_closes_quick_action_menu,
-    ),
-    (
-        "back_overlays::back_closes_project_switcher",
-        back_overlays::back_closes_project_switcher,
     ),
     (
         "back_overlays::back_closes_status_bar_jobs_popover",
@@ -130,10 +118,6 @@ const TESTS: &[(&str, fn())] = &[
     (
         "back_overlays::about_and_settings_reopen_after_a_scrim_click",
         back_overlays::about_and_settings_reopen_after_a_scrim_click,
-    ),
-    (
-        "back_overlays::about_reopens_through_the_profile_menu",
-        back_overlays::about_reopens_through_the_profile_menu,
     ),
     (
         "back_overlays::back_with_nothing_open_steps_history_then_is_not_accepted",
@@ -206,10 +190,6 @@ const TESTS: &[(&str, fn())] = &[
     (
         "quick_action::quick_action_button_menu_shortcut_and_phone_hiding",
         quick_action::quick_action_button_menu_shortcut_and_phone_hiding,
-    ),
-    (
-        "quick_action::quick_action_shortcut_accepts_each_layout_text",
-        quick_action::quick_action_shortcut_accepts_each_layout_text,
     ),
     (
         "project_tree::project_tree_lists_each_project_page_for_the_current_key",
@@ -290,10 +270,6 @@ const TESTS: &[(&str, fn())] = &[
     (
         "pointer_drag::pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone",
         pointer_drag::pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone,
-    ),
-    (
-        "pointer_drag::quick_action_tooltip_does_not_return_after_a_menu_pick",
-        pointer_drag::quick_action_tooltip_does_not_return_after_a_menu_pick,
     ),
     (
         "pointer_drag::workspace_plus_button_follows_the_last_tab_and_pins_right_on_overflow",

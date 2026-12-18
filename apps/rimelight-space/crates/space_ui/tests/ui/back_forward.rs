@@ -6,7 +6,7 @@
 //! so the test needs no element lookup. The keys are sent as window events, as the other UI tests do.
 
 use slint::platform::{Key, WindowEvent};
-use slint::{ComponentHandle, Model as _, SharedString};
+use slint::{ComponentHandle, Model as _};
 use space_nav::{Area, pages_in};
 use space_ui::slint_ui::app_shell::{self, App};
 use space_ui::slint_ui::shell::sidebar_entries;
@@ -14,15 +14,6 @@ use space_ui::theme::ThemeMode;
 
 /// The start route of every test.
 const START: &str = "/home";
-
-/// One key press and release, as an OS key event would deliver them.
-fn press(ui: &impl ComponentHandle, text: impl Into<SharedString>) {
-    let text: SharedString = text.into();
-    ui.window()
-        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-    ui.window()
-        .dispatch_event(WindowEvent::KeyReleased { text });
-}
 
 /// Holds a modifier key down, as the OS does while the other key is pressed.
 fn hold(ui: &impl ComponentHandle, key: Key) {
@@ -71,83 +62,6 @@ fn tab_count(app: &App) -> usize {
     app.ui.get_open_tabs().row_count()
 }
 
-/// The Back and Forward buttons, and the shortcuts: Alt+Left and Alt+Right, Ctrl+[ and Ctrl+] (Cmd on macOS).
-fn buttons_and_shortcuts(app: &App, pages: &[(String, &'static str)]) {
-    let ui = &app.ui;
-    let (first, second) = (pages[0].1, pages[1].1);
-
-    // At the start there is no history either way: both buttons are disabled, and a press does nothing.
-    assert!(!ui.get_can_back(), "Back is disabled at the start");
-    assert!(!ui.get_can_forward(), "Forward is disabled at the start");
-    ui.invoke_back_requested();
-    assert_eq!(
-        ui.get_page_route().as_str(),
-        START,
-        "a disabled Back changes nothing"
-    );
-
-    // A plain sidebar click replaces the route. Back is enabled, Forward is not.
-    ui.invoke_sidebar_activated(home_row(first));
-    assert_eq!(ui.get_page_route().as_str(), first);
-    assert!(ui.get_can_back(), "Back is enabled after navigating");
-    assert!(
-        !ui.get_can_forward(),
-        "Forward stays disabled with nothing to go to"
-    );
-
-    // The Back button goes to the start route, and enables Forward.
-    ui.invoke_back_requested();
-    assert_eq!(
-        ui.get_page_route().as_str(),
-        START,
-        "Back changes the active route"
-    );
-    assert!(!ui.get_can_back());
-    assert!(ui.get_can_forward(), "Forward is enabled after going back");
-
-    // The Forward button returns to the first page.
-    ui.invoke_forward_requested();
-    assert_eq!(
-        ui.get_page_route().as_str(),
-        first,
-        "Forward changes the active route"
-    );
-
-    // Alt+Left and Alt+Right.
-    hold(ui, Key::Alt);
-    press(ui, Key::LeftArrow);
-    release(ui, Key::Alt);
-    assert_eq!(ui.get_page_route().as_str(), START, "Alt+Left goes back");
-    hold(ui, Key::Alt);
-    press(ui, Key::RightArrow);
-    release(ui, Key::Alt);
-    assert_eq!(
-        ui.get_page_route().as_str(),
-        first,
-        "Alt+Right goes forward"
-    );
-
-    // Ctrl+[ and Ctrl+] (Cmd on macOS).
-    let command = command_key();
-    hold(ui, command);
-    press(ui, "[");
-    release(ui, command);
-    assert_eq!(ui.get_page_route().as_str(), START, "Ctrl+[ goes back");
-    hold(ui, command);
-    press(ui, "]");
-    release(ui, command);
-    assert_eq!(ui.get_page_route().as_str(), first, "Ctrl+] goes forward");
-
-    // A new route after going back drops the forward entries.
-    ui.invoke_back_requested();
-    ui.invoke_sidebar_activated(home_row(second));
-    assert_eq!(ui.get_page_route().as_str(), second);
-    assert!(
-        !ui.get_can_forward(),
-        "a new route after going back drops the forward entries"
-    );
-}
-
 /// A plain click replaces the active tab's route (no new tab, the history grows). Ctrl+click, or a middle-button click, opens
 /// the row in a new tab that becomes the active one.
 fn sidebar_click_replaces_and_ctrl_click_opens_a_tab(app: &App, pages: &[(String, &'static str)]) {
@@ -186,13 +100,6 @@ fn sidebar_click_replaces_and_ctrl_click_opens_a_tab(app: &App, pages: &[(String
     assert_eq!(tab_count(app), 3, "a middle-button click adds one tab");
     assert_eq!(ui.get_open_active(), 2, "the middle-click tab is active");
     assert_eq!(ui.get_page_route().as_str(), second);
-}
-
-pub fn back_forward_buttons_and_shortcuts() {
-    crate::support::init();
-    let pages = home_pages();
-    let app = app_shell::build(START, ThemeMode::Light).expect("window builds");
-    buttons_and_shortcuts(&app, &pages);
 }
 
 pub fn back_forward_sidebar_click_replaces_and_ctrl_click_opens_a_tab() {

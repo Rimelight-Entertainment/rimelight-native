@@ -21,3 +21,9 @@ pub fn init() {
         .expect("install the headless testing platform");
     });
 }
+
+/// Runs the due timers and animations once. A popup (a menu, a popover, a tooltip) opens on the next tick under the mock
+/// clock, so a test calls this after a click or a key that opens or closes one, before it reads the state.
+pub fn settle() {
+    slint::platform::update_timers_and_animations();
+}

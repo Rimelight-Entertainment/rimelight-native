@@ -81,8 +81,10 @@ pub fn status_bar_timer_and_jobs_indicator_headless() {
     // A click on the indicator opens the popover; closing is done through the bar's close function (a click outside
     // closes it in the app, which the headless backend does not send).
     form.invoke_click_jobs();
+    crate::support::settle();
     assert!(form.get_jobs_open(), "a click opens the jobs popover");
     form.invoke_close_jobs();
+    crate::support::settle();
     assert!(!form.get_jobs_open(), "closing hides the jobs popover");
 
     // Idle again: the indicator goes away.

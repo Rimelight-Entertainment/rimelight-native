@@ -143,8 +143,8 @@ pub fn new_email_opens_mail_and_sign_out_clears_it() {
         kind: "named".into(),
         selected: true,
     }])));
-    assert_eq!(mail.get_inbox_rows().row_count(), 1);
+    assert_eq!(mail.get_inboxes().row_count(), 1);
     space_area_home::mail::session_ended();
-    assert_eq!(mail.get_inbox_rows().row_count(), 0);
+    assert_eq!(mail.get_inboxes().row_count(), 0);
     assert_eq!(mail.get_state().as_str(), "loading");
 }

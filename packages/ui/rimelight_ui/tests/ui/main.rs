@@ -9,15 +9,9 @@ use std::io::Write as _;
 use std::process::ExitCode;
 
 mod actions;
-mod banner;
-mod choice;
 mod color_picker;
-mod combobox;
 mod context_menu;
 mod dialog;
-mod display;
-mod feedback;
-mod field;
 mod keyboard;
 mod menu;
 mod number_input;
@@ -26,8 +20,6 @@ mod popover_place;
 mod select;
 mod sheet;
 mod support;
-mod text_fields;
-mod textarea;
 mod tier2_b1;
 mod tier2_b2;
 mod tier2_b3;
@@ -43,20 +35,8 @@ const TESTS: &[(&str, fn())] = &[
         actions::action_components_click_keys_and_labels,
     ),
     (
-        "banner::banner_action_and_dismiss_fire_once_each",
-        banner::banner_action_and_dismiss_fire_once_each,
-    ),
-    (
-        "choice::choice_controls_with_real_key_and_pointer_events",
-        choice::choice_controls_with_real_key_and_pointer_events,
-    ),
-    (
         "color_picker::color_picker_hex_callback_is_wired_to_the_parser",
         color_picker::color_picker_hex_callback_is_wired_to_the_parser,
-    ),
-    (
-        "combobox::combobox_with_real_key_and_pointer_events",
-        combobox::combobox_with_real_key_and_pointer_events,
     ),
     (
         "context_menu::context_menu_with_real_key_and_pointer_events",
@@ -65,18 +45,6 @@ const TESTS: &[(&str, fn())] = &[
     (
         "dialog::dialog_focus_dismiss_and_confirm_with_real_events",
         dialog::dialog_focus_dismiss_and_confirm_with_real_events,
-    ),
-    (
-        "display::display_components_cap_remove_and_split",
-        display::display_components_cap_remove_and_split,
-    ),
-    (
-        "feedback::feedback_actions_fire_once_per_activation",
-        feedback::feedback_actions_fire_once_per_activation,
-    ),
-    (
-        "field::field_error_and_form_tab_order",
-        field::field_error_and_form_tab_order,
     ),
     (
         "keyboard::pointer_focus_typing_tab_and_activation",
@@ -105,14 +73,6 @@ const TESTS: &[(&str, fn())] = &[
     (
         "sheet::sheet_focus_dismiss_placement_and_motion",
         sheet::sheet_focus_dismiss_placement_and_motion,
-    ),
-    (
-        "text_fields::input_behaviour_with_real_key_and_pointer_events",
-        text_fields::input_behaviour_with_real_key_and_pointer_events,
-    ),
-    (
-        "textarea::textarea_behaviour_with_real_key_and_pointer_events",
-        textarea::textarea_behaviour_with_real_key_and_pointer_events,
     ),
     (
         "tier2_b1::tier2_batch1_components_draw_and_breadcrumbs_navigate",

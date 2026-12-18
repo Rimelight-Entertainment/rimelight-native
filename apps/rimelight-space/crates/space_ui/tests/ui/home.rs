@@ -212,12 +212,7 @@ pub fn home_rows_and_view_all_open_their_routes() {
 
     app.home
         .deliver_assigned(app.home.assigned_generation(), Ok(issues(2, None)));
-    let route = state
-        .get_assigned_rows()
-        .row_data(1)
-        .expect("row")
-        .route
-        .to_string();
+    let route = state.get_assigned_ids().row_data(1).expect("row").to_string();
     state.invoke_open(route.as_str().into());
     assert_eq!(ui.get_page_route(), "/p/EMB/issues/EMB-2");
 

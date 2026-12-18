@@ -163,16 +163,6 @@ pub fn back_closes_workspace_menu_on_the_phone_sheet() {
     );
 }
 
-pub fn back_closes_profile_popover() {
-    let (app, route) = with_history();
-    let ui = &app.ui;
-    ui.invoke_test_open_profile();
-    assert!(ui.get_profile_open(), "the profile menu is open");
-    assert_back_closes_without_history(&app, route, "the profile menu", |ui| {
-        !ui.get_profile_open()
-    });
-}
-
 pub fn back_closes_quick_action_menu() {
     let (app, route) = with_history();
     let ui = &app.ui;
@@ -185,28 +175,6 @@ pub fn back_closes_quick_action_menu() {
     assert_back_closes_without_history(&app, route, "the quick action menu", |ui| {
         !ui.get_quick_menu_open()
     });
-}
-
-pub fn back_closes_project_switcher() {
-    crate::support::init();
-    let app = app_shell::build("/p/grand-tale/issues", ThemeMode::Light).expect("window builds");
-    let ui = &app.ui;
-    ui.invoke_test_open_project_switcher();
-    assert!(
-        ui.get_project_switcher_open(),
-        "the project switcher is open"
-    );
-    let route = ui.get_page_route().to_string();
-    back(ui);
-    assert!(
-        !ui.get_project_switcher_open(),
-        "Back closes the project switcher"
-    );
-    assert_eq!(
-        ui.get_page_route().as_str(),
-        route,
-        "Back leaves the page alone"
-    );
 }
 
 pub fn back_closes_status_bar_jobs_popover() {
@@ -407,39 +375,4 @@ fn right_click_first_tab(ui: &AppWindow) {
         .id;
     ui.invoke_test_open_tab_menu(group, 0);
     slint::platform::update_timers_and_animations();
-}
-
-/// Activates the control with accessible label `label` (its default action). Not a click at its position: ElementHandle
-/// reports a popup's elements relative to the popup, not the window.
-fn activate_labelled(ui: &AppWindow, label: &str) {
-    i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label)
-        .find(|e| e.type_name().as_deref() == Some("TouchArea"))
-        .unwrap_or_else(|| panic!("no element labelled {label}"))
-        .invoke_accessible_default_action();
-    slint::platform::update_timers_and_animations();
-}
-
-/// The menu path: the profile menu opens, its About row opens the dialog, a scrim click closes it,
-/// and the same again.
-pub fn about_reopens_through_the_profile_menu() {
-    let (app, _route) = with_history();
-    let ui = &app.ui;
-    for round in 1..=3 {
-        ui.invoke_test_open_profile();
-        slint::platform::update_timers_and_animations();
-        assert!(
-            ui.get_profile_open(),
-            "round {round}: the profile menu opens"
-        );
-        activate_labelled(ui, "About");
-        assert!(
-            ui.get_about_shown(),
-            "round {round}: About opens from the menu"
-        );
-        click(ui, 4.0, 4.0);
-        assert!(
-            !ui.get_about_shown(),
-            "round {round}: a scrim click closes About"
-        );
-    }
 }

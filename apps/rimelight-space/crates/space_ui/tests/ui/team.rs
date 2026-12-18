@@ -133,7 +133,7 @@ pub fn team_without_members_is_loaded_and_empty_of_people() {
         Ok((detail(vec![]), departments(), people())),
     );
     assert_eq!(ui.get_team_state(), PageLoadState::Loaded);
-    assert_eq!(ui.get_team_members().row_count(), 0);
+    assert_eq!(ui.get_team_member_rows().row_count(), 0);
     assert_eq!(ui.get_team_view().members, 0);
 }
 

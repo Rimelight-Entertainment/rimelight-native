@@ -386,6 +386,9 @@ mod tests {
 
     #[test]
     fn sidebar_rows_skip_parameter_pages_and_empty_sections() {
+        // The project pages list only with a current project (the Projects tree is per project).
+        space_page_kit::projects::set_list(space_page_kit::projects::fixture());
+        space_page_kit::projects::set_current(crate::slint_ui::palette::DEFAULT_PROJECT_KEY);
         let entries = sidebar_entries(Area::Projects);
         assert!(
             entries.first().is_some_and(|e| e.item.header),

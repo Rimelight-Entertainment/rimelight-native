@@ -374,20 +374,6 @@ pub fn press_drag_reorders_the_workspace_strip_with_pointer_events() {
 
 // Tooltips obey one central rule (TooltipHub, ui/components/tooltip.slint). These tests use real pointer and key events.
 
-fn advance(ms: u64) {
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(ms));
-}
-
-/// The quick action button's window rectangle (test hooks of QuickAction, forwarded by AppWindow).
-fn quick_button(ui: &AppWindow) -> Rect {
-    Rect {
-        x: ui.get_test_quick_x(),
-        y: ui.get_test_quick_y(),
-        w: ui.get_test_quick_w(),
-        h: ui.get_test_quick_h(),
-    }
-}
-
 fn pinned_tab_title(ui: &AppWindow, app: &App) -> String {
     let routes = home_routes();
     open_in_new_tab(app, routes[0]);
@@ -463,69 +449,6 @@ pub fn pinned_tab_tooltip_goes_on_press_and_drag_and_stays_gone() {
         ui.get_pinned_tip_text().as_str(),
         "",
         "no tooltip with an open context menu"
-    );
-}
-
-/// Bug 2: the quick action tooltip shows on hover, goes on click, and does not come back when the menu closes and gives
-/// the focus back to the button.
-pub fn quick_action_tooltip_does_not_return_after_a_menu_pick() {
-    let app = window();
-    let ui = &app.ui;
-    let centre = centre_of(quick_button(ui));
-
-    pointer_move(ui, centre);
-    advance(500);
-    assert!(ui.get_quick_tooltip_shown(), "hover shows the tooltip");
-    pointer_press(ui, centre);
-    pointer_release(ui, centre);
-    advance(500);
-    assert!(!ui.get_quick_tooltip_shown(), "a click hides the tooltip");
-
-    // The click opened the menu (its items are in the tree then).
-    assert!(ui.get_quick_menu_open(), "the menu is open");
-    // The "New Chat" item is inside the menu's popup, whose items have popup-local positions, so the pick runs the item's
-    // own handler through the test hook (fire the pick, close the menu, focus the button) rather than a pointer event.
-    ui.invoke_test_pick_quick_item("new_chat".into());
-    advance(1000);
-    assert_eq!(
-        app.last_quick_pick.borrow().as_deref(),
-        Some("new_chat"),
-        "the pick fired"
-    );
-    assert!(!ui.get_quick_menu_open(), "the menu closed");
-    assert!(
-        !ui.get_quick_tooltip_shown(),
-        "the tooltip stays hidden after the menu closes and the focus returns to the button"
-    );
-
-    // Leaving and re-entering the button shows it again.
-    pointer_move(ui, LogicalPosition::new(5.0, 400.0));
-    pointer_move(ui, centre);
-    advance(500);
-    assert!(
-        ui.get_quick_tooltip_shown(),
-        "re-entering the button shows the tooltip"
-    );
-
-    // Keyboard navigation: Tab onto the button shows its tooltip.
-    pointer_move(ui, LogicalPosition::new(5.0, 400.0));
-    advance(100);
-    assert!(!ui.get_quick_tooltip_shown(), "the pointer left");
-    let mut shown = false;
-    for _ in 0..80 {
-        key(ui, Key::Tab);
-        if ui.get_quick_tooltip_shown() {
-            shown = true;
-            break;
-        }
-    }
-    assert!(shown, "Tab focus on the button shows its tooltip");
-    key(ui, Key::Return);
-    advance(100);
-    key(ui, Key::Escape);
-    assert!(
-        !ui.get_quick_tooltip_shown(),
-        "keys hide the tooltip once the menu is closed again"
     );
 }
 

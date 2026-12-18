@@ -14,24 +14,8 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-
-// One issue of the Assigned card. `route` is the issue page the row opens.
-export struct HomeIssueRow {
-    route: string,
-    key: string,
-    summary: string,
-    state: string,
-    priority: string,
-    project: string,
-}
-
-// One canvas of the Recent canvases card. `route` is the canvas page the row opens; `updated` is the last update time.
-export struct HomeCanvasRow {
-    route: string,
-    title: string,
-    updated: string,
-}
 
 // The dashboard's state, set by areas/home/src/dashboard.rs. `assigned-count` is the number in the Assigned card's header
 // (`12`, or `50+` when the server has more than one request returns). Its events come back as the callbacks.
@@ -39,10 +23,15 @@ export global HomeState {
     in-out property <PageLoadState> assigned-state: PageLoadState.loading;
     in-out property <string> assigned-error;
     in-out property <string> assigned-count;
-    in-out property <[HomeIssueRow]> assigned-rows;
+    // The Assigned card and the Recent canvases card as table rows (the row ids are the routes the rows open).
+    in-out property <[TableColumn]> assigned-columns;
+    in-out property <[TableDataRow]> assigned-rows;
+    in-out property <[string]> assigned-ids;
     in-out property <PageLoadState> canvases-state: PageLoadState.loading;
     in-out property <string> canvases-error;
-    in-out property <[HomeCanvasRow]> canvases-rows;
+    in-out property <[TableColumn]> canvases-columns;
+    in-out property <[TableDataRow]> canvases-rows;
+    in-out property <[string]> canvases-ids;
     callback opened();
     callback retry-assigned();
     callback retry-canvases();
@@ -50,66 +39,6 @@ export global HomeState {
     callback open(string);
     // View all on the canvases card: the app opens the canvases list.
     callback view-all-canvases();
-}
-
-// One row of a card: a title line and a muted detail line. Enter and Space open it, like a click.
-component HomeRow inherits Rectangle {
-    in property <string> title;
-    in property <string> detail;
-    in property <string> accessible-name;
-    callback clicked();
-
-    height: Tokens.size-control-xl;
-    border-radius: Tokens.radius-control;
-    border-width: fs.has-focus ? Tokens.focus-width : 0px;
-    border-color: Tokens.focus-ring;
-    background: ta.has-hover ? Tokens.surface-hover : transparent;
-    accessible-role: button;
-    accessible-label: root.accessible-name;
-    accessible-action-default => {
-        root.clicked();
-    }
-
-    VerticalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-3;
-        alignment: center;
-
-        Text {
-            text: root.title;
-            color: Tokens.text-primary;
-            overflow: elide;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-        }
-        Text {
-            text: root.detail;
-            color: Tokens.text-muted;
-            overflow: elide;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-        }
-    }
-
-    fs := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if (event.text == Key.Return || event.text == Key.Space) {
-                root.clicked();
-                return accept;
-            }
-            return reject;
-        }
-    }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
 }
 
 export component HomePage inherits Rectangle {
@@ -181,12 +110,15 @@ export component HomePage inherits Rectangle {
                         if HomeState.assigned-state == PageLoadState.loaded : VerticalLayout {
                             spacing: Tokens.space-1;
 
-                            for issue in HomeState.assigned-rows : HomeRow {
-                                title: issue.summary;
-                                detail: issue.key + "  ·  " + issue.state + "  ·  " + issue.priority + "  ·  " + issue.project;
-                                accessible-name: issue.key + " " + issue.summary;
-                                clicked => {
-                                    HomeState.open(issue.route);
+                            // A press (or Enter) opens the issue in the same page tab.
+                            Table {
+                                min-height: 120px;
+                                vertical-stretch: 1;
+                                accessible-name: "Assigned to me";
+                                columns: HomeState.assigned-columns;
+                                rows: HomeState.assigned-rows;
+                                picked(index, shift, ctrl) => {
+                                    HomeState.open(HomeState.assigned-ids[index]);
                                 }
                             }
                         }
@@ -242,12 +174,15 @@ export component HomePage inherits Rectangle {
                         if HomeState.canvases-state == PageLoadState.loaded : VerticalLayout {
                             spacing: Tokens.space-1;
 
-                            for canvas in HomeState.canvases-rows : HomeRow {
-                                title: canvas.title;
-                                detail: "Updated " + canvas.updated;
-                                accessible-name: canvas.title;
-                                clicked => {
-                                    HomeState.open(canvas.route);
+                            // A press (or Enter) opens the canvas in the same page tab.
+                            Table {
+                                min-height: 120px;
+                                vertical-stretch: 1;
+                                accessible-name: "Recent canvases";
+                                columns: HomeState.canvases-columns;
+                                rows: HomeState.canvases-rows;
+                                picked(index, shift, ctrl) => {
+                                    HomeState.open(HomeState.canvases-ids[index]);
                                 }
                             }
                         }

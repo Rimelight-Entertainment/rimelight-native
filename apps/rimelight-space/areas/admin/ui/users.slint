@@ -19,21 +19,7 @@ import { Banner } from "@rimelight_ui/components/banner.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
 import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
-
-// One person in the list. `status` is "Active" or "Deactivated"; `roles` is the role names joined ("Admin, HR") or empty.
-export struct AdminUserRow {
-    id: string,
-    name: string,
-    email: string,
-    title: string,
-    department: string,
-    team: string,
-    status: string,
-    active: bool,
-    roles: string,
-    initials: string,
-    selected: bool,
-}
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // The users page's state, set by src/users.rs. The `d-*` drafts are the detail panel's selects and input; the
 // `add-*` fields are the add form's. Empty means "none" for the selects. The `created-*` fields are the "User added"
@@ -43,7 +29,10 @@ export global AdminUsersState {
     in-out property <string> error;
     // True when the caller does not hold the admin role. Nothing else is shown then.
     in-out property <bool> denied;
-    in-out property <[AdminUserRow]> rows;
+    // The people as table rows (name, email, title, department, team, status, roles), and the person id of each row.
+    in-out property <[TableColumn]> table-columns;
+    in-out property <[TableDataRow]> table-rows;
+    in-out property <[string]> table-ids;
     in-out property <bool> has-more;
     in-out property <bool> loading-more;
     // The search text (two-way with the search field).
@@ -260,102 +249,13 @@ export component AdminUsersPage inherits Rectangle {
                             }
                         }
 
-                        ScrollArea {
-                            aria-label: "People";
-
-                            VerticalLayout {
-                                spacing: Tokens.space-1;
-                                alignment: start;
-
-                                for row in AdminUsersState.rows : Rectangle {
-                                    height: 40px;
-                                    border-radius: Tokens.radius-r6;
-                                    background: row.selected ? Tokens.status-info-surface : (row-touch.has-hover ? Tokens.surface-raised : transparent);
-
-                                    row-touch := TouchArea {
-                                        accessible-role: button;
-                                        accessible-label: row.name + ", " + row.email;
-                                        clicked => {
-                                            AdminUsersState.select(row.id);
-                                        }
-                                    }
-                                    HorizontalLayout {
-                                        padding-left: Tokens.space-3;
-                                        padding-right: Tokens.space-3;
-                                        spacing: Tokens.space-3;
-
-                                        Text {
-                                            text: row.name;
-                                            horizontal-stretch: 2;
-                                            color: row.active ? Tokens.text-primary : Tokens.text-muted;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            font-family: Type.body-strong.family;
-                                            font-size: Type.body-strong.size;
-                                            font-weight: Type.body-strong.weight;
-                                        }
-                                        Text {
-                                            text: row.email;
-                                            horizontal-stretch: 2;
-                                            color: Tokens.text-muted;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            font-family: Type.caption.family;
-                                            font-size: Type.caption.size;
-                                            font-weight: Type.caption.weight;
-                                        }
-                                        Text {
-                                            text: row.title;
-                                            horizontal-stretch: 1;
-                                            color: Tokens.text-muted;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            font-family: Type.caption.family;
-                                            font-size: Type.caption.size;
-                                            font-weight: Type.caption.weight;
-                                        }
-                                        Text {
-                                            text: row.department;
-                                            horizontal-stretch: 1;
-                                            color: Tokens.text-muted;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            font-family: Type.caption.family;
-                                            font-size: Type.caption.size;
-                                            font-weight: Type.caption.weight;
-                                        }
-                                        Text {
-                                            text: row.team;
-                                            horizontal-stretch: 1;
-                                            color: Tokens.text-muted;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            font-family: Type.caption.family;
-                                            font-size: Type.caption.size;
-                                            font-weight: Type.caption.weight;
-                                        }
-                                        Text {
-                                            text: row.status;
-                                            horizontal-stretch: 1;
-                                            color: Tokens.text-muted;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            font-family: Type.caption.family;
-                                            font-size: Type.caption.size;
-                                            font-weight: Type.caption.weight;
-                                        }
-                                        Text {
-                                            text: row.roles;
-                                            horizontal-stretch: 1;
-                                            color: Tokens.text-muted;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            font-family: Type.caption.family;
-                                            font-size: Type.caption.size;
-                                            font-weight: Type.caption.weight;
-                                        }
-                                    }
-                                }
+                        // The people, one row each. A press selects the person (the detail panel opens).
+                        Table {
+                            accessible-name: "People";
+                            columns: AdminUsersState.table-columns;
+                            rows: AdminUsersState.table-rows;
+                            picked(index, shift, ctrl) => {
+                                AdminUsersState.select(AdminUsersState.table-ids[index]);
                             }
                         }
                     }

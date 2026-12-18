@@ -90,10 +90,14 @@ pub fn team_page_states_and_retry() {
     assert_eq!(view.lead_name, "Ana Lima");
     assert_eq!(view.lead_initials, "AL");
     assert_eq!(view.members, 2);
-    let members = ui.get_team_members();
+    let members = ui.get_team_member_rows();
     assert_eq!(members.row_count(), 2);
-    assert_eq!(members.row_data(1).expect("Ben").name, "Ben Brook");
-    assert_eq!(members.row_data(1).expect("Ben").title, "Developer");
+    let ben = members.row_data(1).expect("Ben");
+    let cells: Vec<String> = (0..ben.cells.row_count())
+        .map(|c| ben.cells.row_data(c).expect("cell").to_string())
+        .collect();
+    assert_eq!(cells, vec!["Ben Brook", "Developer"]);
+    assert_eq!(ui.get_team_member_ids().row_data(1).expect("id").as_str(), BEN);
 
     // Error (the server does not know the team), then Try again.
     app.team.deliver(

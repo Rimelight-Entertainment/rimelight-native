@@ -34,44 +34,6 @@ export global FormOptions {
     ];
 }
 
-// A modal dialog: the shared Modal (rimelight_ui), with a title in its ModalHeader and the body (@children) in its
-// ModalBody. Its open() and close() are the shared Modal's, so these dialogs follow the same rules as every other dialog in the apps.
-export component ModalDialog inherits Rectangle {
-    in property <string> title;
-    in property <Size> size: Size.lg;
-    in property <string> aria-label: UiStrings.modal-close;
-    out property <bool> is-open: dlg.is-open;
-    callback closed();
-
-    public function open() {
-        dlg.open();
-    }
-
-    public function close() {
-        dlg.close();
-    }
-
-    // Zero-sized in the page. The dialog it opens covers the window.
-    x: 0px;
-    y: 0px;
-    width: 0px;
-    height: 0px;
-
-    dlg := Modal {
-        size: root.size;
-        aria-label: root.aria-label;
-        closed => { root.closed(); }
-
-        ModalHeader {
-            title: root.title;
-        }
-
-        ModalBody {
-            @children
-        }
-    }
-}
-
 // One row of the licensing table.
 component CreditLine inherits HorizontalLayout {
     in property <string> name;
@@ -139,7 +101,8 @@ component CreditLine inherits HorizontalLayout {
 }
 
 // The About dialog. An installed copy can check for updates; the slot holds the app's own install actions.
-export component AboutModal inherits ModalDialog {
+export component AboutModal inherits Rectangle {
+
     in property <string> app-name: "Rimelight";
     in property <string> version: "";
     // The last update check's answer. Empty shows none.
@@ -152,9 +115,35 @@ export component AboutModal inherits ModalDialog {
     callback check-clicked();
     callback open-link(string);
 
-    title: "About";
-    aria-label: "Close About";
+    in property <string> title: "About";
+    in property <string> aria-label: "Close About";
 
+    // Zero-sized in the page. The dialog it opens covers the window.
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+    out property <bool> is-open: dlg.is-open;
+    callback closed();
+
+    public function open() {
+        dlg.open();
+    }
+
+    public function close() {
+        dlg.close();
+    }
+
+    dlg := Modal {
+        size: Size.lg;
+        aria-label: root.aria-label;
+        closed => { root.closed(); }
+
+        ModalHeader {
+            title: root.title;
+        }
+
+        ModalBody {
     ScrollView {
         height: min(620px, TooltipBounds.height - 200px);
         content-width: self.width;
@@ -208,20 +197,49 @@ export component AboutModal inherits ModalDialog {
             AboutSlint { height: 120px; }
         }
     }
-}
+
+        }
+    }}
 
 // The Give Feedback dialog: a kind and a message. Sending opens a new GitHub issue in the browser (the app's Rust side
 // builds the link). `status-code`: 0 nothing sent, 1 the issue page opened, 2 the browser could not be opened.
-export component FeedbackDialog inherits ModalDialog {
+export component FeedbackDialog inherits Rectangle {
+
     in-out property <string> kind: "idea";
     in-out property <string> message;
     in property <int> status-code: 0;
     in property <string> status-detail;
     callback submit(string, string);
 
-    title: @tr("Give Feedback");
-    aria-label: @tr("Close Give Feedback");
+    in property <string> title: @tr("Give Feedback");
+    in property <string> aria-label: @tr("Close Give Feedback");
 
+    // Zero-sized in the page. The dialog it opens covers the window.
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+    out property <bool> is-open: dlg.is-open;
+    callback closed();
+
+    public function open() {
+        dlg.open();
+    }
+
+    public function close() {
+        dlg.close();
+    }
+
+    dlg := Modal {
+        size: Size.lg;
+        aria-label: root.aria-label;
+        closed => { root.closed(); }
+
+        ModalHeader {
+            title: root.title;
+        }
+
+        ModalBody {
     VerticalLayout {
         spacing: Tokens.space-4;
 
@@ -271,20 +289,49 @@ export component FeedbackDialog inherits ModalDialog {
                 click => { root.submit(root.kind, root.message); }}
         }
     }
-}
+
+        }
+    }}
 
 // The Report Issue dialog: a title and the details. Sending opens a new GitHub issue labelled as a bug. `status-code` as
 // FeedbackDialog.
-export component ReportDialog inherits ModalDialog {
+export component ReportDialog inherits Rectangle {
+
     in-out property <string> title-text;
     in-out property <string> description;
     in property <int> status-code: 0;
     in property <string> status-detail;
     callback submit(string, string);
 
-    title: @tr("Report Issue");
-    aria-label: @tr("Close Report Issue");
+    in property <string> title: @tr("Report Issue");
+    in property <string> aria-label: @tr("Close Report Issue");
 
+    // Zero-sized in the page. The dialog it opens covers the window.
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+    out property <bool> is-open: dlg.is-open;
+    callback closed();
+
+    public function open() {
+        dlg.open();
+    }
+
+    public function close() {
+        dlg.close();
+    }
+
+    dlg := Modal {
+        size: Size.lg;
+        aria-label: root.aria-label;
+        closed => { root.closed(); }
+
+        ModalHeader {
+            title: root.title;
+        }
+
+        ModalBody {
     VerticalLayout {
         spacing: Tokens.space-4;
 
@@ -335,4 +382,6 @@ export component ReportDialog inherits ModalDialog {
                 click => { root.submit(root.title-text, root.description); }}
         }
     }
-}
+
+        }
+    }}

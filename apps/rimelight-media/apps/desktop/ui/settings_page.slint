@@ -8,10 +8,10 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { FieldGroup } from "@rimelight_ui/components/field-group.slint";
-import { ModalDialog } from "@rimelight_shell/about.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { KeyboardShortcutsSettings } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
-import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
+import { TooltipPlacement, Size } from "@rimelight_design/generated/enums.slint";
 import { Settings } from "state.slint";
 
 component Section inherits VerticalLayout {
@@ -35,11 +35,38 @@ component FolderRow inherits HorizontalLayout {
     Button { variant: ButtonVariant.outline; label: "Change"; click => { root.change(); }}
 }
 
-export component SettingsModal inherits ModalDialog {
-    title: "Settings";
-    aria-label: "Close Settings";
+export component SettingsModal inherits Rectangle {
+
+    in property <string> title: "Settings";
+    in property <string> aria-label: "Close Settings";
 
 
+    // Zero-sized in the page. The dialog it opens covers the window.
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+    out property <bool> is-open: dlg.is-open;
+    callback closed();
+
+    public function open() {
+        dlg.open();
+    }
+
+    public function close() {
+        dlg.close();
+    }
+
+    dlg := Modal {
+        size: Size.lg;
+        aria-label: root.aria-label;
+        closed => { root.closed(); }
+
+        ModalHeader {
+            title: root.title;
+        }
+
+        ModalBody {
     ScrollView {
         height: min(640px, TooltipBounds.height - 200px);
         content-width: self.width;
@@ -144,4 +171,6 @@ export component SettingsModal inherits ModalDialog {
             }
         }
     }
-}
+
+        }
+    }}

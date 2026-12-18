@@ -20,7 +20,7 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 /// window, and the `projects_glue` helpers (load state, select options, calendar days).
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectItem`, `MultiOption`,
-/// `CalendarDay`, `IssueRow`, `BoardChip`, `BoardItem`, `BoardLane`, `OverviewCountRow`, `OverviewAreaRow`, then the issue
+/// `CalendarDay`, `BoardChip`, `BoardItem`, `BoardLane`, `OverviewCountRow`, `OverviewAreaRow`, then the issue
 /// page's `AreaChip`, `IssueDetailView`, `IssueRef`, `LinkRow`, `CommentRow`, `WorkRow`, `AttachmentRow`, `AttachmentItem`
 /// and `ImageViewerItem`, and last the path of the app's clipboard function `fn(&AppWindow, &str, impl FnOnce(bool) + 'static)`
 /// (the issue page's copy link).
@@ -28,10 +28,10 @@ pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 macro_rules! wire_projects {
     (
         $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $MultiOption:ident, $CalendarDay:ident,
-        $IssueRow:ident, $BoardChip:ident, $BoardItem:ident, $BoardLane:ident, $OverviewCountRow:ident,
+        $BoardChip:ident, $BoardItem:ident, $BoardLane:ident, $OverviewCountRow:ident,
         $OverviewAreaRow:ident, $AreaChip:ident, $IssueDetailView:ident, $IssueRef:ident, $LinkRow:ident,
         $CommentRow:ident, $WorkRow:ident, $AttachmentRow:ident, $AttachmentItem:ident,
-        $ImageViewerItem:ident, $write_link:path $(,)?
+        $ImageViewerItem:ident, $TableColumn:ident, $TableDataRow:ident, $write_link:path $(,)?
     ) => {
         /// The helpers of the projects glue: load state, select options and the calendar's day model.
         pub mod projects_glue {
@@ -40,6 +40,7 @@ macro_rules! wire_projects {
             use super::*;
             $crate::space_page_kit::load_glue!($PageLoadState);
             $crate::space_page_kit::picker_glue!($SelectItem);
+            $crate::space_page_kit::table_glue!($TableColumn, $TableDataRow);
 
             /// The month's cells as the window's day model.
             pub fn days(
@@ -212,9 +213,22 @@ macro_rules! wire_projects {
                 };
                 self.set_overview_states(count_rows(v.states));
                 self.set_overview_priorities(count_rows(v.priorities));
-                let recent: Vec<$IssueRow> =
-                    v.recent.into_iter().map(|row| issue_row(row)).collect();
-                self.set_overview_recent(projects_glue::model(recent));
+                let recent = projects_glue::table(
+                    &[("Key", 88.0), ("Title", 300.0), ("State", 120.0), ("Updated", 104.0)],
+                    v.recent
+                        .into_iter()
+                        .map(|row| {
+                            (
+                                row.key.clone(),
+                                false,
+                                vec![row.key, row.summary, row.state, row.updated],
+                            )
+                        })
+                        .collect(),
+                );
+                self.set_overview_recent_columns(recent.columns);
+                self.set_overview_recent_rows(recent.rows);
+                self.set_overview_recent_ids(recent.ids);
                 match v.sprint {
                     Some(sprint) => {
                         self.set_overview_sprint_present(true);
@@ -253,18 +267,6 @@ macro_rules! wire_projects {
             }
         }
 
-        /// One issue row as the window draws it (the table and the overview's recent list share it).
-        fn issue_row(row: $crate::issues::IssueRowView) -> $IssueRow {
-            $IssueRow {
-                key: row.key.as_str().into(),
-                issue_type: row.issue_type.as_str().into(),
-                summary: row.summary.as_str().into(),
-                state: row.state.as_str().into(),
-                priority: row.priority.as_str().into(),
-                assignee: row.assignee.as_str().into(),
-                updated: row.updated.as_str().into(),
-            }
-        }
 
         impl $crate::issues::IssuesWindow for $AppWindow {
             fn query(&self) -> String {
@@ -302,8 +304,30 @@ macro_rules! wire_projects {
                 self.set_issues_sort_desc(desc);
             }
             fn show_rows(&self, rows: Vec<$crate::issues::IssueRowView>) {
-                let rows: Vec<$IssueRow> = rows.into_iter().map(|row| issue_row(row)).collect();
-                self.set_issues_rows(projects_glue::model(rows));
+                // The columns are the page's own (Key, Type, Title, State, Priority, Assignee, Updated), so only the
+                // rows and their route ids come from here.
+                let table = projects_glue::table(
+                    &[],
+                    rows.into_iter()
+                        .map(|row| {
+                            (
+                                row.key.clone(),
+                                false,
+                                vec![
+                                    row.key,
+                                    row.issue_type,
+                                    row.summary,
+                                    row.state,
+                                    row.priority,
+                                    row.assignee,
+                                    row.updated,
+                                ],
+                            )
+                        })
+                        .collect(),
+                );
+                self.set_issues_rows(table.rows);
+                self.set_issues_ids(table.ids);
             }
             fn show_board(&self, columns: Vec<$crate::issues::BoardColumnView>) {
                 let columns: Vec<$BoardLane> = columns

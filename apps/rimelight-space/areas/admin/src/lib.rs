@@ -72,7 +72,7 @@ pub trait AdminCompany {
 /// the generated window, and the `admin_glue` helpers (load state, select options, table rows and columns, models).
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectItem`, `TableColumn`,
-/// `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUserRow`, `AdminUsersState`, `AdminRolesState`, `RolePerson`,
+/// `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUsersState`, `AdminRolesState`, `RolePerson`,
 /// `AdminTypesTagsState`, `TypeRow` and `AreaRow`.
 ///
 /// The Company properties of [`AdminCompany`] (`employees-state`, `profile-state`, `teams-state`, `team-state`, `dept-state`
@@ -81,9 +81,9 @@ pub trait AdminCompany {
 macro_rules! wire_admin {
     (
         $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $TableColumn:ident, $TableDataRow:ident, $CalendarDay:ident,
-        $AdminRow:ident, $AdminOrgState:ident, $AdminUserRow:ident, $AdminUsersState:ident, $AdminRolesState:ident,
+        $AdminRow:ident, $AdminOrgState:ident, $AdminUsersState:ident, $AdminRolesState:ident,
         $RolePerson:ident, $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident,
-        $AdminMailInboxRow:ident, $AdminMailAliasRow:ident, $AdminMailTeamPick:ident, $AdminMailState:ident $(,)?
+        $AdminMailTeamPick:ident, $AdminMailState:ident $(,)?
     ) => {
         /// The generated-type helpers of the admin glue.
         pub mod admin_glue {
@@ -183,28 +183,29 @@ macro_rules! wire_admin {
             }
             fn show_inboxes(&self, rows: Vec<$crate::mail::InboxRowView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
-                g.set_inboxes(admin_glue::model(
+                // The inbox's kind, display name, owner or teams, and status are the summary (archived inboxes are
+                // listed with the same text; the table draws every row alike).
+                let table = admin_glue::table(
+                    &[("Address", 280.0), ("Summary", 420.0)],
                     rows.into_iter()
-                        .map(|r| $AdminMailInboxRow {
-                            id: r.id.into(),
-                            address: r.address.into(),
-                            summary: r.summary.into(),
-                            archived: r.archived,
-                        })
+                        .map(|r| (r.id, false, vec![r.address, r.summary]))
                         .collect(),
-                ));
+                );
+                g.set_inbox_columns(table.columns);
+                g.set_inbox_rows(table.rows);
+                g.set_inbox_ids(table.ids);
             }
             fn show_aliases(&self, rows: Vec<$crate::mail::AliasRowView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
-                g.set_aliases(admin_glue::model(
+                let table = admin_glue::table(
+                    &[("Address", 280.0), ("Delivers to", 420.0)],
                     rows.into_iter()
-                        .map(|r| $AdminMailAliasRow {
-                            id: r.id.into(),
-                            address: r.address.into(),
-                            target: r.target.into(),
-                        })
+                        .map(|r| (r.id, false, vec![r.address, r.target]))
                         .collect(),
-                ));
+                );
+                g.set_alias_columns(table.columns);
+                g.set_alias_rows(table.rows);
+                g.set_alias_ids(table.ids);
             }
             fn show_targets(&self, targets: Vec<$crate::space_page_kit::picker::Choice>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminMailState>(self);
@@ -415,23 +416,29 @@ macro_rules! wire_admin {
             }
             fn show_rows(&self, rows: Vec<$crate::users::UserRowView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);
-                g.set_rows(admin_glue::model(
+                let table = admin_glue::table(
+                    &[
+                        ("Name", 200.0),
+                        ("Email", 220.0),
+                        ("Title", 160.0),
+                        ("Department", 160.0),
+                        ("Team", 160.0),
+                        ("Status", 110.0),
+                        ("Roles", 160.0),
+                    ],
                     rows.into_iter()
-                        .map(|r| $AdminUserRow {
-                            id: r.id.into(),
-                            name: r.name.into(),
-                            email: r.email.into(),
-                            title: r.title.into(),
-                            department: r.department.into(),
-                            team: r.team.into(),
-                            status: r.status.into(),
-                            active: r.active,
-                            roles: r.roles.into(),
-                            initials: r.initials.into(),
-                            selected: r.selected,
+                        .map(|r| {
+                            (
+                                r.id,
+                                r.selected,
+                                vec![r.name, r.email, r.title, r.department, r.team, r.status, r.roles],
+                            )
                         })
                         .collect(),
-                ));
+                );
+                g.set_table_columns(table.columns);
+                g.set_table_rows(table.rows);
+                g.set_table_ids(table.ids);
             }
             fn show_options(&self, options: $crate::users::Options) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminUsersState>(self);

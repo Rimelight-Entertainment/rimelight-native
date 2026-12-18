@@ -71,21 +71,16 @@ pub fn issues_list_shows_rows_empty_and_error_states() {
     let rows = ui.get_issues_rows();
     assert_eq!(rows.row_count(), 2);
     let row = rows.row_data(0).expect("first row");
-    assert_eq!(row.key, "EMB-12");
-    assert_eq!(row.summary, "Crash on load");
-    assert_eq!(row.issue_type, "Bug");
-    assert_eq!(row.state, "Open");
-    assert_eq!(row.priority, "High");
-    assert_eq!(
-        row.assignee, "",
-        "nobody assigned is an empty initials cell"
-    );
+    // The cells, in column order: Key, Type, Title, State, Priority, Assignee, Updated.
+    let cells: Vec<String> = (0..row.cells.row_count())
+        .map(|c| row.cells.row_data(c).expect("cell").to_string())
+        .collect();
+    assert_eq!(&cells[..4], ["EMB-12", "Bug", "Crash on load", "Open"]);
+    assert_eq!(cells[4], "High");
+    assert_eq!(cells[5], "", "nobody assigned is an empty initials cell");
     // updated_at is 0 (decades ago), so the Updated cell is a relative age whatever the clock says.
-    assert!(
-        row.updated.ends_with(" ago"),
-        "the Updated cell is relative: {}",
-        row.updated
-    );
+    assert!(cells[6].ends_with(" ago"), "the Updated cell is relative: {}", cells[6]);
+    assert_eq!(ui.get_issues_ids().row_data(0).expect("id").as_str(), "EMB-12");
     assert!(ui.get_issues_has_more(), "a cursor means Load more");
 
     // Load more appends the next page.

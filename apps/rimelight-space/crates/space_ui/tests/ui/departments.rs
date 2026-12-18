@@ -162,18 +162,20 @@ pub fn departments_arrows_and_selection_show_head_and_teams() {
     assert_eq!(view.head_id, ANA);
     assert_eq!(view.head_name, "Ana Lima");
     assert_eq!(view.members, 9);
-    assert_eq!(view.teams.row_count(), 1);
-    let team = view.teams.row_data(0).expect("team");
-    assert_eq!(team.name, "Gameplay");
-    assert_eq!(team.department, "Engineering");
-    assert_eq!(team.lead_name, "Ana Lima");
+    assert_eq!(view.team_rows.row_count(), 1);
+    let team = view.team_rows.row_data(0).expect("team");
+    let cells: Vec<String> = (0..team.cells.row_count())
+        .map(|c| team.cells.row_data(c).expect("cell").to_string())
+        .collect();
+    assert_eq!(cells, vec!["Gameplay", "3 members"]);
+    assert_eq!(view.team_ids.row_data(0).expect("id").as_str(), TEAM);
     assert_eq!(app.departments.selected(), ENG);
 
     // Art has no head and no teams.
     ui.invoke_dept_select(ART.into());
     let view = ui.get_dept_view();
     assert_eq!(view.head_id, "", "no head");
-    assert_eq!(view.teams.row_count(), 0);
+    assert_eq!(view.team_rows.row_count(), 0);
 }
 
 pub fn departments_team_and_head_rows_open_their_pages() {

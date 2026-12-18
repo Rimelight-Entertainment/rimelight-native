@@ -18,21 +18,7 @@ import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Modal, ModalHeader, ModalBody, Confirm } from "@rimelight_ui/components/modal.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
-
-// One inbox row. `summary` is the kind, display name, owner or teams, and status.
-export struct AdminMailInboxRow {
-    id: string,
-    address: string,
-    summary: string,
-    archived: bool,
-}
-
-// One alias row: its address and the address of the inbox it delivers into.
-export struct AdminMailAliasRow {
-    id: string,
-    address: string,
-    target: string,
-}
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // One team checkbox of the inbox dialogs.
 export struct AdminMailTeamPick {
@@ -48,8 +34,13 @@ export global AdminMailState {
     in-out property <string> error;
     // True when the caller is not an admin. Nothing else is shown then.
     in-out property <bool> denied;
-    in-out property <[AdminMailInboxRow]> inboxes;
-    in-out property <[AdminMailAliasRow]> aliases;
+    // The inboxes and the aliases as table rows, with the id of each row (the tables' picks use them).
+    in-out property <[TableColumn]> inbox-columns;
+    in-out property <[TableDataRow]> inbox-rows;
+    in-out property <[string]> inbox-ids;
+    in-out property <[TableColumn]> alias-columns;
+    in-out property <[TableDataRow]> alias-rows;
+    in-out property <[string]> alias-ids;
     in-out property <[SelectItem]> targets;
     in-out property <[AdminMailTeamPick]> team-picks;
     in-out property <bool> saving;
@@ -176,48 +167,24 @@ export component AdminMailPage inherits Rectangle {
                                 AdminMailState.new-inbox();
                             }}
                     }
-                    if AdminMailState.inboxes.length == 0 : Text {
+                    // The inboxes, one row each. A press opens the inbox.
+                    Table {
+                        min-height: 120px;
+                        vertical-stretch: 1;
+                        accessible-name: "Inboxes";
+                        columns: AdminMailState.inbox-columns;
+                        rows: AdminMailState.inbox-rows;
+                        picked(index, shift, ctrl) => {
+                            AdminMailState.pick-inbox(AdminMailState.inbox-ids[index]);
+                        }
+                    }
+                    if AdminMailState.inbox-ids.length == 0 : Text {
                         text: "No inboxes yet. Create a shared inbox, or add a person and their inbox is made for them.";
                         wrap: word-wrap;
                         color: Tokens.text-muted;
                         font-family: Type.caption.family;
                         font-size: Type.caption.size;
                         font-weight: Type.caption.weight;
-                    }
-                    for inbox in AdminMailState.inboxes : Rectangle {
-                        height: 52px;
-                        border-radius: Tokens.radius-r6;
-                        background: inbox-touch.has-hover ? Tokens.surface-raised : transparent;
-
-                        inbox-touch := TouchArea {
-                            accessible-role: button;
-                            accessible-label: inbox.address + ", " + inbox.summary;
-                            clicked => {
-                                AdminMailState.pick-inbox(inbox.id);
-                            }
-                        }
-                        VerticalLayout {
-                            padding-left: Tokens.space-3;
-                            padding-right: Tokens.space-3;
-                            alignment: center;
-
-                            Text {
-                                text: inbox.address;
-                                overflow: elide;
-                                color: inbox.archived ? Tokens.text-muted : Tokens.text-primary;
-                                font-family: Type.body-strong.family;
-                                font-size: Type.body-strong.size;
-                                font-weight: Type.body-strong.weight;
-                            }
-                            Text {
-                                text: inbox.summary;
-                                overflow: elide;
-                                color: Tokens.text-muted;
-                                font-family: Type.caption.family;
-                                font-size: Type.caption.size;
-                                font-weight: Type.caption.weight;
-                            }
-                        }
                     }
                 }
 
@@ -242,46 +209,22 @@ export component AdminMailPage inherits Rectangle {
                                 AdminMailState.new-alias();
                             }}
                     }
-                    if AdminMailState.aliases.length == 0 : Text {
+                    if AdminMailState.alias-ids.length == 0 : Text {
                         text: "No aliases yet.";
                         color: Tokens.text-muted;
                         font-family: Type.caption.family;
                         font-size: Type.caption.size;
                         font-weight: Type.caption.weight;
                     }
-                    for alias in AdminMailState.aliases : Rectangle {
-                        height: 52px;
-                        border-radius: Tokens.radius-r6;
-                        background: alias-touch.has-hover ? Tokens.surface-raised : transparent;
-
-                        alias-touch := TouchArea {
-                            accessible-role: button;
-                            accessible-label: alias.address + " delivers to " + alias.target;
-                            clicked => {
-                                AdminMailState.pick-alias(alias.id);
-                            }
-                        }
-                        VerticalLayout {
-                            padding-left: Tokens.space-3;
-                            padding-right: Tokens.space-3;
-                            alignment: center;
-
-                            Text {
-                                text: alias.address;
-                                overflow: elide;
-                                color: Tokens.text-primary;
-                                font-family: Type.body-strong.family;
-                                font-size: Type.body-strong.size;
-                                font-weight: Type.body-strong.weight;
-                            }
-                            Text {
-                                text: "Delivers to " + alias.target;
-                                overflow: elide;
-                                color: Tokens.text-muted;
-                                font-family: Type.caption.family;
-                                font-size: Type.caption.size;
-                                font-weight: Type.caption.weight;
-                            }
+                    // The aliases, one row each. A press opens the alias's dialog.
+                    Table {
+                        min-height: 120px;
+                        vertical-stretch: 1;
+                        accessible-name: "Aliases";
+                        columns: AdminMailState.alias-columns;
+                        rows: AdminMailState.alias-rows;
+                        picked(index, shift, ctrl) => {
+                            AdminMailState.pick-alias(AdminMailState.alias-ids[index]);
                         }
                     }
                 }

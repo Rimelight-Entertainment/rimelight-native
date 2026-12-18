@@ -21,6 +21,7 @@ import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { ChoiceItem, ListRowItem } from "types.slint";
+import { List, ListRow } from "@rimelight_ui/components/list.slint";
 
 // The scope home's state and callbacks. `reload` is set by Rust after a change; `navigate-requested` is in the app shell.
 export global ContentHomeState {
@@ -45,7 +46,7 @@ export global ContentHomeState {
     in-out property <[SelectItem]> new-templates;
     in-out property <string> new-error;
     in-out property <string> move-page;
-    in-out property <[string]> move-labels;
+    in-out property <[ListRow]> move-rows;
     // The collection picked in the New page dialog (its value), set by the collection buttons.
     in-out property <string> new-picked;
     // The tree view: available (Wiki and Docs, Published, Active), and on. Rust sets both.
@@ -56,6 +57,7 @@ export global ContentHomeState {
     // The Move under dialog: the page moved (empty when closed) and the choices (the top level first, empty value).
     in-out property <string> move-under-page;
     in-out property <[ChoiceItem]> move-under-choices;
+    in-out property <[ListRow]> move-under-rows;
 
     callback reload();
     callback retry();
@@ -456,17 +458,15 @@ export component ContentHomePage inherits Rectangle {
         ModalBody {
             VerticalLayout {
                 spacing: 2px;
-                if ContentHomeState.move-labels.length == 0 : Text { text: "Loading places…"; color: Tokens.text-muted; }
-                for label[i] in ContentHomeState.move-labels : Rectangle {
-                    height: 34px;
-                    border-radius: Tokens.radius-control;
-                    background: move-touch.has-hover ? Tokens.surface-hover : transparent;
-                    Text { x: 10px; text: label; vertical-alignment: center; color: Tokens.text-primary; }
-                    move-touch := TouchArea {
-                        clicked => {
-                            ContentHomeState.row-move(ContentHomeState.move-page, i);
-                            ContentHomeState.move-page = "";
-                        }
+                if ContentHomeState.move-rows.length == 0 : Text { text: "Loading places…"; color: Tokens.text-muted; }
+                // The pages to move to. A press moves the page (the picks are the list's rows).
+                List {
+                    height: min(320px, ContentHomeState.move-rows.length * 34px + 4px);
+                    accessible-name: "Move to";
+                    rows: ContentHomeState.move-rows;
+                    picked(row, shift, ctrl) => {
+                        ContentHomeState.row-move(ContentHomeState.move-page, row);
+                        ContentHomeState.move-page = "";
                     }
                 }
             }
@@ -488,26 +488,13 @@ export component ContentHomePage inherits Rectangle {
 
         ModalBody {
         if ContentHomeState.move-under-choices.length == 0 : Text { text: "Loading pages…"; color: Tokens.text-muted; }
-        if ContentHomeState.move-under-choices.length > 0 : ScrollView {
-            height: min(320px, under-list.preferred-height);
-            horizontal-scrollbar-policy: always-off;
-            content-height: under-list.preferred-height;
-
-            under-list := VerticalLayout {
-                width: parent.width;
-                spacing: 2px;
-                for choice in ContentHomeState.move-under-choices : Rectangle {
-                    height: 34px;
-                    border-radius: Tokens.radius-control;
-                    background: under-touch.has-hover ? Tokens.surface-hover : transparent;
-                    Text { x: 10px; text: choice.label; vertical-alignment: center; color: Tokens.text-primary; }
-                    under-touch := TouchArea {
-                        clicked => {
-                            ContentHomeState.row-move-under(ContentHomeState.move-under-page, choice.value);
-                            ContentHomeState.move-under-page = "";
-                        }
-                    }
-                }
+        if ContentHomeState.move-under-choices.length > 0 : List {
+            height: min(320px, ContentHomeState.move-under-rows.length * 34px + 4px);
+            accessible-name: "Move under";
+            rows: ContentHomeState.move-under-rows;
+            picked(row, shift, ctrl) => {
+                ContentHomeState.row-move-under(ContentHomeState.move-under-page, ContentHomeState.move-under-choices[row].value);
+                ContentHomeState.move-under-page = "";
             }
         }
         }

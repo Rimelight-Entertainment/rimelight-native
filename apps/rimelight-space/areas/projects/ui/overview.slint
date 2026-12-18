@@ -13,7 +13,7 @@ import { Type } from "@rimelight_ui/typography.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
-import { IssueRow } from "@space_area_projects/issues.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // One line of a count list. `fraction` is the share of the total, 0 to 1, for the bar.
 export struct OverviewCountRow {
@@ -71,58 +71,6 @@ component CountBars inherits VerticalLayout {
     }
 }
 
-// One recent issue: its key, summary, state and the time since it changed. The row opens the issue.
-component RecentIssue inherits TouchArea {
-    in property <IssueRow> issue;
-    callback picked(string);
-
-    accessible-role: button;
-    accessible-label: root.issue.key + " " + root.issue.summary;
-    clicked => {
-        root.picked(root.issue.key);
-    }
-
-    HorizontalLayout {
-        padding-top: Tokens.space-2;
-        padding-bottom: Tokens.space-2;
-        spacing: Tokens.space-3;
-
-        Text {
-            width: 88px;
-            text: root.issue.key;
-            color: Tokens.text-muted;
-            overflow: elide;
-            font-family: Type.code.family;
-            font-size: Type.code.size;
-            font-weight: Type.code.weight;
-        }
-        Text {
-            horizontal-stretch: 1;
-            text: root.issue.summary;
-            color: Tokens.text-primary;
-            overflow: elide;
-            font-family: Type.body.family;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-        }
-        Text {
-            text: root.issue.state;
-            color: Tokens.text-muted;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-        }
-        Text {
-            width: 96px;
-            text: root.issue.updated;
-            color: Tokens.text-muted;
-            horizontal-alignment: right;
-            font-family: Type.caption.family;
-            font-size: Type.caption.size;
-            font-weight: Type.caption.weight;
-        }
-    }
-}
 
 export component OverviewPage inherits Rectangle {
     // The route of the page (`/p/:key`). The page reports `opened` for it.
@@ -143,7 +91,9 @@ export component OverviewPage inherits Rectangle {
     in property <[OverviewCountRow]> states;
     in property <[OverviewCountRow]> priorities;
     // The most recently updated issues.
-    in property <[IssueRow]> recent;
+    in property <[TableColumn]> recent-columns;
+    in property <[TableDataRow]> recent-rows;
+    in property <[string]> recent-ids;
     // The current sprint. Without one, the card says so.
     in property <bool> sprint-present;
     in property <string> sprint-name;
@@ -362,17 +312,21 @@ export component OverviewPage inherits Rectangle {
                         title: "Recent issues";
                         VerticalLayout {
                             spacing: Tokens.space-1;
-                            if root.recent.length == 0 : Text {
+                            if root.recent-ids.length == 0 : Text {
                                 text: "No issues yet.";
                                 color: Tokens.text-muted;
                                 font-family: Type.body.family;
                                 font-size: Type.body.size;
                                 font-weight: Type.body.weight;
                             }
-                            for issue in root.recent : RecentIssue {
-                                issue: issue;
-                                picked(key) => {
-                                    root.open-issue(key);
+                            // The recent issues, one row each. A press opens the issue.
+                            Table {
+                                min-height: 120px;
+                                accessible-name: "Recent issues";
+                                columns: root.recent-columns;
+                                rows: root.recent-rows;
+                                picked(row, shift, ctrl) => {
+                                    root.open-issue(root.recent-ids[row]);
                                 }
                             }
                         }

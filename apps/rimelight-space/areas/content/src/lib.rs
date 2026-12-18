@@ -53,7 +53,7 @@ macro_rules! wire_content {
         $AppWindow:ident, $PageLoadState:ident, $HomeState:ident, $PageState:ident, $CollectionsState:ident,
         $ReviewsState:ident, $TableDataRow:ident, $ListRowItem:ident, $MultiOption:ident, $ChoiceItem:ident,
         $SelectItem:ident, $PageHeaderItem:ident, $CollectionRowItem:ident, $FieldRowItem:ident,
-        $ReviewRowItem:ident, $PropertyItem:ident, $Icons:ident, $IconOption:ident, $copy:path $(,)?
+        $ReviewRowItem:ident, $PropertyItem:ident, $Icons:ident, $IconOption:ident, $ListRow:ident, $copy:path $(,)?
     ) => {
         /// The conversions and the load-state helper of the content glue (expanded in the app crate).
         pub mod content_glue {
@@ -64,6 +64,16 @@ macro_rules! wire_content {
             };
 
             $crate::space_page_kit::load_glue!($PageLoadState);
+
+            /// The labels as the shared List's rows (none selected).
+            pub fn list_rows(values: Vec<String>) -> ModelRc<$ListRow> {
+                ModelRc::new(VecModel::from(
+                    values
+                        .into_iter()
+                        .map(|label| $ListRow { label: label.into(), selected: false })
+                        .collect::<Vec<_>>(),
+                ))
+            }
 
             pub fn strings(values: Vec<String>) -> ModelRc<SharedString> {
                 ModelRc::new(VecModel::from(
@@ -177,7 +187,9 @@ macro_rules! wire_content {
                 fn show_move_under(&self, page_id: &str, choices: Vec<(String, String)>) {
                     let g = ComponentHandle::global::<$HomeState>(self);
                     g.set_move_under_page(page_id.into());
+                    let labels: Vec<String> = choices.iter().map(|(_, label)| label.clone()).collect();
                     g.set_move_under_choices(content_glue::choices(choices));
+                    g.set_move_under_rows(content_glue::list_rows(labels));
                 }
                 fn on_view(&self, f: impl Fn(i32) + 'static) {
                     ComponentHandle::global::<$HomeState>(self).on_view_picked(move |i| f(i));
@@ -229,7 +241,7 @@ macro_rules! wire_content {
                 fn show_move_dialog(&self, page_id: &str, labels: Vec<String>) {
                     let g = ComponentHandle::global::<$HomeState>(self);
                     g.set_move_page(page_id.into());
-                    g.set_move_labels(content_glue::strings(labels));
+                    g.set_move_rows(content_glue::list_rows(labels));
                 }
                 fn user_id(&self) -> String {
                     self.get_user_id().to_string()
@@ -565,7 +577,7 @@ macro_rules! wire_content {
                 fn show_move(&self, open: bool, labels: Vec<String>) {
                     let g = ComponentHandle::global::<$PageState>(self);
                     g.set_move_open(open);
-                    g.set_move_labels(content_glue::strings(labels));
+                    g.set_move_rows(content_glue::list_rows(labels));
                 }
                 fn on_slug_changed(&self, f: impl Fn(String) + 'static) {
                     ComponentHandle::global::<$PageState>(self)

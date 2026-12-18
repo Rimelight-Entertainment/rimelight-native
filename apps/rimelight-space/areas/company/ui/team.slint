@@ -9,7 +9,8 @@ import { Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
-import { EmployeeRow } from "employees.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 
 // The team as the page shows it. Empty strings mean "not set". `members` counts the people in the team.
 export struct TeamView {
@@ -29,7 +30,9 @@ export component TeamPage inherits Rectangle {
     // The route this page shows. The window sets it to the tab's route.
     in property <string> route;
     in property <TeamView> view;
-    in property <[EmployeeRow]> members;
+    in property <[TableColumn]> member-columns;
+    in property <[TableDataRow]> member-rows;
+    in property <[string]> member-ids;
 
     callback opened(string);
     callback retry();
@@ -102,37 +105,20 @@ export component TeamPage inherits Rectangle {
                             font-size: Type.caption.size;
                             font-weight: Type.caption.weight;
                         }
-                        if root.view.lead-id != "" : Rectangle {
-                            width: lead-row.preferred-width;
-                            height: 32px;
-                            border-radius: Tokens.radius-r6;
-                            background: lead-touch.has-hover ? Tokens.surface-raised : transparent;
+                        if root.view.lead-id != "" : HorizontalLayout {
+                            spacing: Tokens.space-2;
+                            alignment: start;
 
-                            lead-touch := TouchArea {
-                                accessible-role: button;
-                                accessible-label: "Open " + root.view.lead-name;
-                                clicked => {
-                                    root.open-person(root.view.lead-id);
-                                }
+                            Avatar {
+                                alt: root.view.lead-name;
+                                text: root.view.lead-initials;
+                                src: root.view.lead-avatar;
+                                size: Size.sm;
                             }
-                            lead-row := HorizontalLayout {
-                                spacing: Tokens.space-2;
-                                alignment: start;
-
-                                Avatar {
-                                    alt: root.view.lead-name;
-                                    text: root.view.lead-initials;
-                                    src: root.view.lead-avatar;
-                                    size: Size.sm;
-                                }
-                                Text {
-                                    text: root.view.lead-name;
-                                    color: Tokens.text-primary;
-                                    vertical-alignment: center;
-                                    font-family: Type.body.family;
-                                    font-size: Type.body.size;
-                                    font-weight: Type.body.weight;
-                                }
+                            Link {
+                                label: root.view.lead-name;
+                                aria-label: "Open " + root.view.lead-name;
+                                click => { root.open-person(root.view.lead-id); }
                             }
                         }
                         if root.view.lead-id == "" : Text {
@@ -157,7 +143,7 @@ export component TeamPage inherits Rectangle {
                     spacing: Tokens.space-1;
                     alignment: start;
 
-                    if root.members.length == 0 : Text {
+                    if root.member-ids.length == 0 : Text {
                         text: "No one is in this team yet.";
                         color: Tokens.text-muted;
                         font-family: Type.body.family;
@@ -165,51 +151,15 @@ export component TeamPage inherits Rectangle {
                         font-weight: Type.body.weight;
                     }
 
-                    for member in root.members : Rectangle {
-                        height: 56px;
-                        border-radius: Tokens.radius-r6;
-                        background: member-touch.has-hover ? Tokens.surface-raised : transparent;
-
-                        member-touch := TouchArea {
-                            accessible-role: button;
-                            accessible-label: member.name;
-                            clicked => {
-                                root.open-person(member.id);
-                            }
-                        }
-
-                        HorizontalLayout {
-                            padding-left: Tokens.space-3;
-                            padding-right: Tokens.space-3;
-                            spacing: Tokens.space-3;
-                            alignment: start;
-
-                            Avatar {
-                                alt: member.name;
-                                text: member.initials;
-                                src: member.avatar;
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: Tokens.space-1;
-
-                                Text {
-                                    text: member.name;
-                                    color: Tokens.text-primary;
-                                    overflow: elide;
-                                    font-family: Type.body-strong.family;
-                                    font-size: Type.body-strong.size;
-                                    font-weight: Type.body-strong.weight;
-                                }
-                                Text {
-                                    text: member.title != "" ? member.title : "No title";
-                                    color: Tokens.text-muted;
-                                    overflow: elide;
-                                    font-family: Type.caption.family;
-                                    font-size: Type.caption.size;
-                                    font-weight: Type.caption.weight;
-                                }
-                            }
+                    // The members, one row each. A press opens the person.
+                    Table {
+                        min-height: 120px;
+                        vertical-stretch: 1;
+                        accessible-name: "Members";
+                        columns: root.member-columns;
+                        rows: root.member-rows;
+                        picked(index, shift, ctrl) => {
+                            root.open-person(root.member-ids[index]);
                         }
                     }
                 }

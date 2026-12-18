@@ -12,8 +12,8 @@ import { Size } from "@rimelight_design/generated/enums.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
 import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
-import { TeamRow } from "teams.slint";
 
 // The selected department: its head (empty id when none) and its teams. An empty `id` means nothing is selected.
 export struct DeptView {
@@ -24,7 +24,9 @@ export struct DeptView {
     head-initials: string,
     head-avatar: image,
     members: int,
-    teams: [TeamRow],
+    team-columns: [TableColumn],
+    team-rows: [TableDataRow],
+    team-ids: [string],
     // Whether the department has child departments, and whether they are listed.
     expandable: bool,
     expanded: bool,
@@ -129,39 +131,21 @@ export component DepartmentsPage inherits Rectangle {
                     font-size: Type.caption.size;
                     font-weight: Type.caption.weight;
                 }
-                if root.view.head-id != "" : Rectangle {
-                    height: 40px;
-                    width: 260px;
-                    border-radius: Tokens.radius-r6;
-                    background: head-touch.has-hover ? Tokens.surface-raised : transparent;
+                // The head: an avatar and a link to the person.
+                if root.view.head-id != "" : HorizontalLayout {
+                    spacing: Tokens.space-2;
+                    alignment: start;
 
-                    head-touch := TouchArea {
-                        accessible-role: button;
-                        accessible-label: "Open " + root.view.head-name;
-                        clicked => {
-                            root.open-person(root.view.head-id);
-                        }
+                    Avatar {
+                        alt: root.view.head-name;
+                        text: root.view.head-initials;
+                        src: root.view.head-avatar;
+                        size: Size.sm;
                     }
-                    HorizontalLayout {
-                        padding-left: Tokens.space-2;
-                        spacing: Tokens.space-2;
-                        alignment: start;
-
-                        Avatar {
-                            alt: root.view.head-name;
-                            text: root.view.head-initials;
-                            src: root.view.head-avatar;
-                            size: Size.sm;
-                        }
-                        Text {
-                            text: root.view.head-name;
-                            color: Tokens.text-primary;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            font-family: Type.body.family;
-                            font-size: Type.body.size;
-                            font-weight: Type.body.weight;
-                        }
+                    Link {
+                        label: root.view.head-name;
+                        aria-label: "Open " + root.view.head-name;
+                        click => { root.open-person(root.view.head-id); }
                     }
                 }
                 if root.view.expandable : Button {
@@ -184,48 +168,21 @@ export component DepartmentsPage inherits Rectangle {
                     font-size: Type.caption.size;
                     font-weight: Type.caption.weight;
                 }
-                if root.view.teams.length == 0 : Text {
+                if root.view.team-ids.length == 0 : Text {
                     text: "No teams in this department yet.";
                     color: Tokens.text-muted;
                     font-family: Type.body.family;
                     font-size: Type.body.size;
                     font-weight: Type.body.weight;
                 }
-                for team in root.view.teams : Rectangle {
-                    height: 48px;
-                    border-radius: Tokens.radius-r6;
-                    background: team-touch.has-hover ? Tokens.surface-raised : transparent;
-
-                    team-touch := TouchArea {
-                        accessible-role: button;
-                        accessible-label: team.name;
-                        clicked => {
-                            root.open-team(team.id);
-                        }
-                    }
-                    HorizontalLayout {
-                        padding-left: Tokens.space-3;
-                        padding-right: Tokens.space-3;
-                        spacing: Tokens.space-3;
-
-                        Text {
-                            text: team.name;
-                            color: Tokens.text-primary;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            font-family: Type.body-strong.family;
-                            font-size: Type.body-strong.size;
-                            font-weight: Type.body-strong.weight;
-                        }
-                        Text {
-                            text: "\{team.members} members";
-                            color: Tokens.text-muted;
-                            vertical-alignment: center;
-                            font-family: Type.caption.family;
-                            font-size: Type.caption.size;
-                            font-weight: Type.caption.weight;
-                        }
+                // The teams, one row each. A press opens the team.
+                Table {
+                    min-height: 96px;
+                    accessible-name: "Teams";
+                    columns: root.view.team-columns;
+                    rows: root.view.team-rows;
+                    picked(index, shift, ctrl) => {
+                        root.open-team(root.view.team-ids[index]);
                     }
                 }
             }

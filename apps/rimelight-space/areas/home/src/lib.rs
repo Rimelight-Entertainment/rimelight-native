@@ -19,21 +19,22 @@ pub mod mail;
 pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
 
 /// Expands, in the app crate, the home window glue: the [`dashboard::HomeWindow`] implementation for the generated window, and
-/// the `home_glue` module of load-state helpers it uses.
+/// the `home_glue` module of load-state and table helpers it uses.
 ///
-/// The arguments are the generated types, in this order: the window, `PageLoadState`, `HomeState`, `HomeIssueRow` and
-/// `HomeCanvasRow`.
+/// The arguments are the generated types, in this order: the window, `PageLoadState`, `HomeState`, `TableColumn` and
+/// `TableDataRow`.
 #[macro_export]
 macro_rules! wire_home {
     (
-        $AppWindow:ident, $PageLoadState:ident, $HomeState:ident, $HomeIssueRow:ident, $HomeCanvasRow:ident $(,)?
+        $AppWindow:ident, $PageLoadState:ident, $HomeState:ident, $TableColumn:ident, $TableDataRow:ident $(,)?
     ) => {
-        /// The load-state helper of the home glue (expanded in the app crate).
+        /// The load-state and table helpers of the home glue (expanded in the app crate).
         pub mod home_glue {
             // The generated types named by the macro arguments live in the parent module.
             #[allow(unused_imports)]
             use super::*;
             $crate::space_page_kit::load_glue!($PageLoadState);
+            $crate::space_page_kit::table_glue!($TableColumn, $TableDataRow);
         }
 
         impl $crate::dashboard::HomeWindow for $AppWindow {
@@ -46,23 +47,29 @@ macro_rules! wire_home {
             ) {
                 let g =
                     $crate::space_page_kit::__slint::ComponentHandle::global::<$HomeState>(self);
-                let rows: Vec<$HomeIssueRow> = rows
-                    .iter()
-                    .map(|r| $HomeIssueRow {
-                        route: r.route.as_str().into(),
-                        key: r.key.as_str().into(),
-                        summary: r.summary.as_str().into(),
-                        state: r.state.as_str().into(),
-                        priority: r.priority.as_str().into(),
-                        project: r.project.as_str().into(),
-                    })
-                    .collect();
+                let table = home_glue::table(
+                    &[("Issue", 320.0), ("State", 120.0), ("Priority", 120.0), ("Project", 160.0)],
+                    rows.iter()
+                        .map(|r| {
+                            (
+                                r.route.clone(),
+                                false,
+                                vec![
+                                    format!("{}  {}", r.key, r.summary),
+                                    r.state.clone(),
+                                    r.priority.clone(),
+                                    r.project.clone(),
+                                ],
+                            )
+                        })
+                        .collect(),
+                );
                 g.set_assigned_state(home_glue::load_state(state));
                 g.set_assigned_error(error.into());
                 g.set_assigned_count(count.into());
-                g.set_assigned_rows($crate::space_page_kit::__slint::ModelRc::new(
-                    $crate::space_page_kit::__slint::VecModel::from(rows),
-                ));
+                g.set_assigned_columns(table.columns);
+                g.set_assigned_rows(table.rows);
+                g.set_assigned_ids(table.ids);
             }
             fn show_canvases(
                 &self,
@@ -72,19 +79,17 @@ macro_rules! wire_home {
             ) {
                 let g =
                     $crate::space_page_kit::__slint::ComponentHandle::global::<$HomeState>(self);
-                let rows: Vec<$HomeCanvasRow> = rows
-                    .iter()
-                    .map(|r| $HomeCanvasRow {
-                        route: r.route.as_str().into(),
-                        title: r.title.as_str().into(),
-                        updated: r.updated.as_str().into(),
-                    })
-                    .collect();
+                let table = home_glue::table(
+                    &[("Canvas", 320.0), ("Updated", 200.0)],
+                    rows.iter()
+                        .map(|r| (r.route.clone(), false, vec![r.title.clone(), r.updated.clone()]))
+                        .collect(),
+                );
                 g.set_canvases_state(home_glue::load_state(state));
                 g.set_canvases_error(error.into());
-                g.set_canvases_rows($crate::space_page_kit::__slint::ModelRc::new(
-                    $crate::space_page_kit::__slint::VecModel::from(rows),
-                ));
+                g.set_canvases_columns(table.columns);
+                g.set_canvases_rows(table.rows);
+                g.set_canvases_ids(table.ids);
             }
             fn on_opened(&self, f: impl Fn() + 'static) {
                 let g =

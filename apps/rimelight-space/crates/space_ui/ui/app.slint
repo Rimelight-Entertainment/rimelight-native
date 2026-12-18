@@ -27,7 +27,7 @@ import { ContextMenu } from "@rimelight_ui/components/menu.slint";
 import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { MenuItemKind, CheckState, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
-import { AboutModal, FeedbackDialog, ReportDialog, ModalDialog } from "@rimelight_shell/about.slint";
+import { AboutModal, FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/components/modal.slint";
 
@@ -53,7 +53,7 @@ import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { EmployeesPage, EmployeeRow } from "@space_area_company/employees.slint";
 import { HomePage } from "@space_area_home/home.slint";
-import { IssuesPage, IssueRow } from "@space_area_projects/issues.slint";
+import { IssuesPage } from "@space_area_projects/issues.slint";
 import { BoardLane } from "@rimelight_shell/templates/board-page.slint";
 import { OverviewPage, OverviewCountRow, OverviewAreaRow } from "@space_area_projects/overview.slint";
 import { NewIssueDialog } from "@space_area_projects/new-issue.slint";
@@ -67,6 +67,7 @@ import { ProfilePage, ProfileView, ProfileDraft } from "@space_area_company/prof
 import { TeamsPage } from "@space_area_company/teams.slint";
 import { TreeRow } from "@rimelight_ui/components/tree.slint";
 import { TeamPage, TeamView } from "@space_area_company/team.slint";
+import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { DepartmentsPage, DeptView } from "@space_area_company/departments.slint";
 import { LocationsPage } from "@space_area_company/locations.slint";
 import { CanvasPage } from "@canvas_ui/canvas.slint";
@@ -273,7 +274,8 @@ export component AppWindow inherits Window {
     // callbacks below. The query text is two-way with the page's query bar.
     in-out property <PageLoadState> issues-state: PageLoadState.loading;
     in-out property <string> issues-error;
-    in-out property <[IssueRow]> issues-rows;
+    in-out property <[TableDataRow]> issues-rows;
+    in-out property <[string]> issues-ids;
     in-out property <bool> issues-has-more;
     in-out property <bool> issues-loading-more;
     in-out property <string> issues-query;
@@ -319,7 +321,9 @@ export component AppWindow inherits Window {
     in-out property <bool> overview-truncated;
     in-out property <[OverviewCountRow]> overview-states;
     in-out property <[OverviewCountRow]> overview-priorities;
-    in-out property <[IssueRow]> overview-recent;
+    in-out property <[TableColumn]> overview-recent-columns;
+    in-out property <[TableDataRow]> overview-recent-rows;
+    in-out property <[string]> overview-recent-ids;
     in-out property <bool> overview-sprint-present;
     in-out property <string> overview-sprint-name;
     in-out property <string> overview-sprint-dates;
@@ -497,6 +501,8 @@ export component AppWindow inherits Window {
     in-out property <string> teams-error;
     in-out property <[TreeRow]> teams-org-rows;
     in-out property <[string]> teams-org-persons;
+    // The Teams page view: 0 the team list, 1 the org chart (set by the review capture to show the org chart).
+    in-out property <int> teams-view: 0;
     in-out property <string> teams-find-note;
     callback teams-opened();
     callback teams-retry();
@@ -509,7 +515,9 @@ export component AppWindow inherits Window {
     in-out property <PageLoadState> team-state: PageLoadState.loading;
     in-out property <string> team-error;
     in-out property <TeamView> team-view;
-    in-out property <[EmployeeRow]> team-members;
+    in-out property <[TableColumn]> team-member-columns;
+    in-out property <[TableDataRow]> team-member-rows;
+    in-out property <[string]> team-member-ids;
     // True for a tab route that is a team (`/company/teams/{id}`). Answered by Rust.
     // Content (CMS.6): the content page kind of a route ("home", "page", "page-types", "reviews", or "" for none),
     // answered by Rust. The page reports `content-opened` with its route when it opens or the route changes.
@@ -806,10 +814,19 @@ export component AppWindow inherits Window {
     changed report-open => { if (root.report-open) { report-dlg.open(); } else { report-dlg.close(); } }
     changed settings-open => { if (root.settings-open) { settings-modal.open(); } else { settings-modal.close(); } }
     // Settings: the app's own settings sheet. Appearance is the one control so far: the theme, as in the status bar.
-    settings-modal := ModalDialog {
-        title: "Settings";
+    settings-modal := Modal {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        size: Size.lg;
         aria-label: "Close Settings";
         closed => { root.settings-open = false; }
+
+        ModalHeader {
+            title: "Settings";
+        }
+        ModalBody {
         ScrollView {
             height: min(640px, TooltipBounds.height - 200px);
             content-width: self.width;
@@ -834,6 +851,7 @@ export component AppWindow inherits Window {
             }
         }
         }
+    }
     }
     callback record-clicked();
     callback fullscreen-clicked();
@@ -1618,7 +1636,9 @@ export component AppWindow inherits Window {
                                             truncated: root.overview-truncated;
                                             states: root.overview-states;
                                             priorities: root.overview-priorities;
-                                            recent: root.overview-recent;
+                                            recent-columns: root.overview-recent-columns;
+                                            recent-rows: root.overview-recent-rows;
+                                            recent-ids: root.overview-recent-ids;
                                             sprint-present: root.overview-sprint-present;
                                             sprint-name: root.overview-sprint-name;
                                             sprint-dates: root.overview-sprint-dates;
@@ -1644,7 +1664,8 @@ export component AppWindow inherits Window {
                                             route: tile.route;
                                             state: root.issues-state;
                                             error: root.issues-error;
-                                            rows: root.issues-rows;
+                                            table-rows: root.issues-rows;
+                                            table-ids: root.issues-ids;
                                             has-more: root.issues-has-more;
                                             loading-more: root.issues-loading-more;
                                             query <=> root.issues-query;
@@ -1843,6 +1864,7 @@ export component AppWindow inherits Window {
 
                                         // Company > Teams (SP.3d): the team list and the org chart. It loads when it appears.
                                         if tile.route == "/company/teams" : TeamsPage {
+                                            view <=> root.teams-view;
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;
@@ -1880,7 +1902,9 @@ export component AppWindow inherits Window {
                                             state: root.team-state;
                                             error: root.team-error;
                                             view: root.team-view;
-                                            members: root.team-members;
+                                            member-columns: root.team-member-columns;
+                                            member-rows: root.team-member-rows;
+                                            member-ids: root.team-member-ids;
                                             opened(route) => {
                                                 root.team-opened(route);
                                             }

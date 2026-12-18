@@ -19,6 +19,7 @@ import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
+import { Link } from "@rimelight_ui/components/link.slint";
 
 // One exercise row. The BPM texts are the drafts the user typed (or the value, or the default).
 export struct MusicExerciseRow {
@@ -572,25 +573,10 @@ export component MusicPage inherits VerticalLayout {
                                     font-weight: Type.caption.weight;
                                 }
                                 // The name is a link: a click opens the stored file in the system.
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                    Text {
-                                        x: 0;
-                                        width: parent.width;
-                                        height: parent.height;
-                                        vertical-alignment: center;
-                                        text: att.name;
-                                        color: Tokens.accent-text;
-                                        font-family: Type.body.family;
-                                        font-size: Type.body.size;
-                                        font-weight: Type.body.weight;
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        accessible-role: button;
-                                        accessible-label: @tr("Open {}", att.name);
-                                        clicked => { root.music-attachment-open-requested(att.id); }
-                                    }
+                                Link {
+                                    label: att.name;
+                                    aria-label: @tr("Open {}", att.name);
+                                    click => { root.music-attachment-open-requested(att.id); }
                                 }
                                 Button {
                                     leading-icon: "x";

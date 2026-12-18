@@ -55,15 +55,12 @@ space_area_admin::wire_admin!(
     CalendarDay,
     AdminRow,
     AdminOrgState,
-    AdminUserRow,
     AdminUsersState,
     AdminRolesState,
     RolePerson,
     AdminTypesTagsState,
     TypeRow,
     AreaRow,
-    AdminMailInboxRow,
-    AdminMailAliasRow,
     AdminMailTeamPick,
     AdminMailState,
 );
@@ -106,8 +103,8 @@ space_area_home::wire_home!(
     AppWindow,
     PageLoadState,
     HomeState,
-    HomeIssueRow,
-    HomeCanvasRow,
+    TableColumn,
+    TableDataRow,
 );
 
 // Projects area window glue: Create project, Overview, Issues, New issue, New sprint and the Issue page (`space_area_projects`).
@@ -117,7 +114,6 @@ space_area_projects::wire_projects!(
     SelectItem,
     MultiOption,
     CalendarDay,
-    IssueRow,
     BoardChip,
     BoardItem,
     BoardLane,
@@ -132,6 +128,8 @@ space_area_projects::wire_projects!(
     AttachmentRow,
     AttachmentItem,
     ImageViewerItem,
+    TableColumn,
+    TableDataRow,
     crate::clipboard::write_link,
 );
 
@@ -180,6 +178,7 @@ space_area_content::wire_content!(
     PropertyItem,
     Icons,
     IconOption,
+    ContentListRow,
     crate::clipboard::write_link
 );
 

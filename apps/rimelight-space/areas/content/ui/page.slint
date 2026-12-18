@@ -23,6 +23,7 @@ import { Tabs } from "@rimelight_ui/components/content-tabs.slint";
 import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { EditorBridge, LocaleSwitcher, CommentPanel, Inspector } from "@rimelight_editor/block-editor.slint";
 import { PageHeaderItem, PropertyItem } from "types.slint";
+import { List, ListRow } from "@rimelight_ui/components/list.slint";
 
 export global ContentPageState {
     in-out property <PageLoadState> state: PageLoadState.loading;
@@ -43,7 +44,7 @@ export global ContentPageState {
     in-out property <string> panel-tab: "0";
     // The Move choices (scopes this page can move to), shown under Location while open.
     in-out property <bool> move-open: false;
-    in-out property <[string]> move-labels;
+    in-out property <[ListRow]> move-rows;
 
     callback retry();
     callback start-edit();
@@ -456,24 +457,17 @@ export component ContentPageView inherits Rectangle {
                                     if ContentPageState.move-open : VerticalLayout {
                                         spacing: 4px;
                                         Text {
-                                            text: ContentPageState.move-labels.length == 0 ? "Loading places…" : "Move this page to:";
+                                            text: ContentPageState.move-rows.length == 0 ? "Loading places…" : "Move this page to:";
                                             font-family: Type.caption.family;
                                             font-size: Type.caption.size;
                                             color: Tokens.text-muted;
                                         }
-                                        for label[i] in ContentPageState.move-labels : Rectangle {
-                                            height: 30px;
-                                            border-radius: Tokens.radius-control;
-                                            background: move-touch.has-hover ? Tokens.surface-hover : transparent;
-                                            Text {
-                                                x: 8px;
-                                                text: label;
-                                                vertical-alignment: center;
-                                                color: Tokens.text-primary;
-                                            }
-                                            move-touch := TouchArea {
-                                                clicked => { ContentPageState.move-chosen(i); }
-                                            }
+                                        // The pages to move to. A press moves the page here.
+                                        List {
+                                            height: min(320px, ContentPageState.move-rows.length * 30px + 4px);
+                                            accessible-name: "Move to";
+                                            rows: ContentPageState.move-rows;
+                                            picked(row, shift, ctrl) => { ContentPageState.move-chosen(row); }
                                         }
                                         HorizontalLayout {
                                             alignment: start;

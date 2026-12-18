@@ -18,6 +18,7 @@ use crate::slint_ui::shell::{rail_badges, sidebar_entries};
 use crate::slint_ui::{AppWindow, ConnectionState, JobItem, TileGroup};
 use crate::theme::ThemeMode;
 use space_page_kit::projects;
+use space_proto::people::{Department, OrgTreeEntry, Seat, SeatNode, SEAT_FILLED, Team};
 
 /// The start page of the desktop and phone states.
 const HOME: &str = "/home";
@@ -45,6 +46,7 @@ pub const STATES: &[&str] = &[
     "desktop-content-home",
     "desktop-content-new-page",
     "desktop-content-page",
+    "desktop-org-chart",
 ];
 
 /// A frame with fewer distinct colours than this is refused as blank (the same rule as the shared gallery's capture in rimelight-rs).
@@ -68,6 +70,7 @@ pub fn capture(
         "desktop-projects-switcher" => format!("/p/{DEFAULT_PROJECT_KEY}/issues"),
         "desktop-content-home" | "desktop-content-new-page" => "/company/wiki".to_string(),
         "desktop-content-page" => "/company/wiki/getting-started".to_string(),
+        "desktop-org-chart" => "/company/teams".to_string(),
         _ => HOME.to_string(),
     };
     if state == "desktop-projects-switcher" {
@@ -133,6 +136,7 @@ pub fn capture(
         "desktop-content-home" => content_home(ui, false),
         "desktop-content-new-page" => content_home(ui, true),
         "desktop-content-page" => content_page(ui),
+        "desktop-org-chart" => org_chart(&app),
         "phone-default" => {}
         "phone-more-drawer" => {
             let last = ui.get_tab_items().row_count() as i32 - 1;
@@ -520,3 +524,80 @@ const SAMPLE_PAGE: &str = r##"{
     ]}
   ]}
 }"##;
+
+/// The org chart's review data: the CEO, and under them the people of one team, with their reports. Shown on the Teams
+/// page's org chart (the Tree view) for the `desktop-org-chart` capture.
+fn org_chart(app: &App) {
+    const CEO: &str = "f0000000-0000-4000-8000-000000000001";
+    const ANA: &str = "f0000000-0000-4000-8000-000000000002";
+    const BEN: &str = "f0000000-0000-4000-8000-000000000003";
+    const CAT: &str = "f0000000-0000-4000-8000-000000000004";
+    const DANA: &str = "f0000000-0000-4000-8000-000000000005";
+    const EVE: &str = "f0000000-0000-4000-8000-000000000006";
+    const TEAM: &str = "7e000000-0000-4000-8000-000000000001";
+    const DEPT: &str = "d0000000-0000-4000-8000-000000000001";
+    let person = |id: &str, name: &str, manager: Option<&str>| OrgTreeEntry {
+        id: id.to_string(),
+        name: name.to_string(),
+        title: Some("Developer".to_string()),
+        avatar_url: None,
+        manager_id: manager.map(str::to_string),
+        team: Some("Gameplay".to_string()),
+    };
+    let people = vec![
+        person(CEO, "Chief Officer", None),
+        person(ANA, "Ana Lima", Some(CEO)),
+        person(BEN, "Ben Brook", Some(ANA)),
+        person(EVE, "Eve Stone", Some(ANA)),
+        person(CAT, "Cat Ortiz", Some(BEN)),
+        person(DANA, "Dana Doe", Some(CAT)),
+    ];
+    fn node(people: &[OrgTreeEntry], p: &OrgTreeEntry) -> SeatNode {
+        SeatNode {
+            seat: Seat {
+                id: format!("seat-{}", p.id),
+                team_id: "7e000000-0000-4000-8000-000000000001".to_string(),
+                team_name: "Gameplay".to_string(),
+                job_profile_id: None,
+                job_profile_title: p.title.clone(),
+                level: String::new(),
+                state: SEAT_FILLED.to_string(),
+                person_id: Some(p.id.clone()),
+                person_name: Some(p.name.clone()),
+                reports_to_seat_id: p.manager_id.as_ref().map(|m| format!("seat-{m}")),
+                salary_min: None,
+                salary_max: None,
+                currency: None,
+            },
+            reports: people
+                .iter()
+                .filter(|q| q.manager_id.as_deref() == Some(p.id.as_str()))
+                .map(|q| node(people, q))
+                .collect(),
+        }
+    }
+    let chart: Vec<SeatNode> = people
+        .iter()
+        .filter(|p| p.manager_id.is_none())
+        .map(|p| node(&people, p))
+        .collect();
+    let team = Team {
+        id: TEAM.to_string(),
+        name: "Gameplay".to_string(),
+        department_id: DEPT.to_string(),
+        lead_id: Some(ANA.to_string()),
+        member_count: 3,
+    };
+    let department = Department {
+        id: DEPT.to_string(),
+        name: "Engineering".to_string(),
+        parent_department_id: None,
+        head_id: None,
+        member_count: 5,
+    };
+    app.teams.deliver(
+        app.teams.generation(),
+        Ok((vec![team], vec![department], people, chart)),
+    );
+    app.ui.set_teams_view(1);
+}

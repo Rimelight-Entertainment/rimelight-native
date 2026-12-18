@@ -261,11 +261,16 @@ macro_rules! wire_company {
                 });
             }
             fn show_members(&self, members: Vec<$crate::team::MemberRow>) {
-                let members: Vec<$EmployeeRow> =
-                    members.into_iter().map(company_glue::member_row).collect();
-                self.set_team_members($crate::space_page_kit::__slint::ModelRc::new(
-                    $crate::space_page_kit::__slint::VecModel::from(members),
-                ));
+                let table = company_glue::table(
+                    &[("Name", 240.0), ("Title", 240.0)],
+                    members
+                        .into_iter()
+                        .map(|m| (m.id, false, vec![m.name, m.title]))
+                        .collect(),
+                );
+                self.set_team_member_columns(table.columns);
+                self.set_team_member_rows(table.rows);
+                self.set_team_member_ids(table.ids);
             }
             fn on_route_is_team(&self, f: impl Fn(&str) -> bool + 'static) {
                 self.on_is_team_route(move |route| f(route.as_str()));
@@ -294,8 +299,19 @@ macro_rules! wire_company {
                 state.set_ids(table.ids);
             }
             fn show_detail(&self, d: $crate::departments::DeptDetail) {
-                let teams: Vec<$TeamRow> =
-                    d.teams.into_iter().map(company_glue::team_row).collect();
+                let teams = company_glue::table(
+                    &[("Team", 280.0), ("Members", 120.0)],
+                    d.teams
+                        .into_iter()
+                        .map(|t| {
+                            (
+                                t.id,
+                                false,
+                                vec![t.name, format!("{} members", t.members)],
+                            )
+                        })
+                        .collect(),
+                );
                 self.set_dept_view($DeptView {
                     id: d.id.into(),
                     name: d.name.into(),
@@ -304,9 +320,9 @@ macro_rules! wire_company {
                     head_initials: d.head_initials.into(),
                     head_avatar: d.head_avatar,
                     members: d.members,
-                    teams: $crate::space_page_kit::__slint::ModelRc::new(
-                        $crate::space_page_kit::__slint::VecModel::from(teams),
-                    ),
+                    team_columns: teams.columns,
+                    team_rows: teams.rows,
+                    team_ids: teams.ids,
                     expandable: d.expandable,
                     expanded: d.expanded,
                 });

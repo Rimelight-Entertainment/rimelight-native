@@ -110,18 +110,12 @@ pub fn users_table_shows_one_row_per_person_with_seven_cells() {
         ))),
     );
     // The page's rows carry the seven table columns: name, email, position, department, team, status and roles.
-    let rows = state.get_rows();
+    let rows = state.get_table_rows();
     assert_eq!(rows.row_count(), 2);
     let first = rows.row_data(0).expect("row 0");
-    let cells = [
-        first.name.to_string(),
-        first.email.to_string(),
-        first.title.to_string(),
-        first.department.to_string(),
-        first.team.to_string(),
-        first.status.to_string(),
-        first.roles.to_string(),
-    ];
+    let cells: Vec<String> = (0..first.cells.row_count())
+        .map(|c| first.cells.row_data(c).expect("cell").to_string())
+        .collect();
     assert_eq!(
         cells,
         [
@@ -156,7 +150,7 @@ pub fn users_edit_opens_a_modal_for_the_picked_person() {
     state.invoke_select(ADA.into());
     assert!(state.get_detail_open());
     assert_eq!(state.get_detail_name(), "Ada Lovelace");
-    assert_eq!(state.get_rows().row_count(), 1);
+    assert_eq!(state.get_table_rows().row_count(), 1);
     state.set_detail_open(false);
     assert!(!state.get_detail_open());
 }

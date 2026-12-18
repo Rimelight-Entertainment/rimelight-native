@@ -94,12 +94,8 @@ pub fn home_cards_start_loading_and_show_their_loaded_rows() {
     assert_eq!(state.get_assigned_rows().row_count(), 8);
     assert_eq!(state.get_assigned_count(), "12");
     let first = state.get_assigned_rows().row_data(0).expect("row");
-    assert_eq!(first.key, "EMB-1");
-    assert_eq!(first.summary, "Issue 1");
-    assert_eq!(first.state, "In Progress");
-    assert_eq!(first.priority, "High");
-    assert_eq!(first.project, "EMB");
-    assert_eq!(first.route, "/p/EMB/issues/EMB-1");
+    assert_eq!(cells_of(&first), ["EMB-1  Issue 1", "In Progress", "High", "EMB"]);
+    assert_eq!(state.get_assigned_ids().row_data(0).expect("route").as_str(), "/p/EMB/issues/EMB-1");
     assert_eq!(
         state.get_canvases_state(),
         PageLoadState::Loading,
@@ -126,9 +122,8 @@ pub fn home_cards_start_loading_and_show_their_loaded_rows() {
     assert_eq!(state.get_canvases_state(), PageLoadState::Loaded);
     assert_eq!(state.get_canvases_rows().row_count(), 5);
     let top = state.get_canvases_rows().row_data(0).expect("row");
-    assert_eq!(top.title, "Two");
-    assert_eq!(top.route, "/home/canvases/c2");
-    assert_eq!(top.updated, "2026-11-07 10:00");
+    assert_eq!(cells_of(&top), ["Two", "2026-11-07 10:00"]);
+    assert_eq!(state.get_canvases_ids().row_data(0).expect("route").as_str(), "/home/canvases/c2");
 }
 
 pub fn home_cards_show_their_empty_states() {
@@ -234,4 +229,11 @@ pub fn home_rows_and_view_all_open_their_routes() {
     state.invoke_open("/home".into());
     state.invoke_view_all_canvases();
     assert_eq!(ui.get_page_route(), "/home/canvases");
+}
+
+/// The cell texts of a table row, in column order.
+fn cells_of(row: &space_ui::slint_ui::TableDataRow) -> Vec<String> {
+    (0..row.cells.row_count())
+        .map(|c| row.cells.row_data(c).expect("cell").to_string())
+        .collect()
 }

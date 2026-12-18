@@ -22,6 +22,7 @@
 pub mod badge;
 pub mod history;
 pub mod palette;
+pub mod pomodoro;
 pub mod routes;
 pub mod tabs;
 pub mod tile_drop;

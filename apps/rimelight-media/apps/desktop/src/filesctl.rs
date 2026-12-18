@@ -706,7 +706,6 @@ fn side_item(
     selected: bool,
     unpinnable: bool,
 ) -> ui::TreeRow {
-    let tile = kind != "header" && kind != "hint";
     // A header or a hint is a text row of the Tree; any other kind is a node with its file-type tile.
     let text_row = kind == "header" || kind == "hint";
     ui::TreeRow {

@@ -37,7 +37,7 @@ import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover, PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 import { Search } from "@rimelight_ui/components/search.slint";
 import { PresenceMark, UserPresence } from "@rimelight_shell/components/account-menu.slint";
-import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup } from "@rimelight_shell/app-shell.slint";
+import { AppShell, ShellTopBar, ShellTabRow, ShellTileFrame, TileGroup, WorkspaceSwitchRow } from "@rimelight_shell/app-shell.slint";
 import { Tooltip, TooltipBounds, TooltipHub, TooltipOverlay } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { QuickAction, QuickCategory } from "@rimelight_shell/components/quick-action.slint";
@@ -86,7 +86,8 @@ import { NotebookRoute } from "@notebook_ui/notebooks.slint";
 import { FocusState, FocusOverlay } from "focus.slint";
 // Assets (`/home/assets`, `/p/:key/assets`, `/company/assets`): the shared drive page (packages/drive_ui). Its state is wired by
 // drive_page.rs (space_ui); the dialogs are placed once at the window root.
-import { AssetsPage, AssetsDialogs, AdminAuditPage, AdminAssetTagsPage, AdminAssetRolesPage, AdminAssetAccessPage } from "drive-page.slint";
+import { AssetsPage, AssetsDialogs, AdminAssetTagsPage, AdminAssetRolesPage, AdminAssetAccessPage } from "drive-page.slint";
+import { AuditAdminPage } from "@audit_ui/audit.slint";
 import { DriveUploadsPanel, TransfersState } from "@drive_ui/drive.slint";
 import { ProjectSettingsPage } from "@space_area_management/settings.slint";
 import { ProjectMembersPage } from "@space_area_management/members.slint";
@@ -106,87 +107,6 @@ export struct TileHandle {
     w: float,
     h: float,
     vertical-bar: bool,
-}
-
-// One row of the workspace sheet (planned feature B3b): the name (a tap switches), a pin mark for a pinned workspace, a check
-// on the active one, an X that closes it (not drawn for a pinned workspace), and a "more" button that opens the workspace
-// menu (D12: Rename, Pin, Duplicate, Close; the sheet's own menu, see `workspace-sheet-menu-requested`).
-component WorkspaceSwitchRow inherits Rectangle {
-    in property <string> label;
-    in property <string> name;
-    in property <bool> pinned;
-    in property <bool> active;
-    callback activated();
-    callback closed();
-    // The "more" button's left edge and bottom edge, in window coordinates (the menu opens below it).
-    callback more-requested(float, float);
-
-    height: Tokens.size-control-lg;
-    border-radius: Tokens.radius-r4;
-    background: active ? Tokens.surface-raised : transparent;
-
-    HorizontalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-1;
-        spacing: Tokens.space-2;
-
-        Rectangle {
-            horizontal-stretch: 1;
-
-            Text {
-                x: 0px;
-                width: parent.width;
-                height: parent.height;
-                text: root.name;
-                color: Tokens.text-primary;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: root.active ? Type.heading.weight : Type.body.weight;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            // Drawn last, so the whole name area is the tap target.
-            TouchArea {
-                x: 0px;
-                accessible-role: button;
-                accessible-label: root.label;
-                clicked => { root.activated(); }
-            }
-        }
-
-        if root.pinned : Image {
-            width: Tokens.icon-small * Tokens.text-factor;
-            height: Tokens.icon-small * Tokens.text-factor;
-            y: (parent.height - self.height) / 2;
-            source: Icons.pin;
-            colorize: Tokens.text-muted;
-        }
-
-        if root.active : Image {
-            width: Tokens.icon-small * Tokens.text-factor;
-            height: Tokens.icon-small * Tokens.text-factor;
-            y: (parent.height - self.height) / 2;
-            source: Icons.check;
-            colorize: Tokens.text-primary;
-        }
-
-        more := Button {
-            icon: "ellipsis";
-            aria-label: "More actions for \{root.label}";
-            tooltip: "More";
-            variant: ButtonVariant.ghost;
-            size: Size.sm;
-            click => { root.more-requested(more.absolute-position.x / 1px, (more.absolute-position.y + more.height) / 1px); }}
-
-        if !root.pinned : Button {
-            icon: "x";
-            aria-label: "Close \{root.label}";
-            tooltip: "Close";
-            variant: ButtonVariant.ghost;
-            size: Size.sm;
-            click => { root.closed(); }}
-    }
 }
 
 export component AppWindow inherits Window {
@@ -1968,7 +1888,7 @@ export component AppWindow inherits Window {
                                             width: parent.body-width;
                                         }
                                         // Admin > Security > Audit log (`/admin/audit`): the shared audit log.
-                                        if tile.route == "/admin/audit" : AdminAuditPage {
+                                        if tile.route == "/admin/audit" : AuditAdminPage {
                                             height: parent.body-height;
                                             vertical-stretch: 1;
                                             width: parent.body-width;

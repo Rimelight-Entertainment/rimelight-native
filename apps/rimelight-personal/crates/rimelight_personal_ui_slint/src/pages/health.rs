@@ -2,12 +2,12 @@
 //!
 //! The controller answers on a worker thread and reports each change through `notify`, which posts the view to the
 //! event loop. Starting a stretch routine also tells the shell (`on_routine_started`) with the routine's steps in the
-//! Focus crate's type, so the shell can pass them to the Focus card's `start_stretches`. This glue does not import the
-//! Focus glue; the caller (the shell) passes the hook in.
+//! stretch widget's type, so the shell can pass them to the stretch routine. This glue does not import the
+//! overlay glue; the caller (the shell) passes the hook in.
 
 use std::sync::Arc;
 
-use rimelight_personal_feature_focus::Stretch;
+use crate::widgets::stretch::Stretch;
 use rimelight_personal_feature_health::{
     Feedback, HealthApi, HealthController, HealthView, SetField, StretchCategoryView,
 };
@@ -26,7 +26,7 @@ pub struct Health {
 
 impl Health {
     /// Connects `ui` to a controller that calls `api`. `on_routine_started` runs when a stretch routine actually starts,
-    /// with its steps in order, so the shell can pass them to the Focus card's `start_stretches`. Nothing is fetched
+    /// with its steps in order, so the shell can start the stretch routine with them. Nothing is fetched
     /// until [`Health::activate`].
     pub fn new(
         ui: &AppWindow,
@@ -261,7 +261,7 @@ fn show_measurements(state: &HealthState<'_>, view: &HealthView) {
     ));
 }
 
-/// The steps of the routine `category_id` in the Focus timer's type, in order. A duration that does not read as whole
+/// The steps of the routine `category_id` in the stretch widget's type, in order. A duration that does not read as whole
 /// seconds counts as zero. An unknown category has no steps.
 fn routine_steps(categories: &[StretchCategoryView], category_id: &str) -> Vec<Stretch> {
     let Some(category) = categories.iter().find(|c| c.id == category_id) else {

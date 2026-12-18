@@ -5,13 +5,7 @@ import { Brand } from "brand.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Switch } from "@rimelight_ui/components/switch.slint";
-
-component Group inherits VerticalLayout {
-    in property <string> title;
-    spacing: Tokens.space-1;
-    Text { text: root.title; color: Tokens.text-muted; font-size: Type.caption.size; font-weight: 600; }
-    @children
-}
+import { Section } from "@rimelight_ui/components/section.slint";
 
 export component SetupWindow inherits Window {
     in-out property <bool> startup: true;
@@ -50,7 +44,7 @@ export component SetupWindow inherits Window {
         }
 
 
-        Group {
+        Section {
             title: "SCREENSHOTS AND RECORDING";
             Switch {
                 label: "Start with Windows";
@@ -64,7 +58,7 @@ export component SetupWindow inherits Window {
             }
         }
 
-        Group {
+        Section {
             title: "DEFAULT APP FOR";
             Switch { label: "Pictures"; description: "PNG, JPEG, WebP, GIF, SVG, BMP, ICO"; checked: root.pictures; update-checked(on) => { root.pictures = on; } }
             Switch { label: "Video"; description: "MP4, MKV, WebM, MOV, AVI, MPEG and more"; checked: root.video; update-checked(on) => { root.video = on; } }

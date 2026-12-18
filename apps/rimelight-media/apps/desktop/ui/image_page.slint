@@ -1,5 +1,6 @@
 // The picture viewer and editor: zoom and pan, folder browsing, crop, rotate, flip, resize and markup.
 import { Input } from "@rimelight_ui/components/input.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
 import { InputType } from "@rimelight_design/generated/enums.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 import { ButtonVariant, ButtonActiveVariant, Size } from "@rimelight_design/generated/enums.slint";
@@ -60,28 +61,6 @@ component Handle inherits Rectangle {
     }
 }
 
-// One picker field: a label, then a box that fills the rest of its cell (the layout shares the width equally).
-component PickerField inherits Rectangle {
-    in-out property <string> value;
-    in property <string> label;
-    callback edited();
-    height: Tokens.size-control-md;
-    Text {
-        x: 0;
-        width: 14px;
-        height: parent.height;
-        text: root.label;
-        color: Tokens.text-muted;
-        font-size: Type.caption.size;
-        vertical-alignment: center;
-    }
-    Input {
-        x: 18px;
-        width: parent.width - 18px;
-        value <=> root.value;
-        update-value(v) => { root.edited(); }
-    }
-}
 
 export component ImagePage inherits Rectangle {
     // The empty tab uses the shared page colour; a picture is shown on the dark stage.
@@ -1136,23 +1115,29 @@ export component ImagePage inherits Rectangle {
             // L C H (0-1, 0-0.4, degrees).
             HorizontalLayout {
                 spacing: Tokens.space-2;
-                PickerField {
+                FormField {
                     horizontal-stretch: 1;
                     label: Viewer.picker-model == 0 ? "R" : (Viewer.picker-model == 1 ? "H" : "L");
-                    value <=> Viewer.picker-a;
-                    edited => { Viewer.picker-field(0, Viewer.picker-a); }
+                    Input {
+                        value <=> Viewer.picker-a;
+                        update-value(v) => { Viewer.picker-field(0, Viewer.picker-a); }
+                    }
                 }
-                PickerField {
+                FormField {
                     horizontal-stretch: 1;
                     label: Viewer.picker-model == 0 ? "G" : (Viewer.picker-model == 1 ? "S" : "C");
-                    value <=> Viewer.picker-b;
-                    edited => { Viewer.picker-field(1, Viewer.picker-b); }
+                    Input {
+                        value <=> Viewer.picker-b;
+                        update-value(v) => { Viewer.picker-field(1, Viewer.picker-b); }
+                    }
                 }
-                PickerField {
+                FormField {
                     horizontal-stretch: 1;
                     label: Viewer.picker-model == 0 ? "B" : (Viewer.picker-model == 1 ? "L" : "H");
-                    value <=> Viewer.picker-c;
-                    edited => { Viewer.picker-field(2, Viewer.picker-c); }
+                    Input {
+                        value <=> Viewer.picker-c;
+                        update-value(v) => { Viewer.picker-field(2, Viewer.picker-c); }
+                    }
                 }
             }
             // Row 4: the preview swatch and the hex box.

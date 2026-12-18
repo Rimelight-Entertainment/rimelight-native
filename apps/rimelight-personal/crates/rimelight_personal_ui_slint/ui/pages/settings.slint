@@ -1,7 +1,6 @@
 // Settings, as a modal (the account menu's Settings row): the theme as icon buttons, the language and zoom, the time zone and
 // the notification preferences. Every value is loaded from and saved to the server through the settings API. The Rust glue
 // (src/pages/settings.rs) fills the option lists and the current values, and saves each pick. Sign out is in the account menu.
-import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { ButtonVariant, ButtonActiveVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "@rimelight_ui/typography.slint";
@@ -13,9 +12,7 @@ import { Switch } from "@rimelight_ui/components/switch.slint";
 import { FormField } from "@rimelight_ui/components/field.slint";
 import { Section } from "@rimelight_ui/components/section.slint";
 import { Label } from "@rimelight_ui/components/label.slint";
-import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
 import { KeyboardShortcutsSettings, KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
-import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 export global SettingsState {
     // Option lists. The labels are translated here; the values are the server's. Rust fills only the time zone list.
@@ -68,42 +65,7 @@ export global SettingsState {
     callback keyboard-reset-all(string);
 }
 
-export component SettingsModal inherits Rectangle {
-
-    in property <string> title: @tr("Settings");
-    in property <string> aria-label: @tr("Close Settings");
-
-    // Zero-sized in the page. The dialog it opens covers the window.
-    x: 0px;
-    y: 0px;
-    width: 0px;
-    height: 0px;
-    out property <bool> is-open: dlg.is-open;
-    callback closed();
-
-    public function open() {
-        dlg.open();
-    }
-
-    public function close() {
-        dlg.close();
-    }
-
-    dlg := Modal {
-        size: Size.lg;
-        aria-label: root.aria-label;
-        closed => { root.closed(); }
-
-        ModalHeader {
-            title: root.title;
-        }
-
-        ModalBody {
-    ScrollView {
-        height: min(640px, TooltipBounds.height - 200px);
-        content-width: self.width;
-
-        VerticalLayout {
+export component SettingsContent inherits VerticalLayout {
             padding-right: Tokens.space-4;
             spacing: Tokens.space-6;
             alignment: start;
@@ -238,7 +200,3 @@ export component SettingsModal inherits Rectangle {
                 }
             }
         }
-    }
-
-        }
-    }}

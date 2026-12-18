@@ -2,13 +2,14 @@
 // opens the profile menu (presence picker, Profile, About, Report Issue, Settings, Sign out). The host places and sizes it; the
 // presence is held by the host. Every control is centred vertically in the bar.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 import { Breadcrumb } from "@rimelight_ui/components/breadcrumb.slint";
 import { BreadcrumbItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
+import { Card } from "@rimelight_ui/components/card.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { Popover, PopoverAlign } from "@rimelight_ui/components/popover.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -24,6 +25,8 @@ import { MoreDrawer } from "@rimelight_shell/components/more-drawer.slint";
 import { ToastStack, ToastItem } from "@rimelight_ui/components/toast.slint";
 import { QuickAction, QuickCategory } from "@rimelight_shell/components/quick-action.slint";
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
+import { Modal, ModalHeader, ModalBody } from "@rimelight_ui/components/modal.slint";
+import { TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 
 // One notification row of the bell's panel. `unread` draws the dot; `route` is the page a click opens ("" for none); `time` is the
 // relative time the host wrote. Space passes no rows.
@@ -1301,3 +1304,237 @@ export component AppShell inherits Rectangle {
         quick-button.test-tap();
     }
 }
+
+// One row of the workspace sheet (planned feature B3b): the name (a tap switches), a pin mark for a pinned workspace, a check
+// on the active one, an X that closes it (not drawn for a pinned workspace), and a "more" button that opens the workspace
+// menu (D12: Rename, Pin, Duplicate, Close; the sheet's own menu, see `workspace-sheet-menu-requested`).
+export component WorkspaceSwitchRow inherits Rectangle {
+    in property <string> label;
+    in property <string> name;
+    in property <bool> pinned;
+    in property <bool> active;
+    callback activated();
+    callback closed();
+    // The "more" button's left edge and bottom edge, in window coordinates (the menu opens below it).
+    callback more-requested(float, float);
+
+    height: Tokens.size-control-lg;
+    border-radius: Tokens.radius-r4;
+    background: active ? Tokens.surface-raised : transparent;
+
+    HorizontalLayout {
+        padding-left: Tokens.space-3;
+        padding-right: Tokens.space-1;
+        spacing: Tokens.space-2;
+
+        Rectangle {
+            horizontal-stretch: 1;
+
+            Text {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: root.name;
+                color: Tokens.text-primary;
+                font-family: Type.body.family;
+                font-size: Type.body.size;
+                font-weight: root.active ? Type.heading.weight : Type.body.weight;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            // Drawn last, so the whole name area is the tap target.
+            TouchArea {
+                x: 0px;
+                accessible-role: button;
+                accessible-label: root.label;
+                clicked => { root.activated(); }
+            }
+        }
+
+        if root.pinned : Image {
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
+            y: (parent.height - self.height) / 2;
+            source: Icons.pin;
+            colorize: Tokens.text-muted;
+        }
+
+        if root.active : Image {
+            width: Tokens.icon-small * Tokens.text-factor;
+            height: Tokens.icon-small * Tokens.text-factor;
+            y: (parent.height - self.height) / 2;
+            source: Icons.check;
+            colorize: Tokens.text-primary;
+        }
+
+        more := Button {
+            icon: "ellipsis";
+            aria-label: "More actions for \{root.label}";
+            tooltip: "More";
+            variant: ButtonVariant.ghost;
+            size: Size.sm;
+            click => { root.more-requested(more.absolute-position.x / 1px, (more.absolute-position.y + more.height) / 1px); }}
+
+        if !root.pinned : Button {
+            icon: "x";
+            aria-label: "Close \{root.label}";
+            tooltip: "Close";
+            variant: ButtonVariant.ghost;
+            size: Size.sm;
+            click => { root.closed(); }}
+    }
+}
+
+// Settings, as a modal: the dialog, its title and its scrolling body. The app passes its own sections as children (a
+// SettingsContent-style layout). Shared by the apps; the apps pick the sections, not the dialog chrome.
+export component SettingsModal inherits Rectangle {
+    in property <string> title: @tr("Settings");
+    in property <string> aria-label: @tr("Close Settings");
+
+    // Zero-sized in the page. The dialog it opens covers the window.
+    x: 0px;
+    y: 0px;
+    width: 0px;
+    height: 0px;
+    out property <bool> is-open: dlg.is-open;
+    callback closed();
+
+    public function open() {
+        dlg.open();
+    }
+
+    public function close() {
+        dlg.close();
+    }
+
+    dlg := Modal {
+        size: Size.lg;
+        aria-label: root.aria-label;
+        closed => { root.closed(); }
+
+        ModalHeader {
+            title: root.title;
+        }
+
+        ModalBody {
+            ScrollView {
+                height: min(640px, TooltipBounds.height - 200px);
+                content-width: self.width;
+
+                @children
+            }
+        }
+    }
+}
+
+// The three Pomodoro presets. The app's controller maps them to its own Mode.
+export enum PomodoroMode { work, short, long }
+
+// The Pomodoro timer card: the three presets, the countdown, the completed sessions, and Start or Pause and Reset. It draws
+// only: the app fills the properties from its controller and handles the callbacks.
+export component PomodoroWidget inherits Card {
+    in property <PomodoroMode> mode: PomodoroMode.work;
+    // The countdown, already formatted as MM:SS.
+    in property <string> time-text;
+    in property <bool> running;
+    in property <int> sessions;
+
+    callback mode-requested(PomodoroMode);
+    callback toggle-requested();
+    callback reset-requested();
+    callback close-requested();
+
+    width: Tokens.size-sheet-sm;
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Focus Timer");
+            vertical-alignment: center;
+            color: Tokens.text-primary;
+            font-family: Type.subheading.family;
+            font-size: Type.subheading.size;
+            font-weight: Type.subheading.weight;
+        }
+        Button {
+            icon: "x";
+            aria-label: @tr("Close Focus Timer");
+            variant: ButtonVariant.ghost;
+            size: Size.sm;
+            click => { root.close-requested(); }}
+    }
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Button {
+            horizontal-stretch: 1;
+            label: @tr("Work");
+            leading-icon: "timer";
+            variant: root.mode == PomodoroMode.work ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.mode == PomodoroMode.work ? UiPalette.primary : UiPalette.neutral;
+            size: Size.sm;
+            click => { root.mode-requested(PomodoroMode.work); }}
+        Button {
+            horizontal-stretch: 1;
+            label: @tr("Short");
+            leading-icon: "timer";
+            variant: root.mode == PomodoroMode.short ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.mode == PomodoroMode.short ? UiPalette.primary : UiPalette.neutral;
+            size: Size.sm;
+            click => { root.mode-requested(PomodoroMode.short); }}
+        Button {
+            horizontal-stretch: 1;
+            label: @tr("Long");
+            leading-icon: "timer";
+            variant: root.mode == PomodoroMode.long ? ButtonVariant.solid : ButtonVariant.outline; 
+            color: root.mode == PomodoroMode.long ? UiPalette.primary : UiPalette.neutral;
+            size: Size.sm;
+            click => { root.mode-requested(PomodoroMode.long); }}
+    }
+
+    VerticalLayout {
+        spacing: Tokens.space-1;
+
+        Text {
+            text: root.time-text;
+            color: Tokens.text-primary;
+            horizontal-alignment: center;
+            font-family: Type.heading.family;
+            font-size: Type.heading.size;
+            font-weight: Type.heading.weight;
+            accessible-role: text;
+            accessible-label: @tr("Time left {}", root.time-text);
+        }
+        Text {
+            text: @tr("Completed sessions: {}", root.sessions);
+            color: Tokens.text-muted;
+            horizontal-alignment: center;
+            font-family: Type.caption.family;
+            font-size: Type.caption.size;
+            font-weight: Type.caption.weight;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Button {
+            horizontal-stretch: 1;
+            label: root.running ? @tr("Pause Timer") : @tr("Start Focus");
+            leading-icon: "timer";
+            size: Size.sm;
+            click => { root.toggle-requested(); }}
+        Button {
+            horizontal-stretch: 1;
+            label: @tr("Reset");
+            leading-icon: "timer";
+            size: Size.sm;
+            click => { root.reset-requested(); }}
+    }
+}
+
+// The metronome card: the tempo slider, four beat dots and the start or stop button.

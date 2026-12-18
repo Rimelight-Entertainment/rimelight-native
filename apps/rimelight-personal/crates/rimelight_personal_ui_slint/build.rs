@@ -53,9 +53,8 @@ fn build() {
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/canvas_ui/ui"),
         ),
     ]);
-    let features: [(&str, &str); 10] = [
+    let features: [(&str, &str); 9] = [
         ("overview", rimelight_personal_feature_overview::UI_DIR),
-        ("focus", rimelight_personal_feature_focus::UI_DIR),
         ("habits", rimelight_personal_feature_habits::UI_DIR),
         ("music", rimelight_personal_feature_music::UI_DIR),
         ("watchlist", rimelight_personal_feature_watchlist::UI_DIR),

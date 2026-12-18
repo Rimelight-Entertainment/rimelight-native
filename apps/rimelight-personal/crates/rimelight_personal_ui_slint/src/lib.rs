@@ -13,6 +13,7 @@ pub mod platform;
 pub mod session;
 pub mod shell;
 pub mod theme;
+pub mod widgets;
 
 // Slint's generated code contains unsafe vtable statics. Only this module may allow it (the crate denies unsafe).
 #[allow(unsafe_code)]

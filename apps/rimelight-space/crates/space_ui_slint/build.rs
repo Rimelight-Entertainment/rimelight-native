@@ -91,10 +91,6 @@ fn build() {
                 "notebook_ui".to_string(),
                 PathBuf::from(notebook_ui::UI_DIR),
             ),
-            (
-                "rimelight_personal_feature_focus".to_string(),
-                PathBuf::from(rimelight_personal_feature_focus::UI_DIR),
-            ),
         ]));
     slint_build::compile_with_config("slint-project.json", config)
         .expect("slint: ui/main.slint failed to compile");

@@ -1,0 +1,85 @@
+// Personal's metronome widget: the tempo slider, four beat dots and the start or stop button. Its own card; the
+// Pomodoro timer is the shell's, and the stretch routine has its own widget (stretch.slint).
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Card } from "@rimelight_ui/components/card.slint";
+import { Slider } from "@rimelight_ui/components/slider.slint";
+import { Progress } from "@rimelight_ui/components/progress.slint";
+
+export component MetronomeWidget inherits Card {
+    in property <int> bpm;
+    in property <bool> running;
+    // The beat the dots highlight, 0 to 3.
+    in property <int> beat;
+    // The tempo range, from the controller (40 to 240 beats per minute).
+    in property <int> bpm-min: 40;
+    in property <int> bpm-max: 240;
+
+    callback bpm-changed(int);
+    callback toggle-requested();
+    callback close-requested();
+
+    width: Tokens.size-sheet-sm;
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("Metronome");
+            vertical-alignment: center;
+            color: Tokens.text-primary;
+            font-family: Type.subheading.family;
+            font-size: Type.subheading.size;
+            font-weight: Type.subheading.weight;
+        }
+        Button {
+            icon: "x";
+            aria-label: @tr("Close Metronome");
+            variant: ButtonVariant.ghost;
+            size: Size.sm;
+            click => { root.close-requested(); }}
+    }
+
+    VerticalLayout {
+        spacing: Tokens.space-1;
+
+        Text {
+            text: @tr("{} BPM", root.bpm);
+            color: Tokens.text-primary;
+            horizontal-alignment: center;
+            font-family: Type.display.family;
+            font-size: Type.display.size;
+            font-weight: Type.display.weight;
+            accessible-role: text;
+            accessible-label: @tr("Tempo {} beats per minute", root.bpm);
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: Tokens.space-2;
+
+            for index in [0, 1, 2, 3] : Rectangle {
+                width: Tokens.space-3;
+                height: Tokens.space-3;
+                border-radius: Tokens.radius-pill;
+                background: root.running && root.beat == index ? Tokens.accent-default : Tokens.surface-sunken;
+            }
+        }
+    }
+
+    Slider {
+        min: root.bpm-min;
+        max: root.bpm-max;
+        value: root.bpm;
+        aria-label: @tr("Tempo");
+        update-value(v) => { root.bpm-changed(round(v)); }
+    }
+
+    Button {
+        label: root.running ? @tr("Stop Metronome") : @tr("Start Metronome");
+        leading-icon: "timer";
+        click => { root.toggle-requested(); }}
+}
+

@@ -1,0 +1,89 @@
+// Personal's stretch routine widget: the current step, its countdown bar, and pause, resume and stop. Its own card.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { Type } from "@rimelight_ui/typography.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { Card } from "@rimelight_ui/components/card.slint";
+import { Slider } from "@rimelight_ui/components/slider.slint";
+import { Progress } from "@rimelight_ui/components/progress.slint";
+
+export component StretchWidget inherits Card {
+    in property <string> category;
+    in property <string> name;
+    // Zero-based index of the current step, and the step count.
+    in property <int> index;
+    in property <int> total;
+    in property <int> seconds-left;
+    // The step's time left, 0 to 1, for the bar.
+    in property <float> progress;
+    in property <bool> paused;
+
+    callback pause-requested();
+    callback resume-requested();
+    callback stop-requested();
+
+    width: Tokens.size-sheet-sm;
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Text {
+            horizontal-stretch: 1;
+            text: @tr("{} ({}/{})", root.category == "" ? @tr("Stretching Routine") : root.category, root.index + 1, root.total);
+            color: Tokens.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+            font-family: Type.subheading.family;
+            font-size: Type.subheading.size;
+            font-weight: Type.subheading.weight;
+        }
+        Button {
+            icon: "x";
+            aria-label: @tr("Stop stretching routine");
+            variant: ButtonVariant.ghost;
+            size: Size.sm;
+            click => { root.stop-requested(); }}
+    }
+
+    Text {
+        text: root.name == "" ? @tr("Stretch") : root.name;
+        color: Tokens.text-primary;
+        horizontal-alignment: center;
+        overflow: elide;
+        font-family: Type.body.family;
+        font-size: Type.body.size;
+        font-weight: Type.body.weight;
+    }
+    Text {
+        text: @tr("{}s", root.seconds-left);
+        color: Tokens.text-primary;
+        horizontal-alignment: center;
+        font-family: Type.display.family;
+        font-size: Type.display.size;
+        font-weight: Type.display.weight;
+        accessible-role: text;
+        accessible-label: @tr("Seconds left {}", root.seconds-left);
+    }
+
+    Progress {
+        max: 1;
+        value: root.progress;
+    }
+
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+
+        Button {
+            horizontal-stretch: 1;
+            label: root.paused ? @tr("Resume") : @tr("Pause");
+            click => {
+                if (root.paused) { root.resume-requested(); } else { root.pause-requested(); }
+            }}
+        Button {
+            horizontal-stretch: 1;
+            label: @tr("Stop");
+            color: UiPalette.error;
+            click => { root.stop-requested(); }}
+    }
+}
+

@@ -11,7 +11,7 @@ import { SidebarItem, SidebarKind, SidebarStatus, SidebarLeading, SidebarSize } 
 import { RailItem } from "@rimelight_shell/components/rail.slint";
 import { QuickCategory, QuickItem } from "@rimelight_shell/components/quick-action.slint";
 import { UserPresence } from "@rimelight_shell/components/account-menu.slint";
-import { AppShell, ShellTileFrame, TileGroup, NotificationRow } from "@rimelight_shell/app-shell.slint";
+import { AppShell, ShellTileFrame, TileGroup, NotificationRow, WorkspaceSwitchRow, SettingsModal } from "@rimelight_shell/app-shell.slint";
 import { StatusBar, StatusButton, StatusPin, StatusZoom, StatusLanguage, StatusClock } from "@rimelight_shell/components/status-bar.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { PaletteRow } from "@rimelight_shell/components/command-palette.slint";
@@ -63,14 +63,15 @@ import { MailState, MailDialogs } from "@mail_ui/mail.slint";
 import { AssetsRoute, AssetsState, AssetsDialogs } from "pages/storage.slint";
 import { DriveUploadsPanel, TransfersState } from "@drive_ui/drive.slint";
 export { TransfersState } from "@drive_ui/drive.slint";
-import { AdminAssetTagsRoute, AdminAuditRoute, AdminState } from "pages/admin.slint";
+import { AdminAssetTagsRoute, AdminState } from "pages/admin.slint";
+import { AuditAdminPage } from "@audit_ui/audit.slint";
 import { MusicState, MusicRoute } from "pages/music.slint";
 import { NotebookRoute } from "pages/notebooks.slint";
 import { PlaceholderPage } from "pages/placeholder.slint";
 import { CanvasPage } from "@canvas_ui/canvas.slint";
 import { CanvasListPage } from "@canvas_ui/canvas-list.slint";
 import { ProfileState, ProfileRoute } from "pages/profile.slint";
-import { SettingsState, SettingsModal } from "pages/settings.slint";
+import { SettingsState, SettingsContent } from "pages/settings.slint";
 import { FeedbackDialog, ReportDialog } from "@rimelight_shell/about.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 export { Icons } from "@rimelight_design/generated/icons.slint";
@@ -137,87 +138,6 @@ export struct TileHandle {
     w: float,
     h: float,
     vertical-bar: bool,
-}
-
-// One workspace row of the workspace sheet: the name (a tap switches), a pin mark for a pinned workspace, a check on the active
-// one, an X that closes it (not drawn for a pinned workspace), and a "more" button that opens the workspace menu. The same row as
-// Rimelight Space's sheet.
-component WorkspaceSwitchRow inherits Rectangle {
-    in property <string> label;
-    in property <string> name;
-    in property <bool> pinned;
-    in property <bool> active;
-    callback activated();
-    callback closed();
-    // The "more" button's left edge and bottom edge, in window coordinates (the menu opens below it).
-    callback more-requested(float, float);
-
-    height: Tokens.size-control-lg;
-    border-radius: Tokens.radius-r4;
-    background: active ? Tokens.surface-raised : transparent;
-
-    HorizontalLayout {
-        padding-left: Tokens.space-3;
-        padding-right: Tokens.space-1;
-        spacing: Tokens.space-2;
-
-        Rectangle {
-            horizontal-stretch: 1;
-
-            Text {
-                x: 0px;
-                width: parent.width;
-                height: parent.height;
-                text: root.name;
-                color: Tokens.text-primary;
-                font-family: Type.body.family;
-                font-size: Type.body.size;
-                font-weight: root.active ? Type.heading.weight : Type.body.weight;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            // Drawn last, so the whole name area is the tap target.
-            TouchArea {
-                x: 0px;
-                accessible-role: button;
-                accessible-label: root.label;
-                clicked => { root.activated(); }
-            }
-        }
-
-        if root.pinned : Image {
-            width: Tokens.icon-small * Tokens.text-factor;
-            height: Tokens.icon-small * Tokens.text-factor;
-            y: (parent.height - self.height) / 2;
-            source: Icons.pin;
-            colorize: Tokens.text-muted;
-        }
-
-        if root.active : Image {
-            width: Tokens.icon-small * Tokens.text-factor;
-            height: Tokens.icon-small * Tokens.text-factor;
-            y: (parent.height - self.height) / 2;
-            source: Icons.check;
-            colorize: Tokens.text-primary;
-        }
-
-        more := Button {
-            icon: "ellipsis";
-            aria-label: "More actions for \{root.label}";
-            tooltip: "More";
-            variant: ButtonVariant.ghost;
-            size: Size.sm;
-            click => { root.more-requested(more.absolute-position.x / 1px, (more.absolute-position.y + more.height) / 1px); }}
-
-        if !root.pinned : Button {
-            icon: "x";
-            aria-label: "Close \{root.label}";
-            tooltip: "Close";
-            variant: ButtonVariant.ghost;
-            size: Size.sm;
-            click => { root.closed(); }}
-    }
 }
 
 export component AppWindow inherits Window {
@@ -962,7 +882,7 @@ export component AppWindow inherits Window {
                     if Session.signed-in && (tile.route == "/health" || tile.route == "/health/fasting" || tile.route == "/health/workouts" || tile.route == "/health/measurements") : HealthRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/assets" : AssetsRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/admin/asset-tags" : AdminAssetTagsRoute { width: parent.body-width; height: parent.body-height; }
-                    if Session.signed-in && tile.route == "/admin/audit" : AdminAuditRoute { width: parent.body-width; height: parent.body-height; }
+                    if Session.signed-in && tile.route == "/admin/audit" : AuditAdminPage { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && (tile.route == "/music" || tile.route == "/music/piano" || tile.route == "/music/guitar" || tile.route == "/music/dj") : MusicRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/notebook" : NotebookRoute { width: parent.body-width; height: parent.body-height; }
                     if Session.signed-in && tile.route == "/calendar" : PlaceholderPage { width: parent.body-width; height: parent.body-height; title: @tr("Calendar"); }
@@ -1078,8 +998,8 @@ export component AppWindow inherits Window {
     }
 
 
-    // The Focus timer card, drawn over the page at the top right (egui anchored it there).
-    if FocusState.open && Session.signed-in : Rectangle {
+    // The Focus cards (Pomodoro, metronome, stretch), drawn over the page at the top right while one is open.
+    if (FocusState.pomodoro-open || FocusState.metronome-open || FocusState.stretch-visible) && Session.signed-in : Rectangle {
         x: root.width - 320px - Tokens.space-6;
         y: root.page-top + Tokens.space-4;
         width: 320px;
@@ -1258,7 +1178,7 @@ export component AppWindow inherits Window {
     open-feedback => { feedback-dlg.open(); }
     open-report => { report-dlg.open(); }
     open-settings => { settings-modal.open(); }
-    settings-modal := SettingsModal { }
+    settings-modal := SettingsModal { SettingsContent { } }
 
     // The backend update, above About and below the sign-in and connection-lost overlays. Its scrim takes every pointer press.
     if Session.signed-in && root.backend-open : BackendUpdateOverlay {

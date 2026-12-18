@@ -21,7 +21,7 @@ use rimelight_personal_core::provision::version_is_newer;
 use rimelight_personal_core::{
     ApiClient, BackendMeta, InstanceConfig, Notification, UserSettingsPatch,
 };
-use rimelight_personal_feature_focus::Stretch;
+use crate::widgets::stretch::Stretch;
 use rimelight_personal_nav::{Domain, Entry, crumbs, domain_for_route, parse, title_for};
 use rimelight_shell::routes::Routes;
 use rimelight_shell::tabs::{PageTab, PageTabs, StripMenu, TabMenuRow, action, reopen_shortcut};
@@ -2286,9 +2286,8 @@ pub fn run(
     ui.set_quick_categories(ModelRc::new(VecModel::from(categories)));
 
     let focus = focus::Focus::new(&ui);
-    // The Focus controller is cloned for the health hook: a routine's stretch steps start the Focus card's timer.
-    let focus_controller = focus.controller().clone();
-    let routine_ui = ui.as_weak();
+    // The stretch routine is cloned for the health hook: a routine's steps start it.
+    let focus_stretch = focus.stretch().clone();
     // The Assets page's uploads in flight are kept beside the workspaces file, so they resume after a restart.
     let uploads_dir = rimelight_shell::workspace::app_data_folder(APP_FOLDER)
         .unwrap_or_else(|| std::env::temp_dir().join(APP_FOLDER))
@@ -2452,10 +2451,7 @@ pub fn run(
             api.clone(),
             Arc::new(rimelight_personal_feature_health::SystemFeedback),
             move |steps: Vec<Stretch>| {
-                focus_controller.start_stretches(steps);
-                if let Some(ui) = routine_ui.upgrade() {
-                    ui.global::<FocusState>().set_open(true);
-                }
+                focus_stretch.start(steps);
             },
         ),
         // The mail page's live socket starts here, with the app, and reads the session the API client uses.
@@ -3077,19 +3073,13 @@ pub fn run(
                 }
                 "focus" => {
                     if let Some(ui) = weak_ui.upgrade() {
-                        let focus = ui.global::<FocusState>();
-                        focus.set_focus_visible(true);
-                        focus.set_metronome_visible(false);
-                        focus.set_open(true);
+                        ui.global::<FocusState>().set_pomodoro_open(true);
                     }
                     return;
                 }
                 "metronome" => {
                     if let Some(ui) = weak_ui.upgrade() {
-                        let focus = ui.global::<FocusState>();
-                        focus.set_focus_visible(false);
-                        focus.set_metronome_visible(true);
-                        focus.set_open(true);
+                        ui.global::<FocusState>().set_metronome_open(true);
                     }
                     return;
                 }

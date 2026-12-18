@@ -1,15 +1,20 @@
-// The Focus timer card. It is not a route: the top bar's Focus button opens it over the page (FocusState.open), as the
-// egui card did. The feature page (FocusPage) owns the markup; this file mirrors its properties in FocusState.
-import { FocusWidget, FocusMode } from "@rimelight_personal_feature_focus/focus.slint";
+// The Focus overlay: the Pomodoro timer (the shell's PomodoroWidget), the metronome, and the stretch routine. The two
+// Personal cards are in ui/widgets. Each card is opened from the quick action dial (shell.rs: "focus" and "metronome")
+// and closes with its own X. The stretch card shows while a routine runs. The Rust glue (src/pages/focus.rs) fills
+// FocusState from its three controllers.
+import { Tokens } from "@rimelight_design/tokens.slint";
+import { PomodoroWidget, PomodoroMode } from "@rimelight_shell/app-shell.slint";
+import { MetronomeWidget } from "../widgets/metronome.slint";
+import { StretchWidget } from "../widgets/stretch.slint";
 
-export { FocusMode } from "@rimelight_personal_feature_focus/focus.slint";
+// Rust keeps the name FocusMode for the Pomodoro presets.
+export { PomodoroMode as FocusMode } from "@rimelight_shell/app-shell.slint";
 
 export global FocusState {
-    // Set by the shell: whether the card is shown.
-    in-out property <bool> open: false;
-    in-out property <bool> focus-visible: true;
-    in-out property <bool> metronome-visible: false;
-    in property <FocusMode> mode: FocusMode.work;
+    // Set by the quick action (shell.rs): which cards are open.
+    in-out property <bool> pomodoro-open: false;
+    in-out property <bool> metronome-open: false;
+    in property <PomodoroMode> mode: PomodoroMode.work;
     in property <string> time-text;
     in property <bool> running;
     in property <int> sessions;
@@ -25,7 +30,7 @@ export global FocusState {
     in property <float> stretch-progress;
     in property <bool> stretch-paused;
 
-    callback mode-requested(FocusMode);
+    callback mode-requested(PomodoroMode);
     callback toggle-requested();
     callback reset-requested();
     callback bpm-changed(int);
@@ -33,36 +38,42 @@ export global FocusState {
     callback stretch-pause-requested();
     callback stretch-resume-requested();
     callback stretch-stop-requested();
-    callback close-requested();
 }
 
 export component FocusOverlay inherits VerticalLayout {
-    FocusWidget {
-        focus-visible: FocusState.focus-visible;
-        metronome-visible: FocusState.metronome-visible;
+    alignment: start;
+    spacing: Tokens.space-2;
+
+    if FocusState.pomodoro-open : PomodoroWidget {
         mode: FocusState.mode;
         time-text: FocusState.time-text;
         running: FocusState.running;
         sessions: FocusState.sessions;
-        bpm: FocusState.bpm;
-        metronome-running: FocusState.metronome-running;
-        beat: FocusState.beat;
-        stretch-visible: FocusState.stretch-visible;
-        stretch-category: FocusState.stretch-category;
-        stretch-name: FocusState.stretch-name;
-        stretch-index: FocusState.stretch-index;
-        stretch-total: FocusState.stretch-total;
-        stretch-seconds-left: FocusState.stretch-seconds-left;
-        stretch-progress: FocusState.stretch-progress;
-        stretch-paused: FocusState.stretch-paused;
-
         mode-requested(mode) => { FocusState.mode-requested(mode); }
         toggle-requested => { FocusState.toggle-requested(); }
         reset-requested => { FocusState.reset-requested(); }
-        bpm-changed(bpm) => { FocusState.bpm-changed(bpm); }
-        metronome-toggle-requested => { FocusState.metronome-toggle-requested(); }
-        stretch-pause-requested => { FocusState.stretch-pause-requested(); }
-        stretch-resume-requested => { FocusState.stretch-resume-requested(); }
-        stretch-stop-requested => { FocusState.stretch-stop-requested(); }
+        close-requested => { FocusState.pomodoro-open = false; }
+    }
+
+    if FocusState.metronome-open : MetronomeWidget {
+        bpm: FocusState.bpm;
+        running: FocusState.metronome-running;
+        beat: FocusState.beat;
+        bpm-changed(v) => { FocusState.bpm-changed(v); }
+        toggle-requested => { FocusState.metronome-toggle-requested(); }
+        close-requested => { FocusState.metronome-open = false; }
+    }
+
+    if FocusState.stretch-visible : StretchWidget {
+        category: FocusState.stretch-category;
+        name: FocusState.stretch-name;
+        index: FocusState.stretch-index;
+        total: FocusState.stretch-total;
+        seconds-left: FocusState.stretch-seconds-left;
+        progress: FocusState.stretch-progress;
+        paused: FocusState.stretch-paused;
+        pause-requested => { FocusState.stretch-pause-requested(); }
+        resume-requested => { FocusState.stretch-resume-requested(); }
+        stop-requested => { FocusState.stretch-stop-requested(); }
     }
 }

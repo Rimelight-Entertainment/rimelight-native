@@ -72,7 +72,7 @@ pub trait AdminCompany {
 /// the generated window, and the `admin_glue` helpers (load state, select options, table rows and columns, models).
 ///
 /// The arguments are the generated types, in this order: the window, `PageLoadState`, `SelectItem`, `TableColumn`,
-/// `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUsersState`, `AdminRolesState`, `RolePerson`,
+/// `TableDataRow`, `CalendarDay`, `AdminRow`, `AdminOrgState`, `AdminUsersState`, `AdminRolesState`,
 /// `AdminTypesTagsState`, `TypeRow` and `AreaRow`.
 ///
 /// The Company properties of [`AdminCompany`] (`employees-state`, `profile-state`, `teams-state`, `team-state`, `dept-state`
@@ -82,7 +82,7 @@ macro_rules! wire_admin {
     (
         $AppWindow:ident, $PageLoadState:ident, $SelectItem:ident, $TableColumn:ident, $TableDataRow:ident, $CalendarDay:ident,
         $AdminRow:ident, $AdminOrgState:ident, $AdminUsersState:ident, $AdminRolesState:ident,
-        $RolePerson:ident, $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident,
+        $AdminTypesTagsState:ident, $TypeRow:ident, $AreaRow:ident,
         $AdminMailTeamPick:ident, $AdminMailState:ident $(,)?
     ) => {
         /// The generated-type helpers of the admin glue.
@@ -121,18 +121,13 @@ macro_rules! wire_admin {
                 )
             }
 
-            /// The members of a role as the window's rows.
-            pub fn role_persons(
+            /// The members of a role as the table's rows: the id (for Remove), the selected flag and the name and title cells.
+            pub fn role_member_rows(
                 members: Vec<$crate::roles::PersonView>,
-            ) -> Vec<$RolePerson> {
+            ) -> Vec<(String, bool, Vec<String>)> {
                 members
                     .into_iter()
-                    .map(|m| $RolePerson {
-                        id: m.id.into(),
-                        name: m.name.into(),
-                        title: m.title.into(),
-                        initials: m.initials.into(),
-                    })
+                    .map(|m| (m.id, false, vec![m.name, m.title]))
                     .collect()
             }
 
@@ -322,11 +317,15 @@ macro_rules! wire_admin {
             }
             fn show_admins(&self, members: Vec<$crate::roles::PersonView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
-                g.set_admins(admin_glue::model(admin_glue::role_persons(members)));
+                let table = admin_glue::table(&[("Name", 240.0), ("Title", 280.0)], admin_glue::role_member_rows(members));
+                g.set_admins(table.rows);
+                g.set_admin_ids(table.ids);
             }
             fn show_hr(&self, members: Vec<$crate::roles::PersonView>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);
-                g.set_hr(admin_glue::model(admin_glue::role_persons(members)));
+                let table = admin_glue::table(&[("Name", 240.0), ("Title", 280.0)], admin_glue::role_member_rows(members));
+                g.set_hr(table.rows);
+                g.set_hr_ids(table.ids);
             }
             fn show_person_options(&self, options: Vec<$crate::space_page_kit::picker::Choice>) {
                 let g = $crate::space_page_kit::__slint::ComponentHandle::global::<$AdminRolesState>(self);

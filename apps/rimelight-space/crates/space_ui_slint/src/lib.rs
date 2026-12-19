@@ -57,7 +57,6 @@ space_area_admin::wire_admin!(
     AdminOrgState,
     AdminUsersState,
     AdminRolesState,
-    RolePerson,
     AdminTypesTagsState,
     TypeRow,
     AreaRow,

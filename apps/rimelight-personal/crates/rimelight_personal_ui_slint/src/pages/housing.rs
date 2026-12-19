@@ -9,12 +9,12 @@ use std::sync::Arc;
 use rimelight_personal_feature_housing::{
     FormView, HousingApi, HousingController, HousingTab, HousingView,
 };
-use slint::{ComponentHandle as _, ModelRc, VecModel};
+use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 
 use crate::AppWindow;
 use crate::generated::{
     CalendarDay, HousingChip, HousingField, HousingRow, HousingSection, HousingStat, HousingState,
-    SelectItem,
+    SelectItem, TableDataRow,
 };
 
 pub struct Housing {
@@ -93,12 +93,36 @@ fn show_view(ui: &AppWindow, view: &HousingView) {
                     can_delete: r.can_delete,
                 })
                 .collect();
+            // The table's rows, in the same order: the item, its details (subtitle, then note) and the value.
+            let table_rows: Vec<TableDataRow> = section
+                .rows
+                .iter()
+                .map(|r| {
+                    let details = if r.note.is_empty() {
+                        r.subtitle.clone()
+                    } else {
+                        format!("{} · {}", r.subtitle, r.note)
+                    };
+                    TableDataRow {
+                        cells: ModelRc::new(VecModel::from(vec![
+                            SharedString::from(r.title.as_str()),
+                            SharedString::from(details),
+                            SharedString::from(r.value.as_str()),
+                        ])),
+                        selected: false,
+                        indent: 0,
+                        expandable: false,
+                        expanded: false,
+                    }
+                })
+                .collect();
             HousingSection {
                 id: section.id.as_str().into(),
                 title: section.title.as_str().into(),
                 empty: section.empty.as_str().into(),
                 can_delete: section.can_delete,
                 rows: ModelRc::new(VecModel::from(rows)),
+                table_rows: ModelRc::new(VecModel::from(table_rows)),
             }
         })
         .collect();

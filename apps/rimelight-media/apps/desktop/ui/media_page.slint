@@ -10,6 +10,7 @@ import { MediaStatusBar } from "widgets.slint";
 import { Popover, PopoverSide } from "@rimelight_ui/components/popover.slint";
 import { Menu } from "@rimelight_ui/components/menu.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
+import { List } from "@rimelight_ui/components/list.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Tooltip, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
@@ -234,38 +235,15 @@ export component MediaPage inherits Rectangle {
             font-size: Type.subheading.size;
             font-weight: 600;
         }
-        ScrollView {
+        // The shared List: one row per file, the playing file selected. A pick plays that file.
+        List {
             x: 0;
             y: Tokens.space-4 + 32px;
             width: parent.width;
             height: parent.height - self.y;
-            VerticalLayout {
-                padding-left: Tokens.space-3;
-                padding-right: Tokens.space-3;
-                padding-bottom: Tokens.space-3;
-                alignment: start;
-                for item[i] in Player.playlist: Rectangle {
-                    height: Tokens.component-recent-list-row-height;
-                    border-radius: Tokens.radius-control;
-                    background: item.current ? Tokens.surface-pressed : (item-ta.has-hover ? Tokens.surface-hover : transparent);
-                    HorizontalLayout {
-                        padding-left: Tokens.space-2;
-                        padding-right: Tokens.space-2;
-                        Text {
-                            text: item.name;
-                            color: Tokens.text-primary;
-                            font-size: Type.body.size;
-                            font-weight: item.current ? 600 : 400;
-                            overflow: elide;
-                            vertical-alignment: center;
-                        }
-                    }
-                    item-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { Player.play-item(item.index); }
-                    }
-                }
-            }
+            rows: Player.playlist;
+            accessible-name: "Playlist";
+            picked(row, shift, ctrl) => { Player.play-item(row); }
         }
     }
 

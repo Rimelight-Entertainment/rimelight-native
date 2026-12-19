@@ -4,8 +4,10 @@ import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { RecentItem } from "@rimelight_ui/components/recent-list.slint";
+import { ListRow } from "@rimelight_ui/components/list.slint";
+import { TableDataRow } from "@rimelight_ui/components/table.slint";
 import { KeyboardShortcutSection } from "@rimelight_shell/components/keyboard-shortcuts-settings.slint";
-export { RecentItem }
+export { RecentItem, ListRow, TableDataRow }
 
 // One markup mark, in picture pixels. kind: 0 pen, 1 highlighter, 2 arrow, 3 box, 4 text, 5 picture, 6 ellipse, 7 line.
 // x, y, w, h: the box round it (its top-left corner and size), in the unrotated frame.
@@ -33,13 +35,6 @@ export struct MarkHandle {
     rotate: bool,
 }
 
-// One file in the playlist (the other files of the same kind in its folder): its name, whether it is playing, and its
-// place in the list (play-item takes it).
-export struct PlaylistItem {
-    name: string,
-    current: bool,
-    index: int,
-}
 
 // One picture in the filmstrip.
 export struct Thumb {
@@ -346,7 +341,8 @@ export global Player {
     in property <float> sub-h;
 
     // Playlist panel (Audio and Video tabs): the files opened together, or the folder's files of the same kind.
-    in property <[PlaylistItem]> playlist;
+    // The files of the playlist, one row each; the playing file is selected. A pick plays that row.
+    in property <[ListRow]> playlist;
     in property <bool> playlist-on;
     in property <bool> has-prev;
     in property <bool> has-next;
@@ -428,7 +424,8 @@ export global Voice {
     in property <bool> paused;
     in property <string> time-text: "00:00";
     in property <float> level;
-    in property <[RecentItem]> takes;
+    // One row per take: the name and the file size. Rust keeps the selected flags (see take-picked).
+    in property <[TableDataRow]> takes;
     in property <string> folder;
     // The microphones (the first is the default one) and the file formats; the index of the one picked.
     in property <[SelectItem]> mics;
@@ -450,6 +447,8 @@ export global Voice {
     callback pick-mic(int);
     callback pick-format(int);
     callback open-take(int);
+    // A pick in the takes table: row, shift, ctrl. Rust applies it to the selection and sets `selected` and `rename-text`.
+    callback take-picked(int, bool, bool);
     callback rename(int, string);
     callback delete(int);
     callback reveal(int);

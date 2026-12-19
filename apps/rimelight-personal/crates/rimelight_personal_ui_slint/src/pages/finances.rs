@@ -14,7 +14,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 use crate::AppWindow;
 use crate::generated::{
     CalendarDay, FinanceChip, FinanceField, FinanceRow, FinanceSection, FinanceStat, FinancesState,
-    SelectItem,
+    SelectItem, TableDataRow,
 };
 
 rimelight_ui_kit::wire_clipboard!(crate::AppWindow);
@@ -112,10 +112,34 @@ fn show_view(ui: &AppWindow, view: &FinancesView) {
                     copy_text: r.copy_text.as_str().into(),
                 })
                 .collect();
+            // The table's rows, in the same order: the item, its details (subtitle, then note) and the value.
+            let table_rows: Vec<TableDataRow> = section
+                .rows
+                .iter()
+                .map(|r| {
+                    let details = if r.note.is_empty() {
+                        r.subtitle.clone()
+                    } else {
+                        format!("{} · {}", r.subtitle, r.note)
+                    };
+                    TableDataRow {
+                        cells: ModelRc::new(VecModel::from(vec![
+                            SharedString::from(r.title.as_str()),
+                            SharedString::from(details),
+                            SharedString::from(r.value.as_str()),
+                        ])),
+                        selected: false,
+                        indent: 0,
+                        expandable: false,
+                        expanded: false,
+                    }
+                })
+                .collect();
             FinanceSection {
                 title: section.title.as_str().into(),
                 empty: section.empty.as_str().into(),
                 rows: ModelRc::new(VecModel::from(rows)),
+                table_rows: ModelRc::new(VecModel::from(table_rows)),
             }
         })
         .collect();

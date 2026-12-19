@@ -15,7 +15,7 @@ use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel};
 use crate::clipboard;
 use crate::generated::{
     AppWindow, PageLoadState as SlintPageLoad, SelectItem, TableColumn, TableDataRow,
-    WatchlistCategory, WatchlistColumn, WatchlistState,
+    WatchlistColumn, WatchlistState,
 };
 
 /// Column widths in logical pixels, in the table's order (title, creator, category, genre, rating, status, details,
@@ -150,16 +150,26 @@ fn show_view(ui: &AppWindow, view: &WatchlistView) {
     state.set_category_open(view.category_open);
     state.set_category_title(view.category_title.as_str().into());
     state.set_categories_count_label(view.categories.len().to_string().into());
-    let categories: Vec<WatchlistCategory> = view
+    // The categories as the Manage Categories table: a name and an item count per row, and the id of each row.
+    let (categories, category_ids): (Vec<TableDataRow>, Vec<SharedString>) = view
         .categories
         .iter()
-        .map(|category| WatchlistCategory {
-            id: category.id.as_str().into(),
-            label: category.label.as_str().into(),
-            count_text: category.items.to_string().into(),
+        .map(|category| {
+            let row = TableDataRow {
+                cells: ModelRc::new(VecModel::from(vec![
+                    SharedString::from(category.label.as_str()),
+                    SharedString::from(category.items.to_string()),
+                ])),
+                selected: false,
+                indent: 0,
+                expandable: false,
+                expanded: false,
+            };
+            (row, SharedString::from(category.id.as_str()))
         })
-        .collect();
+        .unzip();
     state.set_category_rows(ModelRc::new(VecModel::from(categories)));
+    state.set_category_ids(ModelRc::new(VecModel::from(category_ids)));
     state.set_confirm_open(view.confirm_category);
 
     match &view.form {

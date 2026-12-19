@@ -361,14 +361,14 @@ fn trim_dirty(m: &MediaState) -> bool {
 fn refresh_playlist(app: &Rc<App>) {
     let (items, index, on) = {
         let m = app.media.borrow();
-        let items: Vec<ui::PlaylistItem> = m
+        // One shared List row per file; the row's position is its playlist index (a pick plays that index).
+        let items: Vec<ui::ListRow> = m
             .playlist
             .iter()
             .enumerate()
-            .map(|(i, p)| ui::PlaylistItem {
-                name: files::file_name(p).into(),
-                current: i == m.playlist_index,
-                index: i as i32,
+            .map(|(i, p)| ui::ListRow {
+                label: files::file_name(p).into(),
+                selected: i == m.playlist_index,
             })
             .collect();
         (items, m.playlist_index, m.playlist_on)
@@ -785,7 +785,11 @@ fn track_item(id: usize, label: String, detail: String, checked: bool) -> ui::Me
         description: detail.into(),
         open: false,
         color: ui::UiPalette::None,
-        checked: if checked { ui::CheckState::Checked } else { ui::CheckState::Unchecked },
+        checked: if checked {
+            ui::CheckState::Checked
+        } else {
+            ui::CheckState::Unchecked
+        },
         disabled: false,
         slot: Default::default(),
         parent: Default::default(),
@@ -801,22 +805,42 @@ fn refresh_tracks(app: &Rc<App>) {
         .audio
         .iter()
         .enumerate()
-        .map(|(i, t)| track_item(i, t.label.clone(), t.detail.clone(), m.audio_track == Some(t.index)))
+        .map(|(i, t)| {
+            track_item(
+                i,
+                t.label.clone(),
+                t.detail.clone(),
+                m.audio_track == Some(t.index),
+            )
+        })
         .collect();
     // (label, detail, selected) of every subtitle row, in list order; the position is the row's id.
-    let mut subs: Vec<(String, String, bool)> = vec![("Off".into(), String::new(), m.sub == SubChoice::Off)];
+    let mut subs: Vec<(String, String, bool)> =
+        vec![("Off".into(), String::new(), m.sub == SubChoice::Off)];
     for t in &info.subtitles {
-        subs.push((t.label.clone(), t.detail.clone(), m.sub == SubChoice::Stream(t.index)));
+        subs.push((
+            t.label.clone(),
+            t.detail.clone(),
+            m.sub == SubChoice::Stream(t.index),
+        ));
     }
     for f in &m.sub_files {
-        subs.push((files::file_name(f), "File beside the video".into(), m.sub == SubChoice::File(f.clone())));
+        subs.push((
+            files::file_name(f),
+            "File beside the video".into(),
+            m.sub == SubChoice::File(f.clone()),
+        ));
     }
     if let SubChoice::File(f) = &m.sub
         && !m.sub_files.contains(f)
     {
         subs.push((files::file_name(f), "Subtitle file".into(), true));
     }
-    subs.push(("Add a subtitle file…".into(), "SRT, VTT, ASS or SSA".into(), false));
+    subs.push((
+        "Add a subtitle file…".into(),
+        "SRT, VTT, ASS or SSA".into(),
+        false,
+    ));
     let subs: Vec<ui::MenuItem> = subs
         .into_iter()
         .enumerate()

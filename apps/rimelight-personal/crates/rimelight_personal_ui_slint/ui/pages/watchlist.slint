@@ -1,11 +1,11 @@
 // The Watchlist route (/watchlist, /watchlist/movies, /watchlist/series, /watchlist/books and the archive). The feature
 // page (WatchlistPage) owns the markup; this file mirrors its properties and callbacks in WatchlistState.
-import { WatchlistPage, WatchlistCategory, WatchlistColumn } from "@rimelight_personal_feature_watchlist/watchlist.slint";
+import { WatchlistPage, WatchlistColumn } from "@rimelight_personal_feature_watchlist/watchlist.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 
-export { WatchlistCategory, WatchlistColumn } from "@rimelight_personal_feature_watchlist/watchlist.slint";
+export { WatchlistColumn } from "@rimelight_personal_feature_watchlist/watchlist.slint";
 
 export global WatchlistState {
     in property <[TableDataRow]> rows;
@@ -25,7 +25,8 @@ export global WatchlistState {
     in property <bool> category-open;
     in property <string> category-title;
     in property <string> categories-count-label;
-    in property <[WatchlistCategory]> category-rows;
+    in property <[TableDataRow]> category-rows;
+    in property <[string]> category-ids;
     in property <bool> confirm-open;
     in property <bool> form-open;
     in property <bool> form-editing;
@@ -107,6 +108,7 @@ export component WatchlistRoute inherits VerticalLayout {
         category-title: WatchlistState.category-title;
         categories-count-label: WatchlistState.categories-count-label;
         category-rows: WatchlistState.category-rows;
+        category-ids: WatchlistState.category-ids;
         confirm-open: WatchlistState.confirm-open;
         form-open: WatchlistState.form-open;
         form-editing: WatchlistState.form-editing;

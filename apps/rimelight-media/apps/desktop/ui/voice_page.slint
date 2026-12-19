@@ -13,6 +13,7 @@ import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { TooltipPlacement } from "@rimelight_design/generated/enums.slint";
 import { Card } from "@rimelight_ui/components/card.slint";
+import { Table } from "@rimelight_ui/components/table.slint";
 import { ToolDivider, ToolbarRow } from "@rimelight_ui/components/toolbar.slint";
 import { Voice, Shell } from "state.slint";
 
@@ -189,35 +190,18 @@ export component VoicePage inherits Rectangle {
                         }
                         if Voice.takes.length == 0: Text { text: "No recordings yet."; color: Tokens.text-muted; font-size: Type.body.size; }
                         if Voice.takes.length > 0: Card {
-                            ScrollView {
-                                min-height: 160px;
-                                VerticalLayout {
-                                    padding: Tokens.space-1;
-                                    for t[i] in Voice.takes: Rectangle {
-                                        height: 44px;
-                                        border-radius: Tokens.radius-control;
-                                        background: Voice.selected == i ? Tokens.surface-pressed : (take-ta.has-hover ? Tokens.surface-hover : transparent);
-                                        HorizontalLayout {
-                                            padding-left: Tokens.space-3;
-                                            spacing: Tokens.space-3;
-                                            Rectangle {
-                                                width: Tokens.icon-medium;
-                                                Image { source: Icons.play; width: Tokens.icon-small; height: Tokens.icon-small; colorize: Tokens.accent-text; }
-                                            }
-                                            VerticalLayout {
-                                                alignment: center;
-                                                Text { text: t.name; color: Tokens.text-primary; font-size: Type.body.size; overflow: elide; }
-                                                Text { text: t.detail; color: Tokens.text-muted; font-size: Type.caption.size; }
-                                            }
-                                        }
-                                        take-ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            // Click picks the take; double-click plays it.
-                                            clicked => { Voice.selected = i; Voice.rename-text = t.name; }
-                                            double-clicked => { Voice.open-take(i); }
-                                        }
-                                    }
-                                }
+                            // The shared Table: one row per take. A click picks it (Rust sets Voice.selected and the name
+                            // to rename); a double-click plays it.
+                            Table {
+                                height: 200px;
+                                columns: [
+                                    { title: "Name", width: 260px, sortable: false },
+                                    { title: "Size", width: 96px, sortable: false },
+                                ];
+                                rows: Voice.takes;
+                                accessible-name: "Recordings";
+                                picked(row, shift, ctrl) => { Voice.take-picked(row, shift, ctrl); }
+                                activated(row) => { Voice.open-take(row); }
                             }
                         }
                         if Voice.selected >= 0 && Voice.selected < Voice.takes.length: HorizontalLayout {

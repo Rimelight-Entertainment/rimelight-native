@@ -14,7 +14,11 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from "@rimelight_ui/compon
 import { Banner } from "@rimelight_ui/components/banner.slint";
 import { Spinner } from "@rimelight_ui/components/spinner.slint";
 import { Size, UiPalette } from "@rimelight_design/generated/enums.slint";
-import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { SelectItem, MenuItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
+import { Table, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 
 export struct FinanceStat {
     label: string,
@@ -39,6 +43,8 @@ export struct FinanceSection {
     title: string,
     empty: string,
     rows: [FinanceRow],
+    // The same rows as the section's table: item, details and value cells. Rust builds it in the same order as `rows`.
+    table-rows: [TableDataRow],
 }
 
 // A chip: a filter (group kind, account, category) or a new-form button (group new, value is the form key).
@@ -190,6 +196,17 @@ export component FinancesPage inherits VerticalLayout {
 
             for section in root.sections : VerticalLayout {
                 spacing: Tokens.space-2;
+                // The row whose ⋯ menu is open, and that row's data (an out-of-range index reads as the default row).
+                property <int> menu-row: -1;
+                property <FinanceRow> menu-item: section.rows[menu-row];
+                // The row actions, in one menu. An action that does not apply to the row is disabled.
+                property <[MenuItem]> menu-items: [
+                    { id: "primary", kind: MenuItemKind.action, label: menu-item.primary-label, icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: menu-item.primary-label == "", slot: "", parent: "", href: "", target: "" },
+                    { id: "secondary", kind: MenuItemKind.action, label: menu-item.secondary-label, icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: menu-item.secondary-label == "", slot: "", parent: "", href: "", target: "" },
+                    { id: "copy", kind: MenuItemKind.action, label: @tr("Copy PIX"), icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: menu-item.copy-text == "", slot: "", parent: "", href: "", target: "" },
+                    { id: "edit", kind: MenuItemKind.action, label: @tr("Edit"), icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.none, checked: CheckState.unchecked, disabled: !menu-item.can-edit, slot: "", parent: "", href: "", target: "" },
+                    { id: "delete", kind: MenuItemKind.action, label: @tr("Delete"), icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: !menu-item.can-delete, slot: "", parent: "", href: "", target: "" },
+                ];
                 Text {
                     text: section.title;
                     font-family: Type.heading.family;
@@ -202,64 +219,42 @@ export component FinancesPage inherits VerticalLayout {
                     font-family: Type.body.family;
                     font-size: Type.body.size;
                 }
-                for row in section.rows : HorizontalLayout {
-                    spacing: Tokens.space-2;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        Text {
-                            text: row.title;
-                            font-family: Type.body.family;
-                            font-size: Type.body.size;
-                            font-weight: Type.body.weight;
-                        }
-                        Text {
-                            text: row.subtitle;
-                            color: Tokens.text-muted;
-                            font-family: Type.body.family;
-                            font-size: Type.body.size;
-                        }
-                        if row.note != "" : Text {
-                            text: row.note;
-                            color: Tokens.text-muted;
-                            font-family: Type.body.family;
-                            font-size: Type.body.size;
+                if section.rows.length > 0 : Table {
+                    accessible-name: section.title;
+                    columns: [
+                        { title: @tr("Item"), width: 260px, sortable: false },
+                        { title: @tr("Details"), width: 320px, sortable: false },
+                        { title: @tr("Value"), width: 120px, sortable: false },
+                    ];
+                    rows: section.table-rows;
+                    row-menu: true;
+                    row-menu-requested(index, x, y) => {
+                        parent.menu-row = index;
+                        ctx-menu.open-at(x, y);
+                    }
+                    context-requested(index, x, y) => {
+                        parent.menu-row = index;
+                        ctx-menu.open-at(x, y);
+                    }
+                }
+                // The ⋯ menu of a row: its actions. Each action acts on the row the menu was opened for.
+                ctx-menu := ContextMenu {
+                    width: 0px;
+                    height: 0px;
+                    bounds-width: root.width;
+                    bounds-height: root.height;
+                    aria-label: @tr("Row actions");
+                    trigger << PopoverTrigger { }
+                    items: parent.menu-items;
+                    select(id) => {
+                        if (parent.menu-row >= 0 && parent.menu-row < section.rows.length) {
+                            if (id == "primary") { root.row-primary-requested(section.rows[parent.menu-row].id); }
+                            else if (id == "secondary") { root.row-secondary-requested(section.rows[parent.menu-row].id); }
+                            else if (id == "copy") { root.copy-requested(section.rows[parent.menu-row].copy-text); }
+                            else if (id == "edit") { root.row-edit-requested(section.rows[parent.menu-row].id); }
+                            else if (id == "delete") { root.row-delete-requested(section.rows[parent.menu-row].id); }
                         }
                     }
-                    Text {
-                        text: row.value;
-                        vertical-alignment: center;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
-                    }
-                    if row.primary-label != "" : Button {
-                        label: row.primary-label;
-                        size: Size.sm;
-                        aria-label: row.primary-label + " " + row.title;
-                        click => { root.row-primary-requested(row.id); }}
-                    if row.secondary-label != "" : Button {
-                        label: row.secondary-label;
-                        size: Size.sm;
-                        aria-label: row.secondary-label + " " + row.title;
-                        click => { root.row-secondary-requested(row.id); }}
-                    if row.copy-text != "" : Button {
-                        label: @tr("Copy PIX");
-                        variant: ButtonVariant.ghost;
-                        size: Size.sm;
-                        aria-label: @tr("Copy PIX key of {}", row.title);
-                        click => { root.copy-requested(row.copy-text); }}
-                    if row.can-edit : Button {
-                        label: @tr("Edit");
-                        variant: ButtonVariant.ghost;
-                        size: Size.sm;
-                        aria-label: @tr("Edit {}", row.title);
-                        click => { root.row-edit-requested(row.id); }}
-                    if row.can-delete : Button {
-                        label: @tr("Delete");
-                        variant: ButtonVariant.ghost;
-                        size: Size.sm;
-                        aria-label: @tr("Delete {}", row.title);
-                        click => { root.row-delete-requested(row.id); }}
                 }
             }
         }

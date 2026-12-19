@@ -4,7 +4,7 @@
 // The text the form fields hold is `in-out` here, so Rust reads it when the form is saved and the page keeps what the
 // user typed between views. No colour, size, font or duration literal here: everything comes from Tokens and Type.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size, UiPalette } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, Size, UiPalette, MenuItemKind } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Input } from "@rimelight_ui/components/input.slint";
@@ -15,18 +15,15 @@ import { Select } from "@rimelight_ui/components/select.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Confirm } from "@rimelight_ui/components/modal.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
-import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { Table, TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
+import { MenuItem } from "@rimelight_design/generated/structs.slint";
 import { PageLoadState } from "@rimelight_ui/components/page-state.slint";
 // The shared list template (ST5.4): header, search, filter row, bulk bar, table and its states.
 import { ListPage } from "@rimelight_shell/templates/list-page.slint";
 
 
-// One category of the Manage Categories dialog.
-export struct WatchlistCategory {
-    id: string,
-    label: string,
-    count-text: string,
-}
 
 // One table column, in the table's order. `sorted` is -1 when the table is not sorted by it, 0 ascending, 1 descending.
 // Column indexes: 0 title, 1 creator, 2 category, 3 genre, 4 rating, 5 status, 6 details, 7 notes.
@@ -73,7 +70,14 @@ export component WatchlistPage inherits Rectangle {
     in property <bool> category-open;
     in property <string> category-title;
     in property <string> categories-count-label;
-    in property <[WatchlistCategory]> category-rows;
+    // The categories of the Manage Categories dialog: one table row each (name, item count), with the id of each row in
+    // the same order in `category-ids`. The row's ⋯ menu holds Delete category.
+    in property <[TableDataRow]> category-rows;
+    in property <[string]> category-ids;
+    property <int> category-menu-row: -1;
+    property <[MenuItem]> category-menu-items: [
+        { id: "delete", kind: MenuItemKind.action, label: @tr("Delete category"), icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+    ];
     in property <bool> confirm-open;
     in property <bool> form-open;
     in property <bool> form-editing;
@@ -249,32 +253,39 @@ export component WatchlistPage inherits Rectangle {
                     font-size: Type.body-strong.size;
                     font-weight: Type.body-strong.weight;
                 }
-                for category in root.category-rows : HorizontalLayout {
-                    spacing: Tokens.space-2;
-
-                    Text {
-                        horizontal-stretch: 1;
-                        text: category.label;
-                        vertical-alignment: center;
-                        color: Tokens.text-primary;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
+                Table {
+                    vertical-stretch: 1;
+                    min-height: 120px;
+                    accessible-name: root.categories-count-label;
+                    columns: [
+                        { title: @tr("Category"), width: 260px, sortable: false },
+                        { title: @tr("Items"), width: 120px, sortable: false },
+                    ];
+                    rows: root.category-rows;
+                    row-menu: true;
+                    row-menu-requested(index, x, y) => {
+                        root.category-menu-row = index;
+                        category-menu.open-at(x, y);
                     }
-                    Text {
-                        text: category.count-text;
-                        vertical-alignment: center;
-                        color: Tokens.text-muted;
-                        font-family: Type.body.family;
-                        font-size: Type.body.size;
-                        font-weight: Type.body.weight;
+                    context-requested(index, x, y) => {
+                        root.category-menu-row = index;
+                        category-menu.open-at(x, y);
                     }
-                    Button {
-                        label: @tr("Delete category");
-                        aria-label: @tr("Delete category {}", category.label);
-                        variant: ButtonVariant.ghost;
-                        size: Size.sm;
-                        click => { root.category-delete-requested(category.id); }}
+                }
+                // The ⋯ menu of a category row. Delete category asks for the confirm (category-delete-requested).
+                category-menu := ContextMenu {
+                    width: 0px;
+                    height: 0px;
+                    bounds-width: root.width;
+                    bounds-height: root.height;
+                    aria-label: @tr("Category actions");
+                    trigger << PopoverTrigger { }
+                    items: root.category-menu-items;
+                    select(id) => {
+                        if (id == "delete" && root.category-menu-row >= 0 && root.category-menu-row < root.category-ids.length) {
+                            root.category-delete-requested(root.category-ids[root.category-menu-row]);
+                        }
+                    }
                 }
             }
         }

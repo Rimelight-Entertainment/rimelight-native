@@ -2,34 +2,31 @@
 // added by choosing them in the picker under the list and pressing Add. The server keeps at least one admin (its 409 message is
 // shown). The data and the actions come from src/roles.rs through the `AdminRolesState` global.
 import { Tokens } from "@rimelight_design/tokens.slint";
-import { ButtonVariant, Size } from "@rimelight_design/generated/enums.slint";
+import { ButtonVariant, MenuItemKind, CheckState } from "@rimelight_design/generated/enums.slint";
 import { Type } from "@rimelight_ui/typography.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
+import { Table, TableDataRow } from "@rimelight_ui/components/table.slint";
+import { ContextMenu } from "@rimelight_ui/components/menu.slint";
+import { PopoverTrigger } from "@rimelight_ui/components/popover.slint";
 
-import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { PageLoadState, PageState } from "@rimelight_ui/components/page-state.slint";
 import { Empty } from "@rimelight_ui/components/empty.slint";
 import { Banner } from "@rimelight_ui/components/banner.slint";
-import { SelectItem } from "@rimelight_design/generated/structs.slint";
+import { MenuItem, SelectItem } from "@rimelight_design/generated/structs.slint";
 import { UiPalette } from "@rimelight_design/generated/enums.slint";
 
-// One member of a role.
-export struct RolePerson {
-    id: string,
-    name: string,
-    title: string,
-    initials: string,
-}
-
 // The roles page's state, set by src/roles.rs. `pick-admin` and `pick-hr` are the person chosen for each role.
+// `admins` and `hr` are the members' table rows; `admin-ids` and `hr-ids` hold each row's person id, in the same order.
 export global AdminRolesState {
     in-out property <PageLoadState> state: PageLoadState.loading;
     in-out property <string> error;
     in-out property <bool> denied;
     in-out property <string> action-error;
-    in-out property <[RolePerson]> admins;
-    in-out property <[RolePerson]> hr;
+    in-out property <[TableDataRow]> admins;
+    in-out property <[string]> admin-ids;
+    in-out property <[TableDataRow]> hr;
+    in-out property <[string]> hr-ids;
     in-out property <[SelectItem]> person-options;
     in-out property <string> pick-admin;
     in-out property <string> pick-hr;
@@ -45,13 +42,25 @@ export global AdminRolesState {
 component RoleList inherits VerticalLayout {
     in property <string> role-name;
     in property <string> role-key;
-    in property <[RolePerson]> members;
+    in property <[TableDataRow]> members;
+    in property <[string]> member-ids;
     in-out property <string> pick;
     in property <[SelectItem]> options;
     in property <string> description;
 
+    // The member whose ⋯ menu is open (an index into the rows).
+    property <int> menu-row: -1;
+    property <[MenuItem]> menu-items: [
+        { id: "remove", kind: MenuItemKind.action, label: "Remove", icon: "", mark: UiPalette.none, shortcut: "", kbds: [], value: "", group: "", description: "", open: false, color: UiPalette.error, checked: CheckState.unchecked, disabled: false, slot: "", parent: "", href: "", target: "" },
+    ];
+
     spacing: Tokens.space-2;
     alignment: start;
+
+    function open-menu(index: int, x: length, y: length) {
+        root.menu-row = index;
+        ctx-menu.open-at(x, y);
+    }
 
     Text {
         text: root.role-name;
@@ -68,62 +77,31 @@ component RoleList inherits VerticalLayout {
         font-size: Type.caption.size;
         font-weight: Type.caption.weight;
     }
-    ScrollArea {
-        aria-label: root.role-name + " members";
-
-        VerticalLayout {
-            spacing: Tokens.space-1;
-            alignment: start;
-
-            for member in root.members : Rectangle {
-                height: 56px;
-                border-radius: Tokens.radius-r6;
-
-                HorizontalLayout {
-                    padding-left: Tokens.space-3;
-                    padding-right: Tokens.space-3;
-                    spacing: Tokens.space-3;
-                    alignment: start;
-
-                    Text {
-                        text: member.initials;
-                        width: 32px;
-                        color: Tokens.text-muted;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        font-family: Type.body-strong.family;
-                        font-size: Type.body-strong.size;
-                        font-weight: Type.body-strong.weight;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        Text {
-                            text: member.name;
-                            color: Tokens.text-primary;
-                            overflow: elide;
-                            font-family: Type.body-strong.family;
-                            font-size: Type.body-strong.size;
-                            font-weight: Type.body-strong.weight;
-                        }
-                        Text {
-                            text: member.title;
-                            color: Tokens.text-muted;
-                            overflow: elide;
-                            font-family: Type.caption.family;
-                            font-size: Type.caption.size;
-                            font-weight: Type.caption.weight;
-                        }
-                    }
-                    Button {
-                        label: "Remove";
-                        color: UiPalette.error;
-                        aria-label: "Remove " + member.name + " from " + root.role-name;
-                        size: Size.sm;
-                        click => {
-                            AdminRolesState.remove(root.role-key, member.id);
-                        }}
-                }
+    Table {
+        vertical-stretch: 1;
+        min-height: 120px;
+        accessible-name: root.role-name + " members";
+        columns: [
+            { title: "Name", width: 240px, sortable: false },
+            { title: "Title", width: 280px, sortable: false },
+        ];
+        rows: root.members;
+        row-menu: true;
+        row-menu-requested(index, x, y) => { root.open-menu(index, x, y); }
+        context-requested(index, x, y) => { root.open-menu(index, x, y); }
+    }
+    // The ⋯ menu of a member row. Remove takes the person off the role.
+    ctx-menu := ContextMenu {
+        width: 0px;
+        height: 0px;
+        bounds-width: root.width;
+        bounds-height: root.height;
+        aria-label: root.role-name + " member actions";
+        trigger << PopoverTrigger { }
+        items: root.menu-items;
+        select(id) => {
+            if (id == "remove" && root.menu-row >= 0 && root.menu-row < root.member-ids.length) {
+                AdminRolesState.remove(root.role-key, root.member-ids[root.menu-row]);
             }
         }
     }
@@ -198,6 +176,7 @@ export component AdminRolesPage inherits Rectangle {
                 role-key: "admin";
                 description: "Full access, including users, the organisation and roles.";
                 members: AdminRolesState.admins;
+                member-ids: AdminRolesState.admin-ids;
                 pick <=> AdminRolesState.pick-admin;
                 options: AdminRolesState.person-options;
             }
@@ -207,6 +186,7 @@ export component AdminRolesPage inherits Rectangle {
                 role-key: "hr";
                 description: "Sees the personal contact fields of everyone.";
                 members: AdminRolesState.hr;
+                member-ids: AdminRolesState.hr-ids;
                 pick <=> AdminRolesState.pick-hr;
                 options: AdminRolesState.person-options;
             }

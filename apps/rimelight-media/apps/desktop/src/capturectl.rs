@@ -13,6 +13,7 @@ use crate::picture;
 use crate::ui;
 use rimelight_picture::Picture;
 use rimelight_platform::{ScreenRect, TopWindow};
+use rimelight_ui_kit::table::{Selection, SelectionMode};
 use rimelight_ui_kit::toast::Tone;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -72,6 +73,7 @@ pub fn wire(app: &Rc<App>) {
             files::reveal(&dir);
         })
     });
+    voice.on_take_picked(|row, _shift, ctrl| with_app(move |a| pick_take(a, row, ctrl)));
     voice.on_pause_toggle(|| with_app(toggle_pause));
     voice.on_add_marker(|| with_app(add_marker));
     voice.on_pick_mic(|i| with_app(move |a| pick_mic(a, i)));
@@ -874,25 +876,60 @@ fn takes(app: &Rc<App>) -> Vec<PathBuf> {
     list.into_iter().map(|(_, p)| p).collect()
 }
 
-pub fn refresh_takes(app: &Rc<App>) {
-    let items: Vec<ui::RecentItem> = takes(app)
+/// A pick in the takes table: the row is selected (a toggle with ctrl clears it), and the name in the rename box is set
+/// to the take's name. Only one take is selected at a time, so the selection is the one index in `Voice.selected`.
+fn pick_take(app: &Rc<App>, row: i32, ctrl: bool) {
+    let paths = takes(app);
+    let v = app.ui.global::<ui::Voice>();
+    let current = v.get_selected();
+    let mut flags = vec![false; paths.len()];
+    if current >= 0 && (current as usize) < flags.len() {
+        flags[current as usize] = true;
+    }
+    Selection::new(SelectionMode::Single).pick(&mut flags, row.max(0) as usize, false, ctrl);
+    let selected = flags.iter().position(|&f| f).map_or(-1, |i| i as i32);
+    v.set_selected(selected);
+    if let Some(p) = paths
+        .get(selected.max(0) as usize)
+        .filter(|_| selected >= 0)
+    {
+        v.set_rename_text(files::file_name(p).into());
+    }
+    refresh_take_rows(app);
+}
+
+/// Pushes the takes to the Voice page as table rows, with the selected one marked.
+fn refresh_take_rows(app: &Rc<App>) {
+    let selected = app.ui.global::<ui::Voice>().get_selected();
+    let rows: Vec<ui::TableDataRow> = takes(app)
         .iter()
         .enumerate()
-        .map(|(i, p)| ui::RecentItem {
-            name: files::file_name(p).into(),
-            detail: std::fs::metadata(p)
-                .map(|m| files::human_size(m.len()))
-                .unwrap_or_default()
-                .into(),
-            kind: "audio".into(),
-            index: i as i32,
+        .map(|(i, p)| ui::TableDataRow {
+            cells: ModelRc::new(VecModel::from(vec![
+                SharedString::from(files::file_name(p)),
+                SharedString::from(
+                    std::fs::metadata(p)
+                        .map(|m| files::human_size(m.len()))
+                        .unwrap_or_default(),
+                ),
+            ])),
+            selected: i as i32 == selected,
+            indent: 0,
+            expandable: false,
+            expanded: false,
         })
         .collect();
+    app.ui
+        .global::<ui::Voice>()
+        .set_takes(ModelRc::new(VecModel::from(rows)));
+}
+
+pub fn refresh_takes(app: &Rc<App>) {
     let v = app.ui.global::<ui::Voice>();
-    v.set_takes(ModelRc::new(VecModel::from(items)));
-    v.set_folder(app.prefs.borrow().voice_dir.display().to_string().into());
     // The list changed, so the picked take may be a different file now.
     v.set_selected(-1);
+    refresh_take_rows(app);
+    v.set_folder(app.prefs.borrow().voice_dir.display().to_string().into());
     refresh_mics(app);
 }
 

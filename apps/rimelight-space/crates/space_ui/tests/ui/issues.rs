@@ -79,8 +79,15 @@ pub fn issues_list_shows_rows_empty_and_error_states() {
     assert_eq!(cells[4], "High");
     assert_eq!(cells[5], "", "nobody assigned is an empty initials cell");
     // updated_at is 0 (decades ago), so the Updated cell is a relative age whatever the clock says.
-    assert!(cells[6].ends_with(" ago"), "the Updated cell is relative: {}", cells[6]);
-    assert_eq!(ui.get_issues_ids().row_data(0).expect("id").as_str(), "EMB-12");
+    assert!(
+        cells[6].ends_with(" ago"),
+        "the Updated cell is relative: {}",
+        cells[6]
+    );
+    assert_eq!(
+        ui.get_issues_ids().row_data(0).expect("id").as_str(),
+        "EMB-12"
+    );
     assert!(ui.get_issues_has_more(), "a cursor means Load more");
 
     // Load more appends the next page.

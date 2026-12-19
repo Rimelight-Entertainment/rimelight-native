@@ -97,7 +97,10 @@ pub fn team_page_states_and_retry() {
         .map(|c| ben.cells.row_data(c).expect("cell").to_string())
         .collect();
     assert_eq!(cells, vec!["Ben Brook", "Developer"]);
-    assert_eq!(ui.get_team_member_ids().row_data(1).expect("id").as_str(), BEN);
+    assert_eq!(
+        ui.get_team_member_ids().row_data(1).expect("id").as_str(),
+        BEN
+    );
 
     // Error (the server does not know the team), then Try again.
     app.team.deliver(

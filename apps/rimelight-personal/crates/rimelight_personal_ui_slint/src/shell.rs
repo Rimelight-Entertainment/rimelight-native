@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+use crate::widgets::stretch::Stretch;
 use chrono::{DateTime, Utc};
 use drive_ui::SearchHit;
 use rimelight_keymap::{Platform, press_chord};
@@ -21,7 +22,6 @@ use rimelight_personal_core::provision::version_is_newer;
 use rimelight_personal_core::{
     ApiClient, BackendMeta, InstanceConfig, Notification, UserSettingsPatch,
 };
-use crate::widgets::stretch::Stretch;
 use rimelight_personal_nav::{Domain, Entry, crumbs, domain_for_route, parse, title_for};
 use rimelight_shell::routes::Routes;
 use rimelight_shell::tabs::{PageTab, PageTabs, StripMenu, TabMenuRow, action, reopen_shortcut};

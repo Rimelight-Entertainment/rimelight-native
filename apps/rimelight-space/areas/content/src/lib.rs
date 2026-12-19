@@ -70,7 +70,10 @@ macro_rules! wire_content {
                 ModelRc::new(VecModel::from(
                     values
                         .into_iter()
-                        .map(|label| $ListRow { label: label.into(), selected: false })
+                        .map(|label| $ListRow {
+                            label: label.into(),
+                            selected: false,
+                        })
                         .collect::<Vec<_>>(),
                 ))
             }
@@ -187,7 +190,8 @@ macro_rules! wire_content {
                 fn show_move_under(&self, page_id: &str, choices: Vec<(String, String)>) {
                     let g = ComponentHandle::global::<$HomeState>(self);
                     g.set_move_under_page(page_id.into());
-                    let labels: Vec<String> = choices.iter().map(|(_, label)| label.clone()).collect();
+                    let labels: Vec<String> =
+                        choices.iter().map(|(_, label)| label.clone()).collect();
                     g.set_move_under_choices(content_glue::choices(choices));
                     g.set_move_under_rows(content_glue::list_rows(labels));
                 }

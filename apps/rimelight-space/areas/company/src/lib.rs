@@ -89,7 +89,9 @@ macro_rules! wire_company {
 
             /// The org chart as the shared Tree's rows (in order, with each row's parent row) and the person each row opens
             /// (empty for a seat with nobody in it). A row's key is its seat id, which the toggle uses.
-            pub fn org_rows(nodes: Vec<$crate::teams::OrgNode>) -> (Vec<$TreeRow>, Vec<SharedString>) {
+            pub fn org_rows(
+                nodes: Vec<$crate::teams::OrgNode>,
+            ) -> (Vec<$TreeRow>, Vec<SharedString>) {
                 let mut stack: Vec<i32> = Vec::new();
                 let mut rows = Vec::with_capacity(nodes.len());
                 let mut persons = Vec::with_capacity(nodes.len());
@@ -303,13 +305,7 @@ macro_rules! wire_company {
                     &[("Team", 280.0), ("Members", 120.0)],
                     d.teams
                         .into_iter()
-                        .map(|t| {
-                            (
-                                t.id,
-                                false,
-                                vec![t.name, format!("{} members", t.members)],
-                            )
-                        })
+                        .map(|t| (t.id, false, vec![t.name, format!("{} members", t.members)]))
                         .collect(),
                 );
                 self.set_dept_view($DeptView {

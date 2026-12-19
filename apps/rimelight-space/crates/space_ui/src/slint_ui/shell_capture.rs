@@ -18,7 +18,7 @@ use crate::slint_ui::shell::{rail_badges, sidebar_entries};
 use crate::slint_ui::{AppWindow, ConnectionState, JobItem, TileGroup};
 use crate::theme::ThemeMode;
 use space_page_kit::projects;
-use space_proto::people::{Department, OrgTreeEntry, Seat, SeatNode, SEAT_FILLED, Team};
+use space_proto::people::{Department, OrgTreeEntry, SEAT_FILLED, Seat, SeatNode, Team};
 
 /// The start page of the desktop and phone states.
 const HOME: &str = "/home";

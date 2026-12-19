@@ -48,7 +48,12 @@ macro_rules! wire_home {
                 let g =
                     $crate::space_page_kit::__slint::ComponentHandle::global::<$HomeState>(self);
                 let table = home_glue::table(
-                    &[("Issue", 320.0), ("State", 120.0), ("Priority", 120.0), ("Project", 160.0)],
+                    &[
+                        ("Issue", 320.0),
+                        ("State", 120.0),
+                        ("Priority", 120.0),
+                        ("Project", 160.0),
+                    ],
                     rows.iter()
                         .map(|r| {
                             (
@@ -82,7 +87,13 @@ macro_rules! wire_home {
                 let table = home_glue::table(
                     &[("Canvas", 320.0), ("Updated", 200.0)],
                     rows.iter()
-                        .map(|r| (r.route.clone(), false, vec![r.title.clone(), r.updated.clone()]))
+                        .map(|r| {
+                            (
+                                r.route.clone(),
+                                false,
+                                vec![r.title.clone(), r.updated.clone()],
+                            )
+                        })
                         .collect(),
                 );
                 g.set_canvases_state(home_glue::load_state(state));

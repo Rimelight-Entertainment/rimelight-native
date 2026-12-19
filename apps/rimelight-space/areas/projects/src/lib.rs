@@ -214,7 +214,12 @@ macro_rules! wire_projects {
                 self.set_overview_states(count_rows(v.states));
                 self.set_overview_priorities(count_rows(v.priorities));
                 let recent = projects_glue::table(
-                    &[("Key", 88.0), ("Title", 300.0), ("State", 120.0), ("Updated", 104.0)],
+                    &[
+                        ("Key", 88.0),
+                        ("Title", 300.0),
+                        ("State", 120.0),
+                        ("Updated", 104.0),
+                    ],
                     v.recent
                         .into_iter()
                         .map(|row| {
@@ -266,7 +271,6 @@ macro_rules! wire_projects {
                 self.on_overview_open_issue(move |key| f(key.to_string()));
             }
         }
-
 
         impl $crate::issues::IssuesWindow for $AppWindow {
             fn query(&self) -> String {

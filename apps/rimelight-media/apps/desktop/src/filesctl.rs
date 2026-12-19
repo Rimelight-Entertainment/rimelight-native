@@ -717,10 +717,18 @@ fn side_item(
         parent_row: -1,
         node: 0,
         key: Default::default(),
-        kind: if text_row { kind.into() } else { Default::default() },
+        kind: if text_row {
+            kind.into()
+        } else {
+            Default::default()
+        },
         selected,
         action: unpinnable,
-        tile_kind: if text_row { Default::default() } else { kind.into() },
+        tile_kind: if text_row {
+            Default::default()
+        } else {
+            kind.into()
+        },
         current,
         avatar: false,
         avatar_text: Default::default(),

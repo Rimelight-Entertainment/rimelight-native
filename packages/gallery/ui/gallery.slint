@@ -13,7 +13,6 @@ import { RailItem, RailBadge } from "@rimelight_ui/components/rail.slint";
 import { Sidebar, SidebarItem } from "@rimelight_ui/components/sidebar.slint";
 import { Header } from "@rimelight_ui/components/header.slint";
 import { Label } from "@rimelight_ui/components/label.slint";
-import { Separator } from "@rimelight_ui/components/separator.slint";
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
@@ -49,6 +48,11 @@ export struct SidebarRow {
     header: bool,
     // Index of the story in the registry, or -1 for a note row.
     story: int,
+}
+
+// Centres its child vertically in a row.
+component Centered inherits VerticalLayout {
+    alignment: center;
 }
 
 export component GalleryWindow inherits Window {
@@ -93,6 +97,8 @@ export component GalleryWindow inherits Window {
     in-out property <[int]> story-rows;
     // The highlighted sidebar row. It follows the story; a click sets it, then the story sets it again.
     in-out property <int> sidebar-row: -1;
+    // A section heading was clicked: Rust rebuilds the rows without (or with) that section's stories.
+    callback section-toggled(int);
 
     property <bool> pt: locale-index == 1;
 
@@ -158,10 +164,10 @@ export component GalleryWindow inherits Window {
             hdr := Header {
                 width: parent.width;
 
-                leading << Label {
+                leading << Centered { Label {
                     text: "Rimelight gallery";
                     size: Size.lg;
-                }
+                } }
 
                 trailing << HorizontalLayout {
                     spacing: Tokens.space-4;
@@ -170,8 +176,8 @@ export component GalleryWindow inherits Window {
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         alignment: start;
-                        Label { text: "Theme"; size: Size.sm; }
-                        theme-select := Select {
+                        Centered { Label { text: "Theme"; size: Size.sm; } }
+                        Centered { theme-select := Select {
                             width: 110px;
                             size: Size.sm;
                             aria-label: "Theme";
@@ -182,13 +188,13 @@ export component GalleryWindow inherits Window {
                                 { value: "system", label: "system", disabled: false, group: "" },
                             ];
                             update-value(v) => { root.set-theme(v == "light" ? 0 : (v == "dark" ? 1 : 2)); }
-                        }
+                        } }
                     }
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         alignment: start;
-                        Label { text: "Locale"; size: Size.sm; }
-                        Select {
+                        Centered { Label { text: "Locale"; size: Size.sm; } }
+                        Centered { Select {
                             width: 80px;
                             size: Size.sm;
                             aria-label: "Locale";
@@ -198,13 +204,13 @@ export component GalleryWindow inherits Window {
                                 { value: "pt", label: "pt", disabled: false, group: "" },
                             ];
                             update-value(v) => { root.locale-index = v == "en" ? 0 : 1; }
-                        }
+                        } }
                     }
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         alignment: start;
-                        Label { text: "Viewport"; size: Size.sm; }
-                        Select {
+                        Centered { Label { text: "Viewport"; size: Size.sm; } }
+                        Centered { Select {
                             width: 110px;
                             size: Size.sm;
                             aria-label: "Viewport";
@@ -215,13 +221,13 @@ export component GalleryWindow inherits Window {
                                 { value: "phone", label: "phone", disabled: false, group: "" },
                             ];
                             update-value(v) => { root.viewport = v == "desktop" ? 0 : (v == "tablet" ? 1 : 2); }
-                        }
+                        } }
                     }
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         alignment: start;
-                        Label { text: "Text scale " + (root.scale-index == 0 ? "100" : (root.scale-index == 1 ? "125" : (root.scale-index == 2 ? "150" : "200"))) + "%"; size: Size.sm; }
-                        Slider {
+                        Centered { Label { text: "Text scale " + (root.scale-index == 0 ? "100" : (root.scale-index == 1 ? "125" : (root.scale-index == 2 ? "150" : "200"))) + "%"; size: Size.sm; } }
+                        Centered { Slider {
                             width: 140px;
                             min: 0;
                             max: 3;
@@ -229,28 +235,26 @@ export component GalleryWindow inherits Window {
                             value: root.scale-index;
                             aria-label: "Text scale";
                             update-value(v) => { root.set-scale(Math.round(v)); }
-                        }
+                        } }
                     }
                     HorizontalLayout {
                         spacing: Tokens.space-2;
                         alignment: start;
-                        Label { text: "Reduced motion"; size: Size.sm; }
-                        Checkbox {
+                        Centered { Label { text: "Reduced motion"; size: Size.sm; } }
+                        Centered { Checkbox {
                             checked: Tokens.reduced-motion ? CheckState.checked : CheckState.unchecked;
                             update-checked(state) => { root.set-motion(state == CheckState.checked); }
-                        }
+                        } }
                     }
-                    Button {
+                    Centered { Button {
                         label: "About";
                         size: Size.sm;
                         variant: ButtonVariant.ghost;
                         click => { about.open(); }
-                    }
+                    } }
                 }
             }
         }
-
-        Separator { }
 
         HorizontalLayout {
             // Sidebar: the library Sidebar, one row per entry of `rows` (its headings are the sections, its rows the stories).
@@ -279,6 +283,7 @@ export component GalleryWindow inherits Window {
                     show-collapse: false;
                     items: root.nav-items;
                     selected <=> root.sidebar-row;
+                    toggled(index) => { root.section-toggled(index); }
                     activated(index) => {
                         side-fs.focus();
                         root.select-story(root.rows[index].story);

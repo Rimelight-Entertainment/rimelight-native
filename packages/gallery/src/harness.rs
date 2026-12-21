@@ -277,14 +277,70 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
     nav::wire_select(&ui);
     nav::wire_menu(&ui);
     nav::wire_colour(&ui);
-    set(&ui, "rows", list(sidebar_rows(&options.apps)));
-    set(&ui, "nav-items", list(sidebar_items(&options.apps)));
-    set(&ui, "story-rows", list(sidebar_story_rows(&options.apps)));
+    set(&ui, "rows", list(sidebar_rows(&options.apps, &[])));
+    set(&ui, "nav-items", list(sidebar_items(&options.apps, &[])));
+    set(
+        &ui,
+        "story-rows",
+        list(sidebar_story_rows(&options.apps, &[])),
+    );
+    // A section heading collapses or expands its stories: the rows are rebuilt without them.
+    let collapsed: Rc<RefCell<Vec<String>>> = Rc::default();
+    let apps = options.apps.clone();
+    let weak = ui.as_weak();
+    if let Err(e) = ui.set_callback("section-toggled", move |args| {
+        let Some(ui) = weak.upgrade() else {
+            return Value::default();
+        };
+        let index = args
+            .first()
+            .and_then(|v| f64::try_from(v.clone()).ok())
+            .map_or(0, |v| v as usize);
+        let rows = sidebar_rows(&apps, &collapsed.borrow());
+        let Some(title) = rows.get(index).and_then(|row| text_of(field(row, "title"))) else {
+            return Value::default();
+        };
+        {
+            let mut names = collapsed.borrow_mut();
+            if let Some(at) = names.iter().position(|name| *name == title) {
+                names.remove(at);
+            } else {
+                names.push(title);
+            }
+        }
+        let names = collapsed.borrow();
+        set(&ui, "rows", list(sidebar_rows(&apps, &names)));
+        set(&ui, "nav-items", list(sidebar_items(&apps, &names)));
+        set(&ui, "story-rows", list(sidebar_story_rows(&apps, &names)));
+        Value::default()
+    }) {
+        panic!("gallery callback section-toggled: {e}");
+    }
     set(&ui, "builtin-count", number(registry::STORIES.len()));
     set(&ui, "story-count", number(options.story_count()));
     let (pages, story_api) = api_pages();
     set(&ui, "api-pages", list(pages));
     set(&ui, "story-api", list(story_api));
+    // The Coverage page: the table is drawn from the design data's `coverage` list and filtered here, like the web gallery's.
+    set(&ui, "coverage-story", Value::Number(coverage_story()));
+    set(&ui, "coverage-columns", list(coverage_columns()));
+    set(&ui, "coverage-summary", list(coverage_summary()));
+    let (rows, shown) = coverage_rows("todo", "");
+    set(&ui, "coverage-rows", list(rows));
+    set(&ui, "coverage-shown", number(shown));
+    let weak = ui.as_weak();
+    if let Err(e) = ui.set_callback("coverage-changed", move |args| {
+        let Some(ui) = weak.upgrade() else {
+            return Value::default();
+        };
+        let arg = |at: usize| args.get(at).cloned().and_then(text_of).unwrap_or_default();
+        let (rows, shown) = coverage_rows(&arg(0), &arg(1));
+        set(&ui, "coverage-rows", list(rows));
+        set(&ui, "coverage-shown", number(shown));
+        Value::default()
+    }) {
+        panic!("gallery callback coverage-changed: {e}");
+    }
     // The List and Table stories (P0.17 batch 5) show 10,000 generated rows each.
     set(&ui, "list-rows", list(list_rows(GALLERY_ROWS)));
     set(&ui, "table-columns", list(table_columns()));
@@ -477,7 +533,144 @@ pub fn api_pages() -> (Vec<Value>, Vec<Value>) {
     (values, story_api)
 }
 
-pub fn sidebar_rows(apps: &[AppStory]) -> Vec<Value> {
+/// The route of the Coverage page.
+const COVERAGE_ID: &str = "overview/coverage";
+
+/// The mark columns of the Coverage table, after Component, Category and Tier: the label and the key of the `coverage` row.
+/// The first two are the platforms; the rest are the sections of a component's page.
+const COVERAGE_COLUMNS: [(&str, &str); 10] = [
+    ("Web", "web"),
+    ("Slint", "slint"),
+    ("Story", "story"),
+    ("Props", "props"),
+    ("Slots", "slots"),
+    ("Events", "events"),
+    ("Controlled", "controlled"),
+    ("Parts", "parts"),
+    ("Usage", "usage"),
+    ("Theme", "theme"),
+];
+
+/// The registry index of the Coverage page.
+fn coverage_story() -> f64 {
+    registry::STORIES
+        .iter()
+        .position(|story| story.id == COVERAGE_ID)
+        .map_or(-1.0, |i| i as f64)
+}
+
+/// The `coverage` list of the design data (`generated/api.json`), sorted by tier then name.
+fn coverage_list() -> Vec<serde_json::Value> {
+    let json: serde_json::Value =
+        serde_json::from_str(rimelight_design::API_JSON).expect("api.json is valid JSON");
+    json["coverage"].as_array().cloned().unwrap_or_default()
+}
+
+pub fn coverage_columns() -> Vec<Value> {
+    COVERAGE_COLUMNS
+        .iter()
+        .map(|(label, _)| Value::String((*label).into()))
+        .collect()
+}
+
+/// Done on a platform, or not applicable there (a component the platform does not have).
+fn coverage_platform_done(row: &serde_json::Value, platform: &str) -> bool {
+    row[platform].as_bool() == Some(true) || row["na"].as_str() == Some(platform)
+}
+
+/// The summary cards above the table.
+pub fn coverage_summary() -> Vec<Value> {
+    let list_ = coverage_list();
+    let count =
+        |test: &dyn Fn(&serde_json::Value) -> bool| list_.iter().filter(|row| test(row)).count();
+    let card = |label: &str, value: usize| {
+        record([
+            ("label", Value::String(label.into())),
+            ("value", number(value)),
+        ])
+    };
+    vec![
+        card("Components in the spec", list_.len()),
+        card(
+            "Done on both",
+            count(&|r| coverage_platform_done(r, "web") && coverage_platform_done(r, "slint")),
+        ),
+        card(
+            "Slint missing",
+            count(&|r| !coverage_platform_done(r, "slint")),
+        ),
+        card("Web missing", count(&|r| !coverage_platform_done(r, "web"))),
+        card(
+            "With a story",
+            count(&|r| r["story"].as_bool() == Some(true)),
+        ),
+    ]
+}
+
+fn coverage_matches(row: &serde_json::Value, filter: &str) -> bool {
+    let web = coverage_platform_done(row, "web");
+    let slint = coverage_platform_done(row, "slint");
+    match filter {
+        "todo" => !web || !slint,
+        "slint-missing" => !slint,
+        "web-missing" => !web,
+        "no-story" => row["story"].as_bool() != Some(true),
+        "done" => web && slint,
+        _ => true,
+    }
+}
+
+/// The table rows for a filter and a search query, and how many there are. The filter and the search match the web
+/// gallery's: the name (any case) or the category contains the query.
+pub fn coverage_rows(filter: &str, query: &str) -> (Vec<Value>, usize) {
+    let query = query.trim().to_lowercase();
+    let rows: Vec<Value> = coverage_list()
+        .iter()
+        .filter(|row| {
+            coverage_matches(row, filter)
+                && (query.is_empty()
+                    || row["name"]
+                        .as_str()
+                        .is_some_and(|name| name.to_lowercase().contains(&query))
+                    || row["category"]
+                        .as_str()
+                        .is_some_and(|category| category.contains(&query)))
+        })
+        .map(|row| {
+            // A check when done; a dash for a platform the component does not exist on; empty when not done.
+            let mark = |key: &str| {
+                if row["na"].as_str() == Some(key) {
+                    "\u{2013}"
+                } else if row[key].as_bool() == Some(true) {
+                    "\u{2713}"
+                } else {
+                    ""
+                }
+            };
+            let marks = COVERAGE_COLUMNS
+                .iter()
+                .map(|(_, key)| Value::String(mark(key).into()))
+                .collect();
+            let story = row["id"]
+                .as_str()
+                .and_then(|id| registry::STORIES.iter().position(|story| story.id == id))
+                .map_or(-1.0, |i| i as f64);
+            let text = |key: &str| Value::String(row[key].as_str().unwrap_or_default().into());
+            let tier = row["tier"].as_u64().map(|t| t.to_string());
+            record([
+                ("name", text("name")),
+                ("category", text("category")),
+                ("tier", Value::String(tier.unwrap_or_default().into())),
+                ("marks", list(marks)),
+                ("story", Value::Number(story)),
+            ])
+        })
+        .collect();
+    let shown = rows.len();
+    (rows, shown)
+}
+
+pub fn sidebar_rows(apps: &[AppStory], collapsed: &[String]) -> Vec<Value> {
     let row = |title: &str, header: bool, story: i32| {
         record([
             ("title", Value::String(title.into())),
@@ -488,6 +681,9 @@ pub fn sidebar_rows(apps: &[AppStory]) -> Vec<Value> {
     let mut rows = Vec::new();
     for section in Section::ALL {
         rows.push(row(section.label(), true, -1));
+        if collapsed.iter().any(|name| name == section.label()) {
+            continue;
+        }
         let stories = registry::stories_in(section);
         if stories.is_empty() {
             rows.push(row("Not ported yet", false, -1));
@@ -508,8 +704,8 @@ pub fn sidebar_rows(apps: &[AppStory]) -> Vec<Value> {
 
 /// The library Sidebar's items, one per row of [`sidebar_rows`]: a section heading is a `heading` (expanded), a story or
 /// note row a `page`. Built from the same rows, so item `i` and row `i` are the same entry.
-pub fn sidebar_items(apps: &[AppStory]) -> Vec<Value> {
-    sidebar_rows(apps)
+pub fn sidebar_items(apps: &[AppStory], collapsed: &[String]) -> Vec<Value> {
+    sidebar_rows(apps, collapsed)
         .iter()
         .map(|row| {
             let header = flag(field(row, "header"));
@@ -521,7 +717,10 @@ pub fn sidebar_items(apps: &[AppStory]) -> Vec<Value> {
                     "kind",
                     enumeration("SidebarKind", if header { "heading" } else { "page" }),
                 ),
-                ("expanded", Value::Bool(header)),
+                (
+                    "expanded",
+                    Value::Bool(header && !flag_collapsed(row, collapsed)),
+                ),
                 ("count", Value::Number(0.0)),
                 ("status", enumeration("SidebarStatus", "none")),
                 ("bold", Value::Bool(false)),
@@ -536,10 +735,22 @@ pub fn sidebar_items(apps: &[AppStory]) -> Vec<Value> {
         .collect()
 }
 
+/// The text of a string value.
+fn text_of(value: Value) -> Option<String> {
+    slint::SharedString::try_from(value)
+        .ok()
+        .map(|s| s.to_string())
+}
+
+/// Whether a heading row names a collapsed section.
+fn flag_collapsed(row: &Value, collapsed: &[String]) -> bool {
+    text_of(field(row, "title")).is_some_and(|title| collapsed.contains(&title))
+}
+
 /// Per story (index = story), the index of its row in [`sidebar_rows`], or -1 when it has none. The gallery's highlight
 /// follows the story through it.
-pub fn sidebar_story_rows(apps: &[AppStory]) -> Vec<Value> {
-    let rows = sidebar_rows(apps);
+pub fn sidebar_story_rows(apps: &[AppStory], collapsed: &[String]) -> Vec<Value> {
+    let rows = sidebar_rows(apps, collapsed);
     let mut row_of = vec![-1.0; registry::STORIES.len() + apps.len()];
     for (index, row) in rows.iter().enumerate() {
         let story = f64::try_from(field(row, "story")).unwrap_or(-1.0);
@@ -909,7 +1120,7 @@ mod tests {
 
     #[test]
     fn every_section_has_a_row_and_each_story_one() {
-        let rows = sidebar_rows(&[]);
+        let rows = sidebar_rows(&[], &[]);
         let field = |row: &Value, name: &str| match row {
             Value::Struct(s) => s.get_field(name).cloned().unwrap_or_default(),
             _ => Value::Void,
@@ -1006,7 +1217,7 @@ mod tests {
         let Value::Model(rows) = get(&ui, "rows") else {
             panic!("rows is a model")
         };
-        assert_eq!(rows.row_count(), sidebar_rows(&[]).len());
+        assert_eq!(rows.row_count(), sidebar_rows(&[], &[]).len());
 
         // The toolbar: the focus action gives the theme Select focus, and the choices write the window state.
         set(&ui, "story", number(0));
@@ -1108,6 +1319,6 @@ mod tests {
             registry::resolve("shell/app-note", &options.apps).expect("resolves"),
             Selection { story, variant: 0 }
         );
-        assert!(sidebar_rows(&options.apps).len() > sidebar_rows(&[]).len());
+        assert!(sidebar_rows(&options.apps, &[]).len() > sidebar_rows(&[], &[]).len());
     }
 }

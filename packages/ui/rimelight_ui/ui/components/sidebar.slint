@@ -89,9 +89,9 @@ export struct SidebarItem {
 // The one set of sizes for every heading, sub-row and row. Geometry is fixed in px at the 15px row base. Text sizes pass
 // through Type.scaled, so the text-scale setting still applies to the words.
 export global SidebarSize {
-    out property <length> header-height: 36px * Tokens.zoom-factor;
+    out property <length> header-height: 64px * Tokens.zoom-factor;
     // Every heading, sub-row and row. A heading is 12px + 16px line + 4px, so it fills the same height.
-    out property <length> row-height: 32px * Tokens.zoom-factor;
+    out property <length> row-height: 36px * Tokens.zoom-factor;
     out property <length> pad-x: 10px * Tokens.zoom-factor;
     out property <length> gap: 9px * Tokens.zoom-factor;
     out property <length> icon: 17px * Tokens.zoom-factor;
@@ -100,12 +100,8 @@ export global SidebarSize {
     // The one fixed step for rows inside Pinned or a Group: the icon-gutter width (icon plus 2px).
     out property <length> child-indent: 19px * Tokens.zoom-factor;
     out property <length> chevron: 15px * Tokens.zoom-factor;
-    out property <length> heading-top: 12px * Tokens.zoom-factor;
-    out property <length> heading-line: 16px * Tokens.zoom-factor;
-    out property <length> heading-font: 12px * Tokens.zoom-factor;
-    out property <length> heading-tracking: 0.72px * Tokens.zoom-factor;
     out property <length> sub-font: 14px * Tokens.zoom-factor;
-    out property <length> row-font: 15px * Tokens.zoom-factor;
+    out property <length> row-font: 14px * Tokens.zoom-factor;
     out property <length> count-font: 12px * Tokens.zoom-factor;
     out property <length> count-height: 19px * Tokens.zoom-factor;
     out property <length> count-pad-x: 6px * Tokens.zoom-factor;
@@ -180,15 +176,14 @@ component HeaderRow inherits Rectangle {
 
     Text {
         x: root.text-x;
-        y: root.heading ? SidebarSize.heading-top : 0px;
+        y: 0px;
         width: parent.width - root.text-x - SidebarSize.pad-x - SidebarSize.chevron - SidebarSize.gap - root.count-slot;
-        height: root.heading ? SidebarSize.heading-line : parent.height;
+        height: parent.height;
         text: root.text;
         color: root.ink;
         font-family: Type.caption.family;
-        font-size: Type.scaled(root.heading ? SidebarSize.heading-font : SidebarSize.sub-font);
-        font-weight: root.heading ? 600 : 500;
-        letter-spacing: root.heading ? SidebarSize.heading-tracking : 0px;
+        font-size: Type.scaled(SidebarSize.sub-font);
+        font-weight: 500;
         horizontal-alignment: left;
         overflow: elide;
         vertical-alignment: center;
@@ -197,7 +192,7 @@ component HeaderRow inherits Rectangle {
     count-pill := SidebarCount {
         x: parent.width - SidebarSize.pad-x - SidebarSize.chevron - SidebarSize.count-gap - self.width;
         // A heading's label sits in its own band below the top pad, so the count centres on that band, not the whole row.
-        y: root.heading ? SidebarSize.heading-top + (SidebarSize.heading-line - self.height) / 2 : (parent.height - self.height) / 2;
+        y: (parent.height - self.height) / 2;
         count: root.count;
         visible: root.count > 0 && !root.expanded;
     }
@@ -205,7 +200,7 @@ component HeaderRow inherits Rectangle {
     Image {
         x: parent.width - SidebarSize.pad-x - self.width;
         // The chevron centres on the label line (see the count above), so it lines up with a heading's text.
-        y: root.heading ? SidebarSize.heading-top + (SidebarSize.heading-line - self.height) / 2 : (parent.height - self.height) / 2;
+        y: (parent.height - self.height) / 2;
         width: SidebarSize.chevron;
         height: SidebarSize.chevron;
         source: root.expanded ? Icons.chevron-down : Icons.chevron-right;
@@ -390,7 +385,7 @@ component SidebarRow inherits Rectangle {
         color: root.ink;
         font-family: Type.body.family;
         font-size: Type.scaled(SidebarSize.row-font);
-        font-weight: root.bold ? 500 : 400;
+        font-weight: 500;
         horizontal-alignment: left;
         overflow: elide;
         vertical-alignment: center;
@@ -831,7 +826,7 @@ export component Sidebar inherits Rectangle {
                 text: root.title;
                 color: Tokens.sidebar-text;
                 font-family: Type.body-strong.family;
-                font-size: Type.scaled(SidebarSize.row-font);
+                font-size: Type.scaled(18px);
                 font-weight: 600;
                 horizontal-alignment: left;
                 overflow: elide;

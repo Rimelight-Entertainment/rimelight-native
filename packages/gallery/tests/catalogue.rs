@@ -685,6 +685,14 @@ fn check_spec(
         .iter()
         .filter_map(|p| p["name"].as_str())
         .chain(controlled.iter().filter_map(|c| c["prop"].as_str()))
+        // A slot the spec maps to a Slint property (Kbd and Label carry their text in `text`).
+        .chain(
+            spec["slots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|slot| slot["slintProp"].as_str()),
+        )
         .map(kebab)
         .collect();
     let mut out = Vec::new();

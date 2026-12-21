@@ -282,6 +282,9 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
     set(&ui, "rows", list(sidebar_rows(&options.apps)));
     set(&ui, "builtin-count", number(registry::STORIES.len()));
     set(&ui, "story-count", number(options.story_count()));
+    let (pages, story_api) = api_pages();
+    set(&ui, "api-pages", list(pages));
+    set(&ui, "story-api", list(story_api));
     // The List and Table stories (P0.17 batch 5) show 10,000 generated rows each.
     set(&ui, "list-rows", list(list_rows(GALLERY_ROWS)));
     set(&ui, "table-columns", list(table_columns()));
@@ -347,6 +350,83 @@ pub fn table_rows(count: usize) -> Vec<Value> {
 
 /// One sidebar row per heading, and one per story. An empty section gets a note row, not a story. The app's stories
 /// follow the built-in sections under one heading, [`registry::APP_LABEL`].
+/// The API pages of the design crate (`rimelight_design::API_JSON`) as Slint values, and for every registry story the index
+/// of its page (a library component's story shows its page under the story; `-1` for the rest).
+pub fn api_pages() -> (Vec<Value>, Vec<Value>) {
+    let text = |value: &serde_json::Value, key: &str| {
+        Value::String(value[key].as_str().unwrap_or_default().into())
+    };
+    let rows = |value: &serde_json::Value, key: &str| {
+        list(
+            value[key]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+                .iter()
+                .map(|row| {
+                    record([
+                        ("name", text(row, "name")),
+                        ("note", text(row, "note")),
+                        ("kind", text(row, "type")),
+                        ("fallback", text(row, "default")),
+                        ("text", text(row, "description")),
+                    ])
+                })
+                .collect(),
+        )
+    };
+    let strings = |value: &serde_json::Value, key: &str| {
+        list(
+            value[key]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+                .iter()
+                .map(|s| Value::String(s.as_str().unwrap_or_default().into()))
+                .collect(),
+        )
+    };
+    let json: serde_json::Value =
+        serde_json::from_str(rimelight_design::API_JSON).expect("api.json is valid JSON");
+    let pages = json["pages"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let values = pages
+        .iter()
+        .map(|page| {
+            record([
+                ("name", text(page, "name")),
+                ("category", text(page, "category")),
+                ("tier", text(page, "tier")),
+                ("web", text(page, "web")),
+                ("slint", text(page, "slint")),
+                ("description", text(page, "description")),
+                ("excluded", text(page, "excluded")),
+                ("notdone", text(page, "notDone")),
+                ("props", rows(page, "props")),
+                ("slots", rows(page, "slots")),
+                ("events", rows(page, "events")),
+                ("controlled", strings(page, "controlled")),
+                ("parts", strings(page, "parts")),
+                ("tsx", text(page, "tsx")),
+                ("slintcode", text(page, "slintCode")),
+            ])
+        })
+        .collect();
+    let story_api = registry::STORIES
+        .iter()
+        .map(|story| {
+            let index = pages
+                .iter()
+                .position(|page| page["id"].as_str() == Some(story.id))
+                .map_or(-1.0, |i| i as f64);
+            Value::Number(index)
+        })
+        .collect();
+    (values, story_api)
+}
+
 pub fn sidebar_rows(apps: &[AppStory]) -> Vec<Value> {
     let row = |title: &str, header: bool, story: i32| {
         record([
@@ -699,6 +779,23 @@ mod tests {
     use crate::sample;
     use slint::platform::{Key, WindowEvent};
     use slint::{Model as _, SharedString};
+
+    #[test]
+    fn every_component_route_has_an_api_page() {
+        let (pages, story_api) = api_pages();
+        assert_eq!(story_api.len(), registry::STORIES.len());
+        let mut with_page = 0;
+        for (story, index) in registry::STORIES.iter().zip(&story_api) {
+            let has = f64::try_from(index.clone()).unwrap_or(-1.0) >= 0.0;
+            if story.id.starts_with("components/") {
+                assert!(has, "{} has no API page", story.id);
+                with_page += 1;
+            } else {
+                assert!(!has, "{} is not a component but has an API page", story.id);
+            }
+        }
+        assert_eq!(with_page, pages.len());
+    }
 
     #[test]
     fn blank_frames_have_one_colour() {

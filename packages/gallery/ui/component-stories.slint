@@ -3116,3 +3116,103 @@ export component HeatmapStory inherits VerticalLayout {
         Heatmap { weeks: root.none; }
     }
 }
+
+// ---------------------------------------------------------------------------
+// API page: the same generated text the web gallery shows under every component (design crate `API_JSON`).
+
+export struct ApiRowData {
+    name: string,
+    note: string,
+    kind: string,
+    fallback: string,
+    text: string,
+}
+
+export struct ApiPageData {
+    name: string,
+    category: string,
+    tier: string,
+    web: string,
+    slint: string,
+    description: string,
+    excluded: string,
+    notdone: string,
+    props: [ApiRowData],
+    slots: [ApiRowData],
+    events: [ApiRowData],
+    controlled: [string],
+    parts: [string],
+    tsx: string,
+    slintcode: string,
+}
+
+component ApiLine inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.body.family;
+    font-size: Type.body.size;
+    font-weight: Type.body.weight;
+    wrap: word-wrap;
+}
+
+component ApiCode inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.code.family;
+    font-size: Type.caption.size;
+    font-weight: Type.code.weight;
+    wrap: word-wrap;
+}
+
+component ApiTitle inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.subheading.family;
+    font-size: Type.subheading.size;
+    font-weight: Type.subheading.weight;
+}
+
+component ApiRows inherits VerticalLayout {
+    in property <string> title;
+    in property <[ApiRowData]> rows;
+    in property <bool> show-kind: false;
+    in property <bool> show-default: false;
+    spacing: Tokens.space-2;
+    alignment: start;
+
+    if root.rows.length > 0 : ApiTitle { text: root.title; }
+    for row in root.rows : HorizontalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        VerticalLayout {
+            width: 180px;
+            alignment: start;
+            ApiCode { text: row.name; }
+            if row.note != "" : SectionCaption { text: row.note; }
+        }
+        if root.show-kind : ApiCode { width: 220px; text: row.kind; }
+        if root.show-default : ApiCode { width: 100px; text: row.fallback; }
+        ApiLine { horizontal-stretch: 1; text: row.text; }
+    }
+}
+
+export component ApiPageView inherits VerticalLayout {
+    in property <ApiPageData> page;
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    Rectangle { height: 1px; background: Tokens.border-subtle; }
+    ApiTitle { text: root.page.name + "  ·  Web " + root.page.web + "  ·  Slint " + root.page.slint + (root.page.tier != "" ? "  ·  " + root.page.tier : "") + "  ·  " + root.page.category; }
+    ApiLine { text: root.page.description; }
+    if root.page.excluded != "" : SectionCaption { text: "Excluded: " + root.page.excluded; }
+    if root.page.notdone != "" : SectionCaption { text: root.page.notdone; }
+    if root.page.props.length == 0 : SectionCaption { text: "No props."; }
+    ApiRows { title: "Props"; rows: root.page.props; show-kind: true; show-default: true; }
+    ApiRows { title: "Slots"; rows: root.page.slots; }
+    ApiRows { title: "Events"; rows: root.page.events; show-kind: true; }
+    if root.page.controlled.length > 0 : ApiTitle { text: "Controlled"; }
+    for line in root.page.controlled : ApiLine { text: line; }
+    if root.page.parts.length > 0 : ApiTitle { text: "Parts"; }
+    for part in root.page.parts : ApiCode { text: part; }
+    if root.page.tsx != "" : ApiTitle { text: "Usage (Solid)"; }
+    if root.page.tsx != "" : ApiCode { text: root.page.tsx; }
+    if root.page.slintcode != "" : ApiTitle { text: "Usage (Slint)"; }
+    if root.page.slintcode != "" : ApiCode { text: root.page.slintcode; }
+}

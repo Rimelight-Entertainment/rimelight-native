@@ -108,6 +108,12 @@ pub static STORIES: LazyLock<Vec<Story>> = LazyLock::new(|| {
             stories.push(placeholder_story(route));
         }
     }
+    // A library page carries the route's title, so the sidebar reads the same as the web gallery's.
+    for story in &mut stories {
+        if let Some(route) = generated::ROUTES.iter().find(|route| route.id == story.id) {
+            story.title = route.title;
+        }
+    }
     stories
 });
 
@@ -1140,14 +1146,22 @@ pub fn listing(apps: &[AppStory]) -> Vec<String> {
     lines
 }
 
-/// Story indexes of one section, in registry order. Built-in stories only.
+/// Story indexes of one section. The library sections (overview, foundations, components) follow the generated route
+/// order, the order of the web gallery's sidebar; the others keep registry order. Built-in stories only.
 pub fn stories_in(section: Section) -> Vec<usize> {
-    STORIES
+    let mut indexes: Vec<usize> = STORIES
         .iter()
         .enumerate()
         .filter(|(_, s)| s.section == section)
         .map(|(i, _)| i)
-        .collect()
+        .collect();
+    indexes.sort_by_key(|&i| {
+        generated::ROUTES
+            .iter()
+            .position(|route| route.id == STORIES[i].id)
+            .unwrap_or(0)
+    });
+    indexes
 }
 
 #[cfg(test)]
@@ -1280,7 +1294,11 @@ mod tests {
                 .iter()
                 .find(|s| s.id == source.id)
                 .unwrap_or_else(|| panic!("{} is not in the registry", source.id));
-            assert_eq!(story.title, source.title, "{}", source.id);
+            let route = generated::ROUTES
+                .iter()
+                .find(|r| r.id == source.id)
+                .expect("a route");
+            assert_eq!(story.title, route.title, "{}", source.id);
             assert_eq!(story.section, Section::Components, "{}", source.id);
             let names: Vec<&str> = story.variants.iter().map(|v| v.name).collect();
             let ids: Vec<&str> = source.variants.iter().map(|v| v.id).collect();

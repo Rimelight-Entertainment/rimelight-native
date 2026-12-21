@@ -5,8 +5,6 @@ import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type, TextStyle } from "@rimelight_ui/typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Button } from "@rimelight_ui/components/button.slint";
-import { AboutModal } from "@rimelight_shell/about.slint";
 
 struct SwatchData {
     label: string,
@@ -338,17 +336,3 @@ export component MotionStory inherits VerticalLayout {
     }
 }
 
-export component AboutStory inherits VerticalLayout {
-    in property <bool> pt: false;
-    spacing: Tokens.space-6;
-    alignment: start;
-
-    Heading { text: root.pt ? "Sobre" : "About"; }
-    Button {
-        label: root.pt ? "Abrir Sobre" : "Open About";
-        click => { about.open(); }}
-    about := AboutModal {
-        app-name: "Rimelight";
-        version: "0.1.0";
-    }
-}

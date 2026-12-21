@@ -42,7 +42,7 @@
 //! - `--story <id[#variant]>`: start on a story, for example `foundations/type#weights` (default: the first).
 //! - `--theme <light|dark|system>` (default system), `--locale <en|pt>` (default en),
 //!   `--viewport <desktop|tablet|phone>` (default desktop), `--text-scale <100|125|150|200>` (default 100),
-//!   `--reduced-motion <on|off>` (default off), `--chrome <on|off>` (default on).
+//!   `--reduced-motion <on|off>` (default off).
 //! - `--size <WxH>` window size in logical pixels (default 1280x800).
 //! - `--list-stories`: print every selectable id, one per line, and exit. App stories follow the built-ins.
 //! - `--foundations`: show the foundations sheet (S1) instead of the gallery. Theme, locale, text scale and size apply.
@@ -67,7 +67,7 @@ use rimelight_ui_kit::theme::{Mode, TextScale};
 /// The usage line, printed after a bad argument.
 pub const USAGE: &str = "usage: rimelight_gallery [--stories <dir>] [--story <id[#variant]>] [--theme light|dark|system] \
 [--locale en|pt] [--viewport desktop|tablet|phone] [--text-scale 100|125|150|200] [--reduced-motion on|off] \
-[--chrome on|off] [--size WxH] [--list-stories] [--foundations]";
+[--size WxH] [--list-stories] [--foundations]";
 
 /// A parsed command line. `story` is resolved once the app stories are known, so `--story` may come before `--stories`.
 #[derive(Debug)]
@@ -135,9 +135,6 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
             }
             "--reduced-motion" => {
                 cli.options.reduced_motion = on_off(value, "reduced-motion")?;
-            }
-            "--chrome" => {
-                cli.options.chrome = on_off(value, "chrome")?;
             }
             "--size" => {
                 let (w, h) = value

@@ -3143,13 +3143,7 @@ export struct ThemeData {
 
 export struct ApiPageData {
     name: string,
-    category: string,
-    tier: string,
-    web: string,
-    slint: string,
     description: string,
-    excluded: string,
-    notdone: string,
     props: [ApiRowData],
     slots: [ApiRowData],
     events: [ApiRowData],
@@ -3213,10 +3207,8 @@ export component ApiPageView inherits VerticalLayout {
     alignment: start;
 
     Rectangle { height: 1px; background: Tokens.border-subtle; }
-    ApiTitle { text: root.page.name + "  ·  Web " + root.page.web + "  ·  Slint " + root.page.slint + (root.page.tier != "" ? "  ·  " + root.page.tier : "") + "  ·  " + root.page.category; }
+    ApiTitle { text: root.page.name; }
     ApiLine { text: root.page.description; }
-    if root.page.excluded != "" : SectionCaption { text: "Excluded: " + root.page.excluded; }
-    if root.page.notdone != "" : SectionCaption { text: root.page.notdone; }
     if root.page.props.length == 0 : SectionCaption { text: "No props."; }
     ApiRows { title: "Props"; rows: root.page.props; show-kind: true; show-default: true; }
     ApiRows { title: "Slots"; rows: root.page.slots; }

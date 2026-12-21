@@ -12,14 +12,15 @@ import { PaletteRow } from "@rimelight_ui/components/command-palette.slint";
 import { RailItem, RailBadge } from "@rimelight_ui/components/rail.slint";
 import { Sidebar, SidebarItem } from "@rimelight_ui/components/sidebar.slint";
 import { Header } from "@rimelight_ui/components/header.slint";
-import { FormField } from "@rimelight_ui/components/field.slint";
 import { Label } from "@rimelight_ui/components/label.slint";
 import { Separator } from "@rimelight_ui/components/separator.slint";
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
-import { CheckState, Size } from "@rimelight_design/generated/enums.slint";
+import { Button } from "@rimelight_ui/components/button.slint";
+import { AboutModal } from "@rimelight_shell/about.slint";
+import { ButtonVariant, CheckState, Size } from "@rimelight_design/generated/enums.slint";
 // Tier 1 stories: generated from the design spec (`spec/stories`, one file per component), not hand-written here.
 import { AvatarStory } from "@rimelight_design/generated/stories/avatar.slint";
 import { EmptyStory } from "@rimelight_design/generated/stories/empty.slint";
@@ -36,7 +37,7 @@ import { SeparatorStory } from "@rimelight_design/generated/stories/separator.sl
 import { SkeletonStory } from "@rimelight_design/generated/stories/skeleton.slint";
 import { SpinnerStory } from "@rimelight_design/generated/stories/spinner.slint";
 import { TooltipStory } from "@rimelight_design/generated/stories/tooltip.slint";
-import { TokensStory, TypographyStory, IconsStory, SpacingStory, MotionStory, AboutStory } from "stories.slint";
+import { TokensStory, TypographyStory, IconsStory, SpacingStory, MotionStory } from "stories.slint";
 import { FieldGroupStory, ErrorStory, InputStory, SearchStory, TextareaStory, InputNumberStory, FieldStory, CheckboxStory, RadioGroupStory, SwitchStory, SliderStory, SelectStory, InputMenuStory, PopoverStory, MenuStory, ContextMenuStory, DialogStory, SlideoverStory, ToastStory, BannerStory, CardStory, SectionStory, StatusDotStory, PresenceDotStory, BreadcrumbStory, TabsStory, AccordionStory, StepperStory, PaginationStory, ToolbarStory, FilterBarStory, TreeStory, ScrollAreaStory, SplitterStory, DescriptionListStory, StatStory, TimelineStory, ActivityFeedStory, ListStory, TableStory, ImageViewerStory, AttachmentGridStory, ColorPickerStory, ActionRowStory, TileStory, RecentListStory, ListPageStory, BoardPageStory, DetailPageStory, DatePickerStory, TimePickerStory, CalendarStory, ColorFieldStory, FileTileStory, PageStateStory, ViewSwitcherStory, ChartStory, ProgressRingStory, RadarChartStory, HeatmapStory, ApiPageView, ApiPageData } from "component-stories.slint";
 import { ListRow } from "@rimelight_ui/components/list.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
@@ -60,13 +61,9 @@ export component GalleryWindow inherits Window {
     init => {
         TooltipBounds.width = root.width;
         TooltipBounds.height = root.height;
-        // Chrome off (the parity capture): the web capture has no window edge, so a tooltip is not pushed inside the window.
-        TooltipBounds.clamp = root.chrome;
+        TooltipBounds.clamp = true;
     }
     changed width => { TooltipBounds.width = root.width; }
-    changed chrome => {
-        TooltipBounds.clamp = root.chrome;
-    }
     changed height => { TooltipBounds.height = root.height; }
     changed story => { root.sidebar-row = root.story-rows[root.story]; }
     changed story-rows => { root.sidebar-row = root.story-rows[root.story]; }
@@ -76,7 +73,7 @@ export component GalleryWindow inherits Window {
     // Number of stories (selectable rows). Up and Down stay in 0 .. story-count - 1.
     in-out property <int> story-count: 0;
     // How many built-in stories the chain above shows (set by Rust). An app story is story N where N >= builtin-count.
-    in-out property <int> builtin-count: 195;
+    in-out property <int> builtin-count: 194;
     // The API pages (design crate API_JSON) and, per story, the index of its page in `api-pages` (-1 for none).
     in-out property <[ApiPageData]> api-pages;
     in-out property <[int]> story-api;
@@ -89,7 +86,6 @@ export component GalleryWindow inherits Window {
     in-out property <int> locale-index: 0;
     in-out property <int> viewport: 0;
     in-out property <int> scale-index: 0;
-    in-out property <bool> chrome: true;
     // The sidebar's height. The test checks it stays tall at 1280x800, so every section is reachable.
     out property <length> story-list-height: side.height;
     // The library Sidebar's rows (one per entry of `rows`, built by Rust), and the row index of each story (index = story).
@@ -154,11 +150,10 @@ export component GalleryWindow inherits Window {
     }
 
     VerticalLayout {
-        // Toolbar: the library Header. The brand is its leading area; the controls are its trailing area, each one a library
-        // FormField (its label above the control) or Select, Slider and Checkbox.
+        // Toolbar: the library Header. The brand is its leading area; the controls are its trailing area. Each control is a
+        // row: its label, then the control (Select, Slider or Checkbox), then the About button.
         Rectangle {
-            visible: root.chrome;
-            height: root.chrome ? hdr.height : 0px;
+            height: hdr.height;
 
             hdr := Header {
                 width: parent.width;
@@ -172,9 +167,10 @@ export component GalleryWindow inherits Window {
                     spacing: Tokens.space-4;
                     alignment: end;
 
-                    FormField {
-                        label: "Theme";
-                        size: Size.sm;
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+                        Label { text: "Theme"; size: Size.sm; }
                         theme-select := Select {
                             width: 110px;
                             size: Size.sm;
@@ -188,9 +184,10 @@ export component GalleryWindow inherits Window {
                             update-value(v) => { root.set-theme(v == "light" ? 0 : (v == "dark" ? 1 : 2)); }
                         }
                     }
-                    FormField {
-                        label: "Locale";
-                        size: Size.sm;
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+                        Label { text: "Locale"; size: Size.sm; }
                         Select {
                             width: 80px;
                             size: Size.sm;
@@ -203,9 +200,10 @@ export component GalleryWindow inherits Window {
                             update-value(v) => { root.locale-index = v == "en" ? 0 : 1; }
                         }
                     }
-                    FormField {
-                        label: "Viewport";
-                        size: Size.sm;
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+                        Label { text: "Viewport"; size: Size.sm; }
                         Select {
                             width: 110px;
                             size: Size.sm;
@@ -219,9 +217,10 @@ export component GalleryWindow inherits Window {
                             update-value(v) => { root.viewport = v == "desktop" ? 0 : (v == "tablet" ? 1 : 2); }
                         }
                     }
-                    FormField {
-                        label: "Text scale " + (root.scale-index == 0 ? "100" : (root.scale-index == 1 ? "125" : (root.scale-index == 2 ? "150" : "200"))) + "%";
-                        size: Size.sm;
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+                        Label { text: "Text scale " + (root.scale-index == 0 ? "100" : (root.scale-index == 1 ? "125" : (root.scale-index == 2 ? "150" : "200"))) + "%"; size: Size.sm; }
                         Slider {
                             width: 140px;
                             min: 0;
@@ -232,13 +231,20 @@ export component GalleryWindow inherits Window {
                             update-value(v) => { root.set-scale(Math.round(v)); }
                         }
                     }
-                    FormField {
-                        label: "Reduced motion";
-                        size: Size.sm;
+                    HorizontalLayout {
+                        spacing: Tokens.space-2;
+                        alignment: start;
+                        Label { text: "Reduced motion"; size: Size.sm; }
                         Checkbox {
                             checked: Tokens.reduced-motion ? CheckState.checked : CheckState.unchecked;
                             update-checked(state) => { root.set-motion(state == CheckState.checked); }
                         }
+                    }
+                    Button {
+                        label: "About";
+                        size: Size.sm;
+                        variant: ButtonVariant.ghost;
+                        click => { about.open(); }
                     }
                 }
             }
@@ -250,8 +256,7 @@ export component GalleryWindow inherits Window {
             // Sidebar: the library Sidebar, one row per entry of `rows` (its headings are the sections, its rows the stories).
             // A click selects the story. Up and Down move through the stories when the sidebar has focus.
             Rectangle {
-                visible: root.chrome;
-                width: root.chrome ? Tokens.size-sidebar-width : 0px;
+                width: Tokens.size-sidebar-width;
                 clip: true;
 
                 side-fs := FocusScope {
@@ -282,12 +287,9 @@ export component GalleryWindow inherits Window {
                 }
             }
 
-            // Content: the story in a frame that is as wide as the chosen viewport.
-            // Chrome off is the parity capture frame: the content area is the stage (the whole window, surface-base) and the
-            // story card sits in it at an inset of space-6 (24px) on every side, as wide as the stage less 2 x 24px, as
-            // tall as the story, with no border, radius or padding of its own.
+            // Content: the story in a frame that is as wide as the chosen viewport (the whole content area on desktop).
             content := Rectangle {
-                background: root.chrome ? Tokens.surface-sunken : Tokens.surface-base;
+                background: Tokens.surface-sunken;
                 clip: true;
 
                 ScrollView {
@@ -300,17 +302,17 @@ export component GalleryWindow inherits Window {
                         alignment: start;
 
                         story-card := Rectangle {
-                            width: root.chrome && root.viewport != 0
+                            width: root.viewport != 0
                                 ? min(root.viewport == 1 ? 768px : 390px, content.width - Tokens.space-12)
                                 : content.width - Tokens.space-12;
-                            min-height: root.chrome ? 200px : 0px;
-                            background: root.chrome ? Tokens.surface-base : transparent;
-                            border-width: root.chrome && root.viewport != 0 ? 1px : 0px;
+                            min-height: 200px;
+                            background: Tokens.surface-base;
+                            border-width: root.viewport != 0 ? 1px : 0px;
                             border-color: Tokens.border-strong;
-                            border-radius: root.chrome ? Tokens.radius-surface : 0px;
+                            border-radius: Tokens.radius-surface;
 
                             VerticalLayout {
-                                padding: root.chrome ? Tokens.space-6 : 0px;
+                                padding: Tokens.space-6;
                                 alignment: start;
 
                                 if root.story == 0 : TokensStory { pt: root.pt; }
@@ -318,91 +320,90 @@ export component GalleryWindow inherits Window {
                                 if root.story == 2 : IconsStory { pt: root.pt; }
                                 if root.story == 3 : SpacingStory { pt: root.pt; }
                                 if root.story == 4 : MotionStory { pt: root.pt; }
-                                if root.story == 5 : AboutStory { pt: root.pt; }
-                                if root.story == 6 : ButtonStory { variant: root.variant; }
-                                if root.story == 7 : FieldGroupStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 8 : LinkStory { variant: root.variant; }
-                                if root.story == 9 : BadgeStory { variant: root.variant; }
-                                if root.story == 10 : ChipStory { variant: root.variant; }
-                                if root.story == 11 : KbdStory { variant: root.variant; }
-                                if root.story == 12 : AvatarStory { variant: root.variant; }
-                                if root.story == 13 : AvatarGroupStory { variant: root.variant; }
-                                if root.story == 14 : SeparatorStory { variant: root.variant; }
-                                if root.story == 15 : SkeletonStory { variant: root.variant; }
-                                if root.story == 16 : SpinnerStory { variant: root.variant; }
-                                if root.story == 17 : ProgressStory { variant: root.variant; }
-                                if root.story == 18 : MeterStory { variant: root.variant; }
-                                if root.story == 19 : LabelStory { variant: root.variant; }
-                                if root.story == 20 : EmptyStory { variant: root.variant; }
-                                if root.story == 21 : ErrorStory { pt: root.pt; }
-                                if root.story == 22 : InputStory { pt: root.pt; }
-                                if root.story == 23 : SearchStory { pt: root.pt; }
-                                if root.story == 24 : TextareaStory { pt: root.pt; }
-                                if root.story == 25 : InputNumberStory { pt: root.pt; }
-                                if root.story == 26 : FieldStory { pt: root.pt; }
-                                if root.story == 27 : CheckboxStory { pt: root.pt; }
-                                if root.story == 28 : RadioGroupStory { pt: root.pt; }
-                                if root.story == 29 : SwitchStory { pt: root.pt; }
-                                if root.story == 30 : SliderStory { pt: root.pt; }
-                                if root.story == 31 : SelectStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 32 : InputMenuStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 33 : TooltipStory { variant: root.variant; }
-                                if root.story == 34 : PopoverStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
-                                if root.story == 35 : MenuStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
-                                if root.story == 36 : ContextMenuStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
-                                if root.story == 37 : DialogStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
-                                if root.story == 38 : SlideoverStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
-                                if root.story == 39 : ImageViewerStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
-                                if root.story == 40 : AttachmentGridStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 41 : ToastStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 42 : BannerStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 43 : CardStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 44 : SectionStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 45 : StatusDotStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 46 : PresenceDotStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 47 : BreadcrumbStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 48 : TabsStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 49 : AccordionStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 50 : StepperStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 51 : PaginationStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 52 : ToolbarStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 53 : FilterBarStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 54 : TreeStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 55 : ScrollAreaStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 56 : SplitterStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 57 : DescriptionListStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 58 : StatStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 59 : TimelineStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 60 : ActivityFeedStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 61 : ListStory { pt: root.pt; variant: root.variant; rows: root.list-rows; }
-                                if root.story == 62 : TableStory { pt: root.pt; variant: root.variant; columns: root.table-columns; rows: root.table-rows; }
-                                if root.story == 63 : ShellStory { pt: root.pt; variant: root.variant; rail-items: root.shell-rail; rail-badges: root.shell-badges; sidebar-items: root.shell-rows; sidebar-title: root.shell-title; area: root.shell-area; area-picked(i) => { root.shell-area-picked(i); } }
-                                if root.story == 64 : TabsSplitStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 65 : CommandPaletteStory { pt: root.pt; variant: root.variant; rows: root.palette-rows; highlight: root.palette-highlight; query <=> root.palette-query; result: root.palette-result; query-changed(q) => { root.palette-query-changed(q); } move(d) => { root.palette-move(d); } pick(i) => { root.palette-pick(i); } close => { root.palette-close(); } }
-                                if root.story == 66 : StatusBarStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 67 : ColorPickerStory { pt: root.pt; }
-                                if root.story == 68 : ActionRowStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 69 : TileStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 70 : RecentListStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 71 : ListPageStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 72 : BoardPageStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 73 : DetailPageStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 74 : DatePickerStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 75 : TimePickerStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 76 : CalendarStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 77 : ColorFieldStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 78 : FileTileStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 79 : PageStateStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 80 : ViewSwitcherStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 81 : ShortcutsDialogStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
-                                if root.story == 82 : MoreDrawerStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 83 : SignInScreenStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 84 : QuickActionStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
-                                if root.story == 85 : AccountMenuStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 86 : ChartStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 87 : ProgressRingStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 88 : RadarChartStory { pt: root.pt; variant: root.variant; }
-                                if root.story == 89 : HeatmapStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 5 : ButtonStory { variant: root.variant; }
+                                if root.story == 6 : FieldGroupStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 7 : LinkStory { variant: root.variant; }
+                                if root.story == 8 : BadgeStory { variant: root.variant; }
+                                if root.story == 9 : ChipStory { variant: root.variant; }
+                                if root.story == 10 : KbdStory { variant: root.variant; }
+                                if root.story == 11 : AvatarStory { variant: root.variant; }
+                                if root.story == 12 : AvatarGroupStory { variant: root.variant; }
+                                if root.story == 13 : SeparatorStory { variant: root.variant; }
+                                if root.story == 14 : SkeletonStory { variant: root.variant; }
+                                if root.story == 15 : SpinnerStory { variant: root.variant; }
+                                if root.story == 16 : ProgressStory { variant: root.variant; }
+                                if root.story == 17 : MeterStory { variant: root.variant; }
+                                if root.story == 18 : LabelStory { variant: root.variant; }
+                                if root.story == 19 : EmptyStory { variant: root.variant; }
+                                if root.story == 20 : ErrorStory { pt: root.pt; }
+                                if root.story == 21 : InputStory { pt: root.pt; }
+                                if root.story == 22 : SearchStory { pt: root.pt; }
+                                if root.story == 23 : TextareaStory { pt: root.pt; }
+                                if root.story == 24 : InputNumberStory { pt: root.pt; }
+                                if root.story == 25 : FieldStory { pt: root.pt; }
+                                if root.story == 26 : CheckboxStory { pt: root.pt; }
+                                if root.story == 27 : RadioGroupStory { pt: root.pt; }
+                                if root.story == 28 : SwitchStory { pt: root.pt; }
+                                if root.story == 29 : SliderStory { pt: root.pt; }
+                                if root.story == 30 : SelectStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 31 : InputMenuStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 32 : TooltipStory { variant: root.variant; }
+                                if root.story == 33 : PopoverStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
+                                if root.story == 34 : MenuStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
+                                if root.story == 35 : ContextMenuStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
+                                if root.story == 36 : DialogStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
+                                if root.story == 37 : SlideoverStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
+                                if root.story == 38 : ImageViewerStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
+                                if root.story == 39 : AttachmentGridStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 40 : ToastStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 41 : BannerStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 42 : CardStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 43 : SectionStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 44 : StatusDotStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 45 : PresenceDotStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 46 : BreadcrumbStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 47 : TabsStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 48 : AccordionStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 49 : StepperStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 50 : PaginationStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 51 : ToolbarStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 52 : FilterBarStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 53 : TreeStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 54 : ScrollAreaStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 55 : SplitterStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 56 : DescriptionListStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 57 : StatStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 58 : TimelineStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 59 : ActivityFeedStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 60 : ListStory { pt: root.pt; variant: root.variant; rows: root.list-rows; }
+                                if root.story == 61 : TableStory { pt: root.pt; variant: root.variant; columns: root.table-columns; rows: root.table-rows; }
+                                if root.story == 62 : ShellStory { pt: root.pt; variant: root.variant; rail-items: root.shell-rail; rail-badges: root.shell-badges; sidebar-items: root.shell-rows; sidebar-title: root.shell-title; area: root.shell-area; area-picked(i) => { root.shell-area-picked(i); } }
+                                if root.story == 63 : TabsSplitStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 64 : CommandPaletteStory { pt: root.pt; variant: root.variant; rows: root.palette-rows; highlight: root.palette-highlight; query <=> root.palette-query; result: root.palette-result; query-changed(q) => { root.palette-query-changed(q); } move(d) => { root.palette-move(d); } pick(i) => { root.palette-pick(i); } close => { root.palette-close(); } }
+                                if root.story == 65 : StatusBarStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 66 : ColorPickerStory { pt: root.pt; }
+                                if root.story == 67 : ActionRowStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 68 : TileStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 69 : RecentListStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 70 : ListPageStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 71 : BoardPageStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 72 : DetailPageStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 73 : DatePickerStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 74 : TimePickerStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 75 : CalendarStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 76 : ColorFieldStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 77 : FileTileStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 78 : PageStateStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 79 : ViewSwitcherStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 80 : ShortcutsDialogStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; host-width: root.width; host-height: root.height; }
+                                if root.story == 81 : MoreDrawerStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 82 : SignInScreenStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 83 : QuickActionStory { pt: root.pt; variant: root.variant; open-tick: root.popover-tick; }
+                                if root.story == 84 : AccountMenuStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 85 : ChartStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 86 : ProgressRingStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 87 : RadarChartStory { pt: root.pt; variant: root.variant; }
+                                if root.story == 88 : HeatmapStory { pt: root.pt; variant: root.variant; }
                                 if root.story >= 0 && root.story < root.story-api.length && root.story-api[root.story] >= 0 : ApiPageView {
                                     page: root.api-pages[root.story-api[root.story]];
                                 }
@@ -418,6 +419,12 @@ export component GalleryWindow inherits Window {
                 }
             }
         }
+    }
+
+    // The About dialog, opened by the header's About button.
+    about := AboutModal {
+        app-name: "Rimelight";
+        version: "0.1.0";
     }
 
     // Tooltips draw here, above everything in the window (TooltipLayer).

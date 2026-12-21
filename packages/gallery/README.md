@@ -18,7 +18,7 @@ the old window stays. A `.slint` edit to a story or a component needs no cargo b
 wiring) still needs one.
 
 Stories in Foundations: `foundations/ramps` (variant `focus`), `foundations/type` (variants `weights`, `mono`),
-`foundations/icons`, `foundations/spacing`, `foundations/motion`, `overview/about` (variant `sidebar-focus`).
+`foundations/icons`, `foundations/spacing`, `foundations/motion`.
 Components, Templates and Shell hold the component stories and the shell stories.
 
 Templates (ST5.4, the page templates in `rimelight_shell/ui/templates/`): `templates/list-page` (variants `loading`, `empty`,
@@ -44,7 +44,6 @@ Flags:
 - `--viewport <desktop|tablet|phone>` (default `desktop`): the story frame is full width, 768 px or 390 px.
 - `--text-scale <100|125|150|200>` (default 100): scales type, line heights, icons and spacing bars.
 - `--reduced-motion <on|off>` (default `off`): every motion duration becomes 0.
-- `--chrome <on|off>` (default `on`): `off` draws only the story.
 - `--size <WxH>` (default 1280x800).
 - `--list-stories`: print every id. A variant follows its story. App stories follow the built-ins.
 - `--foundations`: the foundations sheet (S1) instead of the gallery. Theme, locale, text scale and size apply.
@@ -86,7 +85,7 @@ folder is given, so there is one window either way. The slot sits in the story f
 
 ## Keyboard
 
-- Up and Down move the sidebar selection between stories (the sidebar has focus after a click, or with `sidebar-focus`).
+- Up and Down move the sidebar selection between stories (the sidebar has focus after a click, ).
 - Tab moves through the toolbar chips in order: theme (Light, Dark, System), locale (en, pt), viewport, text scale, motion.
 - Space or Return chooses the focused chip. The focus ring is drawn from `Tokens.focus-ring`.
 

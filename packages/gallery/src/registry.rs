@@ -206,18 +206,6 @@ const ORDER: &[Entry] = &[
         section: Section::Foundations,
         variants: &[DEFAULT],
     }),
-    Entry::Own(Story {
-        id: "overview/about",
-        title: "About",
-        section: Section::Overview,
-        variants: &[
-            DEFAULT,
-            Variant {
-                name: "sidebar-focus",
-                after_render: AfterRender::FocusSidebar,
-            },
-        ],
-    }),
     Entry::Generated("components/button"),
     Entry::Own(Story {
         id: "components/field-group",

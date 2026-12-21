@@ -86,7 +86,6 @@ pub struct Options {
     pub viewport: Viewport,
     pub scale: TextScale,
     pub reduced_motion: bool,
-    pub chrome: bool,
     pub size: (u32, u32),
     /// The app's story folder (`--stories`), or None for the built-in stories only.
     pub app_dir: Option<PathBuf>,
@@ -107,7 +106,6 @@ impl Default for Options {
             viewport: Viewport::Desktop,
             scale: TextScale::P100,
             reduced_motion: false,
-            chrome: true,
             size: (1280, 800),
             app_dir: None,
             apps: Vec::new(),
@@ -303,7 +301,6 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
         Value::Number(options.viewport.index().into()),
     );
     set(&ui, "scale-index", number(scale_index(options.scale)));
-    set(&ui, "chrome", Value::Bool(options.chrome));
     set_reduced_motion(&ui, options.reduced_motion);
     set(&ui, "theme-index", number(theme_index(options.theme)));
     Ok(ui)
@@ -455,13 +452,7 @@ pub fn api_pages() -> (Vec<Value>, Vec<Value>) {
         .map(|page| {
             record([
                 ("name", text(page, "name")),
-                ("category", text(page, "category")),
-                ("tier", text(page, "tier")),
-                ("web", text(page, "web")),
-                ("slint", text(page, "slint")),
                 ("description", text(page, "description")),
-                ("excluded", text(page, "excluded")),
-                ("notdone", text(page, "notDone")),
                 ("props", rows(page, "props")),
                 ("slots", rows(page, "slots")),
                 ("events", rows(page, "events")),
@@ -755,7 +746,6 @@ pub fn current_options(ui: &ComponentInstance, previous: &Options) -> Options {
             .ok()
             .and_then(|v| bool::try_from(v).ok())
             .unwrap_or(false),
-        chrome: bool::try_from(get(ui, "chrome")).unwrap_or(true),
         size: (size.width as u32, size.height as u32),
         app_dir: previous.app_dir.clone(),
         apps: previous.apps.clone(),

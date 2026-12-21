@@ -19,7 +19,7 @@
 // Every heading, sub-row and row is SidebarSize.row-height (32px) tall, so the rail is uniform.
 //
 // A header click calls `toggled(index)`; the Rust side flips the state and rebuilds. A row click sets `selected` and calls
-// `activated(index)`. The selected row has the selected background and a 3px indicator.
+// `activated(index)`. The selected row has the selected background.
 //
 // Scroll. The list is a ScrollView, so it scrolls when the rows overflow the height. The header stays fixed. The view is
 // clipped to the sidebar width.
@@ -117,7 +117,6 @@ export global SidebarSize {
     out property <length> lock: 11px * Tokens.zoom-factor;
     out property <length> people-icon: 12px * Tokens.zoom-factor;
     out property <length> people-gap: 3px * Tokens.zoom-factor;
-    out property <length> indicator: 3px * Tokens.zoom-factor;
 }
 
 // The rolled-up or unread count: a pill (12px text, 19px tall, 6px side padding, fully rounded), accent-filled.
@@ -190,6 +189,7 @@ component HeaderRow inherits Rectangle {
         font-size: Type.scaled(root.heading ? SidebarSize.heading-font : SidebarSize.sub-font);
         font-weight: root.heading ? 600 : 500;
         letter-spacing: root.heading ? SidebarSize.heading-tracking : 0px;
+        horizontal-alignment: left;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -296,14 +296,6 @@ component SidebarRow inherits Rectangle {
         }
     }
 
-    // The selected indicator, on the left edge.
-    if root.selected : Rectangle {
-        x: 0px;
-        width: SidebarSize.indicator;
-        height: parent.height;
-        background: Tokens.sidebar-selected-indicator;
-    }
-
     // A page's Lucide icon.
     if root.icon.width > 0 : Image {
         x: root.icon-x;
@@ -399,6 +391,7 @@ component SidebarRow inherits Rectangle {
         font-family: Type.body.family;
         font-size: Type.scaled(SidebarSize.row-font);
         font-weight: root.bold ? 500 : 400;
+        horizontal-alignment: left;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -840,6 +833,7 @@ export component Sidebar inherits Rectangle {
                 font-family: Type.body-strong.family;
                 font-size: Type.scaled(SidebarSize.row-font);
                 font-weight: 600;
+                horizontal-alignment: left;
                 overflow: elide;
                 vertical-alignment: center;
             }

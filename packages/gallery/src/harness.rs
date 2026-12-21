@@ -325,7 +325,8 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
     set(&ui, "coverage-story", Value::Number(coverage_story()));
     set(&ui, "coverage-columns", list(coverage_columns()));
     set(&ui, "coverage-summary", list(coverage_summary()));
-    let (rows, shown) = coverage_rows("todo", "");
+    set(&ui, "coverage-filters", list(coverage_filters()));
+    let (rows, shown) = coverage_rows("all", "");
     set(&ui, "coverage-rows", list(rows));
     set(&ui, "coverage-shown", number(shown));
     let weak = ui.as_weak();
@@ -536,21 +537,6 @@ pub fn api_pages() -> (Vec<Value>, Vec<Value>) {
 /// The route of the Coverage page.
 const COVERAGE_ID: &str = "overview/coverage";
 
-/// The mark columns of the Coverage table, after Component and Category: the label and the key of the `coverage` row.
-/// The first two are the platforms; the rest are the sections of a component's page.
-const COVERAGE_COLUMNS: [(&str, &str); 10] = [
-    ("Web", "web"),
-    ("Slint", "slint"),
-    ("Story", "story"),
-    ("Props", "props"),
-    ("Slots", "slots"),
-    ("Events", "events"),
-    ("Controlled", "controlled"),
-    ("Parts", "parts"),
-    ("Usage", "usage"),
-    ("Theme", "theme"),
-];
-
 /// The registry index of the Coverage page.
 fn coverage_story() -> f64 {
     registry::STORIES
@@ -559,107 +545,125 @@ fn coverage_story() -> f64 {
         .map_or(-1.0, |i| i as f64)
 }
 
-/// The `coverage` list of the design data (`generated/api.json`), sorted by name.
-fn coverage_list() -> Vec<serde_json::Value> {
+/// The `coverage` object of the design data (`generated/api.json`): the columns, the marks, the filters, the summary
+/// cards and the rows (sorted by name). The web gallery draws the same object, so the two tables cannot differ.
+fn coverage_data() -> serde_json::Value {
     let json: serde_json::Value =
         serde_json::from_str(rimelight_design::API_JSON).expect("api.json is valid JSON");
-    json["coverage"].as_array().cloned().unwrap_or_default()
+    json["coverage"].clone()
 }
 
+/// The text of a key of a JSON object.
+fn json_text<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
+    value[key].as_str().unwrap_or_default()
+}
+
+/// The mark columns of the table, after Component and Category: their labels.
 pub fn coverage_columns() -> Vec<Value> {
-    COVERAGE_COLUMNS
-        .iter()
-        .map(|(label, _)| Value::String((*label).into()))
-        .collect()
+    coverage_data()["columns"]
+        .as_array()
+        .map(|columns| {
+            columns
+                .iter()
+                .map(|column| Value::String(json_text(column, "label").into()))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
-/// Done on a platform, or not applicable there (a component the platform does not have).
-fn coverage_platform_done(row: &serde_json::Value, platform: &str) -> bool {
-    row[platform].as_bool() == Some(true) || row["na"].as_str() == Some(platform)
+/// The items of the filter select.
+pub fn coverage_filters() -> Vec<Value> {
+    coverage_data()["filters"]
+        .as_array()
+        .map(|filters| {
+            filters
+                .iter()
+                .map(|filter| {
+                    record([
+                        ("value", Value::String(json_text(filter, "id").into())),
+                        ("label", Value::String(json_text(filter, "label").into())),
+                        ("disabled", Value::Bool(false)),
+                        ("group", Value::String("".into())),
+                    ])
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The summary cards above the table.
 pub fn coverage_summary() -> Vec<Value> {
-    let list_ = coverage_list();
-    let count =
-        |test: &dyn Fn(&serde_json::Value) -> bool| list_.iter().filter(|row| test(row)).count();
-    let card = |label: &str, value: usize| {
-        record([
-            ("label", Value::String(label.into())),
-            ("value", number(value)),
-        ])
-    };
-    vec![
-        card("Components in the spec", list_.len()),
-        card(
-            "Done on both",
-            count(&|r| coverage_platform_done(r, "web") && coverage_platform_done(r, "slint")),
-        ),
-        card(
-            "Slint missing",
-            count(&|r| !coverage_platform_done(r, "slint")),
-        ),
-        card("Web missing", count(&|r| !coverage_platform_done(r, "web"))),
-        card(
-            "With a story",
-            count(&|r| r["story"].as_bool() == Some(true)),
-        ),
-    ]
+    coverage_data()["cards"]
+        .as_array()
+        .map(|cards| {
+            cards
+                .iter()
+                .map(|card| {
+                    record([
+                        ("label", Value::String(json_text(card, "label").into())),
+                        (
+                            "value",
+                            number(card["value"].as_u64().unwrap_or_default() as usize),
+                        ),
+                    ])
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
-fn coverage_matches(row: &serde_json::Value, filter: &str) -> bool {
-    let web = coverage_platform_done(row, "web");
-    let slint = coverage_platform_done(row, "slint");
-    match filter {
-        "todo" => !web || !slint,
-        "slint-missing" => !slint,
-        "web-missing" => !web,
-        "no-story" => row["story"].as_bool() != Some(true),
-        "done" => web && slint,
-        _ => true,
-    }
+/// Whether a row shows under a filter: `all` shows every row, another filter the rows with a cross in its group of columns.
+fn coverage_matches(data: &serde_json::Value, row: &serde_json::Value, filter: &str) -> bool {
+    let group = data["filters"]
+        .as_array()
+        .and_then(|filters| filters.iter().find(|f| json_text(f, "id") == filter))
+        .map_or("", |f| json_text(f, "group"));
+    group.is_empty()
+        || row["missing"]
+            .as_array()
+            .is_some_and(|missing| missing.iter().any(|g| g.as_str() == Some(group)))
 }
 
 /// The table rows for a filter and a search query, and how many there are. The filter and the search match the web
 /// gallery's: the name (any case) or the category contains the query.
 pub fn coverage_rows(filter: &str, query: &str) -> (Vec<Value>, usize) {
     let query = query.trim().to_lowercase();
-    let rows: Vec<Value> = coverage_list()
+    let data = coverage_data();
+    let marks = &data["marks"];
+    let rows: Vec<Value> = data["rows"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
         .iter()
         .filter(|row| {
-            coverage_matches(row, filter)
+            coverage_matches(&data, row, filter)
                 && (query.is_empty()
-                    || row["name"]
-                        .as_str()
-                        .is_some_and(|name| name.to_lowercase().contains(&query))
-                    || row["category"]
-                        .as_str()
-                        .is_some_and(|category| category.contains(&query)))
+                    || json_text(row, "name").to_lowercase().contains(&query)
+                    || json_text(row, "category").contains(&query))
         })
         .map(|row| {
-            // A check when done; a dash for a platform the component does not exist on; empty when not done.
-            let mark = |key: &str| {
-                if row["na"].as_str() == Some(key) {
-                    "\u{2013}"
-                } else if row[key].as_bool() == Some(true) {
-                    "\u{2713}"
-                } else {
-                    ""
-                }
-            };
-            let marks = COVERAGE_COLUMNS
-                .iter()
-                .map(|(_, key)| Value::String(mark(key).into()))
-                .collect();
+            // A check for a present cell, a cross for a missing one, empty for one that does not apply.
+            let cells: Vec<Value> = row["cells"]
+                .as_array()
+                .map(|cells| {
+                    cells
+                        .iter()
+                        .map(|cell| {
+                            Value::String(
+                                json_text(marks, cell.as_str().unwrap_or_default()).into(),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             let story = row["id"]
                 .as_str()
                 .and_then(|id| registry::STORIES.iter().position(|story| story.id == id))
                 .map_or(-1.0, |i| i as f64);
-            let text = |key: &str| Value::String(row[key].as_str().unwrap_or_default().into());
             record([
-                ("name", text("name")),
-                ("category", text("category")),
-                ("marks", list(marks)),
+                ("name", Value::String(json_text(row, "name").into())),
+                ("category", Value::String(json_text(row, "category").into())),
+                ("marks", list(cells)),
                 ("story", Value::Number(story)),
             ])
         })

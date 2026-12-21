@@ -3238,8 +3238,7 @@ export component ApiPageView inherits VerticalLayout {
 export struct CoverageRowData {
     name: string,
     category: string,
-    // One mark per column of `CoverageView.columns`: a check when done, a dash when the platform has no such component,
-    // empty when not done.
+    // One mark per column of `CoverageView.columns`: a check when present, a cross when missing, empty when it does not apply.
     marks: [string],
     // The registry index of the component's page.
     story: int,
@@ -3259,6 +3258,7 @@ component CoverageText inherits Text {
 }
 
 component CoverageHead inherits Text {
+    wrap: word-wrap;
     color: Tokens.text-primary;
     font-family: Type.caption.family;
     font-size: Type.caption.size;
@@ -3280,6 +3280,8 @@ export component CoverageView inherits VerticalLayout {
     in property <[string]> columns;
     in property <[CoverageRowData]> rows;
     in property <int> shown;
+    // The items of the filter select, and the chosen one.
+    in property <[SelectItem]> filters;
     in property <string> filter;
     callback filter-changed(string);
     callback query-changed(string);
@@ -3295,7 +3297,7 @@ export component CoverageView inherits VerticalLayout {
         font-weight: Type.heading.weight;
     }
     CoverageText {
-        text: "Every component in the spec: whether it is done on Web and on Slint, and which sections its page has. Open a row for its page.";
+        text: "Every component in the spec: whether its route, file and story exist on Web and on Slint, and which sections its page has. A check is present, a cross is missing and blank does not apply. Open a row for its page.";
     }
     HorizontalLayout {
         spacing: Tokens.space-3;
@@ -3323,14 +3325,7 @@ export component CoverageView inherits VerticalLayout {
                 width: 220px;
                 aria-label: "Show";
                 value: root.filter;
-                items: [
-                    { value: "all", label: "All", disabled: false, group: "" },
-                    { value: "todo", label: "Not done on a platform", disabled: false, group: "" },
-                    { value: "slint-missing", label: "Slint missing", disabled: false, group: "" },
-                    { value: "web-missing", label: "Web missing", disabled: false, group: "" },
-                    { value: "no-story", label: "No story yet", disabled: false, group: "" },
-                    { value: "done", label: "Done on both", disabled: false, group: "" },
-                ];
+                items: root.filters;
                 update-value(v) => { root.filter-changed(v); }
             }
         }

@@ -867,3 +867,95 @@ fn generated_stories_are_registered_and_shown() {
         problems.join("\n")
     );
 }
+
+/// The spec claims what exists for each component (the `files` and `story` keys of `spec/components/*.json`); this test
+/// checks the claims against this repository. For every spec component:
+///
+/// - the route `components/<kebab name>` is in the design data's route list and in the registry;
+/// - a component excluded from Slint claims no Slint files, any other claims a non-empty list and each path exists;
+/// - the story it claims has Slint markup on this side: a generated story is in the design data and shown by
+///   `ui/gallery.slint` (`generated_stories_are_registered_and_shown`), a story whose spec file says `slintMarkup:
+///   "hand-written"` is a registry story with markup. A component excluded from Slint has no Slint story.
+///
+/// Every missing thing is listed in the failure message.
+#[test]
+fn spec_claims_exist_on_slint() {
+    let root = repo_root();
+    let stories_dir = Path::new(rimelight_design::UI_DIR).join("../../spec/stories");
+    let routes: BTreeSet<&str> = rimelight_design::stories_data::ROUTES
+        .iter()
+        .map(|route| route.id)
+        .collect();
+    let generated: BTreeSet<&str> = rimelight_design::stories_data::STORIES
+        .iter()
+        .map(|story| story.id)
+        .collect();
+    let mut problems = Vec::new();
+    for (_, spec) in spec_values() {
+        let name = spec["name"].as_str().unwrap_or_default();
+        let id = format!("components/{}", kebab(name));
+        let excluded = spec["excluded"]["platform"].as_str() == Some("slint");
+        if !routes.contains(id.as_str()) {
+            problems.push(format!("{name}: no route {id} in the design data"));
+        }
+        if !STORIES.iter().any(|story| story.id == id) {
+            problems.push(format!("{name}: no registry entry {id}"));
+        }
+        match (&spec["files"]["slint"], excluded) {
+            (Json::Null, true) => {}
+            (Json::Null, false) => problems.push(format!("{name}: no Slint files claimed")),
+            (_, true) => problems.push(format!(
+                "{name}: claims Slint files but is excluded from Slint"
+            )),
+            (Json::Array(files), false) if !files.is_empty() => {
+                for file in files.iter().filter_map(Json::as_str) {
+                    if !root.join(file).is_file() {
+                        problems.push(format!("{name}: Slint file {file} does not exist"));
+                    }
+                }
+            }
+            _ => problems.push(format!(
+                "{name}: files.slint is not a non-empty list of paths"
+            )),
+        }
+        if spec["story"].as_str() != Some(id.as_str()) {
+            problems.push(format!(
+                "{name}: claims the story {}, expected {id}",
+                spec["story"]
+            ));
+        }
+        if excluded {
+            continue;
+        }
+        let story_file = stories_dir.join(format!("{}.json", kebab(name)));
+        let story: Json = match std::fs::read_to_string(&story_file) {
+            Ok(text) => serde_json::from_str(&text)
+                .unwrap_or_else(|e| panic!("parse {}: {e}", story_file.display())),
+            Err(_) => {
+                problems.push(format!("{name}: no story file {}", story_file.display()));
+                continue;
+            }
+        };
+        let with_markup = STORIES[..markup_count()].iter().any(|story| story.id == id);
+        if story["slintMarkup"].as_str() == Some("hand-written") {
+            if generated.contains(id.as_str()) {
+                problems.push(format!("{name}: a hand-written story is also generated"));
+            }
+            if !with_markup {
+                problems.push(format!(
+                    "{name}: the hand-written story {id} has no markup in the registry"
+                ));
+            }
+        } else if !generated.contains(id.as_str()) || !with_markup {
+            problems.push(format!(
+                "{name}: the generated story {id} is not registered with markup"
+            ));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} claim problem(s):\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+}

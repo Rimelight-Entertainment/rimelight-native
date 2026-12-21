@@ -3128,6 +3128,19 @@ export struct ApiRowData {
     text: string,
 }
 
+export struct ThemeVariantData {
+    name: string,
+    values: [ApiRowData],
+}
+
+export struct ThemeData {
+    slots: [string],
+    base: [ApiRowData],
+    variants: [ThemeVariantData],
+    compound: [ApiRowData],
+    defaults: [ApiRowData],
+}
+
 export struct ApiPageData {
     name: string,
     category: string,
@@ -3144,6 +3157,7 @@ export struct ApiPageData {
     parts: [string],
     tsx: string,
     slintcode: string,
+    theme: ThemeData,
 }
 
 component ApiLine inherits Text {
@@ -3215,4 +3229,12 @@ export component ApiPageView inherits VerticalLayout {
     if root.page.tsx != "" : ApiCode { text: root.page.tsx; }
     if root.page.slintcode != "" : ApiTitle { text: "Usage (Slint)"; }
     if root.page.slintcode != "" : ApiCode { text: root.page.slintcode; }
+
+    ApiTitle { text: "Theme"; }
+    if root.page.theme.slots.length == 0 : SectionCaption { text: "No theme."; }
+    for slot in root.page.theme.slots : ApiCode { text: slot; }
+    ApiRows { title: "Base classes"; rows: root.page.theme.base; }
+    for variant in root.page.theme.variants : ApiRows { title: variant.name; rows: variant.values; show-kind: true; }
+    ApiRows { title: "Compound variants"; rows: root.page.theme.compound; show-kind: true; }
+    ApiRows { title: "Defaults"; rows: root.page.theme.defaults; }
 }

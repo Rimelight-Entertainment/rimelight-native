@@ -10,8 +10,16 @@ import { AppStories } from "@app_stories/stories.slint";
 import { ShellStory, TabsSplitStory, CommandPaletteStory, StatusBarStory, ShortcutsDialogStory, MoreDrawerStory, SignInScreenStory, QuickActionStory, AccountMenuStory } from "shell-stories.slint";
 import { PaletteRow } from "@rimelight_ui/components/command-palette.slint";
 import { RailItem, RailBadge } from "@rimelight_ui/components/rail.slint";
-import { SidebarItem } from "@rimelight_ui/components/sidebar.slint";
+import { Sidebar, SidebarItem } from "@rimelight_ui/components/sidebar.slint";
+import { Header } from "@rimelight_ui/components/header.slint";
+import { FormField } from "@rimelight_ui/components/field.slint";
+import { Label } from "@rimelight_ui/components/label.slint";
+import { Separator } from "@rimelight_ui/components/separator.slint";
 import { Tokens, ThemeChoice } from "@rimelight_design/tokens.slint";
+import { Select } from "@rimelight_ui/components/select.slint";
+import { Slider } from "@rimelight_ui/components/slider.slint";
+import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
+import { CheckState, Size } from "@rimelight_design/generated/enums.slint";
 // Tier 1 stories: generated from the design spec (`spec/stories`, one file per component), not hand-written here.
 import { AvatarStory } from "@rimelight_design/generated/stories/avatar.slint";
 import { EmptyStory } from "@rimelight_design/generated/stories/empty.slint";
@@ -42,79 +50,6 @@ export struct SidebarRow {
     story: int,
 }
 
-// A toolbar option. Activates on click, Space or Return. The focus ring is drawn when the keyboard focus is here.
-component Chip inherits Rectangle {
-    in property <string> label;
-    in property <bool> selected: false;
-    callback activated();
-
-    public function focus-me() {
-        fs.focus();
-    }
-
-    height: Tokens.size-control-sm;
-    // Wide enough for its label, with a gutter of space-4 on each side.
-    width: txt.preferred-width + Tokens.space-4 * 2;
-    horizontal-stretch: 0;
-    border-radius: Tokens.radius-control;
-    background: root.selected ? Tokens.accent-fill : Tokens.surface-raised;
-    border-width: 1px;
-    border-color: root.selected ? Tokens.accent-fill : Tokens.border-subtle;
-
-    txt := Text {
-        text: root.label;
-        color: root.selected ? Tokens.text-on-accent : Tokens.text-primary;
-        font-family: Tokens.type-label-family;
-        font-size: Tokens.type-label-size;
-        font-weight: Tokens.type-label-weight;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        clicked => {
-            fs.focus();
-            root.activated();
-        }
-    }
-
-    fs := FocusScope {
-        key-pressed(event) => {
-            if (event.text == Key.Space || event.text == Key.Return) {
-                root.activated();
-                return accept;
-            }
-            return reject;
-        }
-    }
-
-    if fs.has-focus : Rectangle {
-        x: -3px;
-        y: -3px;
-        width: root.width + 6px;
-        height: root.height + 6px;
-        border-width: 2px;
-        border-color: Tokens.focus-ring;
-        border-radius: Tokens.radius-control + 3px;
-    }
-}
-
-// A labelled group of chips on one line.
-component ChipGroup inherits HorizontalLayout {
-    in property <string> caption;
-    spacing: Tokens.space-2;
-    alignment: start;
-    Text {
-        text: root.caption;
-        color: Tokens.text-muted;
-        font-family: Tokens.type-caption-family;
-        font-size: Tokens.type-caption-size;
-        font-weight: Tokens.type-caption-weight;
-        vertical-alignment: center;
-    }
-    @children
-}
-
 export component GalleryWindow inherits Window {
     title: "Rimelight: component gallery";
     background: Tokens.surface-base;
@@ -133,6 +68,8 @@ export component GalleryWindow inherits Window {
         TooltipBounds.clamp = root.chrome;
     }
     changed height => { TooltipBounds.height = root.height; }
+    changed story => { root.sidebar-row = root.story-rows[root.story]; }
+    changed story-rows => { root.sidebar-row = root.story-rows[root.story]; }
 
     // Sidebar rows, set by Rust from the registry.
     in-out property <[SidebarRow]> rows;
@@ -153,14 +90,19 @@ export component GalleryWindow inherits Window {
     in-out property <int> viewport: 0;
     in-out property <int> scale-index: 0;
     in-out property <bool> chrome: true;
-    // The visible height of the sidebar's story list (the ScrollView viewport). The test checks it stays tall.
-    out property <length> story-list-height: story-list.height;
+    // The sidebar's height. The test checks it stays tall at 1280x800, so every section is reachable.
+    out property <length> story-list-height: side.height;
+    // The library Sidebar's rows (one per entry of `rows`, built by Rust), and the row index of each story (index = story).
+    in-out property <[SidebarItem]> nav-items;
+    in-out property <[int]> story-rows;
+    // The highlighted sidebar row. It follows the story; a click sets it, then the story sets it again.
+    in-out property <int> sidebar-row: -1;
 
     property <bool> pt: locale-index == 1;
 
     // Called by Rust after a story with the FocusFirstChip action is shown.
     callback focus-first();
-    focus-first => { chip-theme-light.focus-me(); }
+    focus-first => { theme-select.focus-trigger(); }
     // Called by Rust to give the sidebar keyboard focus (Up and Down).
     callback focus-sidebar();
     focus-sidebar => { side-fs.focus(); }
@@ -197,12 +139,12 @@ export component GalleryWindow inherits Window {
     }
 
     // Each choice writes the global token state directly, so every token repaints at once.
-    function set-theme(index: int) {
+    public function set-theme(index: int) {
         root.theme-index = index;
         Tokens.theme = index == 0 ? ThemeChoice.light : (index == 1 ? ThemeChoice.dark : ThemeChoice.system);
     }
 
-    function set-scale(index: int) {
+    public function set-scale(index: int) {
         root.scale-index = index;
         Tokens.text-scale-percent = index == 0 ? 100 : (index == 1 ? 125 : (index == 2 ? 150 : 200));
     }
@@ -211,164 +153,132 @@ export component GalleryWindow inherits Window {
         Tokens.reduced-motion = on;
     }
 
-    HorizontalLayout {
-        // Sidebar: navy. Up and Down move the selection when it has focus.
-        sidebar := Rectangle {
+    VerticalLayout {
+        // Toolbar: the library Header. The brand is its leading area; the controls are its trailing area, each one a library
+        // FormField (its label above the control) or Select, Slider and Checkbox.
+        Rectangle {
             visible: root.chrome;
-            width: self.visible ? Tokens.size-sidebar-width : 0px;
-            background: Tokens.sidebar-bg;
+            height: root.chrome ? hdr.height : 0px;
 
-            side-fs := FocusScope {
-                key-pressed(event) => {
-                    if (event.text == Key.UpArrow) {
-                        root.select-story(root.story - 1);
-                        return accept;
-                    }
-                    if (event.text == Key.DownArrow) {
-                        root.select-story(root.story + 1);
-                        return accept;
-                    }
-                    return reject;
-                }
-            }
-
-            Text {
-                x: Tokens.space-3;
-                y: Tokens.space-3;
-                width: parent.width - Tokens.space-6;
-                text: "Rimelight gallery";
-                    color: Tokens.sidebar-selected-text;
-                    font-family: Tokens.type-subheading-family;
-                    font-size: Tokens.type-subheading-size;
-                    font-weight: Tokens.type-subheading-weight;
-                    height: Tokens.size-sidebar-row-height;
-                    vertical-alignment: center;
-                }
-
-                // The story list scrolls: items below the window edge stay reachable. Each row is the same height, so the
-                // content is the rows plus the gaps between them. The ScrollView takes the height left by the title (stretch),
-                // so it does not read the sidebar's height, which would make a binding loop.
-            story-list := ScrollView {
-                x: 0px;
-                y: Tokens.space-3 + Tokens.size-sidebar-row-height + Tokens.space-1;
+            hdr := Header {
                 width: parent.width;
-                height: parent.height - self.y - Tokens.space-3;
-                horizontal-scrollbar-policy: always-off;
-                    content-height: root.rows.length * Tokens.size-sidebar-row-height + max(0, root.rows.length - 1) * Tokens.space-1;
 
-                    VerticalLayout {
-                        width: parent.width;
-                        spacing: Tokens.space-1;
-                        alignment: start;
-                        height: root.rows.length * Tokens.size-sidebar-row-height + max(0, root.rows.length - 1) * Tokens.space-1;
+                leading << Label {
+                    text: "Rimelight gallery";
+                    size: Size.lg;
+                }
 
-                for row[i] in root.rows: Rectangle {
-                    height: row.header ? Tokens.size-sidebar-row-height : Tokens.size-sidebar-row-height;
-                    border-radius: Tokens.radius-control;
-                    background: (row.story >= 0 && row.story == root.story) ? Tokens.sidebar-selected-bg : transparent;
+                trailing << HorizontalLayout {
+                    spacing: Tokens.space-4;
+                    alignment: end;
 
-                    // Keyboard focus on the sidebar: a focus ring around the selected row.
-                    if (side-fs.has-focus && row.story >= 0 && row.story == root.story) : Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width;
-                        height: parent.height;
-                        border-width: 2px;
-                        border-color: Tokens.focus-ring;
-                        border-radius: Tokens.radius-control;
+                    FormField {
+                        label: "Theme";
+                        size: Size.sm;
+                        theme-select := Select {
+                            width: 110px;
+                            size: Size.sm;
+                            aria-label: "Theme";
+                            value: root.theme-index == 0 ? "light" : (root.theme-index == 1 ? "dark" : "system");
+                            items: [
+                                { value: "light", label: "light", disabled: false, group: "" },
+                                { value: "dark", label: "dark", disabled: false, group: "" },
+                                { value: "system", label: "system", disabled: false, group: "" },
+                            ];
+                            update-value(v) => { root.set-theme(v == "light" ? 0 : (v == "dark" ? 1 : 2)); }
+                        }
                     }
-
-                    // The selected row has an indicator bar on its left edge.
-                    if (row.story >= 0 && row.story == root.story) : Rectangle {
-                        x: 0px;
-                        width: 3px;
-                        height: parent.height;
-                        background: Tokens.sidebar-selected-indicator;
+                    FormField {
+                        label: "Locale";
+                        size: Size.sm;
+                        Select {
+                            width: 80px;
+                            size: Size.sm;
+                            aria-label: "Locale";
+                            value: root.locale-index == 0 ? "en" : "pt";
+                            items: [
+                                { value: "en", label: "en", disabled: false, group: "" },
+                                { value: "pt", label: "pt", disabled: false, group: "" },
+                            ];
+                            update-value(v) => { root.locale-index = v == "en" ? 0 : 1; }
+                        }
                     }
-
-                    Text {
-                        x: Tokens.space-3;
-                        width: parent.width - Tokens.space-6;
-                        text: row.title;
-                        color: row.header ? Tokens.sidebar-text-muted : (row.story == root.story ? Tokens.sidebar-selected-text : Tokens.sidebar-text);
-                        font-family: row.header ? Tokens.type-caption-family : Tokens.type-body-family;
-                        font-size: row.header ? Tokens.type-caption-size : Tokens.type-body-size;
-                        font-weight: row.header ? Tokens.type-caption-weight : Tokens.type-body-weight;
-                        vertical-alignment: center;
-                        overflow: elide;
+                    FormField {
+                        label: "Viewport";
+                        size: Size.sm;
+                        Select {
+                            width: 110px;
+                            size: Size.sm;
+                            aria-label: "Viewport";
+                            value: root.viewport == 0 ? "desktop" : (root.viewport == 1 ? "tablet" : "phone");
+                            items: [
+                                { value: "desktop", label: "desktop", disabled: false, group: "" },
+                                { value: "tablet", label: "tablet", disabled: false, group: "" },
+                                { value: "phone", label: "phone", disabled: false, group: "" },
+                            ];
+                            update-value(v) => { root.viewport = v == "desktop" ? 0 : (v == "tablet" ? 1 : 2); }
+                        }
                     }
-
-                    TouchArea {
-                        enabled: row.story >= 0;
-                        clicked => {
-                            side-fs.focus();
-                            root.select-story(row.story);
+                    FormField {
+                        label: "Text scale " + (root.scale-index == 0 ? "100" : (root.scale-index == 1 ? "125" : (root.scale-index == 2 ? "150" : "200"))) + "%";
+                        size: Size.sm;
+                        Slider {
+                            width: 140px;
+                            min: 0;
+                            max: 3;
+                            step: 1;
+                            value: root.scale-index;
+                            aria-label: "Text scale";
+                            update-value(v) => { root.set-scale(Math.round(v)); }
+                        }
+                    }
+                    FormField {
+                        label: "Reduced motion";
+                        size: Size.sm;
+                        Checkbox {
+                            checked: Tokens.reduced-motion ? CheckState.checked : CheckState.unchecked;
+                            update-checked(state) => { root.set-motion(state == CheckState.checked); }
                         }
                     }
                 }
-                    }
-                }
+            }
         }
 
-        VerticalLayout {
-            // Toolbar: theme, locale, viewport, text scale and reduced motion.
-            toolbar := Rectangle {
+        Separator { }
+
+        HorizontalLayout {
+            // Sidebar: the library Sidebar, one row per entry of `rows` (its headings are the sections, its rows the stories).
+            // A click selects the story. Up and Down move through the stories when the sidebar has focus.
+            Rectangle {
                 visible: root.chrome;
-                // The toolbar's own chips are wider than a phone window: with no minimum width they set the window's minimum, and
-                // the stage (and a wrapping story row) is then wider than the viewport.
-                min-width: 0px;
-                // Chrome off hides the toolbar and gives its height back: the stage then starts at the window's top edge.
-                height: root.chrome ? tb.preferred-height : 0px;
-                background: Tokens.surface-raised;
-                border-width: 1px;
-                border-color: Tokens.border-subtle;
+                width: root.chrome ? Tokens.size-sidebar-width : 0px;
+                clip: true;
 
-                // Two rows: the first has theme, locale and viewport; the second has text scale and motion.
-                tb := VerticalLayout {
-                    padding: Tokens.space-2;
-                    padding-left: Tokens.space-4;
-                    spacing: Tokens.space-2;
-                    alignment: start;
-
-                HorizontalLayout {
-                    spacing: Tokens.space-6;
-                    alignment: start;
-
-                    ChipGroup {
-                        caption: "Theme";
-                        chip-theme-light := Chip { label: "Light"; selected: root.theme-index == 0; activated => { root.set-theme(0); } }
-                        Chip { label: "Dark"; selected: root.theme-index == 1; activated => { root.set-theme(1); } }
-                        Chip { label: "System"; selected: root.theme-index == 2; activated => { root.set-theme(2); } }
-                    }
-                    ChipGroup {
-                        caption: "Locale";
-                        Chip { label: "en"; selected: root.locale-index == 0; activated => { root.locale-index = 0; } }
-                        Chip { label: "pt"; selected: root.locale-index == 1; activated => { root.locale-index = 1; } }
-                    }
-                    ChipGroup {
-                        caption: "Viewport";
-                        Chip { label: "Desktop"; selected: root.viewport == 0; activated => { root.viewport = 0; } }
-                        Chip { label: "Tablet 768"; selected: root.viewport == 1; activated => { root.viewport = 1; } }
-                        Chip { label: "Phone 390"; selected: root.viewport == 2; activated => { root.viewport = 2; } }
+                side-fs := FocusScope {
+                    key-pressed(event) => {
+                        if (event.text == Key.UpArrow) {
+                            root.select-story(root.story - 1);
+                            return accept;
+                        }
+                        if (event.text == Key.DownArrow) {
+                            root.select-story(root.story + 1);
+                            return accept;
+                        }
+                        return reject;
                     }
                 }
-                HorizontalLayout {
-                    spacing: Tokens.space-6;
-                    alignment: start;
 
-                    ChipGroup {
-                        caption: "Text";
-                        Chip { label: "100%"; selected: root.scale-index == 0; activated => { root.set-scale(0); } }
-                        Chip { label: "125%"; selected: root.scale-index == 1; activated => { root.set-scale(1); } }
-                        Chip { label: "150%"; selected: root.scale-index == 2; activated => { root.set-scale(2); } }
-                        Chip { label: "200%"; selected: root.scale-index == 3; activated => { root.set-scale(3); } }
+                side := Sidebar {
+                    height: parent.height;
+                    title: "Gallery";
+                    show-collapse: false;
+                    items: root.nav-items;
+                    selected <=> root.sidebar-row;
+                    activated(index) => {
+                        side-fs.focus();
+                        root.select-story(root.rows[index].story);
+                        root.sidebar-row = root.story-rows[root.story];
                     }
-                    ChipGroup {
-                        caption: "Motion";
-                        Chip { label: "Motion on"; selected: !Tokens.reduced-motion; activated => { root.set-motion(false); } }
-                        Chip { label: "Reduced"; selected: Tokens.reduced-motion; activated => { root.set-motion(true); } }
-                    }
-                }
                 }
             }
 

@@ -22,7 +22,7 @@ use slint_interpreter::{CompilationResult, Compiler, ComponentInstance, Value};
 
 use crate::nav;
 use crate::registry::{self, AfterRender, AppStory, Section, Selection};
-use crate::values::{list, number, record};
+use crate::values::{enumeration, field, flag, list, number, record};
 
 /// The markup folder of the gallery. The gallery reads it at run time, so a markup edit needs no cargo build.
 pub const UI_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
@@ -280,6 +280,8 @@ pub fn build(compiled: &CompilationResult, options: &Options) -> Result<Componen
     nav::wire_menu(&ui);
     nav::wire_colour(&ui);
     set(&ui, "rows", list(sidebar_rows(&options.apps)));
+    set(&ui, "nav-items", list(sidebar_items(&options.apps)));
+    set(&ui, "story-rows", list(sidebar_story_rows(&options.apps)));
     set(&ui, "builtin-count", number(registry::STORIES.len()));
     set(&ui, "story-count", number(options.story_count()));
     let (pages, story_api) = api_pages();
@@ -386,8 +388,64 @@ pub fn api_pages() -> (Vec<Value>, Vec<Value>) {
                 .collect(),
         )
     };
+    // The theme's rows as API rows: `name` and `text` are keys of the row, `kind` one more (none for the base classes).
+    let theme_rows =
+        |value: &serde_json::Value, key: &str, name: &str, kind: Option<&str>, text_key: &str| {
+            list(
+                value[key]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|row| {
+                        record([
+                            ("name", text(row, name)),
+                            ("note", Value::String("".into())),
+                            (
+                                "kind",
+                                kind.map_or(Value::String("".into()), |k| text(row, k)),
+                            ),
+                            ("fallback", Value::String("".into())),
+                            ("text", text(row, text_key)),
+                        ])
+                    })
+                    .collect(),
+            )
+        };
     let json: serde_json::Value =
         serde_json::from_str(rimelight_design::API_JSON).expect("api.json is valid JSON");
+    // A page's theme: the slots, the base classes, each variant's values, the compound variants and the defaults.
+    let theme_page = |page: &serde_json::Value| {
+        let theme = &page["theme"];
+        let variants = theme["variants"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|variant| {
+                record([
+                    ("name", text(variant, "name")),
+                    (
+                        "values",
+                        theme_rows(variant, "values", "value", Some("slot"), "classes"),
+                    ),
+                ])
+            })
+            .collect();
+        record([
+            ("slots", strings(theme, "slots")),
+            ("base", theme_rows(theme, "base", "slot", None, "classes")),
+            ("variants", list(variants)),
+            (
+                "compound",
+                theme_rows(theme, "compound", "when", Some("slot"), "classes"),
+            ),
+            (
+                "defaults",
+                theme_rows(theme, "defaults", "name", None, "value"),
+            ),
+        ])
+    };
     let pages = json["pages"]
         .as_array()
         .map(Vec::as_slice)
@@ -411,6 +469,7 @@ pub fn api_pages() -> (Vec<Value>, Vec<Value>) {
                 ("parts", strings(page, "parts")),
                 ("tsx", text(page, "tsx")),
                 ("slintcode", text(page, "slintCode")),
+                ("theme", theme_page(page)),
             ])
         })
         .collect();
@@ -454,6 +513,53 @@ pub fn sidebar_rows(apps: &[AppStory]) -> Vec<Value> {
         }
     }
     rows
+}
+
+/// The library Sidebar's items, one per row of [`sidebar_rows`]: a section heading is a `heading` (expanded), a story or
+/// note row a `page`. Built from the same rows, so item `i` and row `i` are the same entry.
+pub fn sidebar_items(apps: &[AppStory]) -> Vec<Value> {
+    sidebar_rows(apps)
+        .iter()
+        .map(|row| {
+            let header = flag(field(row, "header"));
+            record([
+                ("label", field(row, "title")),
+                ("header", Value::Bool(header)),
+                ("icon", Value::Image(slint::Image::default())),
+                (
+                    "kind",
+                    enumeration("SidebarKind", if header { "heading" } else { "page" }),
+                ),
+                ("expanded", Value::Bool(header)),
+                ("count", Value::Number(0.0)),
+                ("status", enumeration("SidebarStatus", "none")),
+                ("bold", Value::Bool(false)),
+                ("leading", enumeration("SidebarLeading", "none")),
+                ("image", Value::Image(slint::Image::default())),
+                ("initials", Value::String("".into())),
+                ("private", Value::Bool(false)),
+                ("people", Value::Number(0.0)),
+                ("indented", Value::Bool(false)),
+            ])
+        })
+        .collect()
+}
+
+/// Per story (index = story), the index of its row in [`sidebar_rows`], or -1 when it has none. The gallery's highlight
+/// follows the story through it.
+pub fn sidebar_story_rows(apps: &[AppStory]) -> Vec<Value> {
+    let rows = sidebar_rows(apps);
+    let mut row_of = vec![-1.0; registry::STORIES.len() + apps.len()];
+    for (index, row) in rows.iter().enumerate() {
+        let story = f64::try_from(field(row, "story")).unwrap_or(-1.0);
+        if let Some(slot) = usize::try_from(story as i64)
+            .ok()
+            .and_then(|story| row_of.get_mut(story))
+        {
+            *slot = index as f64;
+        }
+    }
+    row_of.into_iter().map(Value::Number).collect()
 }
 
 fn theme_index(mode: Mode) -> usize {
@@ -912,29 +1018,14 @@ mod tests {
         };
         assert_eq!(rows.row_count(), sidebar_rows(&[]).len());
 
-        // The toolbar: the focus action gives the first chip (Light) focus. Tab moves to Dark, Space chooses it.
+        // The toolbar: the focus action gives the theme Select focus, and the choices write the window state.
         set(&ui, "story", number(0));
         ui.invoke("focus-first", &[]).expect("focus-first");
-        press(&ui, Key::Tab);
-        press(&ui, Key::Space);
-        assert_eq!(
-            get_int(&ui, "theme-index"),
-            1,
-            "Tab then Space chooses the Dark chip"
-        );
+        ui.invoke("set-theme", &[number(1)]).expect("set-theme");
+        assert_eq!(get_int(&ui, "theme-index"), 1);
         assert!(is_dark(&ui));
-
-        // Focus is on Dark (index 1). Chips in tab order: Light, Dark, System, en, pt, Desktop, Tablet, Phone, 100, 125,
-        // 150, 200, Motion on, Reduced. Nine Tabs reach 150 percent (index 10); Return chooses it.
-        for _ in 0..9 {
-            press(&ui, Key::Tab);
-        }
-        press(&ui, Key::Return);
-        assert_eq!(
-            get_int(&ui, "scale-index"),
-            2,
-            "Tab to 150 percent and Return chooses it"
-        );
+        ui.invoke("set-scale", &[number(2)]).expect("set-scale");
+        assert_eq!(get_int(&ui, "scale-index"), 2);
 
         // The Select and Menu rules answer through the interpreter (a wired global returns more than its default).
         let options = list(vec![

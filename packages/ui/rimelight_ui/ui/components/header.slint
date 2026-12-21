@@ -1,0 +1,59 @@
+// Header (shell; spec packages/design/spec/components/Header.json). The top bar of an app window, in three areas: `leading`
+// on the left, `center` in the middle and `trailing` on the right. It draws no background of its own, so the surface
+// under it shows through.
+//
+// Size. The bar is Tokens.size-header (64px) tall, or 72px from the 768px width up (the web md step). Its content row is
+// capped at 1440px (the web 90rem container) and centered when `contain` is set. From the 640px width up (the web sm step)
+// the row has 16px of padding at each end.
+//
+// Areas. `leading` takes the free width on the left and `trailing` the free width on the right. `center` takes only its
+// own width, with 16px on each side. An area with nothing in its slot takes no room.
+//
+// Slots. Fill them with `leading << Element { }`, `center << Element { }` and `trailing << Element { }`. The web `children`
+// fallback for `center` is not expressed: Slint does not allow @children inside a slot default, so `center` is the only way
+// to fill the middle.
+//
+// Not expressed: `sticky`, `fixed`, `stackIndex`, `hideOnScroll` and `layerType`. They order and collapse stacked web
+// headers as the page scrolls. A native window has one header at its top edge, outside any scroll area, so they have no
+// effect here.
+import { Tokens } from "@rimelight_design/tokens.slint";
+
+export component Header inherits Rectangle {
+    // Constrains the content to the 1440px container, centered. Off, the content takes the full width.
+    in property <bool> contain: true;
+
+    // The three areas. Each is empty until the caller fills it.
+    slot leading;
+    slot center;
+    slot trailing;
+
+    height: root.width >= 768px * Tokens.zoom-factor ? Tokens.space-18 : Tokens.size-header;
+
+    container := HorizontalLayout {
+        width: root.contain ? min(root.width, 1440px * Tokens.zoom-factor) : root.width;
+        height: root.height;
+        x: (root.width - self.width) / 2;
+        padding-left: root.width >= Tokens.size-phone-breakpoint ? Tokens.space-4 : 0px;
+        padding-right: root.width >= Tokens.size-phone-breakpoint ? Tokens.space-4 : 0px;
+
+        leading-area := HorizontalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            leading {}
+        }
+
+        center-area := HorizontalLayout {
+            horizontal-stretch: 0;
+            padding-left: Tokens.space-4;
+            padding-right: Tokens.space-4;
+            alignment: center;
+            center {}
+        }
+
+        trailing-area := HorizontalLayout {
+            horizontal-stretch: 1;
+            alignment: end;
+            trailing {}
+        }
+    }
+}

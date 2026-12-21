@@ -24,10 +24,7 @@ const EXTRA_ARGUMENT: usize = 3;
 /// Paths (relative to the repository root, `/` separators) whose utility strings fail the check. Every other file is
 /// reported but does not fail. Phase 5 adds a tier's paths here when its components migrate (design README phase 2
 /// step 4, and the report-then-failing plan in phase 4 and 5).
-pub const FAILING_PATHS: &[&str] = &[
-    "packages/ui/rimelight_ui/ui/spike/",
-    "packages/gallery/ui/spike-",
-];
+pub const FAILING_PATHS: &[&str] = &[];
 
 /// Whether a repository-relative path (with `/` separators) is in `FAILING_PATHS`.
 pub fn is_failing_path(relative: &str) -> bool {

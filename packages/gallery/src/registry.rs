@@ -967,29 +967,6 @@ const ORDER: &[Entry] = &[
             },
         ],
     }),
-    Entry::Own(Story {
-        id: "components/spike-overlays",
-        title: "Spike: overlays",
-        section: Section::Components,
-        variants: &[
-            Variant {
-                name: "default",
-                after_render: AfterRender::OpenPopover,
-            },
-            Variant {
-                name: "menu",
-                after_render: AfterRender::OpenPopover,
-            },
-            Variant {
-                name: "custom-rows",
-                after_render: AfterRender::OpenPopover,
-            },
-            Variant {
-                name: "custom-trigger",
-                after_render: AfterRender::OpenPopover,
-            },
-        ],
-    }),
 ];
 
 /// The sidebar heading of the app stories.

@@ -6,22 +6,16 @@
 //! sampled colours are fewer than [`MIN_DISTINCT_COLOURS`] is refused: it is blank, and a blank capture is a failure,
 //! not evidence.
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
-#[cfg(not(target_arch = "wasm32"))]
 use std::rc::Rc;
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
-#[cfg(not(target_arch = "wasm32"))]
 use std::task::Wake;
 use std::task::{Context, Poll, Waker};
-#[cfg(not(target_arch = "wasm32"))]
 use std::thread::{self, Thread};
-#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, SystemTime};
 
 use rimelight_ui_kit::table;
@@ -143,7 +137,6 @@ impl Options {
 
 /// The development entry point the interpreter compiles: the crate's `slint-project.json`, whose `main` is `ui/dev.slint`.
 /// The project file sets the edition and the experimental features.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn dev_slint() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("slint-project.json")
 }
@@ -151,7 +144,6 @@ pub fn dev_slint() -> PathBuf {
 /// Compiles `ui/dev.slint` (through the project file, see [`dev_slint`]), with `@app_stories` mapped to the app's story
 /// folder, or to the empty stub `ui/no-app-stories` when there is none. On an error, returns every error diagnostic, one
 /// per line.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
     let stories = app_dir.map_or_else(|| Path::new(UI_DIR).join(NO_APP_STORIES), Path::to_path_buf);
     let mut compiler = Compiler::default();
@@ -163,7 +155,6 @@ pub fn compile(app_dir: Option<&Path>) -> Result<CompilationResult, String> {
 /// Compiles `source` as a project of its own, with the same library paths as [`compile`] and the experimental features
 /// of the crate's project file (a plain `build_from_source` ignores project files). The source and its project file are
 /// written to `target/tmp/probe/<name>`. The conformance test uses it to import one component at a time.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn compile_source(source: &str, name: &str) -> Result<CompilationResult, String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/tmp/probe")
@@ -182,92 +173,7 @@ pub fn compile_source(source: &str, name: &str) -> Result<CompilationResult, Str
     check_errors(result)
 }
 
-/// The web build's compile. The crate's `slint-project.json` (its `edition` and `experimental-features`) and its `main` come
-/// from the bundle, not the file system. Imports resolve through the bundled table (see `build.rs`), and `@app_stories`
-/// is the empty stub, since the web gallery has no app folder. The table's paths are virtual, `/<library>/<file>`.
-#[cfg(target_arch = "wasm32")]
-pub fn compile_bundled() -> Result<CompilationResult, String> {
-    use std::io;
-    use std::pin::Pin;
-
-    let project_text = bundled_text("gallery/slint-project.json")
-        .ok_or("the bundle has no gallery/slint-project.json")?;
-    let project: serde_json::Value =
-        serde_json::from_str(project_text).map_err(|e| format!("slint-project.json: {e}"))?;
-    let edition = project
-        .get("edition")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("slint-project.json has no edition")?;
-    let (major, minor): (u32, u32) = edition
-        .split_once('.')
-        .and_then(|(major, minor)| Some((major.parse().ok()?, minor.parse().ok()?)))
-        .ok_or_else(|| format!("slint-project.json: edition {edition:?} is not major.minor"))?;
-    let main = project
-        .get("main")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("slint-project.json has no main")?;
-    let main_key = format!("gallery/{main}");
-    let main_source =
-        bundled_text(&main_key).ok_or_else(|| format!("the bundle has no {main_key}"))?;
-
-    let mut compiler = Compiler::default();
-    compiler.set_edition((major, minor));
-    // The features are the project file's list, as the interpreter reads it from disk in the native build.
-    let features = project
-        .get("experimental-features")
-        .cloned()
-        .unwrap_or_else(|| serde_json::Value::Array(Vec::new()));
-    compiler
-        .compiler_configuration(i_slint_core::InternalToken)
-        .experimental_features = serde_json::from_value(features)
-        .map_err(|e| format!("slint-project.json: experimental-features: {e}"))?;
-    compiler.set_library_paths(bundled_library_paths());
-    type Loaded = Pin<Box<dyn Future<Output = Option<io::Result<String>>>>>;
-    compiler.set_file_loader(|path: &Path| -> Loaded {
-        // A bundled file is ready at once; anything else is not in the bundle, so the compiler reports it as missing.
-        let key = path.to_string_lossy();
-        let text: Option<io::Result<String>> =
-            bundled_text(key.trim_start_matches('/')).map(|text| Ok(text.to_string()));
-        Box::pin(std::future::ready(text))
-    });
-    let result = block_on(compiler.build_from_source(
-        main_source.to_string(),
-        PathBuf::from(format!("/{main_key}")),
-    ));
-    check_errors(result)
-}
-
-/// The text of a bundled file, by its virtual path without the leading slash (`gallery/ui/dev.slint`).
-#[cfg(target_arch = "wasm32")]
-fn bundled_text(key: &str) -> Option<&'static str> {
-    crate::bundled::EMBEDDED_SLINT
-        .iter()
-        .find(|(name, _)| *name == key)
-        .map(|(_, text)| *text)
-}
-
-/// The library paths of the web build: the same four names as [`library_paths`], as virtual roots of the bundle.
-#[cfg(target_arch = "wasm32")]
-fn bundled_library_paths() -> HashMap<String, PathBuf> {
-    HashMap::from([
-        (
-            "rimelight_design".to_string(),
-            PathBuf::from("/rimelight_design"),
-        ),
-        ("rimelight_ui".to_string(), PathBuf::from("/rimelight_ui")),
-        (
-            "rimelight_shell".to_string(),
-            PathBuf::from("/rimelight_shell"),
-        ),
-        (
-            APP_LIBRARY.to_string(),
-            PathBuf::from(format!("/gallery/ui/{NO_APP_STORIES}")),
-        ),
-    ])
-}
-
 /// The library paths every compile uses.
-#[cfg(not(target_arch = "wasm32"))]
 fn library_paths(stories: PathBuf) -> HashMap<String, PathBuf> {
     // `@rimelight_design/tokens.slint` resolves to the design tokens markup (packages/design in the web monorepo).
     // `@rimelight_ui/...` resolves to the shared component library (rimelight-rs, ST2.3), `@rimelight_shell/...` to the shared shell (ST2.5a).
@@ -302,10 +208,8 @@ fn check_errors(result: CompilationResult) -> Result<CompilationResult, String> 
 }
 
 /// Wakes the thread that is blocked in [`block_on`].
-#[cfg(not(target_arch = "wasm32"))]
 struct ThreadWaker(Thread);
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Wake for ThreadWaker {
     fn wake(self: Arc<Self>) {
         self.0.unpark();
@@ -313,7 +217,6 @@ impl Wake for ThreadWaker {
 }
 
 /// Runs a future to completion on the current thread. The compile future only needs the thread to park between polls.
-#[cfg(not(target_arch = "wasm32"))]
 fn block_on<F: Future>(future: F) -> F::Output {
     let waker = Waker::from(Arc::new(ThreadWaker(thread::current())));
     let mut context = Context::from_waker(&waker);
@@ -323,18 +226,6 @@ fn block_on<F: Future>(future: F) -> F::Output {
             Poll::Ready(output) => return output,
             Poll::Pending => thread::park(),
         }
-    }
-}
-
-/// On the web there is no thread to park, and the bundled compile never waits (its file loader is ready at once), so one
-/// poll with a no-op waker finishes it.
-#[cfg(target_arch = "wasm32")]
-fn block_on<F: Future>(future: F) -> F::Output {
-    let mut context = Context::from_waker(Waker::noop());
-    let mut future = pin!(future);
-    match future.as_mut().poll(&mut context) {
-        Poll::Ready(output) => output,
-        Poll::Pending => panic!("the bundled gallery compile must finish without waiting"),
     }
 }
 
@@ -568,7 +459,6 @@ pub fn run_after_render(ui: &ComponentInstance, options: &Options) {
         }
     }
     // The forced states named by the story data. A first render lays the window out so the nodes have their positions.
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = ui.window().take_snapshot();
         apply_forced_states(ui);
@@ -579,7 +469,6 @@ pub fn run_after_render(ui: &ComponentInstance, options: &Options) {
 /// generated markup gives that node the id `forced-<state>-<n>`. A hover moves the pointer to the node's centre, an active
 /// state presses there, and a focus sends one Tab for each enabled control before it, and one more. Only one
 /// pointer state can hold at a time, so the last node wins. Needs the Slint debug info for the ids.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn apply_forced_states(ui: &ComponentInstance) {
     use i_slint_backend_testing::ElementRoot as _;
     use slint::platform::{PointerEventButton, WindowEvent};
@@ -651,7 +540,7 @@ pub fn apply_forced_states(ui: &ComponentInstance) {
 }
 
 /// The options the window shows now: its current story, variant and toolbar choices, read back from the window. The app
-/// folder and stories are kept from `previous`; a reload or the web build's state report uses it.
+/// folder and stories are kept from `previous`; a reload uses it.
 pub fn current_options(ui: &ComponentInstance, previous: &Options) -> Options {
     if previous.foundations {
         return previous.clone();
@@ -692,7 +581,6 @@ pub fn current_options(ui: &ComponentInstance, previous: &Options) -> Options {
 }
 
 /// The newest modification time of any file under `dir`.
-#[cfg(not(target_arch = "wasm32"))]
 fn newest_change(dir: &Path) -> SystemTime {
     let mut newest = SystemTime::UNIX_EPOCH;
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -714,7 +602,6 @@ fn newest_change(dir: &Path) -> SystemTime {
 }
 
 /// The newest change under `ui/` and, when there is an app folder, under that folder.
-#[cfg(not(target_arch = "wasm32"))]
 fn newest_change_in(options: &Options) -> SystemTime {
     let mut newest = newest_change(Path::new(UI_DIR));
     if let Some(dir) = &options.app_dir {
@@ -726,7 +613,6 @@ fn newest_change_in(options: &Options) -> SystemTime {
 /// Opens the window and runs its event loop until it closes. Every half second it checks `ui/` (and the app folder) for a
 /// change; on one it recompiles, reloads the app's stories, swaps in a new window with the same story and toolbar choices,
 /// and closes the old one. A markup error is printed and the old window stays.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn run(options: &Options) -> Result<(), String> {
     let compiled = compile(options.app_dir.as_deref())?;
     let ui = build(&compiled, options)?;
@@ -789,7 +675,6 @@ pub fn run(options: &Options) -> Result<(), String> {
 
 /// Installs the headless platform: Slint's testing backend with the software renderer. No native window is ever
 /// created in this process, so a capture shows nothing on the desktop. Call once per thread, before any window is built.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn install_headless() -> Result<(), String> {
     use i_slint_backend_testing::testing_backend::{TestingBackend, TestingBackendOptions};
     let backend = TestingBackend::new(TestingBackendOptions {
@@ -802,14 +687,12 @@ pub fn install_headless() -> Result<(), String> {
 }
 
 /// Why a capture failed. `Blank` is the blank-image check, which the binary reports with its own exit code.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub enum CaptureError {
     Blank(String),
     Failed(String),
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl std::fmt::Display for CaptureError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -819,7 +702,6 @@ impl std::fmt::Display for CaptureError {
 }
 
 /// Renders the window headlessly at its size and writes the PNG at `out`. Needs [`install_headless`] first.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn capture(options: &Options, out: &Path) -> Result<String, CaptureError> {
     let compiled = compile(options.app_dir.as_deref()).map_err(CaptureError::Failed)?;
     let ui = build(&compiled, options).map_err(CaptureError::Failed)?;
@@ -830,7 +712,6 @@ pub fn capture(options: &Options, out: &Path) -> Result<String, CaptureError> {
 }
 
 /// Takes the snapshot, refuses a blank frame, and writes the PNG. Returns a one-line description.
-#[cfg(not(target_arch = "wasm32"))]
 fn snapshot_to_png(ui: &ComponentInstance, out: &Path) -> Result<String, CaptureError> {
     let failed = CaptureError::Failed;
     let buffer = ui
@@ -863,7 +744,6 @@ fn snapshot_to_png(ui: &ComponentInstance, out: &Path) -> Result<String, Capture
     ))
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn distinct_colours(pixels: &[[u8; 4]]) -> usize {
     pixels
         .iter()
@@ -873,11 +753,9 @@ fn distinct_colours(pixels: &[[u8; 4]]) -> usize {
 }
 
 /// The themes of the automated capture: file name part and mode.
-#[cfg(not(target_arch = "wasm32"))]
 const CAPTURE_THEMES: [(&str, Mode); 2] = [("light", Mode::Light), ("dark", Mode::Dark)];
 
 /// The viewports of the automated capture: file name part, the frame's [`Viewport`] and the window size in logical pixels.
-#[cfg(not(target_arch = "wasm32"))]
 const CAPTURE_VIEWPORTS: [(&str, Viewport, (u32, u32)); 3] = [
     ("desktop", Viewport::Desktop, (1280, 800)),
     ("tablet", Viewport::Tablet, (834, 1112)),
@@ -885,11 +763,9 @@ const CAPTURE_VIEWPORTS: [(&str, Viewport, (u32, u32)); 3] = [
 ];
 
 /// The environment variable that makes the Slint compiler keep the debug info the element ids need.
-#[cfg(not(target_arch = "wasm32"))]
 const DEBUG_INFO_VARIABLE: &str = "SLINT_EMIT_DEBUG_INFO";
 
 /// A part's box in logical pixels. [`geometry`] gives it relative to the story card.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     pub x: f32,
@@ -989,7 +865,6 @@ pub fn part_name(
 /// Chrome is off. `only` limits the run to one story and variant (`--story`). The run stops at the first failed capture.
 /// Needs [`install_headless`] first and the debug info of the Slint compiler (`SLINT_EMIT_DEBUG_INFO=1`). Returns the number
 /// of captures written.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn capture_all(
     base: &Options,
     out: &Path,
@@ -1045,11 +920,9 @@ pub fn capture_all(
 }
 
 /// Slint's own element types. Some share a name with a themed component (`Image`), so they never start a component instance.
-#[cfg(not(target_arch = "wasm32"))]
 const BUILT_IN_TYPES: [&str; 1] = ["Image"];
 
 /// The id of the element that is the story card: the box every part is measured against (see [`geometry`]).
-#[cfg(not(target_arch = "wasm32"))]
 const STORY_CARD_ID: &str = "GalleryWindow::story-card";
 
 /// The boxes of the parts of `component` in the story card, in tree order, keyed `name`, `name#2`, `name#3`, ... for the
@@ -1059,7 +932,6 @@ const STORY_CARD_ID: &str = "GalleryWindow::story-card";
 /// any themed component (the nested ones too, as on the web) starts at its root element, found by its type name (the root element has no id of its own, see the design
 /// README, phase 0, finding 6), and gives the part `root`. When no element has the component's type name, the first element
 /// of the component is the root, once. Empty when the design data has no theme for `component`.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn geometry(ui: &ComponentInstance, component: &str) -> ((f32, f32), Vec<(String, Rect)>) {
     use i_slint_backend_testing::ElementRoot as _;
     use std::ops::ControlFlow;
@@ -1184,7 +1056,6 @@ pub fn geometry(ui: &ComponentInstance, component: &str) -> ((f32, f32), Vec<(St
 
 /// Writes the card origin and the parts as `{"origin": {"x", "y"}, "parts": {"<part>": {"x", "y", "w", "h"}}}`, the format the web capture also writes. The keys keep
 /// the tree order of [`geometry`].
-#[cfg(not(target_arch = "wasm32"))]
 fn write_geometry(
     path: &Path,
     origin: (f32, f32),

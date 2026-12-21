@@ -19,7 +19,6 @@ use std::sync::LazyLock;
 use rimelight_design::stories_data as generated;
 pub use rimelight_design::stories_data::AfterRender;
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 /// The four sidebar groups, in order.
@@ -989,8 +988,7 @@ pub struct Selection {
     pub variant: usize,
 }
 
-/// Reads `<dir>/stories.txt` and parses it with [`parse_app_stories`]. The web build has no app folder, so it is native only.
-#[cfg(not(target_arch = "wasm32"))]
+/// Reads `<dir>/stories.txt` and parses it with [`parse_app_stories`].
 pub fn load_app_stories(dir: &Path) -> Result<Vec<AppStory>, String> {
     let path = dir.join("stories.txt");
     let text = std::fs::read_to_string(&path)

@@ -1,7 +1,7 @@
-// Stat (P0.17 batch 4). A label, a large value, and an optional delta with its direction and an optional caption.
+// Stat (P0.17 batch 4). A label, a large value, and an optional delta with its trend and an optional caption.
 //
-// The delta's tone follows its direction: up is the success colour, down the danger colour, flat the muted text colour.
-// The icon is a chevron pointing down for down, turned to point up for up, and a minus for flat. The direction is drawn
+// The delta's tone follows its trend: up is the success colour, down the danger colour, flat the muted text colour.
+// The icon is a chevron pointing down for down, turned to point up for up, and a minus for flat. The trend is drawn
 // as an icon and the delta text carries the amount, so the state does not rest on colour alone.
 //
 // Keyboard: none. A stat is display only; it has no focus stop and handles no keys. The caller writes the value and the
@@ -10,19 +10,19 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { Type } from "../typography.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 
-export enum DeltaDirection { up, down, flat }
+export enum DeltaTrend { up, down, flat }
 
 export component Stat inherits VerticalLayout {
     in property <string> label;
     in property <string> value;
     // Empty hides the delta row.
     in property <string> delta;
-    in property <DeltaDirection> direction: DeltaDirection.flat;
+    in property <DeltaTrend> trend: DeltaTrend.flat;
     // Empty hides the caption.
     in property <string> caption;
 
-    property <color> delta-ink: root.direction == DeltaDirection.up ? Tokens.status-success-text-on-surface
-        : (root.direction == DeltaDirection.down ? Tokens.status-danger-text-on-surface : Tokens.text-muted);
+    property <color> delta-ink: root.trend == DeltaTrend.up ? Tokens.status-success-text-on-surface
+        : (root.trend == DeltaTrend.down ? Tokens.status-danger-text-on-surface : Tokens.text-muted);
 
     spacing: Tokens.space-1;
     alignment: start;
@@ -50,9 +50,9 @@ export component Stat inherits VerticalLayout {
         Image {
             width: Tokens.icon-small * Tokens.text-factor;
             height: Tokens.icon-small * Tokens.text-factor;
-            source: root.direction == DeltaDirection.flat ? Icons.minus : Icons.chevron-down;
+            source: root.trend == DeltaTrend.flat ? Icons.minus : Icons.chevron-down;
             colorize: root.delta-ink;
-            transform-rotation: root.direction == DeltaDirection.up ? 180deg : 0deg;
+            transform-rotation: root.trend == DeltaTrend.up ? 180deg : 0deg;
         }
         Text {
             text: root.delta;

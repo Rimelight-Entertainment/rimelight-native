@@ -40,7 +40,7 @@ import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
 import { LineChart, BarChart, DonutChart, ProgressRing, RadarChart, RadarSeries, ChartPoint, ChartSlice, ChartPalette } from "@rimelight_ui/components/chart.slint";
 import { Avatar } from "@rimelight_ui/components/avatar.slint";
 import { DescriptionList, DescriptionItem } from "@rimelight_ui/components/description-list.slint";
-import { Stat, DeltaDirection } from "@rimelight_ui/components/stat.slint";
+import { Stat, DeltaTrend } from "@rimelight_ui/components/stat.slint";
 import { Timeline, TimelineEvent } from "@rimelight_ui/components/timeline.slint";
 import { ActivityFeed, ActivityItem } from "@rimelight_ui/components/activity-feed.slint";
 import { List, ListRow } from "@rimelight_ui/components/list.slint";
@@ -114,26 +114,6 @@ component SectionCaption inherits Text {
     font-size: Type.caption.size;
     font-weight: Type.caption.weight;
 }
-
-// One variant in the three sizes.
-component SizeRow inherits CaptionRow {
-    in property <ButtonVariant> variant;
-    Button { label: "Label"; variant: root.variant; size: Size.sm;}
-    Button { label: "Label"; variant: root.variant; size: Size.md;}
-    Button { label: "Label"; variant: root.variant; size: Size.lg;}
-}
-
-// One variant in every state: rest, hover, pressed, focus ring, disabled and loading.
-component StateRow inherits CaptionRow {
-    in property <ButtonVariant> variant;
-    Button { label: "Rest"; variant: root.variant;}
-    Button { label: "Hover"; variant: root.variant;}
-    Button { label: "Pressed"; variant: root.variant;}
-    Button { label: "Focus"; variant: root.variant;}
-    Button { label: "Disabled"; variant: root.variant; disabled: true;}
-    Button { label: "Loading"; variant: root.variant; loading: true;}
-}
-
 
 // FieldGroup of Buttons (folds ButtonGroup and SegmentedControl, D9). The buttons show the selection with `active`.
 // 0 the groups (two, three and primary segments, a disabled segment) and the labelled view switch; 1 the view switch with
@@ -2029,13 +2009,13 @@ export component StatStory inherits VerticalLayout {
     StoryHeading { text: "Stat"; }
 
     CaptionRow { caption: "Up";
-        Stat { width: 160px; label: "Open issues"; value: "128"; delta: "+12 %"; direction: DeltaDirection.up; caption: "Since last week"; }
+        Stat { width: 160px; label: "Open issues"; value: "128"; delta: "+12 %"; trend: DeltaTrend.up; caption: "Since last week"; }
     }
     CaptionRow { caption: "Down";
-        Stat { width: 160px; label: "Median wait"; value: "3.2 d"; delta: "-0.8 d"; direction: DeltaDirection.down; }
+        Stat { width: 160px; label: "Median wait"; value: "3.2 d"; delta: "-0.8 d"; trend: DeltaTrend.down; }
     }
     CaptionRow { caption: "Flat";
-        Stat { width: 160px; label: "Members"; value: "42"; delta: "0"; direction: DeltaDirection.flat; }
+        Stat { width: 160px; label: "Members"; value: "42"; delta: "0"; trend: DeltaTrend.flat; }
     }
 }
 

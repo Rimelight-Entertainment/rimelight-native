@@ -7,6 +7,7 @@
 //
 // Keyboard: the cells are pointer targets with accessible labels; they are not Tab stops (as the habit grid was before).
 import { Tokens } from "@rimelight_design/tokens.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 
 // One day cell. `date` is YYYY-MM-DD and is the cell's accessible name; `label` is the day of the month; `done` fills the cell.
 export struct HeatmapDay {
@@ -43,7 +44,7 @@ export component Heatmap inherits VerticalLayout {
 
             TouchArea {
                 accessible-role: button;
-                accessible-label: day.date + ": " + (day.done ? @tr("Completed") : @tr("Not completed"));
+                accessible-label: day.date + ": " + (day.done ? UiStrings.heatmap-done : UiStrings.heatmap-not-done);
                 clicked => { root.picked(day.date); }
             }
         }

@@ -98,7 +98,7 @@ Add a variant or a story to `ORDER` in `src/registry.rs` (a `Story` written ther
 `ui/component-stories.slint`), and add its `if root.story == N` branch to `ui/gallery.slint` in the same order, then set
 `builtin-count` in `ui/gallery.slint` to the new count. The registry test checks the branch count.
 
-A Tier 1 component's story is not written here. Its spec file in the design repo (`spec/stories`) generates the Slint story
+A component whose story is in the design spec is not written here. Its spec file in the design repo (`spec/stories`) generates the Slint story
 (`rimelight_design`'s `ui/generated/stories`) and the data (`rimelight_design::stories_data`). The registry lists it as
 `Entry::Generated(<id>)`, and `ui/gallery.slint` imports it from `@rimelight_design/generated/stories/`.
 

@@ -1,7 +1,7 @@
 //! WS7 "keeping it standard": the component specs (`packages/design/spec/components/*.json` in the web monorepo, checked
 //! out by cargo as the `rimelight_design` dependency) and this repo must agree.
 //!
-//! - Every spec whose `platforms.slint` is `done` and that is not `excluded` has a Slint file here, and a gallery story.
+//! - Every spec whose `platforms.slint` is `true` (done) and that is not `excluded` has a Slint file here, and a gallery story.
 //! - Every gallery story (outside Foundations) belongs to a spec marked done on Slint.
 //!
 //! Matching rules: a spec's Slint file is `<kebab name>.slint` or `<kebab alias>.slint`, found anywhere under `packages/ui`
@@ -94,7 +94,7 @@ fn entry_of(path: &Path, spec: &Json) -> Entry {
     Entry {
         name,
         aliases,
-        slint_done: spec["platforms"]["slint"] == "done",
+        slint_done: spec["platforms"]["slint"] == true,
         excluded: !spec["excluded"].is_null(),
     }
 }
@@ -195,7 +195,6 @@ fn done_on_slint_has_a_file_and_a_story() {
 }
 
 /// Report mode (parity plan, phase 3 step 2): a story whose component has no spec yet is listed, not failed.
-/// Each tier's migration (phase 5) removes its entries; the test switches to failing when the list is empty.
 #[test]
 fn every_story_has_a_spec() {
     let all = specs();
@@ -220,169 +219,25 @@ fn every_story_has_a_spec() {
 
 // Slint conformance (parity plan, 4.9 and phase 3 step 2).
 //
-// Components by tier, from the phase 5 table (parity plan, section 6). Names are spec names. SplitPane, Tray and
-// AttachmentTile are in that table but have no spec file yet, so they are left out.
-const TIERS: &[(u8, &[&str])] = &[
-    (
-        1,
-        &[
-            "Button",
-            "Icon",
-            "Link",
-            "Badge",
-            "Chip",
-            "Kbd",
-            "Avatar",
-            "AvatarGroup",
-            "Separator",
-            "Spinner",
-            "Skeleton",
-            "Progress",
-            "Meter",
-            "Tooltip",
-            "Label",
-        ],
-    ),
-    (
-        2,
-        &[
-            "Input",
-            "Textarea",
-            "InputNumber",
-            "InputPin",
-            "InputTags",
-            "InputDate",
-            "InputTime",
-            "Select",
-            "InputMenu",
-            "Checkbox",
-            "CheckboxGroup",
-            "RadioGroup",
-            "Switch",
-            "Slider",
-            "FormField",
-            "Fieldset",
-            "FieldGroup",
-            "Search",
-        ],
-    ),
-    (
-        3,
-        &[
-            "Popover",
-            "HoverCard",
-            "DropdownMenu",
-            "ContextMenu",
-            "Modal",
-            "Confirm",
-            "Slideover",
-            "Toast",
-            "Toaster",
-            "Banner",
-            "Callout",
-            "CommandPalette",
-        ],
-    ),
-    (
-        4,
-        &[
-            "Handle",
-            "Card",
-            "Accordion",
-            "Collapsible",
-            "Tabs",
-            "Table",
-            "Tree",
-            "Listbox",
-            "Pagination",
-            "Breadcrumb",
-            "NavigationMenu",
-            "Stepper",
-            "Timeline",
-            "Calendar",
-            "Empty",
-            "Error",
-            "ScrollArea",
-            "Splitter",
-        ],
-    ),
-    (
-        5,
-        &[
-            "SettingsModal",
-            "SettingsSection",
-            "SettingsRow",
-            "Container",
-            "Main",
-            "Page",
-            "PageHeader",
-            "PageBody",
-            "PageAside",
-            "PageSection",
-            "PageState",
-            "Header",
-            "Footer",
-            "Sidebar",
-            "Rail",
-            "TabBar",
-        ],
-    ),
-    (
-        6,
-        &[
-            "Chart",
-            "Carousel",
-            "Marquee",
-            "Tour",
-            "Chat",
-            "ChatMessage",
-            "ChatMessages",
-            "ChatPalette",
-            "ChatPrompt",
-            "ChatPromptSubmit",
-            "ChatReasoning",
-            "ChatShimmer",
-            "ChatTool",
-            "Editor",
-            "Prose",
-            "Rating",
-            "InputRating",
-            "Knob",
-            "Gamepad",
-            "Keyboard",
-            "QrCode",
-            "Share",
-            "User",
-            "ColorArea",
-            "ColorField",
-            "ColorPicker",
-            "ColorSlider",
-            "FileUpload",
-            "FileTile",
-            "Image",
-            "ImageViewer",
-            "Video",
-            "Audio",
-        ],
-    ),
-    (
-        7,
-        &[
-            "Stat",
-            "ActivityFeed",
-            "Tile",
-            "FilterBar",
-            "DescriptionList",
-            "ViewSwitcher",
-            "PresenceDot",
-            "StatusDot",
-        ],
-    ),
+// Components whose Slint file must match the spec exactly: any mismatch fails the conformance test. The other components
+// only report. A component joins this list when its Slint file has been brought to the spec.
+const STRICT: &[&str] = &[
+    "Button",
+    "Icon",
+    "Link",
+    "Badge",
+    "Chip",
+    "Kbd",
+    "Avatar",
+    "AvatarGroup",
+    "Separator",
+    "Spinner",
+    "Skeleton",
+    "Progress",
+    "Meter",
+    "Tooltip",
+    "Label",
 ];
-
-/// Tiers whose components fail the conformance test on any mismatch. Other tiers only report. Phase 5 switches a
-/// tier to failing mode by adding its number here once the tier is migrated.
-const FAILING_TIERS: &[u8] = &[1];
 
 /// One kind of mismatch between a spec and the Slint component. The order is the order of the report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -821,8 +676,8 @@ fn find_named<'a>(files: &'a [PathBuf], file_name: &str) -> Option<&'a PathBuf> 
         .find(|f| f.file_name().is_some_and(|n| n == file_name))
 }
 
-/// One component of the report: its name, tier, whether it was checked from source, and its mismatches.
-type ReportGroup = (String, Option<u8>, bool, Vec<(Kind, String)>);
+/// One component of the report: its name, whether strict, whether it was checked from source, and its mismatches.
+type ReportGroup = (String, bool, bool, Vec<(Kind, String)>);
 
 /// Whether `text` declares `slot <name>` or the typed form `slot <Interface> <name>` (named slots, parity plan 4.4).
 fn declares_slot(text: &str, name: &str) -> bool {
@@ -848,8 +703,7 @@ fn declares_slot(text: &str, name: &str) -> bool {
 /// `missing callback` (a spec event, or the `update-x` of a controlled pair), `extra callback`, `missing slot` (text
 /// check of the component file) and `missing part`. Components not loaded are listed with the reason: no Slint file yet,
 /// or a load error. The test fails only on harness errors: a spec that cannot be read, a component marked `done` on
-/// Slint that the interpreter cannot load, or a tier table name that is not a spec. It also fails when a component in a
-/// tier listed in [`FAILING_TIERS`] has a mismatch.
+/// Slint that the interpreter cannot load, or a [`STRICT`] name that is not a spec. It also fails when a [`STRICT`] component has a mismatch.
 #[test]
 fn slint_conformance_report() {
     // A platform may already be installed by another test in this binary; creating an instance needs one.
@@ -864,31 +718,23 @@ fn slint_conformance_report() {
         .map(|(path, spec)| entry_of(path, spec).name)
         .collect();
     let mut harness_errors = Vec::new();
-    for (tier, names) in TIERS {
-        for name in *names {
-            if !spec_names.contains(*name) {
-                harness_errors.push(format!("tier {tier} lists {name}, which has no spec"));
-            }
+    for name in STRICT {
+        if !spec_names.contains(*name) {
+            harness_errors.push(format!("STRICT lists {name}, which has no spec"));
         }
     }
-    let tier_of = |name: &str| {
-        TIERS
-            .iter()
-            .find(|(_, names)| names.contains(&name))
-            .map(|(tier, _)| *tier)
-    };
 
     let mut checked = 0;
     let mut groups: Vec<ReportGroup> = Vec::new();
     let mut not_loaded = Vec::new();
     let mut failing = Vec::new();
     for (path, spec) in &spec_list {
-        if spec["platforms"]["slint"] == "excluded" || spec["excluded"]["platform"] == "slint" {
+        if spec["excluded"]["platform"] == "slint" {
             continue;
         }
         let name = entry_of(path, spec).name;
-        let tier = tier_of(name.as_str());
-        let done = spec["platforms"]["slint"] == "done";
+        let strict = STRICT.contains(&name.as_str());
+        let done = spec["platforms"]["slint"] == true;
         match check_spec(path, spec, &files) {
             Ok((mut findings, from_source)) => {
                 checked += 1;
@@ -896,10 +742,10 @@ fn slint_conformance_report() {
                     continue;
                 }
                 findings.sort_by_key(|(kind, _)| *kind);
-                if tier.is_some_and(|t| FAILING_TIERS.contains(&t)) {
+                if strict {
                     failing.push(name.clone());
                 }
-                groups.push((name, tier, from_source, findings));
+                groups.push((name, strict, from_source, findings));
             }
             Err(reason) if done => {
                 harness_errors.push(format!("{name} is done on Slint but {reason}"))
@@ -913,14 +759,14 @@ fn slint_conformance_report() {
         groups.len(),
         not_loaded.len()
     );
-    for (name, tier, from_source, findings) in &groups {
-        let tier = tier.map_or_else(|| "untiered".to_string(), |t| format!("tier {t}"));
+    for (name, strict, from_source, findings) in &groups {
+        let strict = if *strict { "strict" } else { "report" };
         let source = if *from_source {
             ", checked from source (typed slot)"
         } else {
             ""
         };
-        report.push_str(&format!("\n== {name} ({tier}{source})\n"));
+        report.push_str(&format!("\n== {name} ({strict}{source})\n"));
         for (kind, detail) in findings {
             report.push_str(&format!("  {}: {detail}\n", kind.label()));
         }
@@ -948,7 +794,7 @@ fn slint_conformance_report() {
     );
     assert!(
         failing.is_empty(),
-        "components in a failing tier have mismatches, see the report: {}",
+        "strict components have mismatches, see the report: {}",
         failing.join(", ")
     );
 }
@@ -983,7 +829,7 @@ fn source_api_reads_public_names_only() {
     assert!(source_api(src, "Missing").is_none());
 }
 
-/// The Tier 1 stories come from the design data (`rimelight_design::stories_data`, markup in its `ui/generated/stories`).
+/// The generated stories come from the design data (`rimelight_design::stories_data`, markup in its `ui/generated/stories`).
 /// Each must be a registry story, and `ui/gallery.slint` must import its component from the generated markup and show it
 /// at the story's registry index.
 #[test]

@@ -2,8 +2,8 @@
 //! window.
 //!
 //! The built-in stories are [`STORIES`]. Most are written here: each is one Slint component in `ui/stories.slint`,
-//! `ui/component-stories.slint` or `ui/shell-stories.slint`. The Tier 1 components (Button, Link, Badge, Kbd, Avatar,
-//! Separator, Skeleton, Spinner, Progress, Meter, Label, Tooltip) are generated from the design spec: their entries name the story id
+//! `ui/component-stories.slint` or `ui/shell-stories.slint`. The components generated from the design spec (Button, Link, Badge, Kbd, Avatar,
+//! Separator, Skeleton, Spinner, Progress, Meter, Label, Tooltip and more): their entries name the story id
 //! and the data comes from `rimelight_design::stories_data`, with the markup in `rimelight_design`'s `ui/generated/stories`.
 //! `ui/gallery.slint` shows story N when `GalleryWindow.story` equals its index in [`STORIES`]. Keep the two orders equal:
 //! the registry test in `harness.rs` and the coverage test in `tests/catalogue.rs` check it.

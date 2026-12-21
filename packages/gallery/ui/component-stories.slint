@@ -2008,7 +2008,7 @@ export component DescriptionListStory inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: Tokens.space-2;
                     Chip { label: "ui"; }
-                    Chip { label: "tier 3"; color: UiPalette.primary; }
+                    Chip { label: "beta"; color: UiPalette.primary; }
                 }
             }
             DescriptionItem {
@@ -3229,4 +3229,143 @@ export component ApiPageView inherits VerticalLayout {
     for variant in root.page.theme.variants : ApiRows { title: variant.name; rows: variant.values; show-kind: true; }
     ApiRows { title: "Compound variants"; rows: root.page.theme.compound; show-kind: true; }
     ApiRows { title: "Defaults"; rows: root.page.theme.defaults; }
+}
+
+// ---------------------------------------------------------------------------
+// Coverage page: the same table as the web gallery's Coverage route. The rows, the summary and the columns come from the
+// design crate's `coverage` list (`API_JSON`); Rust filters them (apps/gallery/src/harness.rs).
+
+export struct CoverageRowData {
+    name: string,
+    category: string,
+    // One mark per column of `CoverageView.columns`: a check when done, a dash when the platform has no such component,
+    // empty when not done.
+    marks: [string],
+    // The registry index of the component's page.
+    story: int,
+}
+
+export struct CoverageCardData {
+    label: string,
+    value: int,
+}
+
+component CoverageText inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.body.family;
+    font-size: Type.body.size;
+    font-weight: Type.body.weight;
+    wrap: word-wrap;
+}
+
+component CoverageHead inherits Text {
+    color: Tokens.text-primary;
+    font-family: Type.caption.family;
+    font-size: Type.caption.size;
+    font-weight: 700;
+}
+
+component CoverageMark inherits Text {
+    width: 68px;
+    horizontal-alignment: center;
+    color: Tokens.text-primary;
+    font-family: Type.body.family;
+    font-size: Type.body.size;
+    font-weight: Type.body.weight;
+}
+
+export component CoverageView inherits VerticalLayout {
+    in property <[CoverageCardData]> summary;
+    // The mark columns, after Component and Category.
+    in property <[string]> columns;
+    in property <[CoverageRowData]> rows;
+    in property <int> shown;
+    in property <string> filter;
+    callback filter-changed(string);
+    callback query-changed(string);
+    callback open(int);
+    spacing: Tokens.space-4;
+    alignment: start;
+
+    Text {
+        text: "Coverage";
+        color: Tokens.text-primary;
+        font-family: Type.heading.family;
+        font-size: Type.heading.size;
+        font-weight: Type.heading.weight;
+    }
+    CoverageText {
+        text: "Every component in the spec: whether it is done on Web and on Slint, and which sections its page has. Open a row for its page.";
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-3;
+        alignment: start;
+        for card in root.summary : VerticalLayout {
+            min-width: 140px;
+            padding: Tokens.space-3;
+            Text {
+                text: "\{card.value}";
+                color: Tokens.text-primary;
+                font-family: Type.subheading.family;
+                font-size: Type.subheading.size;
+                font-weight: Type.subheading.weight;
+            }
+            SectionCaption { text: card.label; }
+        }
+    }
+    HorizontalLayout {
+        spacing: Tokens.space-4;
+        alignment: start;
+        VerticalLayout {
+            spacing: Tokens.space-1;
+            CoverageHead { text: "Show"; }
+            Select {
+                width: 220px;
+                aria-label: "Show";
+                value: root.filter;
+                items: [
+                    { value: "all", label: "All", disabled: false, group: "" },
+                    { value: "todo", label: "Not done on a platform", disabled: false, group: "" },
+                    { value: "slint-missing", label: "Slint missing", disabled: false, group: "" },
+                    { value: "web-missing", label: "Web missing", disabled: false, group: "" },
+                    { value: "no-story", label: "No story yet", disabled: false, group: "" },
+                    { value: "done", label: "Done on both", disabled: false, group: "" },
+                ];
+                update-value(v) => { root.filter-changed(v); }
+            }
+        }
+        VerticalLayout {
+            spacing: Tokens.space-1;
+            CoverageHead { text: "Search"; }
+            Input {
+                width: 220px;
+                aria-label: "Search";
+                placeholder: "Component or category";
+                update-value(v) => { root.query-changed(v); }
+            }
+        }
+        VerticalLayout {
+            alignment: end;
+            SectionCaption { text: "\{root.shown} shown"; }
+        }
+    }
+    Rectangle { height: 1px; background: Tokens.border-subtle; }
+    HorizontalLayout {
+        spacing: Tokens.space-2;
+        VerticalLayout { horizontal-stretch: 1; min-width: 150px; CoverageHead { text: "Component"; } }
+        CoverageHead { width: 100px; text: "Category"; }
+        for column in root.columns : CoverageHead { width: 68px; horizontal-alignment: center; text: column; }
+    }
+    Rectangle { height: 1px; background: Tokens.border-subtle; }
+    for row in root.rows : HorizontalLayout {
+        spacing: Tokens.space-2;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 150px;
+            alignment: start;
+            Link { label: row.name; click => { root.open(row.story); } }
+        }
+        CoverageText { width: 100px; text: row.category; }
+        for mark in row.marks : CoverageMark { text: mark; }
+    }
 }

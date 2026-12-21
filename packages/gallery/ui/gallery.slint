@@ -20,7 +20,7 @@ import { Checkbox } from "@rimelight_ui/components/checkbox.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { AboutModal } from "@rimelight_shell/about.slint";
 import { ButtonVariant, CheckState, Size } from "@rimelight_design/generated/enums.slint";
-// Tier 1 stories: generated from the design spec (`spec/stories`, one file per component), not hand-written here.
+// Generated stories: generated from the design spec (`spec/stories`, one file per component), not hand-written here.
 import { AvatarStory } from "@rimelight_design/generated/stories/avatar.slint";
 import { EmptyStory } from "@rimelight_design/generated/stories/empty.slint";
 import { AvatarGroupStory } from "@rimelight_design/generated/stories/avatar-group.slint";
@@ -37,7 +37,7 @@ import { SkeletonStory } from "@rimelight_design/generated/stories/skeleton.slin
 import { SpinnerStory } from "@rimelight_design/generated/stories/spinner.slint";
 import { TooltipStory } from "@rimelight_design/generated/stories/tooltip.slint";
 import { TokensStory, TypographyStory, IconsStory, SpacingStory, MotionStory } from "stories.slint";
-import { FieldGroupStory, ErrorStory, InputStory, SearchStory, TextareaStory, InputNumberStory, FieldStory, CheckboxStory, RadioGroupStory, SwitchStory, SliderStory, SelectStory, InputMenuStory, PopoverStory, MenuStory, ContextMenuStory, DialogStory, SlideoverStory, ToastStory, BannerStory, CardStory, SectionStory, StatusDotStory, PresenceDotStory, BreadcrumbStory, TabsStory, AccordionStory, StepperStory, PaginationStory, ToolbarStory, FilterBarStory, TreeStory, ScrollAreaStory, SplitterStory, DescriptionListStory, StatStory, TimelineStory, ActivityFeedStory, ListStory, TableStory, ImageViewerStory, AttachmentGridStory, ColorPickerStory, ActionRowStory, TileStory, RecentListStory, ListPageStory, BoardPageStory, DetailPageStory, DatePickerStory, TimePickerStory, CalendarStory, ColorFieldStory, FileTileStory, PageStateStory, ViewSwitcherStory, ChartStory, ProgressRingStory, RadarChartStory, HeatmapStory, ApiPageView, ApiPageData } from "component-stories.slint";
+import { FieldGroupStory, ErrorStory, InputStory, SearchStory, TextareaStory, InputNumberStory, FieldStory, CheckboxStory, RadioGroupStory, SwitchStory, SliderStory, SelectStory, InputMenuStory, PopoverStory, MenuStory, ContextMenuStory, DialogStory, SlideoverStory, ToastStory, BannerStory, CardStory, SectionStory, StatusDotStory, PresenceDotStory, BreadcrumbStory, TabsStory, AccordionStory, StepperStory, PaginationStory, ToolbarStory, FilterBarStory, TreeStory, ScrollAreaStory, SplitterStory, DescriptionListStory, StatStory, TimelineStory, ActivityFeedStory, ListStory, TableStory, ImageViewerStory, AttachmentGridStory, ColorPickerStory, ActionRowStory, TileStory, RecentListStory, ListPageStory, BoardPageStory, DetailPageStory, DatePickerStory, TimePickerStory, CalendarStory, ColorFieldStory, FileTileStory, PageStateStory, ViewSwitcherStory, ChartStory, ProgressRingStory, RadarChartStory, HeatmapStory, ApiPageView, ApiPageData, CoverageView, CoverageRowData, CoverageCardData } from "component-stories.slint";
 import { ListRow } from "@rimelight_ui/components/list.slint";
 import { TableColumn, TableDataRow } from "@rimelight_ui/components/table.slint";
 import { TooltipOverlay, TooltipBounds } from "@rimelight_ui/components/tooltip.slint";
@@ -81,6 +81,15 @@ export component GalleryWindow inherits Window {
     // The API pages (design crate API_JSON) and, per story, the index of its page in `api-pages` (-1 for none).
     in-out property <[ApiPageData]> api-pages;
     in-out property <[int]> story-api;
+    // The Coverage page (overview/coverage): its story index (-1 for none), the table and its controls. Rust filters the rows.
+    in-out property <int> coverage-story: -1;
+    in-out property <[CoverageCardData]> coverage-summary;
+    in-out property <[string]> coverage-columns;
+    in-out property <[CoverageRowData]> coverage-rows;
+    in-out property <int> coverage-shown: 0;
+    in-out property <string> coverage-filter: "todo";
+    in-out property <string> coverage-query;
+    callback coverage-changed(string, string);
     // The selected story, and its variant (see the registry).
     in-out property <int> story: 0;
     in-out property <int> variant: 0;
@@ -409,6 +418,16 @@ export component GalleryWindow inherits Window {
                                 if root.story == 86 : ProgressRingStory { pt: root.pt; variant: root.variant; }
                                 if root.story == 87 : RadarChartStory { pt: root.pt; variant: root.variant; }
                                 if root.story == 88 : HeatmapStory { pt: root.pt; variant: root.variant; }
+                                if root.story == root.coverage-story : CoverageView {
+                                    summary: root.coverage-summary;
+                                    columns: root.coverage-columns;
+                                    rows: root.coverage-rows;
+                                    shown: root.coverage-shown;
+                                    filter: root.coverage-filter;
+                                    filter-changed(f) => { root.coverage-filter = f; root.coverage-changed(root.coverage-filter, root.coverage-query); }
+                                    query-changed(q) => { root.coverage-query = q; root.coverage-changed(root.coverage-filter, root.coverage-query); }
+                                    open(i) => { root.select-story(i); }
+                                }
                                 if root.story >= 0 && root.story < root.story-api.length && root.story-api[root.story] >= 0 : ApiPageView {
                                     page: root.api-pages[root.story-api[root.story]];
                                 }

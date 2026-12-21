@@ -536,7 +536,7 @@ pub fn api_pages() -> (Vec<Value>, Vec<Value>) {
 /// The route of the Coverage page.
 const COVERAGE_ID: &str = "overview/coverage";
 
-/// The mark columns of the Coverage table, after Component, Category and Tier: the label and the key of the `coverage` row.
+/// The mark columns of the Coverage table, after Component and Category: the label and the key of the `coverage` row.
 /// The first two are the platforms; the rest are the sections of a component's page.
 const COVERAGE_COLUMNS: [(&str, &str); 10] = [
     ("Web", "web"),
@@ -559,7 +559,7 @@ fn coverage_story() -> f64 {
         .map_or(-1.0, |i| i as f64)
 }
 
-/// The `coverage` list of the design data (`generated/api.json`), sorted by tier then name.
+/// The `coverage` list of the design data (`generated/api.json`), sorted by name.
 fn coverage_list() -> Vec<serde_json::Value> {
     let json: serde_json::Value =
         serde_json::from_str(rimelight_design::API_JSON).expect("api.json is valid JSON");
@@ -656,11 +656,9 @@ pub fn coverage_rows(filter: &str, query: &str) -> (Vec<Value>, usize) {
                 .and_then(|id| registry::STORIES.iter().position(|story| story.id == id))
                 .map_or(-1.0, |i| i as f64);
             let text = |key: &str| Value::String(row[key].as_str().unwrap_or_default().into());
-            let tier = row["tier"].as_u64().map(|t| t.to_string());
             record([
                 ("name", text("name")),
                 ("category", text("category")),
-                ("tier", Value::String(tier.unwrap_or_default().into())),
                 ("marks", list(marks)),
                 ("story", Value::Number(story)),
             ])

@@ -9,7 +9,7 @@ const USAGE: &str = "\
 usage: cargo xtask <command>
 
 commands:
-  dev             run an app in dev: space | media | personal (see `cargo xtask dev`)
+  dev             run an app in dev: space | media | personal | gallery (see `cargo xtask dev`)
   gate quick      cargo fmt --check, clippy -D warnings
   gate test       gate quick, then cargo test --workspace (lib, bins, tests, one thread), then doc tests
   gate targets    cargo check for installed targets: host, wasm32, android (cargo-ndk)

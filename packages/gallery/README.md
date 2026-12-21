@@ -17,8 +17,8 @@ recompiles the markup and swaps in a new window on the same story with the same 
 the old window stays. A `.slint` edit to a story or a component needs no cargo build. A change to Rust (the registry or the
 wiring) still needs one.
 
-Stories in Foundations: `foundations/tokens` (variant `focus`), `foundations/typography` (variants `weights`, `mono`),
-`foundations/icons`, `foundations/spacing-and-radius`, `foundations/motion`, `foundations/about` (variant `sidebar-focus`).
+Stories in Foundations: `foundations/ramps` (variant `focus`), `foundations/type` (variants `weights`, `mono`),
+`foundations/icons`, `foundations/spacing`, `foundations/motion`, `overview/about` (variant `sidebar-focus`).
 Components, Templates and Shell hold the component stories and the shell stories.
 
 Templates (ST5.4, the page templates in `rimelight_shell/ui/templates/`): `templates/list-page` (variants `loading`, `empty`,
@@ -30,7 +30,7 @@ Templates (ST5.4, the page templates in `rimelight_shell/ui/templates/`): `templ
 
 ```
 cargo run -p rimelight_gallery
-cargo run -p rimelight_gallery -- --story foundations/typography#weights --theme dark --locale pt
+cargo run -p rimelight_gallery -- --story foundations/type#weights --theme dark --locale pt
 cargo run -p rimelight_gallery -- --list-stories
 cargo run -p rimelight_gallery -- --foundations --theme dark
 cargo run -p rimelight_gallery -- --stories path/to/app/stories
@@ -39,7 +39,7 @@ cargo run -p rimelight_gallery -- --stories path/to/app/stories
 Flags:
 
 - `--stories <dir>`: an app's story folder (below). Without it only the built-in stories show.
-- `--story <id[#variant]>`: the start story, for example `foundations/typography#mono`. App stories are accepted too.
+- `--story <id[#variant]>`: the start story, for example `foundations/type#mono`. App stories are accepted too.
 - `--theme <light|dark|system>` (default `system`), `--locale <en|pt>` (default `en`).
 - `--viewport <desktop|tablet|phone>` (default `desktop`): the story frame is full width, 768 px or 390 px.
 - `--text-scale <100|125|150|200>` (default 100): scales type, line heights, icons and spacing bars.

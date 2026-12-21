@@ -10,7 +10,7 @@
 //! Both tests list every offender at once.
 
 use rimelight_gallery::harness;
-use rimelight_gallery::registry::{STORIES, Section};
+use rimelight_gallery::registry::{STORIES, Section, markup_count};
 use serde_json::Value as Json;
 use slint_interpreter::{ComponentDefinition, Value, ValueType};
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,13 +18,9 @@ use std::path::{Path, PathBuf};
 
 /// Done on Slint but shown by another component's story: (component name, story id).
 const COVERED_BY: &[(&str, &str)] = &[
-    ("Rail", "shell/rail-sidebar"),
-    ("Sidebar", "shell/rail-sidebar"),
-    ("TabBar", "shell/tabs-split"),
-    ("SplitPane", "shell/tabs-split"),
+    ("Sidebar", "components/rail"),
+    ("SplitPane", "components/tab-bar"),
     ("TabStrip", "components/tabs"),
-    ("Dialog", "components/dialog"),
-    ("Menu", "components/menu"),
 ];
 
 #[derive(Debug)]
@@ -164,10 +160,12 @@ fn tail(id: &str) -> &str {
 
 fn has_story(e: &Entry) -> bool {
     let keys = keys(e);
-    STORIES.iter().any(|s| keys.contains(tail(s.id)))
+    // An empty placeholder page is not a story: only the stories with markup count.
+    let built = &STORIES[..markup_count()];
+    built.iter().any(|s| keys.contains(tail(s.id)))
         || COVERED_BY
             .iter()
-            .any(|(c, id)| *c == e.name && STORIES.iter().any(|s| s.id == *id))
+            .any(|(c, id)| *c == e.name && built.iter().any(|s| s.id == *id))
 }
 
 #[test]
@@ -326,7 +324,6 @@ const TIERS: &[(u8, &[&str])] = &[
             "Footer",
             "Sidebar",
             "Rail",
-            "StatusBar",
             "TabBar",
         ],
     ),
@@ -374,7 +371,6 @@ const TIERS: &[(u8, &[&str])] = &[
             "Stat",
             "ActivityFeed",
             "Tile",
-            "RecentList",
             "FilterBar",
             "DescriptionList",
             "ViewSwitcher",

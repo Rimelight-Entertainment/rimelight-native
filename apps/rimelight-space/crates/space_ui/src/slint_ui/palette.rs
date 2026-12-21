@@ -1,6 +1,6 @@
 //! Command palette data (S9.3; PLAN 6.1). The rows come from the `space_nav` manifest. The filter and the highlight
 //! step are shared: they live in `rimelight_shell::palette`, which holds the tests of those rules. The markup
-//! (`@rimelight_shell/components/command-palette.slint`) draws the rows and reports keys. Space's app windows fill the rows
+//! (`@rimelight_ui/components/command-palette.slint`) draws the rows and reports keys. Space's app windows fill the rows
 //! and answer the callbacks from these rules; the shared gallery (rimelight-rs) has its own palette story.
 //!
 //! Pages whose only parameter is `:key` (the project pages, `/p/:key/...`) are listed for one project: the key is

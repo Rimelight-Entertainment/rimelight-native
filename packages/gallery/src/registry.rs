@@ -21,9 +21,11 @@ pub use rimelight_design::stories_data::AfterRender;
 
 use std::path::Path;
 
-/// The four sidebar groups, in order.
+/// The sidebar groups, in order. `Overview`, `Foundations` and `Components` are the library routes both galleries share
+/// (`rimelight_design::stories_data::ROUTES`); `Templates` and `Shell` hold the native-only stories of `rimelight_shell`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
+    Overview,
     Foundations,
     Components,
     Templates,
@@ -31,7 +33,8 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 4] = [
+    pub const ALL: [Section; 5] = [
+        Section::Overview,
         Section::Foundations,
         Section::Components,
         Section::Templates,
@@ -40,6 +43,7 @@ impl Section {
 
     pub fn label(self) -> &'static str {
         match self {
+            Section::Overview => "Overview",
             Section::Foundations => "Foundations",
             Section::Components => "Components",
             Section::Templates => "Templates",
@@ -50,6 +54,7 @@ impl Section {
     /// The id prefix of the section (`foundations`, ...).
     pub fn slug(self) -> &'static str {
         match self {
+            Section::Overview => "overview",
             Section::Foundations => "foundations",
             Section::Components => "components",
             Section::Templates => "templates",
@@ -87,16 +92,43 @@ enum Entry {
     Generated(&'static str),
 }
 
-/// Every built-in story, in the order of the Slint `if root.story == N` chain in `ui/gallery.slint`.
+/// Every built-in story. The first [`ORDER`]`.len()` are the stories with markup, in the order of the Slint
+/// `if root.story == N` chain in `ui/gallery.slint`. They are followed by one empty page for every library route that has
+/// no story yet ([`placeholder_story`]), so the native gallery lists every route the web gallery lists.
 pub static STORIES: LazyLock<Vec<Story>> = LazyLock::new(|| {
-    ORDER
+    let mut stories: Vec<Story> = ORDER
         .iter()
         .map(|entry| match *entry {
             Entry::Own(story) => story,
             Entry::Generated(id) => generated_story(id),
         })
-        .collect()
+        .collect();
+    for route in generated::ROUTES {
+        if !stories.iter().any(|story| story.id == route.id) {
+            stories.push(placeholder_story(route));
+        }
+    }
+    stories
 });
+
+/// How many built-in stories have markup (the branches of the Slint chain).
+pub fn markup_count() -> usize {
+    ORDER.len()
+}
+
+/// The page of a library route that has no story yet: no markup, one default variant.
+fn placeholder_story(route: &generated::Route) -> Story {
+    Story {
+        id: route.id,
+        title: route.title,
+        section: match route.section {
+            "overview" => Section::Overview,
+            "foundations" => Section::Foundations,
+            _ => Section::Components,
+        },
+        variants: &[DEFAULT],
+    }
+}
 
 /// The registry entry of a generated story: its id, title and variants come from the design data. Every generated story
 /// is a component story. Panics when the design data has no story with this id (the registry test checks every id).
@@ -123,8 +155,8 @@ fn generated_story(id: &'static str) -> Story {
 
 const ORDER: &[Entry] = &[
     Entry::Own(Story {
-        id: "foundations/tokens",
-        title: "Tokens",
+        id: "foundations/ramps",
+        title: "Ramps",
         section: Section::Foundations,
         variants: &[
             DEFAULT,
@@ -135,8 +167,8 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "foundations/typography",
-        title: "Typography",
+        id: "foundations/type",
+        title: "Type",
         section: Section::Foundations,
         variants: &[
             DEFAULT,
@@ -157,8 +189,8 @@ const ORDER: &[Entry] = &[
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
-        id: "foundations/spacing-and-radius",
-        title: "Spacing and radius",
+        id: "foundations/spacing",
+        title: "Spacing",
         section: Section::Foundations,
         variants: &[DEFAULT],
     }),
@@ -169,9 +201,9 @@ const ORDER: &[Entry] = &[
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
-        id: "foundations/about",
+        id: "overview/about",
         title: "About",
-        section: Section::Foundations,
+        section: Section::Overview,
         variants: &[
             DEFAULT,
             Variant {
@@ -209,12 +241,7 @@ const ORDER: &[Entry] = &[
     Entry::Generated("components/progress"),
     Entry::Generated("components/meter"),
     Entry::Generated("components/label"),
-    Entry::Own(Story {
-        id: "components/empty",
-        title: "Empty",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    }),
+    Entry::Generated("components/empty"),
     Entry::Own(Story {
         id: "components/error",
         title: "Error",
@@ -246,8 +273,8 @@ const ORDER: &[Entry] = &[
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
-        id: "components/field",
-        title: "FormField",
+        id: "components/form-field",
+        title: "Form field",
         section: Section::Components,
         variants: &[DEFAULT],
     }),
@@ -329,8 +356,8 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "components/menu",
-        title: "Menu",
+        id: "components/dropdown-menu",
+        title: "Dropdown menu",
         section: Section::Components,
         variants: &[
             DEFAULT,
@@ -357,8 +384,8 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "components/dialog",
-        title: "Dialog",
+        id: "components/modal",
+        title: "Modal",
         section: Section::Components,
         variants: &[
             Variant {
@@ -564,9 +591,9 @@ const ORDER: &[Entry] = &[
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
-        id: "shell/rail-sidebar",
+        id: "components/rail",
         title: "Rail and sidebar",
-        section: Section::Shell,
+        section: Section::Components,
         // `projects` starts on the Projects area, the longest sidebar, so the list overflows and scrolls.
         variants: &[
             DEFAULT,
@@ -577,15 +604,15 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "shell/tabs-split",
-        title: "Tabs and split panes",
-        section: Section::Shell,
+        id: "components/tab-bar",
+        title: "Tab bar and split pane",
+        section: Section::Components,
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
-        id: "shell/command-palette",
+        id: "components/command-palette",
         title: "Command palette",
-        section: Section::Shell,
+        section: Section::Components,
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
@@ -601,15 +628,9 @@ const ORDER: &[Entry] = &[
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
-        id: "components/toolbar-row",
-        title: "ToolbarRow",
-        section: Section::Components,
-        variants: &[DEFAULT],
-    }),
-    Entry::Own(Story {
-        id: "components/action-row",
+        id: "shell/action-row",
         title: "ActionRow",
-        section: Section::Components,
+        section: Section::Shell,
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
@@ -619,9 +640,9 @@ const ORDER: &[Entry] = &[
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
-        id: "components/recent-list",
+        id: "shell/recent-list",
         title: "RecentList",
-        section: Section::Components,
+        section: Section::Shell,
         variants: &[DEFAULT],
     }),
     Entry::Own(Story {
@@ -706,8 +727,8 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "components/date-picker",
-        title: "DatePicker",
+        id: "components/input-date",
+        title: "Input date",
         section: Section::Components,
         variants: &[
             DEFAULT,
@@ -722,24 +743,8 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "components/date-range-picker",
-        title: "DateRangePicker",
-        section: Section::Components,
-        variants: &[
-            DEFAULT,
-            Variant {
-                name: "filled",
-                after_render: AfterRender::None,
-            },
-            Variant {
-                name: "disabled",
-                after_render: AfterRender::None,
-            },
-        ],
-    }),
-    Entry::Own(Story {
-        id: "components/time-picker",
-        title: "TimePicker",
+        id: "components/input-time",
+        title: "Input time",
         section: Section::Components,
         variants: &[
             DEFAULT,
@@ -830,9 +835,9 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "shell/shortcuts-dialog",
+        id: "components/shortcuts-dialog",
         title: "Shortcuts dialog",
-        section: Section::Shell,
+        section: Section::Components,
         variants: &[Variant {
             name: "open",
             after_render: AfterRender::OpenPopover,
@@ -875,9 +880,9 @@ const ORDER: &[Entry] = &[
         ],
     }),
     Entry::Own(Story {
-        id: "shell/quick-action",
+        id: "components/quick-action",
         title: "Quick action",
-        section: Section::Shell,
+        section: Section::Components,
         variants: &[
             DEFAULT,
             Variant {
@@ -960,6 +965,18 @@ const ORDER: &[Entry] = &[
                 name: "hexagon",
                 after_render: AfterRender::None,
             },
+            Variant {
+                name: "empty",
+                after_render: AfterRender::None,
+            },
+        ],
+    }),
+    Entry::Own(Story {
+        id: "components/heatmap",
+        title: "Heatmap",
+        section: Section::Components,
+        variants: &[
+            DEFAULT,
             Variant {
                 name: "empty",
                 after_render: AfterRender::None,
@@ -1156,7 +1173,7 @@ mod tests {
     }
 
     #[test]
-    fn foundations_has_the_six_stories_of_s2() {
+    fn foundations_has_every_foundations_route() {
         let ids: Vec<&str> = STORIES
             .iter()
             .filter(|s| s.section == Section::Foundations)
@@ -1165,12 +1182,15 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "foundations/tokens",
-                "foundations/typography",
+                "foundations/ramps",
+                "foundations/type",
                 "foundations/icons",
-                "foundations/spacing-and-radius",
+                "foundations/spacing",
                 "foundations/motion",
-                "foundations/about",
+                "foundations/roles",
+                "foundations/contrast",
+                "foundations/radius",
+                "foundations/shadows",
             ]
         );
     }
@@ -1178,8 +1198,8 @@ mod tests {
     #[test]
     fn resolve_takes_a_default_and_named_variants() {
         assert_eq!(resolve("foundations/icons", &[]).unwrap().variant, 0);
-        let weights = resolve("foundations/typography#weights", &[]).unwrap();
-        assert_eq!(STORIES[weights.story].id, "foundations/typography");
+        let weights = resolve("foundations/type#weights", &[]).unwrap();
+        assert_eq!(STORIES[weights.story].id, "foundations/type");
         assert_eq!(
             STORIES[weights.story].variants[weights.variant].name,
             "weights"
@@ -1194,7 +1214,7 @@ mod tests {
         for line in listing(&apps) {
             resolve(&line, &apps).unwrap_or_else(|e| panic!("{line}: {e}"));
         }
-        assert!(listing(&[]).contains(&"foundations/tokens#focus".to_string()));
+        assert!(listing(&[]).contains(&"foundations/ramps#focus".to_string()));
     }
 
     #[test]
@@ -1269,6 +1289,29 @@ mod tests {
     }
 
     #[test]
+    fn every_library_route_has_a_story_and_nothing_else_is_in_the_library_sections() {
+        for route in generated::ROUTES {
+            assert!(
+                STORIES.iter().any(|s| s.id == route.id),
+                "{} has no story",
+                route.id
+            );
+        }
+        for story in STORIES.iter() {
+            if matches!(
+                story.section,
+                Section::Overview | Section::Foundations | Section::Components
+            ) {
+                assert!(
+                    generated::ROUTES.iter().any(|r| r.id == story.id),
+                    "{} is not a library route",
+                    story.id
+                );
+            }
+        }
+    }
+
+    #[test]
     fn the_registry_order_matches_the_markup_chain() {
         // ui/gallery.slint shows story N for `root.story == N`. Count its branches so a new story cannot skip the
         // markup.
@@ -1279,8 +1322,8 @@ mod tests {
         let branches = markup.matches("if root.story == ").count();
         assert_eq!(
             branches,
-            STORIES.len(),
-            "ui/gallery.slint must show every built-in story"
+            markup_count(),
+            "ui/gallery.slint must show every built-in story that has markup"
         );
         let builtin_count = markup.contains(&format!(
             "in-out property <int> builtin-count: {};",

@@ -1,5 +1,5 @@
-//! Rail and sidebar data (S9.1). Fills the models of `@rimelight_shell/components/rail.slint` and
-//! `@rimelight_shell/components/sidebar.slint` from the `space_nav` manifest. The markup only draws and reports clicks; the rows and the icons come from here.
+//! Rail and sidebar data (S9.1). Fills the models of `@rimelight_ui/components/rail.slint` and
+//! `@rimelight_ui/components/sidebar.slint` from the `space_nav` manifest. The markup only draws and reports clicks; the rows and the icons come from here.
 //!
 //! The rail lists the areas in manifest order. The sidebar lists the sections of the active area; each section heading is
 //! collapsible (SF.4, PROJECT.md section 6.6 "Sidebar hierarchy rule"), and under it are its pages that have no

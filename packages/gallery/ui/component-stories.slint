@@ -30,9 +30,10 @@ import { Switch } from "@rimelight_ui/components/switch.slint";
 import { Slider } from "@rimelight_ui/components/slider.slint";
 import { ColorPicker, ColorField } from "@rimelight_ui/components/color-picker.slint";
 import { ToolbarRow, ToolDivider } from "@rimelight_ui/components/toolbar.slint";
-import { ActionRow } from "@rimelight_ui/components/action-row.slint";
+import { ActionRow } from "@rimelight_shell/components/action-row.slint";
+import { Heatmap, HeatmapWeek } from "@rimelight_ui/components/heatmap.slint";
 import { Tile, FileKindTile } from "@rimelight_ui/components/tile.slint";
-import { RecentList } from "@rimelight_ui/components/recent-list.slint";
+import { RecentList } from "@rimelight_shell/components/recent-list.slint";
 import { Select } from "@rimelight_ui/components/select.slint";
 import { SelectItem } from "@rimelight_design/generated/structs.slint";
 import { InputMenu } from "@rimelight_ui/components/input-menu.slint";
@@ -73,7 +74,6 @@ import { ScrollArea } from "@rimelight_ui/components/scroll-area.slint";
 import { Splitter } from "@rimelight_ui/components/splitter.slint";
 import { PageState, PageLoadState } from "@rimelight_ui/components/page-state.slint";
 import { DatePicker } from "@rimelight_ui/components/date-picker.slint";
-import { DateRangePicker } from "@rimelight_ui/components/date-range-picker.slint";
 import { TimePicker } from "@rimelight_ui/components/time-picker.slint";
 import { CalendarGrid, CalendarDay } from "@rimelight_ui/components/calendar-grid.slint";
 import { ViewSwitcher } from "@rimelight_ui/components/view-switcher.slint";
@@ -245,44 +245,6 @@ export component FieldGroupStory inherits VerticalLayout {
                 active-variant: ButtonActiveVariant.soft;
                 disabled: true;
             }
-        }
-    }
-}
-
-// Empty (S4): with and without the action button, and the same states on the navy sidebar.
-export component EmptyStory inherits VerticalLayout {
-    in property <bool> pt: false;
-    spacing: Tokens.space-6;
-    alignment: start;
-
-    StoryHeading { text: root.pt ? "Estado vazio" : "Empty state"; }
-
-    SectionCaption { text: root.pt ? "Com botÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o de aÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o" : "With action"; }
-    Rectangle {
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        border-radius: Tokens.radius-surface;
-        background: Tokens.surface-raised;
-        Empty {
-            width: 360px;
-            icon: "mail";
-            title: root.pt ? "Nenhuma mensagem" : "No messages";
-            description: root.pt ? "Novas mensagens aparecem aqui." : "New messages show up here.";
-            actions: [{ label: root.pt ? "Escrever" : "Compose", icon: "", color: UiPalette.primary, variant: ActionButtonVariant.solid, href: "", value: "compose" }];
-        }
-    }
-
-    SectionCaption { text: root.pt ? "Sem botÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o de aÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â£o" : "Without action"; }
-    Rectangle {
-        border-width: 1px;
-        border-color: Tokens.border-subtle;
-        border-radius: Tokens.radius-surface;
-        background: Tokens.surface-raised;
-        Empty {
-            width: 360px;
-            icon: "calendar";
-            title: root.pt ? "Nenhum evento hoje" : "No events today";
-            description: root.pt ? "Nada estÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ agendado para hoje." : "Nothing is scheduled for today.";
         }
     }
 }
@@ -2265,30 +2227,6 @@ export component ColorPickerStory inherits VerticalLayout {
     }
 }
 
-// ToolbarRow (WS4 ST4.2): the children-based top bar of a tab, with a ToolDivider between groups and a spacer that pushes
-// the last item to the right.
-export component ToolbarRowStory inherits VerticalLayout {
-    in property <bool> pt: false;
-    in property <int> variant: 0;
-    spacing: Tokens.space-6;
-    alignment: start;
-
-    StoryHeading { text: root.pt ? "Barra de ferramentas (linha)" : "ToolbarRow"; }
-
-    CaptionRow { caption: "Groups, spacer";
-        ToolbarRow {
-            width: 480px;
-            Button { icon: "folder-open"; label: "Open";}
-            Button { icon: "copy"; label: "Copy";}
-            ToolDivider { }
-            Button { icon: "trash"; label: "Delete"; disabled: true;}
-            Button { icon: "check"; label: "Check";}
-            Rectangle { horizontal-stretch: 1; }
-            Button { icon: "x"; label: "Close";}
-        }
-    }
-}
-
 // ActionRow (WS4 ST4.2): the edit row under a toolbar, with the children on the left and Cancel and Apply flush right.
 export component ActionRowStory inherits VerticalLayout {
     in property <bool> pt: false;
@@ -2740,50 +2678,6 @@ export component DatePickerStory inherits VerticalLayout {
     }
 }
 
-// DateRangePicker (P0.17 batch 6): the same trigger with a range. 0 default (placeholder), 1 filled, 2 disabled.
-export component DateRangePickerStory inherits VerticalLayout {
-    in property <bool> pt: false;
-    in property <int> variant: 0;
-    spacing: Tokens.space-6;
-    alignment: start;
-
-    StoryHeading { text: root.pt ? "Seletor de periodo" : "DateRangePicker"; }
-
-    if root.variant == 0 : CaptionRow { caption: root.pt ? "Sem periodo" : "No range";
-        DateRangePicker {
-            width: 320px;
-            placeholder: root.pt ? "Escolha um periodo" : "Pick a date range";
-            aria-label: root.pt ? "Periodo" : "Range";
-            days: CalendarSample.plain;
-            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-            title: root.pt ? "Novembro 2026" : "November 2026";
-        }
-    }
-    if root.variant == 1 : CaptionRow { caption: root.pt ? "Com periodo" : "With a range";
-        DateRangePicker {
-            width: 320px;
-            text: root.pt ? "10 nov 2026 a 20 nov 2026" : "10 Nov 2026 to 20 Nov 2026";
-            aria-label: root.pt ? "Periodo" : "Range";
-            range-complete: true;
-            days: CalendarSample.ranged;
-            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-            title: root.pt ? "Novembro 2026" : "November 2026";
-        }
-    }
-    if root.variant == 2 : CaptionRow { caption: root.pt ? "Desativado" : "Disabled";
-        DateRangePicker {
-            width: 320px;
-            text: root.pt ? "10 nov 2026 a 20 nov 2026" : "10 Nov 2026 to 20 Nov 2026";
-            aria-label: root.pt ? "Periodo" : "Range";
-            enabled: false;
-            range-complete: true;
-            days: CalendarSample.ranged;
-            weekday-labels: root.pt ? ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-            title: root.pt ? "Novembro 2026" : "November 2026";
-        }
-    }
-}
-
 // TimePicker (P0.17 batch 6): an hour and a minute. 0 default (09:00), 1 filled (14:30), 2 disabled.
 export component TimePickerStory inherits VerticalLayout {
     in property <bool> pt: false;
@@ -3178,5 +3072,47 @@ export component RadarChartStory inherits VerticalLayout {
             empty-text: root.pt ? "Sem dados" : "No data yet";
             accessible-name: root.pt ? "Grafico radar" : "Radar chart";
         }
+    }
+}
+
+// Heatmap: a month of day cells, with the done days filled. 0 default (four weeks), 1 empty (no day done).
+export component HeatmapStory inherits VerticalLayout {
+    in property <bool> pt: false;
+    in property <int> variant: 0;
+    spacing: Tokens.space-6;
+    alignment: start;
+
+    property <[HeatmapWeek]> weeks: [
+        { days: [
+            { date: "2026-12-01", label: "1", done: true }, { date: "2026-12-02", label: "2", done: true },
+            { date: "2026-12-03", label: "3", done: false }, { date: "2026-12-04", label: "4", done: true },
+            { date: "2026-12-05", label: "5", done: true }, { date: "2026-12-06", label: "6", done: false },
+            { date: "2026-12-07", label: "7", done: true } ] },
+        { days: [
+            { date: "2026-12-08", label: "8", done: false }, { date: "2026-12-09", label: "9", done: true },
+            { date: "2026-12-10", label: "10", done: true }, { date: "2026-12-11", label: "11", done: true },
+            { date: "2026-12-12", label: "12", done: false }, { date: "2026-12-13", label: "13", done: false },
+            { date: "2026-12-14", label: "14", done: true } ] },
+        { days: [
+            { date: "2026-12-15", label: "15", done: true }, { date: "2026-12-16", label: "16", done: true },
+            { date: "2026-12-17", label: "17", done: false }, { date: "2026-12-18", label: "18", done: true },
+            { date: "2026-12-19", label: "19", done: true }, { date: "2026-12-20", label: "20", done: true },
+            { date: "2026-12-21", label: "21", done: false } ] },
+    ];
+    property <[HeatmapWeek]> none: [
+        { days: [
+            { date: "2026-12-01", label: "1", done: false }, { date: "2026-12-02", label: "2", done: false },
+            { date: "2026-12-03", label: "3", done: false }, { date: "2026-12-04", label: "4", done: false },
+            { date: "2026-12-05", label: "5", done: false }, { date: "2026-12-06", label: "6", done: false },
+            { date: "2026-12-07", label: "7", done: false } ] },
+    ];
+
+    StoryHeading { text: "Heatmap"; }
+
+    if root.variant == 0 : CaptionRow { caption: root.pt ? "Dias feitos" : "Done days";
+        Heatmap { weeks: root.weeks; }
+    }
+    if root.variant == 1 : CaptionRow { caption: root.pt ? "Nenhum dia" : "No day done";
+        Heatmap { weeks: root.none; }
     }
 }

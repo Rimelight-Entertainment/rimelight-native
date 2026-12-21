@@ -3,7 +3,7 @@
 //!
 //! An app builds its palette rows as [`Entry`] values from its own route list: each entry is a page title, its route with
 //! any parameter filled in, and its search aliases. [`filter`] picks the entries a query matches, and [`step`] moves the
-//! highlight on Up and Down. The markup (`@rimelight_shell/components/command-palette.slint`) draws the rows and reports
+//! highlight on Up and Down. The markup (`@rimelight_ui/components/command-palette.slint`) draws the rows and reports
 //! keys; each app answers those callbacks from these rules.
 
 /// One palette row: a page title, its route with any parameter filled in, and its search aliases.

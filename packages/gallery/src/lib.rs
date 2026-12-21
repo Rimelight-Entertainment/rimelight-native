@@ -39,7 +39,7 @@
 //! All optional unless noted:
 //!
 //! - `--stories <dir>`: the app's story folder (see above). Without it, `default_stories` is used.
-//! - `--story <id[#variant]>`: start on a story, for example `foundations/typography#weights` (default: the first).
+//! - `--story <id[#variant]>`: start on a story, for example `foundations/type#weights` (default: the first).
 //! - `--theme <light|dark|system>` (default system), `--locale <en|pt>` (default en),
 //!   `--viewport <desktop|tablet|phone>` (default desktop), `--text-scale <100|125|150|200>` (default 100),
 //!   `--reduced-motion <on|off>` (default off), `--chrome <on|off>` (default on).

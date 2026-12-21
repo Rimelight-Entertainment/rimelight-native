@@ -5,7 +5,7 @@
 //! shortcuts dialog, the connection state, and the About screen with Slint's `AboutSlint` widget, which the Slint
 //! royalty-free licence requires on an About screen reachable from the top-level menu. An app compiles it by mapping three
 //! library paths in its `build.rs`: `rimelight_shell` to [`UI_DIR`], `rimelight_ui` to `rimelight_ui::UI_DIR` and
-//! `rimelight_design` to `rimelight_design::UI_DIR`, then importing, for example, `@rimelight_shell/components/rail.slint`.
+//! `rimelight_design` to `rimelight_design::UI_DIR`, then importing, for example, `@rimelight_ui/components/rail.slint`.
 //!
 //! The page templates (ST5.4) are in `ui/templates/`: `@rimelight_shell/templates/list-page.slint` (`ListPage`, the T-LIST
 //! shape), `board-page.slint` (`BoardPage`, the T-BOARD shape) and `detail-page.slint` (`DetailPage`, the T-DETAIL shape). They

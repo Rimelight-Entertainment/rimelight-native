@@ -44,17 +44,10 @@
 //!   `--viewport <desktop|tablet|phone>` (default desktop), `--text-scale <100|125|150|200>` (default 100),
 //!   `--reduced-motion <on|off>` (default off), `--chrome <on|off>` (default on).
 //! - `--size <WxH>` window size in logical pixels (default 1280x800).
-//! - `--screenshot <out.png>`: render one frame headlessly and exit (no window is shown). The frame is refused as
-//!   blank when it has fewer than 8 distinct colours (exit 4).
-//! - `--capture-all <dir>`: capture every story and variant in both themes and at the desktop (1280x800) and phone
-//!   (390x844) sizes, with chrome off, into `<dir>/<id with - for />/<variant>.<theme>.<viewport>.png`, and a `.json` next
-//!   to each PNG with the boxes of the spec parts. `--story <id[#variant]>` limits it to one. It needs the debug info of the
-//!   Slint compiler (`SLINT_EMIT_DEBUG_INFO=1` in the environment). See [`harness::capture_all`].
 //! - `--list-stories`: print every selectable id, one per line, and exit. App stories follow the built-ins.
 //! - `--foundations`: show the foundations sheet (S1) instead of the gallery. Theme, locale, text scale and size apply.
 //!
-//! Exit codes: 0 ok, 2 bad arguments or a bad stories folder, 3 the window or the capture failed, 4 the captured image is
-//! blank.
+//! Exit codes: 0 ok, 2 bad arguments or a bad stories folder, 3 the window failed.
 //!
 //! Keyboard: Up and Down move through the sidebar stories; Tab moves through the toolbar chips; Space or Return
 //! chooses the focused chip. The focus ring is drawn from `Tokens.focus-ring`.
@@ -68,13 +61,13 @@ pub mod registry;
 pub mod sample;
 pub mod values;
 
-use harness::{CaptureError, Options, Viewport};
+use harness::{Options, Viewport};
 use rimelight_ui_kit::theme::{Mode, TextScale};
 
 /// The usage line, printed after a bad argument.
 pub const USAGE: &str = "usage: rimelight_gallery [--stories <dir>] [--story <id[#variant]>] [--theme light|dark|system] \
 [--locale en|pt] [--viewport desktop|tablet|phone] [--text-scale 100|125|150|200] [--reduced-motion on|off] \
-[--chrome on|off] [--size WxH] [--screenshot <png>] [--capture-all <dir>] [--list-stories] [--foundations]";
+[--chrome on|off] [--size WxH] [--list-stories] [--foundations]";
 
 /// A parsed command line. `story` is resolved once the app stories are known, so `--story` may come before `--stories`.
 #[derive(Debug)]
@@ -85,11 +78,6 @@ pub struct Cli {
     pub story: Option<String>,
     /// The `--stories` folder, if given.
     pub stories: Option<PathBuf>,
-    /// The `--screenshot` file, if given: one frame is captured and the program exits.
-    pub screenshot: Option<PathBuf>,
-    /// The `--capture-all` folder, if given: every story, variant, theme and viewport is captured into it (see
-    /// [`harness::capture_all`]). `--story` limits it to one story and variant.
-    pub capture_all: Option<PathBuf>,
     /// `--list-stories`.
     pub list: bool,
 }
@@ -100,8 +88,6 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
         options: Options::default(),
         story: None,
         stories: None,
-        screenshot: None,
-        capture_all: None,
         list: false,
     };
     let mut iter = args.iter().skip(1);
@@ -164,8 +150,6 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
                 }
                 cli.options.size = (w, h);
             }
-            "--screenshot" => cli.screenshot = Some(PathBuf::from(value)),
-            "--capture-all" => cli.capture_all = Some(PathBuf::from(value)),
             other => return Err(format!("unknown flag {other}")),
         }
     }
@@ -220,53 +204,9 @@ pub fn run(args: &[String], default_stories: Option<&Path>) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    if let Some(dir) = cli.capture_all {
-        if let Err(message) = harness::install_headless() {
-            eprintln!("rimelight_gallery: {message}");
-            return ExitCode::from(3);
-        }
-        // `--story` limits the run to that story and variant; without it every story is captured.
-        let only = cli.story.is_some().then_some(options.selection);
-        return match harness::capture_all(&options, &dir, only) {
-            Ok(count) => {
-                println!("captured {count} images into {}", dir.display());
-                ExitCode::SUCCESS
-            }
-            Err(CaptureError::Blank(message)) => {
-                eprintln!("rimelight_gallery: {message}");
-                ExitCode::from(4)
-            }
-            Err(CaptureError::Failed(message)) => {
-                eprintln!("rimelight_gallery: {message}");
-                ExitCode::from(3)
-            }
-        };
-    }
-
-    let Some(out) = cli.screenshot else {
-        return match harness::run(&options) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(message) => {
-                eprintln!("rimelight_gallery: {message}");
-                ExitCode::from(3)
-            }
-        };
-    };
-
-    if let Err(message) = harness::install_headless() {
-        eprintln!("rimelight_gallery: {message}");
-        return ExitCode::from(3);
-    }
-    match harness::capture(&options, &out) {
-        Ok(line) => {
-            println!("{line}");
-            ExitCode::SUCCESS
-        }
-        Err(CaptureError::Blank(message)) => {
-            eprintln!("rimelight_gallery: {message}");
-            ExitCode::from(4)
-        }
-        Err(CaptureError::Failed(message)) => {
+    match harness::run(&options) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
             eprintln!("rimelight_gallery: {message}");
             ExitCode::from(3)
         }
@@ -277,22 +217,22 @@ pub fn run(args: &[String], default_stories: Option<&Path>) -> ExitCode {
 pub fn main_with(default_stories: Option<&Path>) -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     // The gallery compiles its whole markup on the thread that runs it, which needs more than the 1 MB main stack of a
-    // Windows debug build (the window opened on main overflowed). Every mode, windowed or headless, runs on a thread with
+    // Windows debug build (the window opened on main overflowed). The window runs on a thread with
     // the larger stack.
     std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
-            .name("gallery-capture".into())
-            .stack_size(HEADLESS_STACK_BYTES)
+            .name("gallery".into())
+            .stack_size(GALLERY_STACK_BYTES)
             .spawn_scoped(scope, || run(&args, default_stories));
         match worker.map(std::thread::ScopedJoinHandle::join) {
             Ok(Ok(code)) => code,
             _ => {
-                eprintln!("rimelight_gallery: the capture thread failed");
+                eprintln!("rimelight_gallery: the gallery thread failed");
                 ExitCode::from(3)
             }
         }
     })
 }
 
-/// Stack of the thread that runs the headless modes.
-const HEADLESS_STACK_BYTES: usize = 64 * 1024 * 1024;
+/// Stack of the thread that runs the gallery.
+const GALLERY_STACK_BYTES: usize = 64 * 1024 * 1024;

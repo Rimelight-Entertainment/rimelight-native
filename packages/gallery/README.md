@@ -46,12 +46,10 @@ Flags:
 - `--reduced-motion <on|off>` (default `off`): every motion duration becomes 0.
 - `--chrome <on|off>` (default `on`): `off` draws only the story.
 - `--size <WxH>` (default 1280x800).
-- `--screenshot <out.png>`: capture one frame with `Window::take_snapshot` and exit.
 - `--list-stories`: print every id. A variant follows its story. App stories follow the built-ins.
 - `--foundations`: the foundations sheet (S1) instead of the gallery. Theme, locale, text scale and size apply.
 
-Exit codes: 0 ok, 2 bad arguments or a bad story folder, 3 the window or capture failed, 4 the frame is blank (fewer than 8
-distinct colours).
+Exit codes: 0 ok, 2 bad arguments or a bad story folder, 3 the window failed.
 
 ## App stories
 
@@ -86,18 +84,6 @@ The app's markup imports the design system the same way the gallery does (`@rime
 `builtin-count`. The harness maps `@app_stories` to the app folder, or to the empty stub `ui/no-app-stories` when no
 folder is given, so there is one window either way. The slot sits in the story frame, right after the built-in `if root.story == N` chain.
 
-## Captures
-
-`cargo run -p rimelight_gallery -- --story <id[#variant]> --theme <light|dark> --size <WxH> --screenshot <out.png>` captures
-one story. The capture is refused as blank when the frame has fewer than 8 distinct colours. Look at each capture before
-keeping it: a blank, clipped or untranslated image is a failed capture.
-
-`cargo run -p rimelight_gallery -- --capture-all <dir>` captures every story and variant in light and dark, at 1280x800 and
-390x844, with chrome off. Each capture is `<dir>/<id with - for />/<variant>.<theme>.<viewport>.png`, with a `.json` beside it
-that gives the box (`x`, `y`, `w`, `h`, logical px, window-relative) of each spec part the story's component has. The parity
-job (plan 5.5) reads these. `--story <id[#variant]>` limits the run to one. The run needs `SLINT_EMIT_DEBUG_INFO=1` in the
-environment, because the element ids come from the Slint debug info.
-
 ## Keyboard
 
 - Up and Down move the sidebar selection between stories (the sidebar has focus after a click, or with `sidebar-focus`).
@@ -120,4 +106,3 @@ A Tier 1 component's story is not written here. Its spec file in the design repo
 ## Not built yet
 
 - Android gallery build.
-- Visual regression comparison. Check a change by looking at the new capture.

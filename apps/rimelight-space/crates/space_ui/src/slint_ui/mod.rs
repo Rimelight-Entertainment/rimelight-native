@@ -20,10 +20,7 @@ pub mod content;
 // The native web views of the editor's web-only blocks (CMS.6): the WebViewHost adapter (src/slint_ui/webviews.rs).
 pub mod webviews;
 
-// Whole-shell captures (review captures, not kept): the real AppWindow driven into named states. Headless builds only.
 pub mod keymap;
-#[cfg(feature = "headless")]
-pub mod shell_capture;
 
 // Rail and sidebar (S9.1): the row models from the space_nav manifest (src/slint_ui/shell.rs).
 pub mod shell;

@@ -31,7 +31,6 @@ drive_ui = { workspace = true }
 audit_ui = { workspace = true }
 # raw-window-handle-06: the content editor's native web views attach to the window handle (CMS.5).
 slint = { workspace = true, features = ["raw-window-handle-06"] }
-i-slint-backend-testing = { workspace = true, optional = true, features = ["renderer-software"] }
 space_ui_slint = { path = "../space_ui_slint" }
 # Design tokens (Rust constants). The Slint side is compiled by space_ui_slint, which also reads `UI_DIR`.
 rimelight_design = { workspace = true }
@@ -64,8 +63,6 @@ rimelight_sound = { workspace = true }
 space_area_content = { path = "../../areas/content" }
 # The shared block editor (CMS.5): its markup is compiled by space_ui_slint; its glue is wire_block_editor! in glue.rs.
 rimelight_editor = { workspace = true }
-# The content capture states (shell_capture) build an editor document from a sample page.
-rimelight_content = { workspace = true }
 # The native web views the app owns for web-only blocks (rimelight-rs rimelight_platform, slint_ui/webviews.rs).
 rimelight_platform = { workspace = true }
 # Canvas logic (CV.6): geometry, item model, hit testing, undo, arrange.
@@ -94,12 +91,6 @@ uuid = { version = "1", features = ["v4"] }
 # Canvas picture disk cache (CV.7) and Open source (opens a link in the browser).
 dirs = "6"
 open = "5"
-
-
-
-[features]
-# Headless captures (S2): Slint testing backend with the software renderer, no window on the desktop.
-headless = ["dep:i-slint-backend-testing"]
 
 [dev-dependencies]
 ttf-parser = "0.25.1"

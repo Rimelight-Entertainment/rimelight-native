@@ -83,13 +83,10 @@ The gaps below that name a moved component (Button, Table, Tabs and so on) are c
 - Exit fades and the first-show slide of Slideover and Toast are not verified on screen.
 
 **Visual**
-- The software renderer draws no box shadows, so headless captures show none. The app's femtovg renderer draws them; not verified on screen.
 - Dark theme: some highlights, the Avatar fill and the Progress track read near black.
-- Phone-width captures with chrome off are clipped by the gallery frame.
 - Some colours are placeholders or derived (`status.info`, parts of the dark, disabled and tint sets). See `PROJECT.md section 8.6`.
 
 **Testing**
-- No visual regression comparison. Captures are checked by eye.
 - The gallery is not built for Android or web yet.
 
 ## Testing

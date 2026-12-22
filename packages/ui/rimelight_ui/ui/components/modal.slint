@@ -264,9 +264,60 @@ export component Modal inherits Rectangle {
         }
     }
 
-    // Zero-sized in the page. The popup it opens covers the window (see the header).
-    width: 0px;
-    height: 0px;
+    // The element that opens the dialog (spec slot `trigger`). Optional: with no trigger filled the dialog is opened from code
+    // and the component takes no space. A press on it, or Enter or Space while it has focus, opens the dialog. The trigger
+    // takes the focus before the dialog opens, so the focus returns to it when the dialog closes.
+    slot trigger << trigger-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    function open-from-trigger() {
+        if (!root.open) {
+            trigger-fs.focus();
+            root.show();
+        }
+    }
+
+    // The trigger area: the press and key areas sit behind the caller's trigger, which keeps its own presses.
+    trigger-area := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: trigger-host.preferred-width;
+        height: trigger-host.preferred-height;
+
+        trigger-ta := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.open-from-trigger(); }
+        }
+
+        trigger-fs := FocusScope {
+            width: parent.width;
+            height: parent.height;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if (event.text == Key.Space || event.text == Key.Return) {
+                    root.open-from-trigger();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+
+        trigger-host := HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+
+            trigger {}
+        }
+    }
+
+    // Zero-sized in the page when there is no trigger. The popup it opens covers the window (see the header).
+    width: trigger-host.preferred-width;
+    height: trigger-host.preferred-height;
 
     accessible-role: AccessibleRole.none;
 
@@ -470,6 +521,21 @@ export component Confirm {
         root.open = false;
     }
 
+    // The element that opens the dialog (spec slot `trigger`). Optional: with no trigger filled the dialog is opened from code
+    // and the component takes no space. A press on it, or Enter or Space while it has focus, opens the dialog. The trigger
+    // takes the focus before the dialog opens, so the focus returns to it when the dialog closes.
+    slot trigger << trigger-default := Rectangle {
+        width: 0px;
+        height: 0px;
+    }
+
+    function open-from-trigger() {
+        if (!root.open) {
+            trigger-fs.focus();
+            root.show();
+        }
+    }
+
     // Decides the dialog: `confirmed` true is Confirm, false is Cancel. Closes it and fires the event once.
     function decide(confirmed: bool) {
         root.decided = true;
@@ -485,8 +551,43 @@ export component Confirm {
         root.update-open(root.open);
     }
 
-    width: 0px;
-    height: 0px;
+    trigger-area := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: trigger-host.preferred-width;
+        height: trigger-host.preferred-height;
+
+        trigger-ta := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.open-from-trigger(); }
+        }
+
+        trigger-fs := FocusScope {
+            width: parent.width;
+            height: parent.height;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if (event.text == Key.Space || event.text == Key.Return) {
+                    root.open-from-trigger();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+
+        trigger-host := HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+
+            trigger {}
+        }
+    }
+
+    width: trigger-host.preferred-width;
+    height: trigger-host.preferred-height;
 
     dlg := Modal {
         open <=> root.open;

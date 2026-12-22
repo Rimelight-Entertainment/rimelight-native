@@ -538,8 +538,16 @@ fn check_spec(
         .flatten()
         .collect();
 
+    // A function-valued prop (type "callback") is a Slint callback, with a `has-` flag saying the caller set it.
+    let function_props: BTreeSet<String> = props
+        .iter()
+        .filter(|p| p["type"] == "callback")
+        .filter_map(|p| p["name"].as_str())
+        .map(kebab)
+        .collect();
     let spec_props: BTreeSet<String> = props
         .iter()
+        .filter(|p| p["type"] != "callback")
         .filter_map(|p| p["name"].as_str())
         .chain(controlled.iter().filter_map(|c| c["prop"].as_str()))
         // A slot the spec maps to a Slint property (Kbd and Label carry their text in `text`).
@@ -563,7 +571,10 @@ fn check_spec(
         }
     }
     for name in actual.keys() {
-        if !spec_props.contains(name) && !TRIGGER_STATE.contains(&name.as_str()) {
+        let is_set_flag = name
+            .strip_prefix("has-")
+            .is_some_and(|f| function_props.contains(f));
+        if !spec_props.contains(name) && !is_set_flag && !TRIGGER_STATE.contains(&name.as_str()) {
             out.push((Kind::ExtraProp, name.clone()));
         }
     }
@@ -623,6 +634,7 @@ fn check_spec(
             expected_callbacks.insert(kebab(event));
         }
     }
+    expected_callbacks.extend(function_props);
     for cb in &expected_callbacks {
         if !callbacks.contains(cb) {
             out.push((Kind::MissingCallback, cb.clone()));

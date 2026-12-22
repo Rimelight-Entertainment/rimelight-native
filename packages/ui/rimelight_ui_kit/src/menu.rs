@@ -35,7 +35,9 @@ pub fn selectable(entry: &Entry) -> bool {
     matches!(entry.kind, Kind::Item | Kind::Submenu) && !entry.disabled
 }
 
-/// The visible rows: every top-level entry in order, and the children of the submenu whose id is `expanded` straight after it.
+/// The visible rows: every top-level entry in order, and the children of the submenu whose id is `expanded` straight after it
+/// (one level, indented). A heading (group row) always shows its children straight after it, at the top level, as the web
+/// group does: its rows are the items whose `parent` names it.
 pub fn flatten(items: &[Entry], expanded: &str) -> Vec<Row> {
     let mut rows = Vec::new();
     for (index, entry) in items.iter().enumerate() {
@@ -49,7 +51,18 @@ pub fn flatten(items: &[Entry], expanded: &str) -> Vec<Row> {
             expanded: is_open,
             submenu: entry.kind == Kind::Submenu,
         });
-        if is_open {
+        if entry.kind == Kind::Heading {
+            for (child, item) in items.iter().enumerate() {
+                if item.parent == entry.id {
+                    rows.push(Row {
+                        index: child as i32,
+                        depth: 0,
+                        expanded: false,
+                        submenu: false,
+                    });
+                }
+            }
+        } else if is_open {
             for (child, item) in items.iter().enumerate() {
                 if item.parent == entry.id {
                     rows.push(Row {

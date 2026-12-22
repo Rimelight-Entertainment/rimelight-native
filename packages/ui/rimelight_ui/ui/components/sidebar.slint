@@ -28,13 +28,13 @@
 // Elision. Every label is one line and elides, so a long label never widens the sidebar.
 //
 // A row with `href` navigates there (Router.navigate) before `activated` is reported, so the app can also route from `activated`.
-// Not on Slint: `side` (the shell owns the sidebar's edge). The flat `depth` replaces the web `children`. `collapsible` selects the theme variant; the motion of a collapse belongs to
+// `side` picks the edge: the edge border and the collapse control follow it (the `side` theme variant). The flat `depth` replaces the web `children`. `collapsible` selects the theme variant; the motion of a collapse belongs to
 // the app shell, which hides the sidebar and reports `collapse-clicked`.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
 import { Ui, UiState, BoxStyle, UiTextStyle, Router } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
-import { Size, ButtonVariant, BadgeVariant, UiPalette, SidebarCollapsible, SidebarLayout, SidebarItemKind, SidebarItemStatus, SidebarItemLeading } from "@rimelight_design/generated/enums.slint";
+import { Size, ButtonVariant, BadgeVariant, UiPalette, SidebarSide, SidebarCollapsible, SidebarLayout, SidebarItemKind, SidebarItemStatus, SidebarItemLeading } from "@rimelight_design/generated/enums.slint";
 import { SidebarItem } from "@rimelight_design/generated/structs.slint";
 import { Button } from "@rimelight_ui/components/button.slint";
 import { Badge } from "@rimelight_ui/components/badge.slint";
@@ -668,6 +668,8 @@ export component Sidebar inherits Rectangle {
     // How the sidebar collapses and how its surface lays out. Both select the theme variant (see the header comment).
     in property <SidebarCollapsible> collapsible: SidebarCollapsible.none;
     in property <SidebarLayout> layout: SidebarLayout.sidebar;
+    // Which edge the sidebar sits on. The edge border and the collapse control follow it.
+    in property <SidebarSide> side: SidebarSide.left;
     // The context switcher (tail C3): on the Projects area the header's name is the switcher, over `projects` (the list the
     // app narrows by the filter) with `project-key` the current item.
     in property <bool> switcher: false;
@@ -724,7 +726,10 @@ export component Sidebar inherits Rectangle {
     }
 
     property <UiState> rest: { hovered: false, pressed: false, focus-visible: false, disabled: false };
-    property <string> variant: "collapsible=" + SidebarNames.collapsible-name(root.collapsible) + " layout=" + SidebarNames.layout-name(root.layout);
+    property <string> variant: "collapsible=" + SidebarNames.collapsible-name(root.collapsible) + " layout=" + SidebarNames.layout-name(root.layout)
+        + " side=" + (root.side == SidebarSide.right ? "right" : "left");
+    // The side's edge border: the trailing edge on the left (`border-r-1`), the leading edge on the right (`border-l-1`).
+    property <length> edge-width: root.side == SidebarSide.right ? root-style.border-width-left : root-style.border-width-right;
     property <BoxStyle> root-style: Ui.box("sidebar", "root", root.variant, "", root.rest, root.rest, Ui.env);
     property <BoxStyle> header-style: Ui.box("sidebar", "header", root.variant, "", root.rest, root.rest, Ui.env);
     property <UiTextStyle> header-text: Ui.text("sidebar", "header", root.variant, "", root.rest, root.rest, Ui.env);
@@ -777,9 +782,10 @@ export component Sidebar inherits Rectangle {
         }
 
         if !root.switcher : Text {
-            x: (root.icon != "" ? header-style.padding-left + Tokens.icon-small + Tokens.space-2 : header-style.padding-left);
+            x: (root.icon != "" ? header-style.padding-left + Tokens.icon-small + Tokens.space-2 : header-style.padding-left)
+                + (root.side == SidebarSide.right && root.show-collapse ? collapse.width + Tokens.space-2 : 0px);
             y: 0px;
-            width: parent.width - self.x - (root.show-collapse ? collapse.width : 0px) - Tokens.space-2 * 2;
+            width: parent.width - self.x - (root.show-collapse && root.side == SidebarSide.left ? collapse.width : 0px) - Tokens.space-2 * 2;
             height: parent.height;
             text: root.logo != "" ? root.logo : root.title;
             color: logo-text.color;
@@ -798,7 +804,7 @@ export component Sidebar inherits Rectangle {
             property <int> open-serial: root.switcher-open-serial;
             changed open-serial => { self.test-open-menu(); }
             visible: root.switcher;
-            x: 0px;
+            x: root.side == SidebarSide.right && root.show-collapse ? collapse.width + Tokens.space-2 * 3 : 0px;
             y: 0px;
             width: parent.width - (root.show-collapse ? collapse.width + Tokens.space-2 * 3 : 0px);
             height: parent.height;
@@ -819,7 +825,7 @@ export component Sidebar inherits Rectangle {
 
         collapse := Button {
             visible: root.show-collapse;
-            x: parent.width - self.width - Tokens.space-2;
+            x: root.side == SidebarSide.right ? Tokens.space-2 : parent.width - self.width - Tokens.space-2;
             y: (parent.height - self.height) / 2;
             width: collapse-style.width > 0px ? collapse-style.width : Tokens.size-control-sm;
             height: collapse-style.height > 0px ? collapse-style.height : Tokens.size-control-sm;
@@ -898,5 +904,14 @@ export component Sidebar inherits Rectangle {
         }
 
         footer {}
+    }
+
+    // The side's edge border, drawn over the content.
+    Rectangle {
+        x: root.side == SidebarSide.right ? 0px : parent.width - root.edge-width;
+        y: 0px;
+        width: root.edge-width;
+        height: parent.height;
+        background: root-style.border-color;
     }
 }

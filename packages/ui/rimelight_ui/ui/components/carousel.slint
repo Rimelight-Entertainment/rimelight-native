@@ -20,6 +20,16 @@ import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Button } from "button.slint";
 
+// The button configuration of `prev` and `next` (web: the Button props of the arrow). Its colour, size and variant apply
+// when the configuration is set; `label` is drawn beside the arrow and `icon` replaces the arrow's icon.
+export struct CarouselButton {
+    label: string,
+    icon: string,
+    variant: ButtonVariant,
+    color: UiPalette,
+    size: Size,
+}
+
 export component Carousel inherits Rectangle {
     // The slides, one image each.
     in property <[image]> items;
@@ -27,6 +37,10 @@ export component Carousel inherits Rectangle {
     in property <string> prev-icon: "chevron-left";
     // Icon in the next arrow, looked up by Icons.icon-for.
     in property <string> next-icon: "chevron-right";
+    // Configuration of the previous arrow. Setting `prev` or `next` also shows the arrows.
+    in property <CarouselButton> prev: { label: "", icon: "", variant: ButtonVariant.solid, color: UiPalette.neutral, size: Size.md };
+    // Configuration of the next arrow. Setting `prev` or `next` also shows the arrows.
+    in property <CarouselButton> next: { label: "", icon: "", variant: ButtonVariant.solid, color: UiPalette.neutral, size: Size.md };
     // Places the arrows and dots inside the slides (inside) or under them (outside).
     in property <CarouselControls> controls: CarouselControls.outside;
     // The direction the slides follow: left to right (horizontal) or top to bottom (vertical).
@@ -73,7 +87,13 @@ export component Carousel inherits Rectangle {
     // The pointer position where a drag began (along the orientation).
     property <length> press;
     property <bool> vertical: root.orientation == CarouselOrientation.vertical;
-    property <bool> arrows-outside: root.arrows && root.controls == CarouselControls.outside;
+    // The unset configuration: a `prev` or `next` that differs from it is set.
+    property <CarouselButton> unset-button: { label: "", icon: "", variant: ButtonVariant.solid, color: UiPalette.neutral, size: Size.md };
+    // The arrows show with `arrows`, or when either configuration is set.
+    property <bool> arrows-shown: root.arrows || root.prev != root.unset-button || root.next != root.unset-button;
+    property <bool> prev-set: root.prev != root.unset-button;
+    property <bool> next-set: root.next != root.unset-button;
+    property <bool> arrows-outside: root.arrows-shown && root.controls == CarouselControls.outside;
     // The size of one slide: the viewport, which the slides fill.
     property <length> view-w: viewport.width;
     property <length> view-h: viewport.height;
@@ -113,7 +133,7 @@ export component Carousel inherits Rectangle {
 
     // The previous arrow's content. A caller who fills the slot replaces the icon.
     slot prev << prev-default := Image {
-        source: Icons.icon-for(root.prev-icon);
+        source: Icons.icon-for(root.prev.icon != "" ? root.prev.icon : root.prev-icon);
         colorize: Tokens.text-primary;
         width: Tokens.icon-small;
         height: Tokens.icon-small;
@@ -121,7 +141,7 @@ export component Carousel inherits Rectangle {
 
     // The next arrow's content. A caller who fills the slot replaces the icon.
     slot next << next-default := Image {
-        source: Icons.icon-for(root.next-icon);
+        source: Icons.icon-for(root.next.icon != "" ? root.next.icon : root.next-icon);
         colorize: Tokens.text-primary;
         width: Tokens.icon-small;
         height: Tokens.icon-small;
@@ -279,7 +299,7 @@ export component Carousel inherits Rectangle {
 
         // Dots under the slides, with room for the outside arrows at both sides of them.
         controls-row := HorizontalLayout {
-            visible: root.controls == CarouselControls.outside && (root.arrows || root.has-dots);
+            visible: root.controls == CarouselControls.outside && (root.arrows-shown || root.has-dots);
             spacing: dots-style.spacing;
             alignment: center;
 
@@ -311,34 +331,36 @@ export component Carousel inherits Rectangle {
     // The arrows: one of each, placed over the slides (inside) or beside the dots (outside). A slot can be placed
     // only once, and not in a conditional element.
     prev-button := Button {
-        visible: root.arrows;
+        visible: root.arrows-shown;
         width: self.preferred-width;
         height: self.preferred-height;
         x: root.arrows-outside ? content.x + controls-row.x + prev-space.x
             : root.vertical ? (root.width - self.width) / 2 : 8px;
         y: root.arrows-outside ? content.y + controls-row.y + prev-space.y
             : root.vertical ? 8px : (viewport.height - self.height) / 2;
-        variant: root.arrows-outside ? ButtonVariant.ghost : ButtonVariant.solid;
-        color: UiPalette.neutral;
+        label: root.prev.label;
+        variant: root.prev-set ? root.prev.variant : (root.arrows-outside ? ButtonVariant.ghost : ButtonVariant.solid);
+        color: root.prev-set ? root.prev.color : UiPalette.neutral;
         shape: root.arrows-outside ? ButtonShape.square : ButtonShape.pill;
-        size: Size.sm;
+        size: root.prev-set ? root.prev.size : Size.sm;
         aria-label: UiStrings.carousel-previous;
         click => { root.step(-1); }
 
         prev {}
     }
     next-button := Button {
-        visible: root.arrows;
+        visible: root.arrows-shown;
         width: self.preferred-width;
         height: self.preferred-height;
         x: root.arrows-outside ? content.x + controls-row.x + next-space.x
             : root.vertical ? (root.width - self.width) / 2 : root.width - self.width - 8px;
         y: root.arrows-outside ? content.y + controls-row.y + next-space.y
             : root.vertical ? viewport.height - self.height - 8px : (viewport.height - self.height) / 2;
-        variant: root.arrows-outside ? ButtonVariant.ghost : ButtonVariant.solid;
-        color: UiPalette.neutral;
+        label: root.next.label;
+        variant: root.next-set ? root.next.variant : (root.arrows-outside ? ButtonVariant.ghost : ButtonVariant.solid);
+        color: root.next-set ? root.next.color : UiPalette.neutral;
         shape: root.arrows-outside ? ButtonShape.square : ButtonShape.pill;
-        size: Size.sm;
+        size: root.next-set ? root.next.size : Size.sm;
         aria-label: UiStrings.carousel-next;
         click => { root.step(1); }
 

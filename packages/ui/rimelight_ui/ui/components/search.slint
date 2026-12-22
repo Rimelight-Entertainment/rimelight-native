@@ -4,8 +4,10 @@
 // slot inside a popup's children, so there is no `empty` slot).
 //
 // The caller supplies `results` for the query and answers `update-query`. A press (or Enter) on a result fires `select` with
-// the result and closes the dialog. `open` is controlled: the component sets it and fires `update-open` on every open and
-// close, and the caller may set it too. A custom trigger opens the dialog by calling `show()` from its own click.
+// the result and closes the dialog. To fetch the results over HTTP, as the web does, the app passes `endpoint` and the query
+// to the kit's `Search` helper (rimelight_ui_kit search.rs: `?q=`, a 200 ms debounce, the latest query only) and sets `results`
+// from its answer. A host that sets `results` itself keeps doing so; the component never fetches.
+// `open` is controlled: the component sets it and fires `update-open` on every open and close, and the caller may set it too. A custom trigger opens the dialog by calling `show()` from its own click.
 //
 // The look comes from the theme slots "trigger", "header", "header-icon", "input-root", "input", "placeholder", "results",
 // "result-item", "result-title", "result-snippet" and "empty" through Ui.box and Ui.text. `ui` (SearchUi) adds a string per
@@ -27,6 +29,9 @@ export component Search inherits HorizontalLayout {
     in property <string> placeholder;
     // Results for the current query. The caller supplies them.
     in property <[SearchResult]> results;
+    // URL the results are fetched from, with `?q=` added (web `endpoint`). The component does not fetch: the app reads it
+    // and passes it to the kit's Search helper.
+    in property <string> endpoint: "/api/search";
     // Whether the dialog is open. Controlled: set on open and close, and reported through `update-open`.
     in-out property <bool> open: false;
     // The web `class` prop: utilities appended to the root slot.

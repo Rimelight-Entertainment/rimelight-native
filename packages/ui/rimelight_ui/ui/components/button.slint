@@ -42,6 +42,12 @@ export component Button {
     // Shows the loading icon and disables the button.
     in property <bool> loading: false;
     in property <string> loading-icon: "loader-circle";
+    // Sets `loading` from the click: the button loads from the press until the caller calls `finish-loading()`.
+    in property <bool> loading-auto: false;
+    // Shows the leading icon (`icon` or `leading-icon`) for a labelled button.
+    in property <bool> leading: false;
+    // Shows the trailing icon (`icon` or `trailing-icon`) for a labelled button.
+    in property <bool> trailing: false;
     in property <bool> disabled: false;
     in property <ButtonType> type: ButtonType.button;
     // URL to link to. Empty means no link: the button calls `click`.
@@ -137,13 +143,23 @@ export component Button {
         + " justify=" + root.justify-name(root.justify)
         + " block=" + (root.block ? "true" : "false");
 
-    property <bool> actionable: !root.disabled && !root.loading;
-    // The icon the leading slot shows: the loading icon while loading, else `leading-icon`, else `icon` when icon-only.
-    property <string> leading-name: root.loading ? root.loading-icon
-        : (root.leading-icon != "" ? root.leading-icon : (root.icon-only ? root.icon : ""));
+    // Loading: the caller's `loading`, or the click's loading while `loading-auto` is on.
+    property <bool> auto-loading: false;
+    property <bool> is-loading: root.loading || root.auto-loading;
+    property <bool> actionable: !root.disabled && !root.is-loading;
     property <string> external-name: root.external && !root.no-external-icon ? root.external-icon : "";
-    // The trailing icon: the caller's, else the external icon (not on an icon-only button), as on the web.
-    property <string> trailing-name: root.trailing-icon != "" ? root.trailing-icon : (root.icon-only ? "" : root.external-name);
+    // The icon sits in the trailing position when there is a trailing icon, `icon` with `trailing` set, the external icon,
+    // or a loading icon with `trailing` (and not `leading`), as on the web.
+    property <bool> trailing-position: root.trailing-icon != "" || (root.icon != "" && root.trailing) || root.external-name != ""
+        || (root.is-loading && root.trailing && !root.leading);
+    // The icon the leading slot shows: the loading icon in the leading position, else `leading-icon`, else `icon` unless `trailing`.
+    property <string> leading-name: (root.is-loading && !root.trailing-position) ? root.loading-icon
+        : (root.leading-icon != "" ? root.leading-icon : ((root.icon != "" && !root.trailing) ? root.icon : ""));
+    // The icon the trailing slot shows: the loading icon in the trailing position, else `trailing-icon`, else `icon` with
+    // `trailing`, else the external icon (not on a button without a label), as on the web.
+    property <string> trailing-name: (root.is-loading && root.trailing-position) ? root.loading-icon
+        : (root.trailing-icon != "" ? root.trailing-icon
+        : ((root.icon != "" && root.trailing) ? root.icon : (root.label == "" ? "" : root.external-name)));
     // The web hint for assistive tech: the "opens in a new tab" text, only for a link without an aria-label.
     property <bool> hint-shown: root.href != "" && root.external && root.aria-label == "" && (root.target == "" || root.target == "_blank");
 
@@ -206,7 +222,15 @@ export component Button {
                 Router.navigate(root.href);
             }
         }
+        if (root.loading-auto) {
+            root.auto-loading = true;
+        }
         root.click();
+    }
+
+    // Ends the loading that `loading-auto` started on the click. Call it when the work the click began is done.
+    public function finish-loading() {
+        root.auto-loading = false;
     }
 
     accessible-action-default => { root.activate(); }

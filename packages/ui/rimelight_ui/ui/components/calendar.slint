@@ -304,6 +304,12 @@ export component Calendar inherits Rectangle {
     callback update-placeholder(string);
     // Fires with the new list when a date is toggled in the multiple selection.
     callback update-values([string]);
+    // Custom paging (web `prevPage` and `nextPage`): given the date shown, returns the ISO date to show instead. Used by
+    // the previous and next arrows and by PageUp and PageDown when the matching flag is on; the default paging otherwise.
+    callback prev-page(string) -> string;
+    callback next-page(string) -> string;
+    in property <bool> has-prev-page: false;
+    in property <bool> has-next-page: false;
 
     accessible-role: AccessibleRole.groupbox;
     accessible-label: root.aria-label;
@@ -430,10 +436,16 @@ export component Calendar inherits Rectangle {
         if (root.disabled) {
             return;
         }
-        let months = root.view-index == 0
-            ? (big ? 12 : (root.paged-navigation ? root.blocks : 1))
-            : (root.view-index == 1 ? 12 : 120);
-        root.shown = CalendarModel.step-month(root.shown, dir * months);
+        if (!big && dir < 0 && root.has-prev-page) {
+            root.shown = CalendarModel.first-of-month(CalendarModel.key-of(root.prev-page(CalendarModel.text-of(root.shown))));
+        } else if (!big && dir > 0 && root.has-next-page) {
+            root.shown = CalendarModel.first-of-month(CalendarModel.key-of(root.next-page(CalendarModel.text-of(root.shown))));
+        } else {
+            let months = root.view-index == 0
+                ? (big ? 12 : (root.paged-navigation ? root.blocks : 1))
+                : (root.view-index == 1 ? 12 : 120);
+            root.shown = CalendarModel.step-month(root.shown, dir * months);
+        }
         root.placeholder = CalendarModel.text-of(root.shown);
         root.update-placeholder(root.placeholder);
     }

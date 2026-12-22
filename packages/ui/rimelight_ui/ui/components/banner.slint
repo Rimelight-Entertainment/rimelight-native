@@ -42,6 +42,8 @@ export component Banner {
     in property <bool> active: false;
     // Accessible name. Empty uses the title.
     in property <string> aria-label;
+    // Limits the content to a centred max-width container (the web `contain`, max-w 90rem). Off, the strip fills its width.
+    in property <bool> contain: true;
     // Action buttons before the close control. Each is pressed through `action`, with its `value`.
     in property <[ActionButton]> actions;
     // The web `class` prop: utilities appended to the root slot.
@@ -110,6 +112,9 @@ export component Banner {
     accessible-checkable: root.href != "" && root.active;
     accessible-checked: root.active;
     accessible-action-default => { root.activate(); }
+
+    // The web max-w-[90rem] of the contained container.
+    property <length> contain-max: 1440px * Tokens.zoom-factor;
 
     // The strip takes the parent's width and the height of its row.
     horizontal-stretch: 1;
@@ -194,7 +199,8 @@ export component Banner {
         }
 
         row := HorizontalLayout {
-            width: parent.width;
+            width: root.contain ? min(parent.width, root.contain-max) : parent.width;
+            x: (parent.width - self.width) / 2;
             height: parent.height;
             padding-left: root-style.padding-left;
             padding-top: root-style.padding-top;

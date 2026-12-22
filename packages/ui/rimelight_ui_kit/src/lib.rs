@@ -48,6 +48,7 @@ pub mod menu;
 pub mod package_managers;
 pub mod page_state;
 pub mod radio_nav;
+pub mod search;
 pub mod select;
 pub mod sidebar;
 pub mod splitter;

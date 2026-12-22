@@ -27,6 +27,11 @@
 // `keyboard-delta`. Shift + arrow moves the pair to its far end; Home and End do the same for the smaller and larger
 // ends. Enter and Space collapse or expand when `action` is collapse. A press on a grip focuses it.
 //
+// Intersections (`intersection`). Each grip has a corner at both ends. Pressing a corner drags this grip and the grip of any
+// other splitter under the press, so where two nested splitters' grips cross, one drag resizes both (SplitterCross global).
+//
+// Labels (`translations`: resize, expand, collapse) override the shared locale strings; `aria-label` overrides them all.
+//
 // Collapse state is controlled per panel: the splitter reports `collapse` and `expand`, and the caller writes the new
 // state to its panel's `collapsed`. `update-value` reports the sizes in px after each change; the splitter also writes the
 // sizes to `value` as percentages, so the panels keep their shares when the container resizes.
@@ -37,6 +42,7 @@ import { Tokens } from "@rimelight_design/tokens.slint";
 import { SplitterOrientation, SplitterAction } from "@rimelight_design/generated/enums.slint";
 import { SplitterPanel } from "@rimelight_design/generated/structs.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
+import { UiStrings } from "@rimelight_design/generated/ui-strings.slint";
 
 // The layout rules of the Splitter, in Rust. `count` is the number of panels; `total` the container length along the
 // orientation; `base` and `lengths` are px sizes; a `float` ratio is a share of `total`; an index outside the panels
@@ -75,6 +81,28 @@ export global SplitterModel {
     pure callback remember(saved: [float], index: int, ratio: float) -> [float];
 }
 
+// The strings a caller may override (web `translations`). An empty string keeps the shared locale string.
+export struct SplitterTranslations {
+    resize: string,
+    expand: string,
+    collapse: string,
+}
+
+// A corner drag (web `intersection`) reaches the other splitters through this global. A corner press publishes the pointer
+// (`press-*`) and bumps `press-serial`; every splitter whose grip lies under the press and runs the other orientation takes
+// the drag. Moves and the release follow with `move-*` and `release-serial`. Each grip works out its own axis from them.
+export global SplitterCross {
+    in-out property <int> press-serial: 0;
+    in-out property <length> press-x: 0px;
+    in-out property <length> press-y: 0px;
+    // The orientation of the splitter whose corner was pressed: true for horizontal panels.
+    in-out property <bool> press-horizontal: true;
+    in-out property <int> move-serial: 0;
+    in-out property <length> move-x: 0px;
+    in-out property <length> move-y: 0px;
+    in-out property <int> release-serial: 0;
+}
+
 export component Splitter inherits Rectangle {
     // Panel rules, in order. Any number; a panel with no rule takes the defaults.
     in property <[SplitterPanel]> panels: [];
@@ -89,6 +117,10 @@ export component Splitter inherits Rectangle {
     in property <string> handle-icon: "";
     // Accessible name of the grips.
     in property <string> aria-label: "";
+    // Corner drags that resize both splitters where their grips cross (web `intersection`).
+    in property <bool> intersection: false;
+    // Grip labels (web `translations`): resize, expand and collapse. Empty keeps the shared locale string.
+    in property <SplitterTranslations> translations: { resize: "", expand: "", collapse: "" };
 
     callback update-value([length]);
     callback resize-start(int);
@@ -228,6 +260,43 @@ export component Splitter inherits Rectangle {
         }
     }
 
+    // The accessible name of a grip: resize, or expand and collapse for a collapse grip, from `translations` else the locale.
+    function name-for(collapsed: bool) -> string {
+        if (root.action == SplitterAction.collapse) {
+            if (collapsed && root.translations.expand != "") {
+                return root.translations.expand;
+            }
+            if (!collapsed && root.translations.collapse != "") {
+                return root.translations.collapse;
+            }
+        }
+        return root.translations.resize != "" ? root.translations.resize : UiStrings.splitter-resize;
+    }
+
+    // A press on an intersection corner of grip `index` at window position (px, py): this grip drags, and the grips of the
+    // other splitters under the press take the drag too (see SplitterCross).
+    function cross-press(index: int, px: length, py: length) {
+        SplitterCross.press-x = px;
+        SplitterCross.press-y = py;
+        SplitterCross.press-horizontal = root.is-horizontal;
+        SplitterCross.press-serial += 1;
+        root.begin-drag(index, root.is-horizontal ? px : py);
+    }
+
+    // The corner moved to (px, py): this grip moves along its axis from the press, and the partner grips follow.
+    function cross-move(index: int, px: length, py: length) {
+        SplitterCross.move-x = px;
+        SplitterCross.move-y = py;
+        SplitterCross.move-serial += 1;
+        root.drag-to(index, root.is-horizontal ? px - SplitterCross.press-x : py - SplitterCross.press-y);
+    }
+
+    // The release of a corner drag: this grip ends, and so do the partner grips.
+    function cross-release(index: int) {
+        SplitterCross.release-serial += 1;
+        root.end-drag(index);
+    }
+
     // An arrow key on the grip: one step, or the far end with Shift.
     function key-move(index: int, dir: int, shift: bool) {
         if (shift) {
@@ -273,6 +342,40 @@ export component Splitter inherits Rectangle {
             ? root.handle-icon
             : (root.is-horizontal ? "grip-vertical" : "grip-horizontal");
         property <length> icon-size: icon-style.width > 0px ? icon-style.width : Tokens.icon-small;
+        // The intersection corner's size, and whether this grip is dragged by a corner press of another splitter.
+        property <length> corner: root.grab * 3;
+        property <bool> cross-drag: false;
+        property <int> toggle-index: SplitterModel.toggle-target(root.panels, root.count, index);
+        property <string> grip-name: root.aria-label != "" ? root.aria-label : root.name-for(toggle-index >= 0 && root.is-collapsed(toggle-index));
+        // Cross-splitter state, mirrored from SplitterCross (a component cannot handle a global's callback, so `changed` does).
+        property <int> seen-press: SplitterCross.press-serial;
+        property <int> seen-move: SplitterCross.move-serial;
+        property <int> seen-release: SplitterCross.release-serial;
+
+        // A corner press of another splitter whose grip lies under the press takes this grip into the drag, along this axis.
+        changed seen-press => {
+            if (root.intersection && usable && SplitterCross.press-horizontal != root.is-horizontal) {
+                let hit = SplitterCross.press-x >= grip.absolute-position.x - 24px
+                    && SplitterCross.press-x <= grip.absolute-position.x + grip.width + 24px
+                    && SplitterCross.press-y >= grip.absolute-position.y - 24px
+                    && SplitterCross.press-y <= grip.absolute-position.y + grip.height + 24px;
+                if (hit) {
+                    grip.cross-drag = true;
+                    root.begin-drag(index, root.is-horizontal ? SplitterCross.press-x : SplitterCross.press-y);
+                }
+            }
+        }
+        changed seen-move => {
+            if (grip.cross-drag) {
+                root.drag-to(index, root.is-horizontal ? SplitterCross.move-x - SplitterCross.press-x : SplitterCross.move-y - SplitterCross.press-y);
+            }
+        }
+        changed seen-release => {
+            if (grip.cross-drag) {
+                grip.cross-drag = false;
+                root.end-drag(index);
+            }
+        }
 
         // The grip sits on the boundary after panel `index`, centred on it.
         x: root.is-horizontal ? root.offsets[index + 1] - root.grab / 2 : 0px;
@@ -357,7 +460,7 @@ export component Splitter inherits Rectangle {
             enabled: usable;
             mouse-cursor: root.is-horizontal ? MouseCursor.ew-resize : MouseCursor.ns-resize;
             accessible-role: AccessibleRole.button;
-            accessible-label: root.aria-label != "" ? root.aria-label : "Resize panel";
+            accessible-label: grip.grip-name;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     fs.focus();
@@ -374,6 +477,76 @@ export component Splitter inherits Rectangle {
                 if (self.pressed && root.drag-index == index) {
                     // The pointer's window position, so the move holds while the grip itself moves with the panels.
                     root.drag-to(index, (root.is-horizontal ? ta.absolute-position.x + ta.mouse-x : ta.absolute-position.y + ta.mouse-y) - root.drag-origin);
+                }
+            }
+        }
+
+        // The intersection corners, at the two ends of the grip (web `intersection`). Drawn by the theme's "intersection" slot
+        // and only shown with `intersection`; a corner press drags this grip and the crossing grip of another splitter.
+        property <BoxStyle> corner-style: Ui.box("splitter", "intersection", root.variant-key, "", st, st, Ui.env);
+
+        corner-start-art := Rectangle {
+            x: root.is-horizontal ? (grip.width - grip.corner) / 2 : 0px;
+            y: root.is-horizontal ? 0px : (grip.height - grip.corner) / 2;
+            width: grip.corner;
+            height: grip.corner;
+            visible: root.intersection;
+            background: grip.corner-style.background;
+            border-radius: grip.corner-style.radius-top-left;
+        }
+
+        corner-start := TouchArea {
+            enabled: root.intersection && usable;
+            x: corner-start-art.x;
+            y: corner-start-art.y;
+            width: grip.corner;
+            height: grip.corner;
+            mouse-cursor: MouseCursor.move;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    fs.focus();
+                    root.cross-press(index, corner-start.absolute-position.x + corner-start.mouse-x, corner-start.absolute-position.y + corner-start.mouse-y);
+                }
+                if ((event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && root.drag-index == index) {
+                    root.cross-release(index);
+                }
+            }
+            moved => {
+                if (self.pressed && root.drag-index == index) {
+                    root.cross-move(index, corner-start.absolute-position.x + corner-start.mouse-x, corner-start.absolute-position.y + corner-start.mouse-y);
+                }
+            }
+        }
+
+        corner-end-art := Rectangle {
+            x: root.is-horizontal ? (grip.width - grip.corner) / 2 : grip.width - grip.corner;
+            y: root.is-horizontal ? grip.height - grip.corner : (grip.height - grip.corner) / 2;
+            width: grip.corner;
+            height: grip.corner;
+            visible: root.intersection;
+            background: grip.corner-style.background;
+            border-radius: grip.corner-style.radius-top-left;
+        }
+
+        corner-end := TouchArea {
+            enabled: root.intersection && usable;
+            x: corner-end-art.x;
+            y: corner-end-art.y;
+            width: grip.corner;
+            height: grip.corner;
+            mouse-cursor: MouseCursor.move;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    fs.focus();
+                    root.cross-press(index, corner-end.absolute-position.x + corner-end.mouse-x, corner-end.absolute-position.y + corner-end.mouse-y);
+                }
+                if ((event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && root.drag-index == index) {
+                    root.cross-release(index);
+                }
+            }
+            moved => {
+                if (self.pressed && root.drag-index == index) {
+                    root.cross-move(index, corner-end.absolute-position.x + corner-end.mouse-x, corner-end.absolute-position.y + corner-end.mouse-y);
                 }
             }
         }

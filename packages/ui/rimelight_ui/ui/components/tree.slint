@@ -69,6 +69,8 @@ export component TreeItemRow inherits Rectangle {
     in property <bool> drop-target: false;
     // Draws the focus ring: the row holds the keyboard focus.
     in property <bool> focus-ring: false;
+    // Utility classes for this row (the web `itemClass`), applied through the theme's utility-string resolver.
+    in property <string> item-class: "";
 
     // The chevron was pressed.
     callback toggle-pressed();
@@ -103,12 +105,12 @@ export component TreeItemRow inherits Rectangle {
         disabled: false,
     };
 
-    property <BoxStyle> row-style: Ui.box("tree", "row", "", "", root.row-state, root.row-state, Ui.env);
+    property <BoxStyle> row-style: Ui.box("tree", "row", "", root.item-class, root.row-state, root.row-state, Ui.env);
     property <BoxStyle> toggle-style: Ui.box("tree", "toggle", "", "", root.toggle-state, root.row-state, Ui.env);
     property <UiTextStyle> toggle-text: Ui.text("tree", "toggle", "", "", root.toggle-state, root.row-state, Ui.env);
     property <BoxStyle> label-style: Ui.box("tree", "label", "", "", root.row-state, root.row-state, Ui.env);
     // The row's text colour (text-ink, or primary when chosen). The label and detail draw in it.
-    property <UiTextStyle> row-text: Ui.text("tree", "row", "", "", root.row-state, root.row-state, Ui.env);
+    property <UiTextStyle> row-text: Ui.text("tree", "row", "", root.item-class, root.row-state, root.row-state, Ui.env);
     property <UiTextStyle> text-style: Ui.text("tree", "text", "", "", root.row-state, root.row-state, Ui.env);
     property <UiTextStyle> icon-text: Ui.text("tree", "icon", "", "", root.row-state, root.row-state, Ui.env);
     property <BoxStyle> tile-style: Ui.box("tree", "tile", "", "", root.rest, root.row-state, Ui.env);
@@ -367,6 +369,9 @@ export component Tree inherits Rectangle {
     callback action(string);
     // The utility string for the root slot.
     in property <string> class;
+    // Per-row utility strings, one per entry of `items` (the web `itemClass`, as a function of the node). The row of node i
+    // takes item-class[i]; a node past the end of the list takes none.
+    in property <[string]> item-class: [];
 
     // The rows: the default is the loop over the visible rows, one `TreeItemRow` each. A caller replaces it with its own loop.
     slot item << item-default := Rectangle {
@@ -385,6 +390,7 @@ export component Tree inherits Rectangle {
             chosen: root.is-chosen(root.items[entry.node].id);
             drop-target: root.drop-target == root.items[entry.node].id;
             focus-ring: fs.has-focus && root.focus-row == i;
+            item-class: root.item-class.length > entry.node ? root.item-class[entry.node] : "";
             toggle-pressed => { root.toggle-row(i); }
             label-pressed(shift, ctrl) => { root.press-row(i, shift, ctrl); }
             action-pressed => { root.action(root.items[entry.node].id); }

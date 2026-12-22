@@ -72,10 +72,25 @@ fn items(area: Area) -> ModelRc<SidebarItem> {
     ModelRc::new(VecModel::from(rows_of(area)))
 }
 
+/// The Sidebar asks Rust which rows are visible, as `wire_ui!` answers in the app. These lists are flat: every item is a row.
+fn wire_sidebar(ui: &ShellForm) {
+    ui.global::<SidebarModel>()
+        .on_rows(|items: ModelRc<SidebarItem>| {
+            let rows: Vec<SidebarRowInfo> = (0..items.row_count())
+                .map(|node| SidebarRowInfo {
+                    node: i32::try_from(node).expect("a small list"),
+                    ..Default::default()
+                })
+                .collect();
+            ModelRc::new(VecModel::from(rows))
+        });
+}
+
 fn show(area: Area) -> ShellForm {
     let ui = ShellForm::new().expect("create the form");
     ui.set_rail_items(rail_items());
     ui.set_area_title(area.title().into());
+    wire_sidebar(&ui);
     ui.set_sidebar_items(items(area));
     ui.show().expect("show the form");
     // One update lays the window out, so the sidebar knows its content height.
@@ -217,7 +232,7 @@ fn long_labels_stay_inside_the_sidebar() {
         "the row is clipped to the sidebar width ({row_width} px, sidebar {sidebar_width} px)"
     );
     assert_eq!(
-        sidebar_width, 240.0,
+        sidebar_width, 256.0,
         "a long label does not widen the sidebar"
     );
 }

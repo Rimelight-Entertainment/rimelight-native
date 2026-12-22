@@ -27,11 +27,11 @@
 //
 // Elision. Every label is one line and elides, so a long label never widens the sidebar.
 //
-// Not on Slint: `side` (the shell owns the sidebar's edge) and the item `href` and `children` (web only; the flat `depth` replaces
-// `children`, and the app routes from `activated`). `collapsible` selects the theme variant; the motion of a collapse belongs to
+// A row with `href` navigates there (Router.navigate) before `activated` is reported, so the app can also route from `activated`.
+// Not on Slint: `side` (the shell owns the sidebar's edge). The flat `depth` replaces the web `children`. `collapsible` selects the theme variant; the motion of a collapse belongs to
 // the app shell, which hides the sidebar and reports `collapse-clicked`.
 import { ScrollView } from "@rimelight_ui/components/scroll-area.slint";
-import { Ui, UiState, BoxStyle, UiTextStyle } from "../ui.slint";
+import { Ui, UiState, BoxStyle, UiTextStyle, Router } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
 import { Size, ButtonVariant, BadgeVariant, UiPalette, SidebarCollapsible, SidebarLayout, SidebarItemKind, SidebarItemStatus, SidebarItemLeading } from "@rimelight_design/generated/enums.slint";
@@ -882,6 +882,9 @@ export component Sidebar inherits Rectangle {
                             root.toggled(entry.node);
                         } else {
                             root.selected = entry.node;
+                            if (root.items[entry.node].href != "") {
+                                Router.navigate(root.items[entry.node].href);
+                            }
                             root.activated(entry.node);
                         }
                     }

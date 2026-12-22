@@ -17,7 +17,7 @@
 // Escape and Tab are read on `keys`, which every key bubbles up to; a key a control accepts never reaches it.
 //
 // Dismissal. `dismissible: false` blocks Escape and a scrim press, and hides the close control (as the web does). Escape
-// and Android Back close a dismissible modal; `toggle-key` (Slint only) closes it too.
+// and Android Back close a dismissible modal; `toggle-key` closes it too.
 //
 // Open state. `open` is the controlled value on Slint (the web's `open` prop); `show()` and `close()` set it. `update-open`
 // fires whenever `open` changes (the web's `updateOpen`). Focus the opener before `show()`.
@@ -159,8 +159,10 @@ export component Modal inherits Rectangle {
     in property <bool> fullscreen: false;
     // Scrolls the panel when it is taller than the window, so tall dialogs stay reachable (the web `scrollable`).
     in property <bool> scrollable: false;
+    // Fades the panel in when it opens, and out before the popup closes (the web `transition`). Off closes at once.
+    in property <bool> transition: true;
     // A key text that closes a dismissible modal as well as Escape (for example "?" for the shortcuts list, which the same
-    // key opens). Empty means none. Slint only.
+    // key opens). Empty means none. Typed into a field it is the field's text, as on the web.
     in property <string> toggle-key: "";
     // Accessible name of the close control (the web `ariaLabel`). Empty falls back to the `modal.close` string. The
     // control shows an icon, not text.
@@ -184,6 +186,9 @@ export component Modal inherits Rectangle {
     property <bool> shown: false;
     // Incremented on each open: moves focus to `keys` once the popup is shown.
     property <int> focus-request: 0;
+    // The panel's opacity: 1 while open, 0 while it fades out. True while the leave fade runs (the popup stays up until it ends).
+    property <float> fade: 0;
+    property <bool> closing: false;
 
     property <string> close-label: root.aria-label != "" ? root.aria-label : UiStrings.modal-close;
     property <string> variants: "size=" + root.size-name(root.size)
@@ -202,26 +207,51 @@ export component Modal inherits Rectangle {
 
     public function show() {
         root.open = true;
+        root.sync();
     }
 
     public function close() {
         root.open = false;
+        root.sync();
     }
 
-    // Opens or closes the popup to match `open`, and reports the change.
-    changed open => {
+    // Shows or hides the popup to match `open`. show() and close() call it at once, so the popup is up when they return.
+    // With `transition` the panel fades in on show, and the popup closes when the fade out ends (`leave-timer`).
+    function sync() {
         if (root.open) {
             if (!root.shown) {
                 root.shown = true;
                 pop.show();
                 root.focus-request += 1;
             }
-        } else {
-            if (root.shown) {
+            // Reopening while the leave fade runs cancels it.
+            root.closing = false;
+            root.fade = 1;
+        } else if (root.shown && !root.closing) {
+            if (root.transition) {
+                root.closing = true;
+                root.fade = 0;
+            } else {
                 root.shown = false;
                 pop.close();
             }
         }
+    }
+
+    // Ends the leave fade: the popup closes and `closed` fires.
+    leave-timer := Timer {
+        interval: Tokens.motion-base;
+        running: root.closing;
+        triggered => {
+            root.closing = false;
+            root.shown = false;
+            pop.close();
+        }
+    }
+
+    // Opens or closes the popup to match `open`, and reports the change.
+    changed open => {
+        root.sync();
         root.update-open(root.open);
     }
 
@@ -290,6 +320,15 @@ export component Modal inherits Rectangle {
             changed seen-request => {
                 keys.focus();
             }
+
+            // The fade layer: the scrim and the panel, faded by `fade` (the web `transition`).
+            fade-layer := Rectangle {
+                x: 0px;
+                y: 0px;
+                width: root.host-width;
+                height: root.host-height;
+                opacity: root.fade;
+                animate opacity { duration: root.transition ? Tokens.motion-base : 0ms; }
 
             // The scrim: it covers the window and takes every press that is not on the panel.
             Rectangle {
@@ -375,6 +414,7 @@ export component Modal inherits Rectangle {
                     }
                 }
             }
+            }
 
             // The last focus stop. Zero-sized, and after every control of the panel.
             end := FocusScope {
@@ -388,8 +428,8 @@ export component Modal inherits Rectangle {
 }
 
 // Confirm: a Modal with a title, a description, and two buttons: Cancel and Confirm. Confirm fires `confirm` once and
-// closes. Cancel, the close control, Escape and a scrim press fire `cancel` once and close. The text is fixed anatomy, so
-// Confirm has no children: a custom body is a Modal composed from the parts.
+// closes. Cancel, the close control, Escape and a scrim press fire `cancel` once and close. The `children` (the web body
+// content between the description and the buttons) are the component's children, placed in the dialog's body.
 export component Confirm {
     in property <string> title;
     in property <string> description;
@@ -399,6 +439,10 @@ export component Confirm {
     in property <UiPalette> color: UiPalette.primary;
     in property <Size> size: Size.md;
     in property <bool> dismissible: true;
+    // Fades the dialog in and out (the web `transition`). Off closes at once.
+    in property <bool> transition: true;
+    // The dialog's accessible name (the web `ariaLabel`, forwarded to the dialog).
+    in property <string> aria-label: "";
     // Defaults to the window size from TooltipBounds (see Modal). Pass them to override them. Slint only.
     in property <length> host-width: TooltipBounds.width;
     in property <length> host-height: TooltipBounds.height;
@@ -441,8 +485,6 @@ export component Confirm {
         root.update-open(root.open);
     }
 
-    x: 0px;
-    y: 0px;
     width: 0px;
     height: 0px;
 
@@ -450,12 +492,19 @@ export component Confirm {
         open <=> root.open;
         size: root.size;
         dismissible: root.dismissible;
+        transition: root.transition;
+        aria-label: root.aria-label;
         host-width: root.host-width;
         host-height: root.host-height;
 
         ModalHeader {
             title: root.title;
             description: root.description;
+        }
+
+        // The body: the caller's children (the web `children`), between the header and the buttons.
+        ModalBody {
+            @children
         }
 
         ModalFooter {

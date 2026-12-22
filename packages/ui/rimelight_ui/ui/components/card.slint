@@ -23,6 +23,8 @@ export component Card inherits Rectangle {
     in property <CardVariant> variant: CardVariant.soft;
     // When set, the card is a link to this route.
     in property <string> href;
+    // Where the link opens. "_blank" opens the URL outside the app (Platform.open-url); any other value navigates in place.
+    in property <string> target;
     // Accessible name of the root.
     in property <string> aria-label;
 
@@ -65,7 +67,13 @@ export component Card inherits Rectangle {
     // The link target. It sits under the content, so a child that handles the pointer keeps its own click.
     link-area := TouchArea {
         enabled: root.href != "";
-        clicked => { Router.navigate(root.href); }
+        clicked => {
+            if (root.target == "_blank") {
+                Platform.open-url(root.href);
+            } else {
+                Router.navigate(root.href);
+            }
+        }
     }
 
     // The header: the caller's slot, or the title and description.

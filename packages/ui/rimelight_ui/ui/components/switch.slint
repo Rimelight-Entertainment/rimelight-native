@@ -180,6 +180,9 @@ export component Switch {
         }
     }
 
+    // True when there is label or description text (the label group takes the flexible width and the gap only then).
+    property <bool> has-text: root.label != "" || root.description != "";
+
     // The root box: the theme's root, with its content inside. A disabled switch is drawn faded by the theme's
     // disabled:opacity state.
     opacity: root-style.opacity;
@@ -203,7 +206,9 @@ export component Switch {
         padding-top: root-style.padding-top;
         padding-right: root-style.padding-right;
         padding-bottom: root-style.padding-bottom;
-        spacing: root-style.spacing;
+        // The gap between the track and the label is the label group's padding (set only when there is label text), so the
+        // group, which is always there for the `children-slot`, adds no space of its own.
+        spacing: 0px;
         alignment: start;
 
         if root.label-position == SwitchLabelPosition.end : SwitchTrack {
@@ -212,8 +217,10 @@ export component Switch {
             on: root.checked;
         }
 
-        if root.label != "" || root.description != "" : VerticalLayout {
-            horizontal-stretch: 1;
+        VerticalLayout {
+            horizontal-stretch: root.has-text ? 1 : 0;
+            padding-left: root.label-position == SwitchLabelPosition.end && root.has-text ? root-style.spacing : 0px;
+            padding-right: root.label-position == SwitchLabelPosition.start && root.has-text ? root-style.spacing : 0px;
             alignment: center;
 
             if root.label != "" : Text {
@@ -241,6 +248,18 @@ export component Switch {
                 horizontal-alignment: root.label-position == SwitchLabelPosition.start ? right : left;
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.none;
+            }
+
+            // The `children-slot` is the label text when `label` is omitted (the web `children`). It is hidden while `label`
+            // is set, as the web shows `label` in its place.
+            children-wrap := VerticalLayout {
+                visible: root.label == "";
+
+                slot children-slot << children-default := Rectangle {
+                    width: 0px;
+                    height: 0px;
+                }
+                children-slot {}
             }
         }
 

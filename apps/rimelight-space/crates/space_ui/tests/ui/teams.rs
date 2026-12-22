@@ -266,7 +266,7 @@ pub fn org_chart_arrows_and_find_person() {
     assert_eq!(ui.get_teams_find_note(), "");
 
     // The name opens that person's profile (the same tab, as the employees list does).
-    ui.invoke_teams_open_person(EVE.into());
+    ui.invoke_teams_open_person(format!("seat-{EVE}").into());
     assert_eq!(ui.get_page_route(), format!("/company/employees/{EVE}"));
 }
 

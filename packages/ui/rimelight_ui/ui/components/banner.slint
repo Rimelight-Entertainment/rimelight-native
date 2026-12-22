@@ -9,8 +9,9 @@
 // (horizontal-stretch 1), and the text wraps inside it.
 //
 // The banner does not hide itself. The close control fires `dismiss`, and the caller removes the banner from the page.
-// The Slint banner is never a link (the web `href` is web only).
-import { Ui, UiState, BoxStyle, UiTextStyle, UiText } from "../ui.slint";
+// When `href` is set the strip is a link: a click, Enter or Space follows it (Router.navigate, or Platform.open-url for
+// `external` and target "_blank"). The action and close buttons stay on top and keep their own clicks.
+import { Ui, UiState, BoxStyle, UiTextStyle, UiText, Router } from "../ui.slint";
 import { Tokens } from "@rimelight_design/tokens.slint";
 import { UiPalette, Size, ButtonVariant, ButtonShape, ActionButtonVariant } from "@rimelight_design/generated/enums.slint";
 import { Icons } from "@rimelight_design/generated/icons.slint";
@@ -29,8 +30,16 @@ export component Banner {
     in property <bool> dismissible: false;
     // Icon of the close control, looked up by Icons.icon-for.
     in property <string> close-icon: "x";
-    // Disables the close control.
+    // Disables the close control and the link.
     in property <bool> disabled: false;
+    // When set, the whole strip is a link to this route (the web `href`).
+    in property <string> href;
+    // Where the link opens: "_blank" opens outside the app.
+    in property <string> target;
+    // Opens the link outside the app (Platform.open-url), as the web `external` flag does.
+    in property <bool> external: false;
+    // Marks the link as the current page (the web `active`): the link reports it as checked.
+    in property <bool> active: false;
     // Accessible name. Empty uses the title.
     in property <string> aria-label;
     // Action buttons before the close control. Each is pressed through `action`, with its `value`.
@@ -44,6 +53,18 @@ export component Banner {
     callback dismiss();
     // Fired by a click, Enter or Space on an action button, with the button's value.
     callback action(string);
+
+    // Follows the link: outside the app when `external` or `target` is "_blank", otherwise in place.
+    function activate() {
+        if (root.href == "" || root.disabled) {
+            return;
+        }
+        if (root.external || root.target == "_blank") {
+            Platform.open-url(root.href);
+        } else {
+            Router.navigate(root.href);
+        }
+    }
 
     pure function palette-name(p: UiPalette) -> string {
         if (p == UiPalette.primary) { return "primary"; }
@@ -86,6 +107,9 @@ export component Banner {
 
     accessible-role: AccessibleRole.text;
     accessible-label: root.aria-label != "" ? root.aria-label : root.title;
+    accessible-checkable: root.href != "" && root.active;
+    accessible-checked: root.active;
+    accessible-action-default => { root.activate(); }
 
     // The strip takes the parent's width and the height of its row.
     horizontal-stretch: 1;
@@ -145,6 +169,29 @@ export component Banner {
         border-top-right-radius: root-style.radius-top-right;
         border-bottom-left-radius: root-style.radius-bottom-left;
         border-bottom-right-radius: root-style.radius-bottom-right;
+
+        // The link surface, under the content: a child button that handles the pointer keeps its own click. Enter and Space
+        // activate it, and Tab reaches it, as the web overlay link does.
+        link-area := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            enabled: root.href != "" && !root.disabled;
+            clicked => { root.activate(); }
+        }
+
+        link-focus := FocusScope {
+            width: parent.width;
+            height: parent.height;
+            enabled: root.href != "" && !root.disabled;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if (event.text == Key.Space || event.text == Key.Return) {
+                    root.activate();
+                    return accept;
+                }
+                return reject;
+            }
+        }
 
         row := HorizontalLayout {
             width: parent.width;

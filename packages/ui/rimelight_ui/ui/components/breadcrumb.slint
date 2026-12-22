@@ -29,6 +29,10 @@ export component BreadcrumbSegment inherits HorizontalLayout {
     in property <string> label;
     in property <string> icon;
     in property <string> href;
+    // The link opens outside the app (Platform.open-url), as the web `external` flag does.
+    in property <bool> external: false;
+    // Where the link opens: "_blank" opens outside the app.
+    in property <string> target;
     in property <bool> active: false;
     in property <bool> disabled: false;
     in property <string> aria-label;
@@ -87,6 +91,8 @@ export component BreadcrumbSegment inherits HorizontalLayout {
                 y: (parent.height - self.height) / 2;
                 label: root.label;
                 href: root.href;
+                external: root.external;
+                target: root.target;
                 disabled: root.disabled;
                 aria-label: root.aria-label;
                 class: root.class;
@@ -208,6 +214,8 @@ export component Breadcrumb inherits HorizontalLayout {
                 label: item.label;
                 icon: item.icon;
                 href: item.href;
+                external: item.external;
+                target: item.target;
                 // The item's own `active` marks the current page; the last item is the current page by default.
                 active: item.active || index == root.items.length - 1;
                 disabled: item.disabled;

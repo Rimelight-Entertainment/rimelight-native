@@ -116,11 +116,11 @@ pub fn workspace_strip_shortcuts_menu_and_empty_state() {
         "the + button is drawn in the strip"
     );
 
-    // The workspace strip is as tall as the sidebar context header (SidebarSize.header-height, 36 px), not the page-tab height.
+    // The workspace strip is as tall as the sidebar context header (SidebarSize.header-height, 64 px), not the page-tab height.
     // The strip's row is given that height (`workspace-height`), and the strip fills it.
     assert_eq!(
         ui.get_workspace_height(),
-        36.0,
+        64.0,
         "the workspace strip matches the sidebar header height"
     );
 

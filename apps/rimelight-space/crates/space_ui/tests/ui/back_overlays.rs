@@ -308,7 +308,7 @@ fn click(ui: &AppWindow, x: f32, y: f32) {
         .dispatch_event(WindowEvent::PointerPressed { position, button });
     ui.window()
         .dispatch_event(WindowEvent::PointerReleased { position, button });
-    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(500));
     slint::platform::update_timers_and_animations();
 }
 

@@ -54,12 +54,16 @@ export component LayoutGrid inherits Rectangle {
     // Render only in development builds. Declared for the spec: the build flag is not yet passed to Slint.
     in property <bool> dev-only: true;
 
-    // Whether the overlay is drawn. Starts hidden, as the web does before the stored choice is read.
+    // Whether the overlay is drawn. Starts hidden. The app holds the remembered choice and sets it here.
     in-out property <bool> overlay-visible: false;
+
+    // Fires when the overlay is shown or hidden, with the new visibility (the web updateOverlayVisible event).
+    callback update-overlay-visible(bool);
 
     // Shows or hides the overlay (the shortcut's action).
     public function toggle() {
         root.overlay-visible = !root.overlay-visible;
+        root.update-overlay-visible(root.overlay-visible);
     }
 
     // The breakpoint index: 0 base, 1 sm, 2 md, 3 lg, 4 xl. The largest threshold the viewport reaches wins.

@@ -19,6 +19,9 @@ fn resize(ui: &impl ComponentHandle, width: f32, height: f32) {
 fn set_state(ui: &AppWindow, state: ConnectionState) {
     ui.set_connection(state);
     slint::platform::update_timers_and_animations();
+    // A closing dialog fades out before its popup goes.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(500));
+    slint::platform::update_timers_and_animations();
 }
 
 /// The overlay (with its "Connection lost" text) is drawn: visible and with a width.

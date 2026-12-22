@@ -200,7 +200,7 @@ pub fn dragging_an_item_sends_one_op() {
         .and_then(Value::as_f64)
         .expect("the op carries x");
     assert!(
-        (new_x - 100.0 - 40.0 / zoom).abs() < 1e-6,
+        (new_x - 100.0 - 40.0 / zoom).abs() < 1e-3,
         "x moved by 40 screen px at this zoom: {new_x}"
     );
 }

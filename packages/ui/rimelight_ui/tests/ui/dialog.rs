@@ -13,6 +13,9 @@ pub use rimelight_ui_test_slint::dialog::*;
 // Slint runs `changed` handlers (here `opened` and `closed`, which count through `changed is-open`) on the next
 // update, not inside the call that changes the property. Each step runs one before its counters are read.
 fn settle() {
+    // The first update starts a closing dialog's fade timer; the time step and second update finish it.
+    slint::platform::update_timers_and_animations();
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(500));
     slint::platform::update_timers_and_animations();
 }
 
@@ -157,6 +160,9 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
 
     // Escape closes, and focus returns to the opener.
     press_special(&ui, Key::Escape);
+    // The dialog fades out before its popup goes.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(500));
+    settle();
     assert!(!ui.get_open(), "Escape closes a dismissible dialog");
     assert_eq!(ui.get_closes(), 1, "closed fires once");
     assert!(
@@ -207,6 +213,9 @@ pub fn dialog_focus_dismiss_and_confirm_with_real_events() {
     settle();
     assert!(locked.get_open());
     press_special(&locked, Key::Escape);
+    // The dialog fades out before its popup goes.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(500));
+    settle();
     assert!(
         locked.get_open(),
         "Escape does not close a non-dismissible dialog"
@@ -386,6 +395,9 @@ fn confirm_dialog_fires_once_and_cancel_does_not_confirm() {
     // Escape is a cancel too, and fires it once (the close after a choice does not add one).
     ui.invoke_click_open();
     press_special(&ui, Key::Escape);
+    // The dialog fades out before its popup goes.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(500));
+    settle();
     assert_eq!(ui.get_cancels(), 2, "Escape cancels once");
     assert_eq!(ui.get_confirms(), 1);
 }

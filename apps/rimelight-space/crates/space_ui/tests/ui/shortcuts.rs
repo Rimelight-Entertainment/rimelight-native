@@ -18,6 +18,9 @@ fn press(ui: &impl ComponentHandle, text: impl Into<SharedString>) {
         .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
     ui.window()
         .dispatch_event(WindowEvent::KeyReleased { text });
+    // A closing dialog fades out before its popup goes.
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(500));
+    slint::platform::update_timers_and_animations();
 }
 
 /// Every row of the list as (group title, label, number of ways to press it), in group order. Read from the model

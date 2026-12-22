@@ -50,6 +50,8 @@ export component Button {
     // External links open with the platform browser (not Router) and show the external indicator.
     in property <bool> external: false;
     in property <string> external-icon: "external-link";
+    // Hides the external-link icon of an external `href` (the external indicator still applies).
+    in property <bool> no-external-icon: false;
     in property <string> rel;
     // Marks the button as the current item (sets the accessible checked state).
     in property <bool> current: false;
@@ -139,7 +141,7 @@ export component Button {
     // The icon the leading slot shows: the loading icon while loading, else `leading-icon`, else `icon` when icon-only.
     property <string> leading-name: root.loading ? root.loading-icon
         : (root.leading-icon != "" ? root.leading-icon : (root.icon-only ? root.icon : ""));
-    property <string> external-name: root.external ? root.external-icon : "";
+    property <string> external-name: root.external && !root.no-external-icon ? root.external-icon : "";
     // The trailing icon: the caller's, else the external icon (not on an icon-only button), as on the web.
     property <string> trailing-name: root.trailing-icon != "" ? root.trailing-icon : (root.icon-only ? "" : root.external-name);
     // The web hint for assistive tech: the "opens in a new tab" text, only for a link without an aria-label.
